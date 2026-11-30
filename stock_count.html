@@ -116,6 +116,40 @@
             #printArea .sign > div { flex:1; text-align:center; line-height:1.6; }
             #printArea .sign .sl { border-bottom:1px solid #000; height:12mm; margin-bottom:1mm; }
         }
+        /* ── นับรายวัน ── */
+        .tabs { display:flex; gap:6px; margin-bottom:14px; background: var(--surface,#fff);
+                border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:5px; }
+        .tab { flex:1; padding:11px 10px; border:0; border-radius:10px; cursor:pointer; background:transparent;
+               color: var(--muted-strong,#64748b); font:600 .95rem 'Kanit',sans-serif; }
+        .tab.active { background: linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; }
+        .tab .n { font-weight:500; opacity:.9; }
+        .dc-head { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+                   border-radius:15px; padding:13px 14px; margin-bottom:12px; }
+        .dc-title { font-size:1.02rem; }
+        .dc-bar { height:9px; border-radius:99px; background: var(--bg-soft,rgba(148,163,184,.2)); margin:9px 0 8px; overflow:hidden; }
+        .dc-bar > div { height:100%; width:0; background:#16a34a; border-radius:99px; transition:width .3s; }
+        .dc-help { margin:0; font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+        .chip { font-size:.72rem; padding:2px 9px; border-radius:99px; background: rgba(99,102,241,.12); color:#4f46e5; }
+        .chip.warn { background: rgba(217,119,6,.14); color:#b45309; }
+        .loc-input { flex:0 1 120px; min-width:84px; font-family:inherit; font-size:.92rem; padding:10px 10px;
+                border:1px solid var(--border-strong,#cbd5e1); border-radius:12px; text-transform:uppercase;
+                background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .loc-input::placeholder { text-transform:none; }
+        .item.recount { border-color: rgba(217,119,6,.6); background: rgba(217,119,6,.06); }
+        .result.recount { color:#b45309; }
+        .item.done .count-row, .item.elsewhere .count-row { display:none; }
+        .item.elsewhere { opacity:.75; }
+        .week-row { display:grid; grid-template-columns: 1.2fr 1fr 1fr 1fr; gap:6px; padding:8px 12px; font-size:.84rem;
+                background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:11px; margin-bottom:6px; }
+        .week-row.h { background:transparent; border:0; color: var(--muted-strong,#64748b); font-size:.76rem; padding-bottom:0; }
+        .week-sum { font-size:.88rem; margin:0 2px 9px; color: var(--muted-strong,#64748b); }
+        .week-sum b { color: var(--text-main,#0f172a); }
+        #printArea td.box2 { width:20mm; }
+        @media (max-width:640px) {
+            .loc-input { flex:1 1 100%; }
+            .week-row { font-size:.78rem; padding:8px 9px; }
+        }
         @media (max-width:640px) {
             .kpi b { font-size:1.25rem; }
             .count-input { font-size:1.45rem; padding:13px 8px; }
@@ -138,6 +172,32 @@
             <div class="kpi"><b id="kpiTotal">-</b><span>วัสดุทั้งหมด</span></div>
         </div>
 
+        <div class="tabs">
+            <button class="tab active" type="button" data-view="daily">📅 นับวันนี้ <span class="n" id="tabDailyN"></span></button>
+            <button class="tab" type="button" data-view="all">📋 วัสดุทั้งหมด</button>
+        </div>
+
+        <!-- ── นับรายวัน: ระบบเลือกให้วันละ 15 รายการ · ไม่แสดงยอดระบบจนกว่าจะนับจบ ── -->
+        <section id="dailyView">
+            <div class="dc-head">
+                <div class="dc-title">📅 <b id="dcDate">วันนี้</b> · นับแล้ว <b id="dcDone">0</b> / <span id="dcTotal">0</span> รายการ</div>
+                <div class="dc-bar"><div id="dcBarFill"></div></div>
+                <p class="dc-help">ระบบเลือกให้จากของที่ใช้บ่อย มีการแก้ยอดเอง ใกล้หมด หรือไม่ได้นับนาน ·
+                    <b>นับของจริงแล้วกรอก</b> (ไม่แสดงยอดในระบบ) · ถ้าไม่ตรง ระบบจะให้นับซ้ำอีก 1 รอบ ·
+                    ช่อง 📍 ใส่ช่องที่เจอของ เช่น A01</p>
+            </div>
+            <div class="print-row">
+                <button id="dcPrintBtn" class="btn-print" type="button">🖨️ พิมพ์ใบนับวันนี้</button>
+                <input id="dcCounter" type="text" maxlength="60" placeholder="👤 ชื่อคนนับ (ใส่ครั้งเดียว เครื่องนี้จำไว้)">
+            </div>
+            <div id="dcList"><div class="empty">กำลังโหลด...</div></div>
+            <div class="hist">
+                <h2>📈 นับรายวัน 7 วันล่าสุด</h2>
+                <div id="dcWeek"><div class="empty">-</div></div>
+            </div>
+        </section>
+
+        <section id="allView" hidden>
         <div class="toolbar">
             <input id="q" type="text" placeholder="🔍 ค้นหาชื่อวัสดุ หรือรหัส" inputmode="search">
             <select id="site">
@@ -181,6 +241,7 @@
         <div id="resultInfo" class="result-info"></div>
         <div id="list"><div class="empty">กำลังโหลด...</div></div>
         <button id="moreBtn" class="more" style="display:none;">โหลดเพิ่ม</button>
+        </section>
 
         <div class="hist">
             <h2>🕘 ประวัติการนับล่าสุด</h2>
@@ -566,11 +627,15 @@
     // ── เริ่มทำงาน ───────────────────────────────────────────────────
     window.addEventListener('auth-ready', () => {
         db = window.auth && window.auth.supabase;
-        if (!db) { document.getElementById('list').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        if (!db) {
+            document.getElementById('list').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>';
+            document.getElementById('dcList').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>';
+            return;
+        }
 
         loadKpis();
-        loadItems(true);
         loadHistory();
+        initDaily();   // รายการวัสดุทั้งหมดโหลดตอนกดแท็บ 📋 (ประหยัดการดึงข้อมูล)
 
         let timer = null;
         document.getElementById('q').addEventListener('input', () => {
@@ -596,6 +661,256 @@
             }
         });
     });
+</script>
+<script>
+    // ── นับรายวัน ────────────────────────────────────────────────────
+    // เจ้าของเคาะ 30/11/2569: ระบบเลือกให้วันละ 15 รายการ · ไม่แสดงยอดระบบตอนนับ · ไม่ตรงให้นับซ้ำ 1 รอบ
+    // ตัวเลือก/ตัดสินอยู่ในฐานข้อมูล (rpc_daily_count_today / rpc_daily_count_submit) — ทุกเครื่องเห็นชุดเดียวกัน
+    const DAILY_N = 15;
+    const COUNTER_KEY = 'ccga_daily_counter';
+    let dcItems = [], dcDate = null, allLoaded = false;
+
+    function bkkDate(offsetDays) {   // วันที่เวลาไทย YYYY-MM-DD
+        return new Date(Date.now() + (offsetDays || 0) * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+    }
+    function thDate(ymd, opt) {
+        return new Date(ymd + 'T12:00:00+07:00').toLocaleDateString('th-TH', opt || { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+    function signed(n) { return (n > 0 ? '+' : '') + n; }
+
+    // ช่องเก็บแบบเดียวกับหน้าจัดการสต็อก: a1 / A-1 / a 01 → A01 · หลายช่องคั่นด้วย , → "A01, A02"
+    function normalizeLocation(value) {
+        return String(value || '').split(/[,，]/).map(part => {
+            const p = part.replace(/\s+/g, ' ').trim().toUpperCase();
+            const m = p.match(/^([A-Z]+)\s*-?\s*0*(\d{1,3})$/);
+            return m ? m[1] + m[2].padStart(2, '0') : p;
+        }).filter(Boolean).join(', ');
+    }
+
+    function dcResultText(it) {
+        if (it.status === 'elsewhere') return 'นับแล้ววันนี้ (จากแท็บวัสดุทั้งหมด)';
+        if (it.status === 'recount') return '⚠️ ไม่ตรงกับระบบ — นับใหม่อีกรอบแล้วกรอก (รอบนี้บันทึกจบ)';
+        if (it.status !== 'done') return '';
+        const diff = it.counted_qty - it.system_qty;
+        const first = it.first_qty != null ? ' · รอบแรกนับได้ ' + it.first_qty : '';
+        if (diff === 0) return (it.first_qty != null ? '✅ รอบสองตรงกับระบบ' : '✅ ตรงกับระบบ') + first;
+        return '✅ ปรับยอดแล้ว: ระบบมี ' + it.system_qty + ' → นับได้ ' + it.counted_qty + ' (ต่าง ' + signed(diff) + ')' + first;
+    }
+
+    function dcCard(it) {
+        const cls = { done: 'done', recount: 'recount', elsewhere: 'elsewhere' }[it.status] || '';
+        const chips = String(it.reason || '').split(' · ').filter(Boolean).map(r =>
+            '<span class="chip' + (/ไม่ตรง|แก้ยอด/.test(r) ? ' warn' : '') + '">' + esc(r) + '</span>').join('');
+        const resCls = it.status === 'recount' ? 'recount'
+            : (it.status === 'done' && it.counted_qty !== it.system_qty ? 'diff' : 'same');
+        const unit = esc(it.unit || 'ชิ้น');
+        return '<div class="item ' + cls + '" id="dc_' + esc(it.item_id) + '">'
+            + '<div class="item-name">' + esc(it.product_name) + '</div>'
+            + '<div class="item-code">' + (it.product_code ? 'รหัส: ' + esc(it.product_code) + ' · ' : '')
+            +   (it.storage_location ? '📍 ' + esc(it.storage_location) : '<span class="never">📍 ยังไม่มีช่องเก็บ</span>') + '</div>'
+            + '<div class="chips">' + chips + '</div>'
+            + '<div class="count-row">'
+            +   '<input class="loc-input" type="text" maxlength="60" placeholder="📍 ช่องเก็บ" value="' + esc(it.storage_location || '') + '">'
+            +   '<input class="count-input" type="number" min="0" inputmode="numeric" placeholder="'
+            +     (it.status === 'recount' ? 'นับรอบสอง (' + unit + ')' : 'นับได้ (' + unit + ')') + '">'
+            +   '<button class="btn-save" type="button" data-id="' + esc(it.item_id) + '">'
+            +     (it.status === 'recount' ? 'บันทึกรอบสอง' : 'บันทึก') + '</button>'
+            + '</div>'
+            + '<div class="result ' + resCls + '">' + esc(dcResultText(it))
+            +   (it.status === 'done' && it.counted_by ? ' · ' + esc(it.counted_by) : '') + '</div>'
+            + '</div>';
+    }
+
+    // เรียงตามช่องเก็บ (เดินนับรอบเดียว) · ยังไม่มีช่องไว้ท้าย
+    function dcSorted() {
+        return dcItems.slice().sort((a, b) => (!a.storage_location - !b.storage_location)
+            || coll.compare(a.storage_location || '', b.storage_location || '')
+            || (CAT_ORDER[a.category] || 9) - (CAT_ORDER[b.category] || 9)
+            || coll.compare(a.product_name || '', b.product_name || ''));
+    }
+
+    function renderDailyProgress() {
+        const total = dcItems.length;
+        const done = dcItems.filter(x => x.status === 'done' || x.status === 'elsewhere').length;
+        document.getElementById('dcDone').textContent = done;
+        document.getElementById('dcTotal').textContent = total;
+        document.getElementById('dcBarFill').style.width = total ? (done * 100 / total) + '%' : '0';
+        document.getElementById('tabDailyN').textContent = total ? '(' + done + '/' + total + ')' : '';
+        if (dcDate) document.getElementById('dcDate').textContent = thDate(dcDate, { weekday: 'long', day: 'numeric', month: 'short' });
+        const doneBox = document.getElementById('dcAllDone');
+        if (doneBox) doneBox.hidden = !(total && done === total);
+    }
+
+    function renderDaily() {
+        const box = document.getElementById('dcList');
+        if (!dcItems.length) {
+            box.innerHTML = '<div class="empty">วันนี้ไม่มีรายการที่ต้องนับ 🎉<br>(ของที่ใช้อยู่ นับไปแล้วภายใน 14 วัน)</div>';
+        } else {
+            box.innerHTML = '<div id="dcAllDone" class="result same" style="margin:0 2px 10px" hidden>🎉 นับครบทุกรายการของวันนี้แล้ว</div>'
+                + dcSorted().map(dcCard).join('');
+        }
+        renderDailyProgress();
+    }
+
+    async function loadDaily() {
+        const box = document.getElementById('dcList');
+        try {
+            const { data, error } = await db.rpc('rpc_daily_count_today', { p_limit: DAILY_N });
+            if (error) throw error;
+            dcDate = data.date;
+            dcItems = data.items || [];
+            renderDaily();
+        } catch (e) {
+            box.innerHTML = '<div class="empty">❌ โหลดรายการนับวันนี้ไม่สำเร็จ: ' + esc((e && e.message) || String(e))
+                + '<br><button type="button" class="btn-save" style="margin-top:10px" onclick="loadDaily()">🔄 ลองใหม่</button></div>';
+        }
+    }
+
+    async function submitDaily(id, btn) {
+        const card = document.getElementById('dc_' + id);
+        const it = dcItems.find(x => x.item_id === id);
+        if (!card || !it) return;
+        const input = card.querySelector('.count-input');
+        const raw = input.value.trim();
+        if (raw === '') { toast('ยังไม่ได้กรอกจำนวนที่นับได้'); input.focus(); return; }
+        if (!/^\d+$/.test(raw)) { toast('จำนวนต้องเป็นตัวเลข 0 ขึ้นไป'); input.focus(); return; }
+        const counted = parseInt(raw, 10);
+        const loc = normalizeLocation(card.querySelector('.loc-input').value);
+        const counter = document.getElementById('dcCounter').value.trim();
+
+        btn.disabled = true;
+        const label0 = btn.textContent;
+        btn.textContent = 'กำลังบันทึก...';
+        try {
+            const { data, error } = await db.rpc('rpc_daily_count_submit', {
+                p_item_id: id, p_counted_qty: counted, p_location: loc || null, p_counter: counter || null
+            });
+            if (error) throw error;
+            if (loc) it.storage_location = loc;
+            if (data.status === 'recount') {
+                it.status = 'recount';
+                toast('⚠️ ไม่ตรงกับระบบ — นับอีกรอบแล้วกรอกใหม่', 4500);
+            } else {
+                Object.assign(it, { status: 'done', system_qty: data.system_qty, counted_qty: data.counted_qty,
+                                    first_qty: data.first_qty, counted_by: counter || '' });
+                toast(data.diff === 0 ? '✅ ตรงกับระบบ บันทึกแล้ว' : '✅ ปรับยอดแล้ว ต่าง ' + signed(data.diff));
+                loadKpis();
+                loadHistory();
+                loadDailyWeek();
+            }
+            card.outerHTML = dcCard(it);
+            renderDailyProgress();
+            if (it.status === 'recount') {
+                const next = document.querySelector('#dc_' + CSS.escape(id) + ' .count-input');
+                if (next) next.focus();
+            }
+        } catch (e) {
+            const msg = (e && e.message) || String(e);
+            toast('❌ ' + msg, 6000);
+            btn.disabled = false;
+            btn.textContent = label0;
+            if (/ไม่อยู่ในรายการนับวันนี้|บันทึกไปแล้ว/.test(msg)) loadDaily();   // ข้ามวัน / อีกเครื่องนับไปแล้ว
+        }
+    }
+
+    // ── สรุป 7 วัน: นับครบไหม · ยอดในระบบตรงกี่ % ──
+    async function loadDailyWeek() {
+        const box = document.getElementById('dcWeek');
+        const { data, error } = await db.from('stock_daily_count')
+            .select('count_date, counted_at, first_qty, system_qty, counted_qty')
+            .gte('count_date', bkkDate(-6))
+            .order('count_date', { ascending: false })
+            .limit(1000);
+        if (error) { box.innerHTML = '<div class="empty">โหลดสรุปไม่สำเร็จ</div>'; return; }
+        if (!data || !data.length) { box.innerHTML = '<div class="empty">ยังไม่มีข้อมูล</div>'; return; }
+        const days = {}, order = [];
+        let done = 0, ok = 0, off = 0, recount = 0;
+        data.forEach(r => {
+            if (!days[r.count_date]) { days[r.count_date] = { total: 0, done: 0, ok: 0, off: 0 }; order.push(r.count_date); }
+            const d = days[r.count_date];
+            d.total++;
+            if (!r.counted_at) return;
+            d.done++; done++;
+            if (r.first_qty != null) recount++;
+            if (r.counted_qty === r.system_qty) { d.ok++; ok++; } else { d.off++; off++; }
+        });
+        box.innerHTML = '<div class="week-sum">นับแล้ว <b>' + done + '</b> รายการ'
+            + (done ? ' · ยอดในระบบตรง <b>' + Math.round(ok * 100 / done) + '%</b> · ปรับยอด <b>' + off + '</b> รายการ'
+                    + (recount ? ' · ต้องนับซ้ำ <b>' + recount + '</b> ครั้ง' : '') : '') + '</div>'
+            + '<div class="week-row h"><span>วันที่</span><span>นับแล้ว</span><span>ยอดตรง</span><span>ปรับยอด</span></div>'
+            + order.map(k => {
+                const d = days[k];
+                return '<div class="week-row"><span>' + esc(thDate(k)) + '</span>'
+                    + '<span>' + d.done + ' / ' + d.total + (d.done === d.total ? ' ✅' : '') + '</span>'
+                    + '<span style="color:#16a34a">' + d.ok + '</span>'
+                    + '<span style="color:' + (d.off ? '#dc2626' : 'inherit') + '">' + d.off + '</span></div>';
+            }).join('');
+    }
+
+    // ── ใบนับวันนี้ (ไม่มียอดระบบ) ──
+    function printDaily() {
+        if (!dcItems.length) { toast('วันนี้ไม่มีรายการให้พิมพ์'); return; }
+        const rows = dcSorted();
+        const body = rows.map((r, i) => '<tr><td class="n">' + (i + 1) + '</td>'
+            + '<td class="loc">' + esc(r.storage_location || '') + '</td>'
+            + '<td class="c">' + esc(r.product_code || '') + '</td>'
+            + '<td>' + esc(r.product_name || '') + '</td>'
+            + '<td>' + esc(r.unit || 'ชิ้น') + '</td>'
+            + '<td class="box2"></td><td class="box2"></td>'
+            + '<td class="memo">' + (r.status === 'done' || r.status === 'elsewhere' ? 'นับแล้ว' : '') + '</td></tr>').join('');
+        const now = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', hour12: false });
+        document.getElementById('printArea').innerHTML =
+            '<h1>ใบนับรายวัน — ' + esc(thDate(dcDate || bkkDate(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) + '</h1>'
+            + '<div class="pm">CG Alu Tech · พิมพ์ ' + esc(now) + ' · ' + rows.length + ' รายการ (ระบบเลือกให้) · เรียงตามช่องเก็บ<br>'
+            + 'เขียน<b>จำนวนที่นับได้จริง</b> · ไม่มีของเขียน <b>0</b> · ช่อง "ช่องเก็บ" ว่าง = เขียนช่องที่เจอของ (เช่น A01) · '
+            + 'ช่อง "นับซ้ำ" ใช้เมื่อระบบบอกว่าไม่ตรง</div>'
+            + '<div class="pm">ผู้นับ ........................................ เริ่มนับ เวลา ............ นับเสร็จ เวลา ............</div>'
+            + '<table><thead><tr><th class="n">#</th><th>ช่องเก็บ</th><th>รหัส</th><th>ชื่อวัสดุ</th><th>หน่วย</th>'
+            + '<th>นับได้</th><th>นับซ้ำ</th><th>หมายเหตุ</th></tr></thead><tbody>' + body + '</tbody></table>'
+            + '<div class="pm" style="margin-top:3mm;">ลงยอดในหน้า 📋 ตรวจนับสต็อก → แท็บ 📅 นับวันนี้ ภายในวันที่นับ</div>'
+            + '<div class="sign">' + ['ผู้นับ', 'ผู้ลงยอดในระบบ']
+                .map(t => '<div><div class="sl"></div>' + t + '<br>วันที่ ....................</div>').join('') + '</div>';
+        window.print();
+    }
+
+    function showView(v) {
+        document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+        document.getElementById('dailyView').hidden = v !== 'daily';
+        document.getElementById('allView').hidden = v !== 'all';
+        if (v === 'all' && !allLoaded) { allLoaded = true; loadItems(true); }
+    }
+
+    function initDaily() {
+        const counterEl = document.getElementById('dcCounter');
+        try { counterEl.value = localStorage.getItem(COUNTER_KEY) || ''; } catch (e) { /* เครื่องไม่ให้จำ — ไม่เป็นไร */ }
+        counterEl.addEventListener('change', () => {
+            try { localStorage.setItem(COUNTER_KEY, counterEl.value.trim()); } catch (e) { /* ไม่เป็นไร */ }
+        });
+        document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
+        document.getElementById('dcPrintBtn').addEventListener('click', printDaily);
+
+        const list = document.getElementById('dcList');
+        list.addEventListener('click', e => {
+            const b = e.target.closest('.btn-save');
+            if (b && b.dataset.id && !b.disabled) submitDaily(b.dataset.id, b);
+        });
+        list.addEventListener('keydown', e => {
+            if (e.key !== 'Enter') return;
+            const row = e.target.closest('.count-row');
+            if (!row) return;
+            e.preventDefault();
+            if (e.target.classList.contains('loc-input')) { row.querySelector('.count-input').focus(); return; }
+            const b = row.querySelector('.btn-save');
+            if (b && !b.disabled) submitDaily(b.dataset.id, b);
+        });
+        // เปิดหน้าค้างข้ามวัน → กลับมาที่หน้าแล้วโหลดชุดของวันใหม่
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && dcDate && bkkDate() !== dcDate) { loadDaily(); loadDailyWeek(); }
+        });
+
+        loadDaily();
+        loadDailyWeek();
+    }
 </script>
 </body>
 </html>
