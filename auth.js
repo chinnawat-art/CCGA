@@ -184,6 +184,56 @@ async function checkAuth() {
 
     showGlassRecutAlert(userRole, pagePermissions, currentPage);
     showAluLowAlert(userRole, pagePermissions, currentPage);
+    showDailyCountAlert(userRole, pagePermissions, currentPage);
+}
+
+// ─── 🔔 ป้ายเตือน "นับรายวันยังไม่ครบ" (30/11/2569) ───
+// ขึ้นเฉพาะบัญชีที่ติ๊ก 🔔 ในหน้าจัดการสมาชิก (ฐานข้อมูลตรวจซ้ำอีกชั้น · CEO ก็ต้องติ๊กเอง)
+// ยังไม่มีใครเปิดหน้าตรวจนับวันนี้ = "ยังไม่ได้เริ่ม" · นับครบแล้วป้ายหายเอง
+// ถามฐานข้อมูลไม่เกินทุก 10 นาทีต่อแท็บ (หน้าตรวจนับล้างให้ทุกครั้งที่บันทึก) · กด ✕ = ไม่เตือนจนถึงพรุ่งนี้
+async function showDailyCountAlert(role, pagePermissions, currentPage) {
+    try {
+        if (currentPage === 'stock_count.html' || currentPage === 'login.html') return;   // หน้าตรวจนับมีแถบความคืบหน้าของตัวเองแล้ว
+        const subscribed = pagePermissions.some(p => p.page_key === 'notify_daily_count' && p.can_access === true);
+        if (role !== 'Ceo' && !subscribed) return;   // CEO ไม่ได้โหลดรายการสิทธิ์ → ให้ฐานข้อมูลตัดสิน
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+        const DISMISS = 'ccga.dailyCountAlert.dismissed', CACHE = 'ccga.dailyCountAlert.cache';
+        try { if (localStorage.getItem(DISMISS) === today) return; } catch (e) {}
+        let res = null;
+        try {
+            const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
+            if (c && c.day === today && Date.now() - c.t < 10 * 60 * 1000) res = c.res;
+        } catch (e) {}
+        if (!res) {
+            const { data, error } = await supabaseClient.rpc('rpc_daily_count_alert');
+            if (error) return;   // ยังไม่ได้ติดตั้งฝั่งฐานข้อมูล หรือเน็ตหลุด → เงียบไว้
+            res = data || {};
+            try { sessionStorage.setItem(CACHE, JSON.stringify({ day: today, t: Date.now(), res: res })); } catch (e) {}
+        }
+        if (!res || res.show !== true) return;
+        document.getElementById('daily-count-alert')?.remove();
+        const canOpen = role === 'Ceo' || pagePermissions.some(p => p.page_key === 'stock_count.html' && p.can_access === true);
+        const bar = document.createElement('div');
+        bar.id = 'daily-count-alert';
+        bar.setAttribute('role', 'status');
+        bar.style.cssText = 'box-sizing:border-box;pointer-events:auto;'
+            + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;padding:10px 14px;border-radius:14px;'
+            + 'background:#4338ca;color:#fff;font-family:Kanit,sans-serif;font-size:.92rem;line-height:1.45;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.35);';
+        const total = Number(res.total) || 0, done = Number(res.done) || 0;
+        bar.innerHTML = '<span>📅 ' + (res.started
+                ? '<b>นับรายวันยังไม่ครบ</b> — นับแล้ว ' + done.toLocaleString('th-TH') + ' / ' + total.toLocaleString('th-TH') + ' รายการ'
+                : '<b>วันนี้ยังไม่ได้เริ่มนับรายวัน</b>') + '</span>'
+            + (canOpen ? '<a href="stock_count.html" style="background:#fff;color:#4338ca;font-weight:700;padding:5px 12px;border-radius:9px;text-decoration:none;">📋 ไปนับ</a>'
+                       : '<span style="opacity:.9;">(บอกคนนับ)</span>')
+            + '<button type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:9px;padding:4px 10px;cursor:pointer;font:inherit;">✕ วันนี้ไม่ต้องเตือน</button>';
+        bar.querySelector('button').addEventListener('click', () => {
+            try { localStorage.setItem(DISMISS, today); } catch (e) {}
+            bar.remove();
+        });
+        alertHost().appendChild(bar);
+    } catch (e) {
+        console.warn('daily count alert:', e);
+    }
 }
 
 // ─── 🔔 ป้ายเตือน "วันนี้งานน้อย ควรตัดกระจกส่วนเกิน" ───

@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261119-1"></script>
+    <script src="auth.js?v=20261130-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -668,7 +668,7 @@
     // ตัวเลือก/ตัดสินอยู่ในฐานข้อมูล (rpc_daily_count_today / rpc_daily_count_submit) — ทุกเครื่องเห็นชุดเดียวกัน
     const DAILY_N = 15;
     const COUNTER_KEY = 'ccga_daily_counter';
-    let dcItems = [], dcDate = null, allLoaded = false;
+    let dcItems = [], dcDate = null, allLoaded = false, weekSeq = 0;
 
     function bkkDate(offsetDays) {   // วันที่เวลาไทย YYYY-MM-DD
         return new Date(Date.now() + (offsetDays || 0) * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
@@ -794,6 +794,7 @@
                 Object.assign(it, { status: 'done', system_qty: data.system_qty, counted_qty: data.counted_qty,
                                     first_qty: data.first_qty, counted_by: counter || '' });
                 toast(data.diff === 0 ? '✅ ตรงกับระบบ บันทึกแล้ว' : '✅ ปรับยอดแล้ว ต่าง ' + signed(data.diff));
+                try { sessionStorage.removeItem('ccga.dailyCountAlert.cache'); } catch (e) { /* ป้ายเตือนจะถามใหม่เอง */ }
                 loadKpis();
                 loadHistory();
                 loadDailyWeek();
@@ -816,31 +817,39 @@
     // ── สรุป 7 วัน: นับครบไหม · ยอดในระบบตรงกี่ % ──
     async function loadDailyWeek() {
         const box = document.getElementById('dcWeek');
+        const my = ++weekSeq;   // โหลดซ้อนกัน → ใช้ผลของครั้งล่าสุดเท่านั้น
         const { data, error } = await db.from('stock_daily_count')
-            .select('count_date, counted_at, first_qty, system_qty, counted_qty')
+            .select('count_date, counted_at, first_qty, system_qty, counted_qty, counter_name, counted_by')
             .gte('count_date', bkkDate(-6))
             .order('count_date', { ascending: false })
             .limit(1000);
+        if (my !== weekSeq) return;
         if (error) { box.innerHTML = '<div class="empty">โหลดสรุปไม่สำเร็จ</div>'; return; }
-        if (!data || !data.length) { box.innerHTML = '<div class="empty">ยังไม่มีข้อมูล</div>'; return; }
-        const days = {}, order = [];
+        const days = {};
         let done = 0, ok = 0, off = 0, recount = 0;
-        data.forEach(r => {
-            if (!days[r.count_date]) { days[r.count_date] = { total: 0, done: 0, ok: 0, off: 0 }; order.push(r.count_date); }
-            const d = days[r.count_date];
+        (data || []).forEach(r => {
+            const d = days[r.count_date] = days[r.count_date] || { total: 0, done: 0, ok: 0, off: 0, who: new Set() };
             d.total++;
             if (!r.counted_at) return;
             d.done++; done++;
+            d.who.add(r.counter_name || String(r.counted_by || '').split('@')[0]);
             if (r.first_qty != null) recount++;
             if (r.counted_qty === r.system_qty) { d.ok++; ok++; } else { d.off++; off++; }
         });
+        // ครบ 7 วัน (วันนี้ → 6 วันก่อน) — วันที่ไม่มีใครเปิดนับก็ขึ้นให้เห็น
+        const order = [0, -1, -2, -3, -4, -5, -6].map(bkkDate);
         box.innerHTML = '<div class="week-sum">นับแล้ว <b>' + done + '</b> รายการ'
             + (done ? ' · ยอดในระบบตรง <b>' + Math.round(ok * 100 / done) + '%</b> · ปรับยอด <b>' + off + '</b> รายการ'
                     + (recount ? ' · ต้องนับซ้ำ <b>' + recount + '</b> ครั้ง' : '') : '') + '</div>'
             + '<div class="week-row h"><span>วันที่</span><span>นับแล้ว</span><span>ยอดตรง</span><span>ปรับยอด</span></div>'
             + order.map(k => {
                 const d = days[k];
-                return '<div class="week-row"><span>' + esc(thDate(k)) + '</span>'
+                const label = '<span>' + esc(thDate(k));
+                if (!d) return '<div class="week-row" style="opacity:.7">' + label + '</span>'
+                    + '<span style="grid-column:span 3;color:#d97706">ไม่มีใครเปิดนับ</span></div>';
+                const who = [...d.who].filter(Boolean).join(', ');
+                return '<div class="week-row">' + label
+                    + (who ? '<br><small style="color:var(--muted-strong,#64748b)">👤 ' + esc(who) + '</small>' : '') + '</span>'
                     + '<span>' + d.done + ' / ' + d.total + (d.done === d.total ? ' ✅' : '') + '</span>'
                     + '<span style="color:#16a34a">' + d.ok + '</span>'
                     + '<span style="color:' + (d.off ? '#dc2626' : 'inherit') + '">' + d.off + '</span></div>';
@@ -881,6 +890,8 @@
     }
 
     function initDaily() {
+        // เปิดหน้านี้แล้ว = รายการวันนี้ถูกสร้าง → ให้ป้ายเตือนหน้าอื่นถามตัวเลขใหม่
+        try { sessionStorage.removeItem('ccga.dailyCountAlert.cache'); } catch (e) { /* ไม่เป็นไร */ }
         const counterEl = document.getElementById('dcCounter');
         try { counterEl.value = localStorage.getItem(COUNTER_KEY) || ''; } catch (e) { /* เครื่องไม่ให้จำ — ไม่เป็นไร */ }
         counterEl.addEventListener('change', () => {
