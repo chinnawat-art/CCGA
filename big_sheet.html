@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ตัดแผ่นใหญ่ 96×72 | Big Sheet</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261201-2"></script>
+    <script src="glass-recut-engine.js?v=20261113-1"></script>
+    <script src="big-sheet-engine.js?v=20261201-1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:1040px; margin:0 auto; padding:16px 14px 120px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 8px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.55; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:14px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+               border-radius:14px; padding:11px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.4rem; line-height:1.25; color:#2563eb; }
+        .kpi span { font-size:.74rem; color: var(--muted-strong,#64748b); }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+                border-radius:15px; padding:14px; margin-bottom:12px; }
+        .tabs { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+        .tab { padding:9px 16px; border-radius:11px; border:1px solid var(--border-strong,#cbd5e1); cursor:pointer;
+               font:600 .92rem 'Kanit',sans-serif; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .tab.on { background:#2563eb; border-color:#2563eb; color:#fff; }
+        .tab .n { display:inline-block; min-width:20px; padding:0 6px; margin-left:4px; border-radius:99px;
+                  background:rgba(100,116,139,.18); font-size:.78rem; }
+        .tab.on .n { background:rgba(255,255,255,.25); }
+        .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 0; align-items:center; }
+        .toolbar select, .toolbar input, .inp { font-family:inherit; font-size:.92rem; padding:8px 10px;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:10px;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .btn { padding:7px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer;
+               font:600 .85rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background: linear-gradient(135deg,#3b82f6,#2563eb); color:#fff; border:0; padding:10px 16px; font-size:.95rem; }
+        .btn-ok { background:#16a34a; color:#fff; border:0; }
+        .btn-bad { color:#dc2626; border-color:#fca5a5; }
+        .btn-sm { padding:4px 9px; font-size:.78rem; }
+        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.5; }
+        .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.78rem; font-weight:700;
+                background: rgba(37,99,235,.14); color:#2563eb; }
+        .pill.grn { background: rgba(22,163,74,.14); color:#16a34a; }
+        .pill.amb { background: rgba(217,119,6,.15); color:#d97706; }
+        .pill.red { background: rgba(220,38,38,.13); color:#dc2626; }
+        .pill.gry { background: rgba(100,116,139,.15); color: var(--muted-strong,#64748b); }
+        .pill.org { background: rgba(234,88,12,.14); color:#ea580c; }
+        .empty { text-align:center; padding:20px 12px; color: var(--muted-strong,#64748b); }
+        .warn { color:#dc2626; font-size:.86rem; font-weight:600; }
+        .colors { display:flex; gap:8px; flex-wrap:wrap; }
+        .cbtn { flex:1 1 150px; text-align:left; padding:10px 12px; border-radius:12px; cursor:pointer;
+                border:2px solid var(--border-strong,#cbd5e1); background: var(--surface,#fff); color: var(--text-main,#0f172a);
+                font:600 1rem 'Kanit',sans-serif; }
+        .cbtn small { display:block; font-weight:400; font-size:.78rem; color: var(--muted-strong,#64748b); }
+        .cbtn.on { border-color:#2563eb; background: rgba(37,99,235,.08); }
+        .row { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px dashed var(--border-strong,#e2e8f0); flex-wrap:wrap; }
+        .row:last-child { border-bottom:0; }
+        .row.off { opacity:.5; }
+        .row .chk { width:22px; height:22px; accent-color:#ea580c; flex:0 0 auto; }
+        .row .grow { flex:1 1 200px; min-width:0; }
+        .row .size { font-weight:700; font-size:1.02rem; }
+        .num { width:74px; font:700 .95rem 'Kanit',sans-serif; text-align:center; padding:6px;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:9px;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .num.w { width:84px; }
+        .txt { flex:1 1 160px; min-width:120px; font:500 .9rem 'Kanit',sans-serif; padding:6px 9px;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:9px;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .letter { display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:26px; padding:0 5px;
+                  border-radius:8px; background:#ea580c; color:#fff; font-weight:700; font-size:.9rem; }
+        details.set summary, details.sk summary { cursor:pointer; font-weight:600; }
+        .set-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:8px 14px; margin-top:10px; }
+        .set-grid label { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.88rem; }
+        .res-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin:6px 0 12px; }
+        .res-kpis div { border-radius:12px; padding:8px; background: rgba(37,99,235,.06); text-align:center; }
+        .res-kpis b { display:block; font-size:1.25rem; line-height:1.3; }
+        .res-kpis span { font-size:.74rem; color: var(--muted-strong,#64748b); }
+        .lay { border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:10px; margin-bottom:10px; }
+        .lay-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-weight:600; }
+        .lay svg { display:block; width:100%; height:auto; }
+        .legend { display:flex; gap:12px; flex-wrap:wrap; font-size:.8rem; margin:0 0 10px; }
+        .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:-1px; }
+        .tbl { overflow-x:auto; }
+        table.t { width:100%; border-collapse:collapse; font-size:.86rem; }
+        table.t th, table.t td { padding:6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:right; white-space:nowrap; }
+        table.t th { font-weight:600; color: var(--muted-strong,#64748b); font-size:.78rem; }
+        table.t th:first-child, table.t td:first-child { text-align:left; }
+        .bar { position:fixed; left:0; right:0; bottom:0; z-index:50; background: var(--surface,#fff);
+               border-top:1px solid var(--border-strong,#e2e8f0); box-shadow:0 -8px 24px rgba(0,0,0,.08);
+               padding:10px 14px; display:none; }
+        .bar-in { max-width:1040px; margin:0 auto; display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+        .job { border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:12px; margin-bottom:12px; }
+        .job-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; }
+        .job-no { font-size:1.1rem; font-weight:700; }
+        .job-actions { display:flex; gap:6px; flex-wrap:wrap; }
+        .job ul { margin:6px 0 0; padding-left:18px; font-size:.88rem; }
+        .done-form { margin-top:10px; border:2px solid #16a34a; border-radius:12px; padding:10px; background: rgba(22,163,74,.05); }
+        .done-form h3 { font-size:.95rem; margin:10px 0 4px; }
+        .done-form .area.bad { color:#dc2626; font-weight:700; }
+        .toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%);
+                background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
+                max-width:calc(100vw - 32px); text-align:center; white-space:pre-line; }
+        #printArea { display:none; }
+        @media print {
+            @page { size: A4; margin: 9mm; }
+            body { background:#fff !important; color:#000 !important; }
+            .shell, .bar, .toast, #user-display-area, nav, header, .navbar, .menu-btn, .theme-toggle-button { display:none !important; }
+            #printArea { display:block !important; font-family:'Kanit',sans-serif; color:#000; }
+            #printArea h1 { font-size:17pt; margin:0 0 1mm; }
+            #printArea .pm { font-size:10pt; margin:0 0 3mm; }
+            #printArea .pl { border:1px solid #000; border-radius:2mm; padding:2.5mm; margin-bottom:3mm; page-break-inside:avoid; }
+            #printArea .pl svg { width:186mm; height:auto; display:block; }
+            #printArea .plh { font-size:12pt; font-weight:700; margin-bottom:1.5mm; }
+            #printArea table { border-collapse:collapse; font-size:10.5pt; margin:2mm 0 3mm; width:100%; }
+            #printArea td, #printArea th { border:1px solid #000; padding:1mm 2mm; text-align:left; }
+            #printArea .sign { display:flex; gap:16mm; margin-top:8mm; font-size:11pt; }
+        }
+        @media (max-width:560px) {
+            .res-kpis { grid-template-columns:1fr 1fr; }
+            table.t { font-size:.8rem; }
+            table.t th, table.t td { padding:5px 3px; }
+            .num { width:64px; }
+            .num.w { width:72px; }
+        }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="stock_management.html" class="back">← กลับหน้าจัดการสต็อก</a>
+        <h1>📐 ตัดแผ่นใหญ่ 96×72</h1>
+        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (243.8×182.9 ซม.) แล้วเติมที่ว่างด้วยขนาดในสต็อกที่ใกล้หมด (สีเดียวกัน)<br>
+            ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ขนาดสต็อกเพิ่ม · ชิ้นลูกค้าจดว่าตัดแล้ว · ที่เหลือคือเศษทิ้ง</p>
+
+        <div id="user-display-area"></div>
+
+        <div class="kpis" id="kpis"></div>
+
+        <div class="tabs">
+            <button type="button" class="tab on" data-tab="plan">✂️ จัดผัง</button>
+            <button type="button" class="tab" data-tab="jobs">📋 ใบตัด <span class="n" id="nPending">0</span></button>
+        </div>
+
+        <!-- ───────── แท็บจัดผัง ───────── -->
+        <div id="tabPlan">
+            <div class="card">
+                <h2>1) เลือกสีแผ่นใหญ่</h2>
+                <div class="colors" id="colorBtns"></div>
+                <div id="otherColors"></div>
+            </div>
+
+            <div class="card">
+                <h2>2) ชิ้นลูกค้าจากหน้าขาย <span class="meta">— กระจกที่ขายแล้ว รอตัด</span></h2>
+                <div id="custList"><div class="empty">กำลังโหลด...</div></div>
+                <details class="sk" id="skipBox" style="display:none;margin-top:8px;">
+                    <summary class="meta">🙈 ซ่อนไว้ <span id="skipN">0</span> รายการ (ไม่ต้องตัดจากแผ่นใหญ่)</summary>
+                    <div id="skipList"></div>
+                </details>
+            </div>
+
+            <div class="card">
+                <h2>3) ชิ้นอื่นที่ต้องตัด</h2>
+                <div class="meta">ชิ้นลูกค้าที่ยังไม่ได้ออกใบขาย (ใส่ชื่อลูกค้า) · หรือขนาดในสต็อกที่ต้องได้แน่ ๆ (เช่น ฝ่ายผลิตรอใช้)</div>
+                <div id="manList"></div>
+                <div class="toolbar"><button type="button" class="btn" id="btnAddMan">➕ ชิ้นลูกค้า (พิมพ์ขนาดเอง)</button></div>
+                <div id="needList" style="margin-top:8px;"></div>
+                <div class="toolbar">
+                    <select id="needSel" style="flex:1 1 260px;min-width:0;"></select>
+                    <input type="number" class="num" id="needQty" min="1" max="500" value="1" inputmode="numeric">
+                    <button type="button" class="btn" id="btnAddNeed">➕ ขนาดที่ต้องได้</button>
+                </div>
+            </div>
+
+            <details class="card set" id="setBox">
+                <summary>⚙️ ตั้งค่าการจัดผัง <span class="meta" id="setSummary"></span></summary>
+                <div class="set-grid">
+                    <label>เติมที่ว่างด้วยขนาดที่ใกล้หมด <input type="checkbox" id="sFill" style="width:22px;height:22px;"></label>
+                    <label>เศษขอบที่ต้องหักทิ้ง กว้างอย่างน้อย (ซม.) <input type="number" class="num" id="sStrip" min="0" max="10" step="0.5"></label>
+                    <label>ตัดขอบแผ่นทิ้งรอบด้าน (ซม.) <input type="number" class="num" id="sTrim" min="0" max="5" step="0.5"></label>
+                    <label>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="50" step="1"></label>
+                </div>
+                <div class="meta" style="margin-top:6px;">เศษขอบ: ถ้าตัดแล้วเหลือขอบบางกว่านี้จะหักไม่ออก (เคยเจอขอบ 4 มม. ในใบ RC-0005) ระบบจะไม่จัดแบบนั้น · ตัดชิดพอดี (เหลือ 0) ได้เสมอ<br>
+                    ระดับ "ใกล้หมด" ใช้เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน (พอใช้ 60 วัน · เก็บไม่เกิน 90 วัน · อย่างน้อย 10 แผ่น)</div>
+            </details>
+
+            <div class="card" id="resBox"><div class="empty">กำลังโหลด...</div></div>
+        </div>
+
+        <!-- ───────── แท็บใบตัด ───────── -->
+        <div id="tabJobs" style="display:none;">
+            <div class="card">
+                <div class="toolbar" style="margin:0 0 10px;">
+                    <select id="fStatus">
+                        <option value="pending">⏳ รอตัด</option>
+                        <option value="done">✅ ตัดเสร็จ</option>
+                        <option value="cancelled">❌ ยกเลิก</option>
+                        <option value="">ทั้งหมด</option>
+                    </select>
+                    <button type="button" class="btn" id="btnReload">🔄 โหลดใหม่</button>
+                </div>
+                <div id="jobList"><div class="empty">กำลังโหลด...</div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="bar" id="bar"><div class="bar-in">
+        <div><b id="barText">-</b><div class="meta" id="barSub"></div></div>
+        <button type="button" class="btn btn-main" id="btnCreate">✂️ สร้างใบตัด</button>
+    </div></div>
+
+    <div id="printArea"></div>
+
+<script>
+    const G = window.GlassRecut, B = window.BigSheet;
+    const SET_KEY = 'ccga.bigSheet.settings';
+    const RECUT_KEY = 'ccga.glassRecut.settings';
+    const COLORS = ['ใส', 'เขียว', 'ชาดำ'];
+    const SET_DEFAULTS = { minStrip: 1, trim: 0, fill: true };
+    let db = null, canAct = false;
+    let items = [], byCode = {}, demand = [], demandErr = '', recutPending = [];
+    let jobs = [], pieces = [], pend = { lines: [], skipped: [] };
+    let stats = [], statBy = {};
+    let color = 'ใส';
+    let cust = {};            // line_id → {on, qty}
+    let manual = [];          // [{w, h, qty, label}]
+    let needs = [];           // [{code, qty}]
+    let excluded = new Set(); // ขนาดที่ไม่เอามาเติม
+    let extraSheets = 0;
+    let result = null, resultErr = '', planTimer = null;
+    let busy = false, loaded = false;
+
+    const $ = id => document.getElementById(id);
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    }
+    function toast(msg, ms) {
+        const t = document.createElement('div');
+        t.className = 'toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), ms || 3400);
+    }
+    function fmtDate(v) {
+        return v ? new Date(v).toLocaleString('th-TH', { hour12:false, day:'2-digit', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '-';
+    }
+    function fmtDay(v) { return v ? new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { day:'numeric', month:'short' }) : '-'; }
+    function num(n) { return Number(n || 0).toLocaleString('th-TH'); }
+    const f2 = B.fmt;
+    function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
+    function settings() {
+        let s = {};
+        try { s = JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { s = {}; }
+        return Object.assign({}, SET_DEFAULTS, s);
+    }
+    function saveSettings(s) { try { localStorage.setItem(SET_KEY, JSON.stringify(s)); } catch (e) {} }
+    function recutSettings() {
+        let s = {};
+        try { s = JSON.parse(localStorage.getItem(RECUT_KEY) || '{}') || {}; } catch (e) { s = {}; }
+        return Object.assign({}, G.DEFAULTS, s);
+    }
+    function isLetter(k) { return /^[A-Z]{1,3}$/.test(k); }
+    function sizeOf(code) { const p = G.parse(code); return p ? G.sizeText(p) : code; }
+    function kindOf(code) { const p = G.parse(code); return p ? p.kind : ''; }
+    function bigItem(c) { return items.find(i => String(i.product_code).startsWith('BIG-กระจก-' + c + '-')); }
+    function reserved(c) { return jobs.filter(j => j.status === 'pending' && j.color === c).reduce((a, j) => a + (Number(j.sheets) || 0), 0); }
+    function avail(c) { const b = bigItem(c); return b ? (Number(b.quantity) || 0) - reserved(c) : 0; }
+    function custLines(c) { return pend.lines.filter(l => l.color === c); }
+    function piecesOf(jobId) { return pieces.filter(p => p.job_id === jobId).sort((a, b) => a.id - b.id); }
+    function daysText(st, add) {
+        if (!st || !(st.daily > 0)) return '-';
+        const d = (st.qty + st.incoming + (add || 0)) / st.daily;
+        return d >= 999 ? '999+' : String(Math.floor(d));
+    }
+
+    // ───────── โหลดข้อมูล ─────────
+    async function fetchAll(build) {
+        const out = [];
+        for (let from = 0; from < 20000; from += 1000) {
+            const { data, error } = await build().range(from, from + 999);
+            if (error) throw error;
+            out.push(...(data || []));
+            if (!data || data.length < 1000) break;
+        }
+        return out;
+    }
+    async function loadItems() {
+        items = await fetchAll(() => db.from('stock_items')
+            .select('id, product_code, product_name, quantity, storage_location')
+            .eq('category', 'glass').order('product_code'));
+        byCode = {};
+        items.forEach(i => { byCode[i.product_code] = i; });
+    }
+    async function loadDemand() {
+        demandErr = '';
+        try { demand = await fetchAll(() => db.rpc('rpc_glass_demand', { p_days: recutSettings().histDays }).order('product_code')); }
+        catch (e) { demand = []; demandErr = e.message || String(e); }
+    }
+    async function loadRecutPending() {
+        const { data, error } = await db.from('glass_recut_jobs').select('lines').eq('status', 'pending').limit(300);
+        recutPending = error ? [] : (data || []);
+    }
+    async function loadJobs() {
+        const { data, error } = await db.from('big_sheet_jobs').select('*').order('created_at', { ascending: false }).limit(200);
+        if (error) throw error;
+        jobs = data || [];
+        pieces = [];
+        const ids = jobs.map(j => j.id);
+        if (ids.length) {
+            const r = await db.from('big_sheet_pieces').select('*').in('job_id', ids).order('id');
+            if (r.error) throw r.error;
+            pieces = r.data || [];
+        }
+    }
+    async function loadPending() {
+        const { data, error } = await db.rpc('rpc_big_sheet_pending');
+        if (error) throw error;
+        pend = { lines: (data && data.lines) || [], skipped: (data && data.skipped) || [] };
+        const keep = {};
+        pend.lines.forEach(l => {
+            const old = cust[l.line_id];
+            const left = Number(l.left) || 0;
+            keep[l.line_id] = old ? { on: old.on, qty: Math.min(Math.max(1, old.qty || left), left) } : { on: true, qty: left };
+        });
+        cust = keep;
+    }
+    function computeStats() {
+        const bigPend = jobs.filter(j => j.status === 'pending').map(j => ({ lines: [{
+            source: j.source, sheets: Number(j.sheets) || 0,
+            outputs: (Array.isArray(j.outputs) ? j.outputs : []).map(o => ({ code: o.code, per_sheet: (Number(o.qty) || 0) / Math.max(1, Number(j.sheets) || 1) }))
+        }] }));
+        stats = G.analyze(items, demand, recutPending.concat(bigPend), recutSettings());
+        statBy = {};
+        stats.forEach(x => { statBy[x.code] = x; });
+    }
+    async function loadAll() {
+        busy = true;
+        try {
+            await Promise.all([loadItems(), loadDemand(), loadRecutPending(), loadJobs(), loadPending()]);
+        } catch (e) {
+            busy = false;
+            $('resBox').innerHTML = '<div class="empty">❌ โหลดข้อมูลไม่สำเร็จ: ' + esc(e.message || e) + '</div>';
+            $('custList').innerHTML = '';
+            return;
+        }
+        busy = false; loaded = true;
+        computeStats();
+        renderAll();
+        runPlan();
+    }
+
+    // ───────── หน้าจัดผัง ─────────
+    function renderKpis() {
+        const custN = pend.lines.filter(l => COLORS.includes(l.color)).reduce((a, l) => a + (Number(l.left) || 0), 0);
+        const pj = jobs.filter(j => j.status === 'pending').length;
+        $('kpis').innerHTML = COLORS.map(c => {
+            const b = bigItem(c), q = b ? Number(b.quantity) || 0 : 0, r = reserved(c);
+            return '<div class="kpi"><b style="color:' + (q - r > 0 ? '#2563eb' : '#dc2626') + '">' + num(q - r) + '</b><span>แผ่นใหญ่' + esc(c) + ' ว่าง' + (r ? ' (จอง ' + r + ')' : '') + '</span></div>';
+        }).join('')
+            + '<div class="kpi"><b style="color:#ea580c">' + num(custN) + '</b><span>ชิ้นลูกค้ารอตัด</span></div>'
+            + '<div class="kpi"><b>' + num(pj) + '</b><span>ใบตัดรอตัด</span></div>';
+        $('nPending').textContent = pj;
+    }
+    function renderColors() {
+        $('colorBtns').innerHTML = COLORS.map(c => {
+            const b = bigItem(c), a = avail(c);
+            const n = custLines(c).reduce((s, l) => s + (Number(l.left) || 0), 0);
+            return '<button type="button" class="cbtn' + (c === color ? ' on' : '') + '" data-color="' + esc(c) + '">กระจก' + esc(c)
+                + '<small>' + (b ? 'ว่าง ' + num(a) + ' แผ่น' : 'ยังไม่มีรหัสแผ่นใหญ่') + (n ? ' · ลูกค้ารอ ' + n + ' ชิ้น' : '') + '</small></button>';
+        }).join('');
+        const others = pend.lines.filter(l => !COLORS.includes(l.color));
+        $('otherColors').innerHTML = others.length
+            ? '<div class="meta" style="margin-top:10px;">กระจกสีที่ไม่มีแผ่นใหญ่ (ตัดที่อื่น แล้วกด 🙈 ซ่อน):</div>' + others.map(l => custRowHtml(l, true)).join('')
+            : '';
+    }
+    function custRowHtml(l, noPick) {
+        const st = cust[l.line_id] || { on: false, qty: 0 }, left = Number(l.left) || 0;
+        return '<div class="row' + (noPick || st.on ? '' : ' off') + '" data-line="' + l.line_id + '">'
+            + (noPick ? '' : '<input type="checkbox" class="chk" data-on ' + (st.on ? 'checked' : '') + '>')
+            + '<div class="grow"><span class="size">' + f2(l.w) + ' × ' + f2(l.h) + ' ซม.</span> <span class="pill gry">' + esc(l.color) + '</span>'
+            + '<div class="meta">' + esc(l.sale_no) + ' · ' + esc(l.customer || '-') + ' · ' + fmtDay(l.sale_date) + (l.seller ? ' · ขายโดย ' + esc(l.seller) : '') + '</div></div>'
+            + (noPick ? '<span class="meta">รอตัด ' + left + ' ชิ้น</span>'
+                : '<label class="meta">ตัด <input type="number" class="num" data-qty min="1" max="' + left + '" value="' + st.qty + '" inputmode="numeric"> / ' + left + ' ชิ้น</label>')
+            + (canAct ? '<button type="button" class="btn btn-sm" data-skip="' + l.line_id + '" title="ไม่ต้องตัดจากแผ่นใหญ่ (เช่น ใช้ขนาดในสต็อกแทน)">🙈 ซ่อน</button>' : '')
+            + '</div>';
+    }
+    function renderCust() {
+        const ls = custLines(color);
+        $('custList').innerHTML = ls.length ? ls.map(l => custRowHtml(l, false)).join('')
+            : '<div class="empty">ไม่มีกระจก' + esc(color) + 'ที่ขายแล้วรอตัด (ขายกระจกตัดในหน้า 🛒 ขายหน้าร้าน แล้วจะขึ้นที่นี่)</div>';
+        const sk = pend.skipped || [];
+        $('skipBox').style.display = sk.length ? '' : 'none';
+        $('skipN').textContent = sk.length;
+        $('skipList').innerHTML = sk.map(l => '<div class="row" data-line="' + l.line_id + '"><div class="grow"><span class="size">' + f2(l.w) + ' × ' + f2(l.h) + '</span> <span class="pill gry">'
+            + esc(l.color) + '</span> × ' + l.qty + '<div class="meta">' + esc(l.sale_no) + ' · ' + esc(l.customer || '-') + '</div></div>'
+            + (canAct ? '<button type="button" class="btn btn-sm" data-unskip="' + l.line_id + '">↩️ เอากลับมารอตัด</button>' : '') + '</div>').join('');
+    }
+    function renderManual() {
+        $('manList').innerHTML = manual.map((m, i) => '<div class="row" data-man="' + i + '">'
+            + '<input type="number" class="num w" data-m="w" min="1" max="999" step="0.1" placeholder="กว้าง" value="' + (m.w || '') + '" inputmode="decimal"> ×'
+            + '<input type="number" class="num w" data-m="h" min="1" max="999" step="0.1" placeholder="สูง" value="' + (m.h || '') + '" inputmode="decimal"> ซม. ×'
+            + '<input type="number" class="num" data-m="qty" min="1" max="500" value="' + (m.qty || 1) + '" inputmode="numeric"> ชิ้น'
+            + '<input type="text" class="txt" data-m="label" maxlength="120" placeholder="ชื่อลูกค้า / หมายเหตุ (ต้องใส่)" value="' + esc(m.label || '') + '">'
+            + '<button type="button" class="btn btn-sm btn-bad" data-mdel="' + i + '">✕</button></div>').join('');
+    }
+    function renderNeeds() {
+        $('needList').innerHTML = needs.map((n, i) => {
+            const st = statBy[n.code];
+            return '<div class="row" data-need="' + i + '"><div class="grow"><span class="pill">ต้องได้</span> <span class="size">' + esc(kindOf(n.code)) + ' ' + esc(sizeOf(n.code)) + '</span>'
+                + '<div class="meta">มี ' + num(st ? st.qty : (byCode[n.code] || {}).quantity) + ' แผ่น' + (st && st.daily > 0 ? ' · พอใช้ ' + daysText(st) + ' วัน' : '') + '</div></div>'
+                + '<input type="number" class="num" data-nqty min="1" max="500" value="' + n.qty + '" inputmode="numeric"> ชิ้น'
+                + '<button type="button" class="btn btn-sm btn-bad" data-ndel="' + i + '">✕</button></div>';
+        }).join('');
+        // ตัวเลือก: ขนาดสีนี้ที่วางในแผ่นได้ · ใกล้หมดขึ้นก่อน
+        const S = B.SHEET;
+        const opts = items.map(i => ({ code: i.product_code, p: G.parse(i.product_code), q: Number(i.quantity) || 0 }))
+            .filter(o => o.p && o.p.color === color && ((o.p.a <= S.a && o.p.b <= S.b) || (o.p.a <= S.b && o.p.b <= S.a)))
+            .sort((a, b) => {
+                const sa = statBy[a.code], sb = statBy[b.code];
+                return ((sb && sb.need) || 0) - ((sa && sa.need) || 0) || a.p.kind.localeCompare(b.p.kind) || a.p.a - b.p.a || a.p.b - b.p.b;
+            });
+        $('needSel').innerHTML = '<option value="">— เลือกขนาดกระจก' + esc(color) + ' —</option>' + opts.map(o => {
+            const st = statBy[o.code];
+            return '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + G.sizeText(o.p)) + ' · มี ' + o.q
+                + (st && st.need > 0 ? ' · ⚠️ ใกล้หมด' : '') + '</option>';
+        }).join('');
+    }
+    function renderSettings() {
+        const s = settings();
+        $('sFill').checked = !!s.fill;
+        $('sStrip').value = s.minStrip;
+        $('sTrim').value = s.trim;
+        $('sExtra').value = extraSheets;
+        $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' : 'ไม่เติม') + ' · เศษขอบ ≥ ' + s.minStrip + ' ซม.' + (s.trim ? ' · ตัดขอบ ' + s.trim + ' ซม.' : '')
+            + (extraSheets ? ' · เปิดเพิ่ม ' + extraSheets + ' แผ่น' : '');
+    }
+    function renderAll() {
+        renderKpis(); renderColors(); renderCust(); renderManual(); renderNeeds(); renderSettings(); renderJobs(); renderBar();
+    }
+
+    // ───────── จัดผัง ─────────
+    function buildInput() {
+        const must = [], meta = [], needQty = {};
+        let li = 0;
+        custLines(color).forEach(l => {
+            const st = cust[l.line_id];
+            if (!st || !st.on || !(st.qty > 0)) return;
+            const L = B.letter(li++);
+            must.push({ key: L, kind: 'c', w: Number(l.w), h: Number(l.h), qty: st.qty, label: L });
+            meta.push({ letter: L, sale_line_id: l.line_id, w: Number(l.w), h: Number(l.h), qty: st.qty, label: l.sale_no + ' ' + (l.customer || '') });
+        });
+        manual.forEach((m, mi) => {
+            if (!(m.w > 0 && m.h > 0 && m.qty > 0)) return;
+            const L = B.letter(li++);
+            must.push({ key: L, kind: 'c', w: m.w, h: m.h, qty: m.qty, label: L });
+            meta.push({ letter: L, sale_line_id: null, man: mi, w: m.w, h: m.h, qty: m.qty, label: (m.label || '').trim() });
+        });
+        needs.forEach(n => { if (n.qty > 0 && G.parse(n.code)) needQty[n.code] = (needQty[n.code] || 0) + n.qty; });
+        Object.keys(needQty).forEach(code => { const p = G.parse(code); must.push({ key: code, kind: 'n', w: p.a, h: p.b, qty: needQty[code], label: G.sizeText(p) }); });
+        const s = settings();
+        const fill = s.fill ? stats.filter(x => x.color === color && x.room > 0 && !excluded.has(x.code))
+            .map(x => ({ key: x.code, w: x.a, h: x.b, cap: Math.max(0, x.room - (needQty[x.code] || 0)), wt: x.need > 0 ? 1 : 0.35 }))
+            .filter(f => f.cap > 0) : [];
+        return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, fill: !!s.fill, extraSheets } };
+    }
+    function schedulePlan() {
+        clearTimeout(planTimer);
+        planTimer = setTimeout(runPlan, 260);
+    }
+    function runPlan() {
+        if (!loaded) return;
+        const inp = buildInput();
+        if (!inp.must.length && !extraSheets) { result = null; resultErr = ''; renderResult(); renderBar(); return; }
+        try {
+            const plan = B.plan({ sheet: B.SHEET, settings: inp.settings, must: inp.must, fill: inp.fill });
+            result = { plan, meta: inp.meta, needQty: inp.needQty, color };
+            resultErr = '';
+        } catch (e) { result = null; resultErr = e.message || String(e); }
+        renderResult(); renderBar();
+    }
+    function labelOf(r) {
+        if (r.kind === 'c') return r.key + '\n' + f2(r.w) + '×' + f2(r.h);
+        return sizeOf(r.key);
+    }
+    function legendHtml() {
+        return '<div class="legend"><span><i style="background:#ea580c"></i>ชิ้นลูกค้า (ตัวอักษร)</span><span><i style="background:#2563eb"></i>ขนาดที่ต้องได้</span>'
+            + '<span><i style="background:#16a34a"></i>เติมเข้าสต็อก</span><span><i style="background:rgba(148,163,184,.5)"></i>เศษทิ้ง</span></div>';
+    }
+    function renderResult() {
+        const box = $('resBox');
+        if (resultErr) { box.innerHTML = '<div class="empty warn">⚠️ ' + esc(resultErr) + '</div>'; return; }
+        if (!result) {
+            box.innerHTML = '<div class="empty">ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด หรือใส่ "เปิดแผ่นเพิ่มเพื่อเติมสต็อก" ใน ⚙️ แล้วระบบจะจัดผังให้'
+                + (demandErr ? '<br><span class="warn">เติมขนาดใกล้หมดใช้ไม่ได้: ' + esc(demandErr) + ' (บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย)</span>' : '') + '</div>';
+            return;
+        }
+        const P = result.plan, n = P.sheets.length, a = avail(result.color);
+        const custPcs = result.meta.reduce((s, m) => s + m.qty, 0);
+        const codes = Object.keys(P.counts).filter(k => !isLetter(k));
+        const stockPcs = codes.reduce((s, c) => s + P.counts[c], 0);
+        let h = '<h2>4) ผังตัด — กระจก' + esc(result.color) + '</h2>'
+            + '<div class="res-kpis">'
+            + '<div><b style="color:' + (n > a ? '#dc2626' : '#2563eb') + '">' + n + '</b><span>ใช้แผ่นใหญ่ (ว่าง ' + num(a) + ')</span></div>'
+            + '<div><b style="color:#ea580c">' + custPcs + '</b><span>ชิ้นลูกค้า</span></div>'
+            + '<div><b style="color:#16a34a">' + stockPcs + '</b><span>ชิ้นเข้าสต็อก</span></div>'
+            + '<div><b>' + pct(P.util) + '</b><span>ใช้เนื้อกระจก</span></div>'
+            + '<div><b style="color:#64748b">' + pct(Math.max(0, 1 - P.util)) + '</b><span>เศษทิ้ง</span></div></div>';
+        if (n > a) h += '<div class="warn" style="margin-bottom:8px;">⚠️ แผ่นใหญ่' + esc(result.color) + 'ว่าง ' + a + ' แผ่น ไม่พอ ' + n + ' แผ่น — ลงยอดแผ่นจริงในหน้า 📦 จัดการสต็อกก่อน (ค้น BIG)</div>';
+        if (demandErr) h += '<div class="warn" style="margin-bottom:8px;">เติมขนาดใกล้หมดใช้ไม่ได้: บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย</div>';
+        h += legendHtml();
+        h += P.layouts.map((l, i) => '<div class="lay"><div class="lay-head"><span>' + (P.layouts.length === n ? 'แผ่นที่ ' + (i + 1) : 'แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น')
+            + '</span><span class="meta">ใช้เนื้อ ' + pct(l.util) + ' · ' + l.rects.length + ' ชิ้น</span></div>'
+            + B.svg(B.SHEET, l.rects, { width: 760, labelOf }) + '</div>').join('');
+        if (result.meta.length) {
+            h += '<h2 style="margin-top:12px;">ชิ้นลูกค้า</h2><div class="tbl"><table class="t"><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (ซม.)</th><th>จำนวน</th></tr>'
+                + result.meta.map(m => '<tr><td><span class="letter">' + m.letter + '</span></td><td style="text-align:left;white-space:normal;">' + esc(m.label || '-')
+                    + (m.sale_line_id ? '' : ' <span class="pill amb">ไม่มีใบขาย</span>') + '</td><td>' + f2(m.w) + '×' + f2(m.h) + '</td><td>' + m.qty + '</td></tr>').join('')
+                + '</table></div>';
+        }
+        if (codes.length) {
+            const rows = codes.map(c => ({ c, st: statBy[c], n: P.counts[c], need: !!result.needQty[c] }))
+                .sort((x, y) => (y.need - x.need) || ((y.st && y.st.need) || 0) - ((x.st && x.st.need) || 0));
+            h += '<h2 style="margin-top:12px;">ชิ้นเข้าสต็อก</h2><div class="tbl"><table class="t"><tr><th>ขนาด</th><th>มีตอนนี้</th><th>ได้เพิ่ม</th><th>หลังตัด</th><th>พอใช้ (วัน)</th><th></th></tr>'
+                + rows.map(r => '<tr><td>' + (r.need ? '<span class="pill">ต้องได้</span> ' : '') + esc(kindOf(r.c)) + ' <b>' + esc(sizeOf(r.c)) + '</b></td>'
+                    + '<td>' + num(r.st ? r.st.qty : (byCode[r.c] || {}).quantity) + '</td><td style="color:#16a34a;font-weight:700;">+' + r.n + '</td>'
+                    + '<td>' + num((r.st ? r.st.qty : 0) + r.n) + '</td><td>' + (r.st ? daysText(r.st, r.n) : '-') + '</td>'
+                    + '<td>' + (r.need ? '' : '<button type="button" class="btn btn-sm" data-excl="' + esc(r.c) + '" title="ไม่เอาขนาดนี้มาเติม">✕ ไม่เอา</button>') + '</td></tr>').join('')
+                + '</table></div>';
+        }
+        if (excluded.size) {
+            h += '<div class="meta" style="margin-top:8px;">ไม่เติม: ' + [...excluded].filter(c => (statBy[c] || {}).color === result.color).map(c => esc(sizeOf(c))
+                + ' <button type="button" class="btn btn-sm" data-incl="' + esc(c) + '">↩️</button>').join(' · ') + '</div>';
+        }
+        box.innerHTML = h;
+    }
+    function renderBar() {
+        const bar = $('bar'), onPlan = $('tabPlan').style.display !== 'none';
+        bar.style.display = onPlan && loaded ? 'block' : 'none';
+        const btn = $('btnCreate');
+        if (!result) {
+            $('barText').textContent = resultErr ? 'จัดผังไม่ได้' : 'ยังไม่มีชิ้นที่จะตัด';
+            $('barSub').textContent = canAct ? '' : 'ดูอย่างเดียว — สร้างใบต้องมีสิทธิ์ "📐 ตัดแผ่นใหญ่"';
+            btn.disabled = true;
+            return;
+        }
+        const P = result.plan, n = P.sheets.length, a = avail(result.color);
+        const custPcs = result.meta.reduce((s, m) => s + m.qty, 0);
+        const stockPcs = Object.keys(P.counts).filter(k => !isLetter(k)).reduce((s, c) => s + P.counts[c], 0);
+        $('barText').textContent = 'กระจก' + result.color + ' ' + n + ' แผ่น · ลูกค้า ' + custPcs + ' ชิ้น · เข้าสต็อก ' + stockPcs + ' ชิ้น';
+        const bad = result.meta.find(m => !m.sale_line_id && !m.label);
+        $('barSub').textContent = !canAct ? 'ดูอย่างเดียว — สร้างใบต้องมีสิทธิ์ "📐 ตัดแผ่นใหญ่"'
+            : n > a ? '⚠️ แผ่นใหญ่ว่าง ' + a + ' แผ่น ไม่พอ'
+            : bad ? '⚠️ ชิ้น ' + bad.letter + ' ยังไม่ได้ใส่ชื่อลูกค้า/หมายเหตุ'
+            : 'ใช้เนื้อกระจก ' + pct(P.util) + ' · ยอดสต็อกเปลี่ยนตอนกดตัดเสร็จ';
+        btn.disabled = !canAct || n > a || !!bad || busy;
+    }
+
+    async function createJob() {
+        if (!result || busy) return;
+        const r = result, P = r.plan, big = bigItem(r.color);
+        if (!big) { toast('ไม่พบรหัสแผ่นใหญ่สี' + r.color); return; }
+        const bad = r.meta.find(m => !m.sale_line_id && !m.label);
+        if (bad) { toast('ชิ้น ' + bad.letter + ' ต้องใส่ชื่อลูกค้า/หมายเหตุ'); return; }
+        const note = prompt('สร้างใบตัดกระจก' + r.color + ' ' + P.sheets.length + ' แผ่น\nหมายเหตุ (ไม่ใส่ก็ได้):', '');
+        if (note === null) return;
+        const rd = v => Math.round(v * 100) / 100;
+        const payload = {
+            color: r.color, source: big.product_code, sheets: P.sheets.length, sheet: B.SHEET,
+            settings: { minStrip: P.settings.minStrip, trim: P.settings.trim },
+            layouts: P.layouts.map(l => ({ count: l.count, util: Math.round(l.util * 1000) / 1000,
+                rects: l.rects.map(x => ({ x: rd(x.x), y: rd(x.y), w: x.w, h: x.h, key: x.key, kind: x.kind })) })),
+            outputs: Object.keys(P.counts).filter(k => !isLetter(k)).map(code => ({ code, qty: P.counts[code], kind: r.needQty[code] ? 'n' : 'f' })),
+            pieces: r.meta.map(m => ({ letter: m.letter, sale_line_id: m.sale_line_id, w: rd(m.w), h: rd(m.h), qty: m.qty, label: m.label })),
+            note: note.trim() || null
+        };
+        busy = true; renderBar();
+        const { data, error } = await db.rpc('rpc_big_sheet_create', { p: payload });
+        busy = false;
+        if (error) { toast('❌ สร้างใบไม่สำเร็จ: ' + error.message, 7000); renderBar(); return; }
+        toast('✅ สร้างใบ ' + data.job_no + ' แล้ว — พิมพ์ใบให้ช่างตัดได้ที่แท็บ 📋 ใบตัด', 5000);
+        manual = []; needs = []; extraSheets = 0;
+        await loadAll();
+        switchTab('jobs');
+    }
+
+    // ───────── ใบตัด ─────────
+    function jobSummary(j) {
+        const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
+        const stockPcs = outs.reduce((a, o) => a + (Number(o.qty) || 0), 0);
+        return { ps, outs, stockPcs, custPcs: ps.reduce((a, p) => a + p.qty, 0) };
+    }
+    function renderJobs() {
+        const f = $('fStatus').value;
+        const list = jobs.filter(j => !f || j.status === f);
+        if (!list.length) { $('jobList').innerHTML = '<div class="empty">ไม่มีใบตัด' + (f === 'pending' ? 'ที่รอตัด' : '') + '</div>'; return; }
+        $('jobList').innerHTML = list.map(j => {
+            const s = jobSummary(j);
+            const st = j.status === 'pending' ? '<span class="pill amb">⏳ รอตัด</span>' : j.status === 'done' ? '<span class="pill grn">✅ ตัดเสร็จ</span>' : '<span class="pill gry">❌ ยกเลิก</span>';
+            let h = '<div class="job" data-job="' + j.id + '"><div class="job-head"><div><span class="job-no">' + esc(j.job_no) + '</span> ' + st
+                + '<div class="meta">กระจก' + esc(j.color) + ' · ' + j.sheets + ' แผ่น · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-')
+                + (j.note ? ' · ' + esc(j.note) : '') + '</div></div><div class="job-actions">'
+                + '<button type="button" class="btn" data-print="' + j.id + '">🖨️ พิมพ์</button>'
+                + '<button type="button" class="btn" data-view="' + j.id + '">👁️ ผัง</button>'
+                + (j.status === 'pending' && canAct ? '<button type="button" class="btn btn-ok" data-done="' + j.id + '">✅ ตัดเสร็จ</button><button type="button" class="btn btn-bad" data-cancel="' + j.id + '">❌ ยกเลิก</button>' : '')
+                + '</div></div>';
+            h += '<ul>';
+            if (s.ps.length) h += '<li>ชิ้นลูกค้า ' + s.custPcs + ' ชิ้น: ' + s.ps.map(p => '<b>' + esc(p.letter) + '</b> ' + f2(p.width_cm) + '×' + f2(p.height_cm) + ' ×' + p.qty
+                + (p.state === 'done' ? ' (ตัดได้ ' + p.qty_cut + ')' : '') + ' <span class="meta">' + esc(p.label || '') + '</span>').join(' · ') + '</li>';
+            if (s.outs.length) h += '<li>เข้าสต็อก ' + s.stockPcs + ' ชิ้น (' + s.outs.length + ' ขนาด)</li>';
+            if (j.status === 'done' && j.done) {
+                const d = j.done, got = (d.outputs || []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
+                h += '<li>ตัดเสร็จ ' + fmtDate(j.done_at) + ' โดย ' + esc(j.done_by || '-') + ' · ใช้ ' + d.sheets_used + ' แผ่น · เข้าสต็อกจริง ' + got + ' ชิ้น</li>';
+            }
+            if (j.status === 'cancelled') h += '<li>ยกเลิก ' + fmtDate(j.cancelled_at) + ' โดย ' + esc(j.cancelled_by || '-') + (j.cancel_reason ? ' · ' + esc(j.cancel_reason) : '') + '</li>';
+            h += '</ul><div class="view-slot"></div><div class="done-slot"></div></div>';
+            return h;
+        }).join('');
+    }
+    function viewJob(id, btn) {
+        const j = jobs.find(x => x.id === id), slot = btn.closest('.job').querySelector('.view-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        slot.innerHTML = '<div style="margin-top:10px;">' + legendHtml() + (j.layouts || []).map((l, i) => '<div class="lay"><div class="lay-head"><span>แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น</span></div>'
+            + B.svg(j.sheet || B.SHEET, l.rects, { width: 760, labelOf }) + '</div>').join('') + '</div>';
+    }
+    function optCodes(j, have) {
+        const S = j.sheet || B.SHEET;
+        return items.map(i => ({ code: i.product_code, p: G.parse(i.product_code) }))
+            .filter(o => o.p && o.p.color === j.color && !have.includes(o.code) && ((o.p.a <= S.a && o.p.b <= S.b) || (o.p.a <= S.b && o.p.b <= S.a)))
+            .sort((a, b) => a.p.kind.localeCompare(b.p.kind) || a.p.a - b.p.a || a.p.b - b.p.b);
+    }
+    function openDone(id, btn) {
+        const j = jobs.find(x => x.id === id), slot = btn.closest('.job').querySelector('.done-slot');
+        if (slot.innerHTML) { slot.innerHTML = ''; return; }
+        const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
+        const big = byCode[j.source];
+        let h = '<div class="done-form" data-dj="' + j.id + '"><b>✅ บันทึกตัดเสร็จ ' + esc(j.job_no) + '</b> <span class="meta">ใส่ตามที่ตัดได้จริง (ชิ้นแตก = ใส่น้อยลง)</span>'
+            + '<div class="row">ใช้แผ่นใหญ่จริง <input type="number" class="num" data-used min="0" max="999" value="' + j.sheets + '" inputmode="numeric"> แผ่น'
+            + '<span class="meta">(ในใบ ' + j.sheets + ' · มีในสต็อก ' + num(big ? big.quantity : 0) + ')</span><span class="meta" data-usedwarn></span></div>';
+        if (ps.length) {
+            h += '<h3>ชิ้นลูกค้า</h3>' + ps.map(p => '<div class="row"><span class="letter">' + esc(p.letter) + '</span><div class="grow"><span class="size">' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</span>'
+                + '<div class="meta">' + esc(p.label || '') + '</div></div>ตัดได้ <input type="number" class="num" data-cut="' + p.id + '" data-w="' + p.width_cm + '" data-h="' + p.height_cm
+                + '" min="0" max="' + p.qty + '" value="' + p.qty + '" inputmode="numeric"> / ' + p.qty + ' ชิ้น</div>').join('')
+                + '<div class="meta">ตัดได้ไม่ครบ (แตก) → ชิ้นที่ขาดกลับไปรอตัดในหน้าจัดผังเอง</div>';
+        }
+        h += '<h3>ชิ้นเข้าสต็อก</h3><div data-outs>' + outs.map(o => outRowHtml(o.code, o.qty, o.qty)).join('') + '</div>'
+            + '<div class="toolbar"><select data-xsel style="flex:1 1 220px;min-width:0;"><option value="">➕ ได้ขนาดอื่นนอกแผน…</option>'
+            + optCodes(j, outs.map(o => o.code)).map(o => '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + G.sizeText(o.p)) + '</option>').join('')
+            + '</select><button type="button" class="btn btn-sm" data-xadd>➕ เพิ่ม</button></div>'
+            + '<div class="row"><span class="area meta" data-area></span></div>'
+            + '<div class="toolbar"><button type="button" class="btn btn-ok" data-save="' + j.id + '">💾 บันทึกตัดเสร็จ</button>'
+            + '<button type="button" class="btn" data-close>ปิด</button></div></div>';
+        slot.innerHTML = h;
+        updateDone(slot.querySelector('.done-form'));
+    }
+    function outRowHtml(code, plan, val) {
+        return '<div class="row" data-out="' + esc(code) + '"><div class="grow">' + esc(kindOf(code)) + ' <b>' + esc(sizeOf(code)) + '</b>'
+            + (plan == null ? ' <span class="pill amb">นอกแผน</span>' : ' <span class="meta">(แผน ' + plan + ')</span>') + '</div>'
+            + 'ได้จริง <input type="number" class="num" data-oq min="0" max="9999" value="' + val + '" inputmode="numeric"> ชิ้น'
+            + (plan == null ? '<button type="button" class="btn btn-sm btn-bad" data-xdel>✕</button>' : '') + '</div>';
+    }
+    function intOf(el) { const n = Number(el.value); return Number.isInteger(n) && n >= 0 ? n : NaN; }
+    function updateDone(form) {
+        const j = jobs.find(x => x.id === Number(form.dataset.dj));
+        const S = j.sheet || B.SHEET;
+        const used = intOf(form.querySelector('[data-used]'));
+        let area = 0;
+        form.querySelectorAll('[data-out]').forEach(r => { const p = G.parse(r.dataset.out), q = intOf(r.querySelector('[data-oq]')); if (p && q > 0) area += q * p.a * p.b; });
+        form.querySelectorAll('[data-cut]').forEach(i => { const q = intOf(i); if (q > 0) area += q * Number(i.dataset.w) * Number(i.dataset.h); });
+        const cap = (used > 0 ? used : 0) * S.a * S.b, el = form.querySelector('[data-area]');
+        const u = cap > 0 ? area / cap : (area > 0 ? 9 : 0);
+        el.textContent = 'ใช้เนื้อกระจก ' + pct(u) + ' ของ ' + (used || 0) + ' แผ่น' + (u > 1.0001 ? ' — เกินแผ่นที่ใช้ ตรวจจำนวนอีกครั้ง' : '');
+        el.classList.toggle('bad', u > 1.0001);
+        const big = byCode[j.source], w = form.querySelector('[data-usedwarn]');
+        w.textContent = big && used > Number(big.quantity) ? '⚠️ แผ่นในสต็อกไม่พอ' : used > j.sheets ? '⚠️ เกินใบ ' + (used - j.sheets) + ' แผ่น' : '';
+        w.style.color = w.textContent ? '#d97706' : '';
+    }
+    async function saveDone(id, btn) {
+        const form = btn.closest('.done-form'), j = jobs.find(x => x.id === id);
+        const used = intOf(form.querySelector('[data-used]'));
+        if (!(used >= 0)) { toast('จำนวนแผ่นต้องเป็นเลขเต็ม 0 ขึ้นไป'); return; }
+        if (used === 0) { toast('ยังไม่ได้ใช้แผ่นไหนเลย — ถ้าไม่ตัดแล้วให้กด ❌ ยกเลิก'); return; }
+        const outputs = [], seen = {};
+        for (const r of form.querySelectorAll('[data-out]')) {
+            const q = intOf(r.querySelector('[data-oq]'));
+            if (!(q >= 0)) { toast('จำนวนชิ้นต้องเป็นเลขเต็ม 0 ขึ้นไป'); return; }
+            if (seen[r.dataset.out]) continue;
+            seen[r.dataset.out] = 1;
+            outputs.push({ code: r.dataset.out, qty: q });
+        }
+        const pcs = [];
+        let short = 0;
+        for (const i of form.querySelectorAll('[data-cut]')) {
+            const q = intOf(i), max = Number(i.max);
+            if (!(q >= 0) || q > max) { toast('จำนวนชิ้นลูกค้าต้องเป็น 0–' + max); return; }
+            short += max - q;
+            pcs.push({ id: Number(i.dataset.cut), qty_cut: q });
+        }
+        if (form.querySelector('[data-area]').classList.contains('bad')) { toast('ชิ้นรวมกันใหญ่กว่าแผ่นที่ใช้ — ตรวจจำนวนอีกครั้ง'); return; }
+        const msgs = [];
+        if (used > j.sheets) msgs.push('ใช้แผ่นเกินใบ ' + (used - j.sheets) + ' แผ่น');
+        if (short) msgs.push('ชิ้นลูกค้าขาด ' + short + ' ชิ้น (จะกลับไปรอตัด)');
+        if (!confirm('บันทึกตัดเสร็จ ' + j.job_no + '?\nแผ่นใหญ่' + j.color + ' −' + used + ' แผ่น · เข้าสต็อก ' + outputs.reduce((a, o) => a + o.qty, 0) + ' ชิ้น'
+            + (msgs.length ? '\n⚠️ ' + msgs.join(' · ') : ''))) return;
+        btn.disabled = true;
+        const { data, error } = await db.rpc('rpc_big_sheet_complete', { p_id: id, p_done: { sheets_used: used, outputs, pieces: pcs } });
+        btn.disabled = false;
+        if (error) { toast('❌ บันทึกไม่สำเร็จ: ' + error.message, 7000); return; }
+        toast('✅ ' + data.job_no + ' ตัดเสร็จ — แผ่นใหญ่ −' + data.sheets + ' · เข้าสต็อก ' + data.pieces + ' ชิ้น · ชิ้นลูกค้า ' + data.customer + ' ชิ้น', 6000);
+        await loadAll();
+    }
+    async function cancelJob(id) {
+        const j = jobs.find(x => x.id === id);
+        const r = prompt('ยกเลิกใบ ' + j.job_no + ' (ชิ้นลูกค้าจะกลับไปรอตัด · ยอดสต็อกไม่เปลี่ยน)\nเหตุผล:', '');
+        if (r === null) return;
+        const { error } = await db.rpc('rpc_big_sheet_cancel', { p_id: id, p_reason: r.trim() || null });
+        if (error) { toast('❌ ยกเลิกไม่สำเร็จ: ' + error.message, 6000); return; }
+        toast('ยกเลิก ' + j.job_no + ' แล้ว');
+        await loadAll();
+    }
+    function printJob(id) {
+        const j = jobs.find(x => x.id === id);
+        if (!j) return;
+        const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
+        const big = byCode[j.source];
+        document.getElementById('printArea').innerHTML = '<h1>📐 ใบตัดกระจกแผ่นใหญ่ ' + esc(j.job_no) + ' — กระจก' + esc(j.color) + '</h1>'
+            + '<div class="pm">เบิกแผ่นใหญ่ 96×72 นิ้ว (243.8×182.9 ซม.) <b>' + j.sheets + ' แผ่น</b>' + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
+            + ' · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-') + (j.note ? ' · ' + esc(j.note) : '')
+            + ' · หน่วย ซม. · ตัดตรงทะลุแผ่นทีละเส้น · ตัวอักษร = ชิ้นลูกค้า</div>'
+            + (j.layouts || []).map((l, i) => '<div class="pl"><div class="plh">แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น</div>'
+                + B.svg(j.sheet || B.SHEET, l.rects, { width: 700, print: true, labelOf, maxFont: 13 }) + '</div>').join('')
+            + (ps.length ? '<table><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (ซม.)</th><th>จำนวน</th><th>ตัดได้</th></tr>'
+                + ps.map(p => '<tr><td><b>' + esc(p.letter) + '</b></td><td>' + esc(p.label || '') + '</td><td>' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</td><td>' + p.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
+                + '</table>' : '')
+            + (outs.length ? '<table><tr><th>เข้าสต็อก (ขนาด)</th><th>จำนวน</th><th>ได้จริง</th></tr>'
+                + outs.map(o => '<tr><td>' + esc(kindOf(o.code)) + ' ' + esc(sizeOf(o.code)) + '</td><td>' + o.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
+                + '</table>' : '')
+            + '<div style="font-size:11pt;">ใช้แผ่นจริง ______ แผ่น · แตก/เสีย ______ ชิ้น</div>'
+            + '<div class="sign"><div>ผู้ตัด ____________________</div><div>ผู้ตรวจ ____________________</div><div>วันที่ ____________</div></div>';
+        setTimeout(() => window.print(), 60);
+    }
+
+    async function skipLine(lineId) {
+        const r = prompt('ไม่ต้องตัดชิ้นนี้จากแผ่นใหญ่ (เช่น ใช้ขนาดในสต็อกแทน / ตัดที่อื่นแล้ว)\nเหตุผล (ไม่ใส่ก็ได้):', '');
+        if (r === null) return;
+        const { error } = await db.rpc('rpc_big_sheet_skip', { p_line_id: lineId, p_reason: r.trim() || null });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('ซ่อนแล้ว — เอากลับมาได้ที่ "🙈 ซ่อนไว้"');
+        await loadAll();
+    }
+    async function unskipLine(lineId) {
+        const { error } = await db.rpc('rpc_big_sheet_unskip', { p_line_id: lineId });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        await loadAll();
+    }
+
+    function switchTab(t) {
+        document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+        $('tabPlan').style.display = t === 'plan' ? '' : 'none';
+        $('tabJobs').style.display = t === 'jobs' ? '' : 'none';
+        if (t === 'jobs') renderJobs();
+        renderBar();
+    }
+
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('resBox').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        const perms = window.auth.pagePermissions || [];
+        canAct = window.auth.role === 'Ceo' || perms.some(p => p.page_key === 'action_big_sheet_cut' && p.can_access === true);
+        if (!canAct) document.querySelector('.sub').insertAdjacentHTML('beforeend', '<br><span class="pill gry">👁️ ดูอย่างเดียว — สร้างใบ/กดตัดเสร็จ ต้องมีสิทธิ์ "📐 ตัดแผ่นใหญ่"</span>');
+        renderSettings();
+        loadAll();
+
+        document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+        $('colorBtns').addEventListener('click', e => {
+            const b = e.target.closest('[data-color]');
+            if (!b || b.dataset.color === color) return;
+            color = b.dataset.color; needs = [];
+            renderColors(); renderCust(); renderNeeds(); runPlan();
+        });
+        const custBox = e => {
+            const row = e.target.closest('[data-line]');
+            if (!row) return;
+            const id = Number(row.dataset.line), st = cust[id];
+            if (e.target.matches('[data-on]') && st) { st.on = e.target.checked; row.classList.toggle('off', !st.on); schedulePlan(); }
+            if (e.target.matches('[data-qty]') && st) {
+                const n = parseInt(e.target.value, 10), max = Number(e.target.max);
+                if (Number.isInteger(n) && n >= 1 && n <= max) { st.qty = n; schedulePlan(); }
+            }
+        };
+        $('custList').addEventListener('change', custBox);
+        $('custList').addEventListener('input', custBox);
+        const skipClick = e => {
+            const s = e.target.closest('[data-skip]');
+            if (s) skipLine(Number(s.dataset.skip));
+            const u = e.target.closest('[data-unskip]');
+            if (u) unskipLine(Number(u.dataset.unskip));
+        };
+        $('custList').addEventListener('click', skipClick);
+        $('otherColors').addEventListener('click', skipClick);
+        $('skipList').addEventListener('click', skipClick);
+
+        $('btnAddMan').addEventListener('click', () => { manual.push({ w: null, h: null, qty: 1, label: '' }); renderManual(); $('manList').lastElementChild.querySelector('[data-m="w"]').focus(); });
+        $('manList').addEventListener('input', e => {
+            const row = e.target.closest('[data-man]');
+            if (!row) return;
+            const m = manual[Number(row.dataset.man)], k = e.target.dataset.m;
+            if (k === 'label') {
+                m.label = e.target.value;
+                // ชื่อไม่เปลี่ยนผัง → แก้ป้ายในผลเดิม ไม่ต้องจัดผังใหม่
+                if (result) result.meta.forEach(x => { if (x.man === Number(row.dataset.man)) x.label = m.label.trim(); });
+                renderResult(); renderBar(); return;
+            }
+            const v = Number(e.target.value);
+            if (k === 'qty') m.qty = Number.isInteger(v) && v > 0 && v <= 500 ? v : 0;
+            else m[k] = v > 0 && v < 1000 ? Math.round(v * 100) / 100 : null;
+            schedulePlan();
+        });
+        $('manList').addEventListener('click', e => {
+            const d = e.target.closest('[data-mdel]');
+            if (!d) return;
+            manual.splice(Number(d.dataset.mdel), 1);
+            renderManual(); runPlan();
+        });
+        $('btnAddNeed').addEventListener('click', () => {
+            const code = $('needSel').value, q = parseInt($('needQty').value, 10);
+            if (!code) { toast('เลือกขนาดก่อน'); return; }
+            if (!(Number.isInteger(q) && q > 0 && q <= 500)) { toast('จำนวน 1–500'); return; }
+            const ex = needs.find(n => n.code === code);
+            if (ex) ex.qty += q; else needs.push({ code, qty: q });
+            excluded.delete(code);
+            renderNeeds(); runPlan();
+        });
+        $('needList').addEventListener('input', e => {
+            const row = e.target.closest('[data-need]');
+            if (!row || !e.target.matches('[data-nqty]')) return;
+            const n = parseInt(e.target.value, 10);
+            needs[Number(row.dataset.need)].qty = Number.isInteger(n) && n > 0 && n <= 500 ? n : 0;
+            schedulePlan();
+        });
+        $('needList').addEventListener('click', e => {
+            const d = e.target.closest('[data-ndel]');
+            if (!d) return;
+            needs.splice(Number(d.dataset.ndel), 1);
+            renderNeeds(); runPlan();
+        });
+        $('setBox').addEventListener('change', () => {
+            const s = settings();
+            s.fill = $('sFill').checked;
+            const ms = Number($('sStrip').value), tr = Number($('sTrim').value), ex = Number($('sExtra').value);
+            if (Number.isFinite(ms) && ms >= 0 && ms <= 10) s.minStrip = ms;
+            if (Number.isFinite(tr) && tr >= 0 && tr <= 5) s.trim = tr;
+            extraSheets = Number.isInteger(ex) && ex >= 0 && ex <= 50 ? ex : 0;
+            saveSettings(s); renderSettings(); runPlan();
+        });
+        $('resBox').addEventListener('click', e => {
+            const x = e.target.closest('[data-excl]');
+            if (x) { excluded.add(x.dataset.excl); runPlan(); }
+            const i = e.target.closest('[data-incl]');
+            if (i) { excluded.delete(i.dataset.incl); runPlan(); }
+        });
+        $('btnCreate').addEventListener('click', createJob);
+        $('fStatus').addEventListener('change', renderJobs);
+        $('btnReload').addEventListener('click', loadAll);
+        const jl = $('jobList');
+        jl.addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.print) printJob(Number(b.dataset.print));
+            if (b.dataset.view) viewJob(Number(b.dataset.view), b);
+            if (b.dataset.done) openDone(Number(b.dataset.done), b);
+            if (b.dataset.cancel) cancelJob(Number(b.dataset.cancel));
+            if (b.dataset.save) saveDone(Number(b.dataset.save), b);
+            if (b.hasAttribute('data-close')) b.closest('.done-slot').innerHTML = '';
+            if (b.hasAttribute('data-xadd')) {
+                const form = b.closest('.done-form'), sel = form.querySelector('[data-xsel]'), code = sel.value;
+                if (!code) { toast('เลือกขนาดก่อน'); return; }
+                if (form.querySelector('[data-out="' + CSS.escape(code) + '"]')) { toast('มีขนาดนี้แล้ว'); return; }
+                form.querySelector('[data-outs]').insertAdjacentHTML('beforeend', outRowHtml(code, null, 1));
+                sel.querySelector('option[value="' + CSS.escape(code) + '"]').remove();
+                sel.value = '';
+                updateDone(form);
+            }
+            if (b.hasAttribute('data-xdel')) { const form = b.closest('.done-form'); b.closest('[data-out]').remove(); updateDone(form); }
+        });
+        const onDone = e => { const form = e.target.closest('.done-form'); if (form) updateDone(form); };
+        jl.addEventListener('input', onDone);
+        jl.addEventListener('change', onDone);
+    });
+</script>
+</body>
+</html>

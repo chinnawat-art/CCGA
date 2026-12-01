@@ -101,6 +101,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['stock_audit.html', 'ตรวจยอดผิดปกติ', '🔎'],
     ['backup_stock.html', 'สต็อกสำรอง', '🗄️'],
     ['glass_recut.html', 'ตัดกระจกส่วนเกิน', '✂️'],
+    ['big_sheet.html', 'ตัดแผ่นใหญ่ 96×72', '📐'],
     ['glass_order.html', 'สั่งกระจก', '🧾'],
     ['alu_order.html', 'สั่งตัดอลูมิเนียม', '🪚'],
     ['sku_manage.html', 'จัดการ SKU', '🏷️'],
