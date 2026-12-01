@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ขายหน้าร้าน / ขายส่ง | Sales</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261201-1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif; background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:1180px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 10px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.86rem; margin:0 0 12px; }
+        .muted { color: var(--muted-strong,#64748b); }
+        .small { font-size:.8rem; }
+        .tabs { display:flex; gap:6px; margin-bottom:14px; background: var(--surface,#fff); padding:6px;
+                border-radius:14px; border:1px solid var(--border-strong,#e2e8f0); overflow-x:auto; }
+        .tab { flex:1 0 auto; padding:10px 12px; border:0; border-radius:10px; cursor:pointer; background:transparent;
+               font:600 .92rem 'Kanit',sans-serif; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .tab.active { background: linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; }
+        .view { display:none; }
+        .view.active { display:block; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .grid2 { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.05fr); gap:12px; align-items:start; }
+        @media (max-width: 860px) { .grid2 { grid-template-columns: minmax(0,1fr); } }
+        .grid2 > div { min-width:0; }
+        input, select, textarea { font-family:inherit; font-size:1rem; padding:10px 12px; border:1.5px solid var(--border-strong,#cbd5e1);
+               border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:0; }
+        input:focus, select:focus, textarea:focus { outline:none; border-color:#6366f1; }
+        .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .row > .grow { flex:1 1 180px; }
+        .btn { padding:10px 16px; border:0; border-radius:11px; cursor:pointer; font:600 .93rem 'Kanit',sans-serif; white-space:nowrap; }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background: linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; }
+        .btn-ok { background:#16a34a; color:#fff; }
+        .btn-blue { background:#2563eb; color:#fff; }
+        .btn-amber { background:#d97706; color:#fff; }
+        .btn-bad { background:#dc2626; color:#fff; }
+        .btn-line { background: var(--surface,#fff); color: var(--text-main,#0f172a); border:1.5px solid var(--border-strong,#cbd5e1); }
+        .btn-sm { padding:6px 10px; font-size:.82rem; border-radius:9px; }
+        .pill { display:inline-block; padding:2px 9px; border-radius:99px; font-size:.76rem; font-weight:700; white-space:nowrap; }
+        .pill.ok { background: rgba(22,163,74,.15); color:#16a34a; }
+        .pill.warn { background: rgba(217,119,6,.15); color:#d97706; }
+        .pill.bad { background: rgba(220,38,38,.14); color:#dc2626; }
+        .pill.blue { background: rgba(37,99,235,.14); color:#2563eb; }
+        .pill.violet { background: rgba(124,58,237,.14); color:#7c3aed; }
+        .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
+        .hint { font-size:.8rem; color: var(--muted-strong,#64748b); margin-top:6px; }
+        .warn-txt { color:#d97706; }
+        .bad-txt { color:#dc2626; }
+
+        /* ลูกค้า */
+        .cust-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        .cust-name { font-weight:700; font-size:1.05rem; }
+        .dd { position:relative; }
+        .dd-list { position:absolute; left:0; right:0; top:100%; z-index:50; background: var(--surface,#fff);
+                   border:1px solid var(--border-strong,#cbd5e1); border-radius:12px; margin-top:4px; max-height:330px; overflow:auto;
+                   box-shadow:0 12px 30px rgba(15,23,42,.18); display:none; }
+        .dd-list.show { display:block; }
+        .dd-item { padding:9px 12px; border-bottom:1px solid var(--border-strong,#e2e8f0); cursor:pointer; }
+        .dd-item:last-child { border-bottom:0; }
+        .dd-item:hover, .dd-item.hi { background: rgba(99,102,241,.09); }
+        .dd-item small { display:block; color: var(--muted-strong,#64748b); font-size:.76rem; }
+
+        /* ผลค้นหาสินค้า */
+        .res { max-height:420px; overflow:auto; margin-top:8px; }
+        .res-item { display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid var(--border-strong,#e2e8f0); cursor:pointer; }
+        .res-item:hover { background: rgba(99,102,241,.06); }
+        .res-item .nm { flex:1 1 auto; min-width:0; }
+        .res-item .nm b { display:block; font-weight:600; }
+        .res-item .nm small { color: var(--muted-strong,#64748b); font-size:.76rem; }
+        .res-item .pr { text-align:right; white-space:nowrap; font-weight:700; }
+        .res-item .pr small { display:block; font-weight:400; font-size:.74rem; color: var(--muted-strong,#64748b); }
+
+        /* ตะกร้า */
+        .cart-line { border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:9px 10px; margin-bottom:7px; }
+        .cl-top { display:flex; gap:8px; justify-content:space-between; align-items:flex-start; }
+        .cl-name { font-weight:600; line-height:1.3; }
+        .cl-name small { display:block; font-weight:400; font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .cl-x { background:transparent; border:0; color:#dc2626; font-size:1.15rem; cursor:pointer; padding:0 4px; }
+        .cl-bot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:7px; }
+        .qty { display:flex; align-items:center; border:1.5px solid var(--border-strong,#cbd5e1); border-radius:10px; overflow:hidden; }
+        .qty button { width:34px; height:36px; border:0; background: rgba(99,102,241,.08); font-size:1.1rem; cursor:pointer; color: var(--text-main,#0f172a); }
+        .qty input { width:58px; border:0; border-radius:0; text-align:center; padding:6px 2px; }
+        .price-in { width:104px; text-align:right; padding:7px 8px; }
+        .cl-amt { margin-left:auto; font-weight:800; font-size:1.05rem; }
+        .totals { margin-top:10px; border-top:2px dashed var(--border-strong,#cbd5e1); padding-top:10px; }
+        .totals .tr { display:flex; justify-content:space-between; padding:2px 0; }
+        .totals .grand { font-size:1.45rem; font-weight:800; color:#4f46e5; margin-top:4px; }
+        .pay-btns { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin-top:12px; }
+        .pay-btns .btn { padding:14px 6px; font-size:1rem; white-space:normal; min-width:0; }
+
+        /* ตาราง/รายการ */
+        .list-row { display:flex; gap:10px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--border-strong,#e2e8f0); flex-wrap:wrap; }
+        .list-row:last-child { border-bottom:0; }
+        .list-row .main { flex:1 1 220px; min-width:0; }
+        .list-row .main b { font-weight:700; }
+        .list-row .main small { display:block; color: var(--muted-strong,#64748b); font-size:.78rem; }
+        .list-row .amt { font-weight:800; white-space:nowrap; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:12px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:11px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.3rem; line-height:1.25; }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        table.t { width:100%; border-collapse:collapse; font-size:.9rem; }
+        table.t th, table.t td { padding:7px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; }
+        table.t td.n, table.t th.n { text-align:right; white-space:nowrap; }
+        .form-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; }
+        .form-grid label { display:flex; flex-direction:column; gap:4px; font-size:.84rem; color: var(--muted-strong,#64748b); }
+        .form-grid label input, .form-grid label select, .form-grid label textarea { color: var(--text-main,#0f172a); }
+
+        /* กล่องลอย */
+        .modal { position:fixed; inset:0; background: rgba(15,23,42,.72); z-index:9000; display:none; align-items:center; justify-content:center; padding:14px; }
+        .modal.show { display:flex; }
+        .modal-box { width:min(640px,100%); max-height:92vh; overflow:auto; background: var(--surface,#fff); border-radius:16px; padding:16px; }
+        .modal-box h2 { margin-bottom:6px; }
+        .big-no { font-size:1.6rem; font-weight:800; color:#16a34a; }
+        #toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:11px 18px;
+                 border-radius:12px; z-index:9999; display:none; max-width:92vw; font-size:.95rem; }
+
+        #scanOverlay { display:none; position:fixed; inset:0; z-index:10050; background:rgba(2,6,23,.88); flex-direction:column; align-items:center; justify-content:center; padding:16px; }
+        #scanOverlay .scan-box { width:min(520px,100%); background: var(--surface,#fff); color: var(--text-main,#0f172a); border-radius:16px; padding:12px; }
+        #scanView { width:100%; min-height:240px; border-radius:12px; overflow:hidden; background:#000; }
+        #scanView video { width:100% !important; height:auto !important; }
+        #scanMsg { font-size:.9rem; margin:10px 2px; text-align:center; }
+
+        #printArea { display:none; }
+        @media print {
+            body > *:not(#printArea) { display:none !important; }
+            #printArea { display:block !important; }
+            @page { margin: 8mm; }
+            #printArea.slip { width:72mm; font-size:11px; }
+            #printArea table { width:100%; border-collapse:collapse; }
+            #printArea th, #printArea td { padding:2px 3px; vertical-align:top; }
+            #printArea .r { text-align:right; }
+            #printArea.a4 { font-size:12.5px; }
+            #printArea.a4 table.lines th, #printArea.a4 table.lines td { border:1px solid #000; padding:4px 6px; }
+        }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <a class="back" href="index.html">← หน้าหลัก</a>
+    <h1>🧾 ขายหน้าร้าน / ขายส่ง</h1>
+    <p class="sub">เลือกลูกค้า → ใส่ของ → รับเงินหรือขายเชื่อ · บันทึกแล้วสต็อกลดทันที · ราคาในระบบยังไม่รวม VAT (บวก 7% ตอนรวมยอด)</p>
+
+    <div class="tabs" id="tabs">
+        <button class="tab active" data-view="pos">🧾 ขาย</button>
+        <button class="tab" data-view="bills">📋 ใบขาย</button>
+        <button class="tab" data-view="cust" data-need="customer">👥 ลูกค้า</button>
+        <button class="tab" data-view="ar" data-need="receive">💰 ลูกหนี้</button>
+        <button class="tab" data-view="report" data-need="all">📊 สรุปยอด</button>
+        <button class="tab" data-view="settings" data-need="price">⚙️ ราคา/ตั้งค่า</button>
+    </div>
+
+    <!-- ===================== ขาย ===================== -->
+    <div class="view active" id="v-pos">
+        <div class="grid2">
+            <div>
+                <div class="card">
+                    <h2>👤 ลูกค้า</h2>
+                    <div class="cust-box" id="custBox"></div>
+                    <div class="dd" style="margin-top:8px">
+                        <input id="custQ" type="text" placeholder="🔍 ค้นชื่อ / เบอร์โทร / รหัสลูกค้า" style="width:100%" autocomplete="off">
+                        <div class="dd-list" id="custList"></div>
+                    </div>
+                    <div class="row" style="margin-top:8px">
+                        <button class="btn btn-line btn-sm" id="btnWalkin" type="button">🚶 ลูกค้าหน้าร้าน (ไม่ระบุชื่อ)</button>
+                        <button class="btn btn-line btn-sm" id="btnNewCust" type="button" data-need="customer">➕ ลูกค้าใหม่</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <h2>📦 เพิ่มของ</h2>
+                    <div class="row">
+                        <input id="itemQ" class="grow" type="text" placeholder="🔍 ค้นชื่อ / รหัสสินค้า (ยิงบาร์โค้ดได้)" autocomplete="off" inputmode="search">
+                        <button class="btn btn-line" id="btnScan" type="button">📷 สแกน</button>
+                    </div>
+                    <div class="res" id="itemRes"><div class="empty small">พิมพ์อย่างน้อย 2 ตัวอักษร</div></div>
+                    <div style="margin-top:12px; border-top:1px dashed var(--border-strong,#cbd5e1); padding-top:12px">
+                        <b>🪟 กระจกตัดตามขนาด</b> <span class="muted small">(คิดราคาเป็น ตร.ฟุต)</span>
+                        <div class="row" style="margin-top:8px">
+                            <select id="gColor"></select>
+                            <input id="gW" type="number" min="1" step="0.1" inputmode="decimal" placeholder="กว้าง ซม." style="width:110px">
+                            <span>×</span>
+                            <input id="gH" type="number" min="1" step="0.1" inputmode="decimal" placeholder="สูง ซม." style="width:110px">
+                            <span>×</span>
+                            <input id="gQ" type="number" min="1" step="1" inputmode="numeric" value="1" style="width:70px" title="จำนวนแผ่น">
+                            <button class="btn btn-blue" id="btnAddGlass" type="button">➕ ใส่</button>
+                        </div>
+                        <div class="hint" id="gHint">ใส่ขนาดเป็นเซนติเมตร</div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <div class="card">
+                    <div class="row" style="justify-content:space-between">
+                        <h2 style="margin:0">🛒 รายการขาย</h2>
+                        <button class="btn btn-line btn-sm" id="btnClear" type="button">🗑️ ล้าง</button>
+                    </div>
+                    <div id="cart" style="margin-top:10px"></div>
+                    <div class="totals" id="totals"></div>
+                    <textarea id="saleNote" rows="2" placeholder="หมายเหตุ (ถ้ามี)" style="width:100%; margin-top:10px"></textarea>
+                    <div class="pay-btns">
+                        <button class="btn btn-ok" id="btnPayCash" type="button">💵 เงินสด</button>
+                        <button class="btn btn-blue" id="btnPayTransfer" type="button">🏦 โอน / QR</button>
+                        <button class="btn btn-amber" id="btnPayCredit" type="button">📒 ขายเชื่อ</button>
+                    </div>
+                    <div class="hint" id="payHint"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================== ใบขาย ===================== -->
+    <div class="view" id="v-bills">
+        <div class="card">
+            <div class="row">
+                <input id="bFrom" type="date"> <span>ถึง</span> <input id="bTo" type="date">
+                <input id="bQ" class="grow" type="text" placeholder="🔍 เลขที่ใบ / ชื่อลูกค้า">
+                <button class="btn btn-main" id="btnBills" type="button">ค้นหา</button>
+            </div>
+            <div class="hint" id="bScope"></div>
+        </div>
+        <div class="card" id="billList"><div class="empty">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- ===================== ลูกค้า ===================== -->
+    <div class="view" id="v-cust">
+        <div class="card">
+            <div class="row">
+                <input id="cQ" class="grow" type="text" placeholder="🔍 ค้นชื่อ / เบอร์ / รหัส">
+                <select id="cTier"><option value="">ทุกระดับ</option></select>
+                <button class="btn btn-main" id="btnCustNew2" type="button">➕ ลูกค้าใหม่</button>
+            </div>
+        </div>
+        <div class="card" id="custTable"><div class="empty">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- ===================== ลูกหนี้ ===================== -->
+    <div class="view" id="v-ar">
+        <div class="kpis" id="arKpis"></div>
+        <div class="card" id="arList"><div class="empty">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- ===================== สรุปยอด ===================== -->
+    <div class="view" id="v-report">
+        <div class="card">
+            <div class="row">
+                <button class="btn btn-line btn-sm" data-range="today" type="button">วันนี้</button>
+                <button class="btn btn-line btn-sm" data-range="yesterday" type="button">เมื่อวาน</button>
+                <button class="btn btn-line btn-sm" data-range="month" type="button">เดือนนี้</button>
+                <button class="btn btn-line btn-sm" data-range="lastmonth" type="button">เดือนก่อน</button>
+                <input id="rFrom" type="date"> <span>ถึง</span> <input id="rTo" type="date">
+                <button class="btn btn-main btn-sm" id="btnReport" type="button">ดู</button>
+            </div>
+        </div>
+        <div id="reportBody"><div class="empty">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- ===================== ตั้งค่า ===================== -->
+    <div class="view" id="v-settings">
+        <div class="card">
+            <h2>🏷️ ระดับราคา (ลดจากราคาหน้าร้าน)</h2>
+            <div class="hint" style="margin-top:-4px; margin-bottom:8px">ร้านกำหนดเองว่าลูกค้าแต่ละคนอยู่ระดับไหน (ในแท็บ 👥 ลูกค้า) · ระดับที่ติ๊ก "ค่าเริ่มต้น" ใช้กับลูกค้าหน้าร้านที่ไม่ระบุชื่อ</div>
+            <div id="tierEdit"></div>
+            <button class="btn btn-line btn-sm" id="btnTierAdd" type="button">➕ เพิ่มระดับ</button>
+        </div>
+        <div class="card">
+            <h2>🪟 ราคากระจกตัดตามขนาด (บาท / ตร.ฟุต · ยังไม่รวม VAT)</h2>
+            <div class="form-grid" id="glassPriceEdit"></div>
+        </div>
+        <div class="card">
+            <h2>🏢 ข้อมูลร้าน (หัวใบส่งของ)</h2>
+            <div class="form-grid">
+                <label>ชื่อร้าน/บริษัท<input id="sName"></label>
+                <label>เลขผู้เสียภาษี<input id="sTax" inputmode="numeric" maxlength="13"></label>
+                <label>สาขา<input id="sBranch" placeholder="สำนักงานใหญ่"></label>
+                <label>โทร<input id="sPhone"></label>
+                <label style="grid-column:1/-1">ที่อยู่<textarea id="sAddr" rows="2"></textarea></label>
+                <label style="grid-column:1/-1">ข้อความท้ายใบ<input id="sNote"></label>
+            </div>
+        </div>
+        <button class="btn btn-main" id="btnSaveSettings" type="button">💾 บันทึกการตั้งค่า</button>
+        <div class="hint">ราคาหน้าร้านของแต่ละสินค้า: ใส่ตอนขายครั้งแรก ระบบจำไว้ให้ · คนที่มีสิทธิ์ "แก้ราคา" เปลี่ยนราคาในช่องราคาตอนขายได้ ระบบจำราคาใหม่</div>
+    </div>
+</div>
+
+<!-- กล่องจ่ายเงิน -->
+<div class="modal" id="payModal">
+    <div class="modal-box">
+        <h2 id="payTitle">💵 รับเงินสด</h2>
+        <div id="payBody"></div>
+        <div class="row" style="margin-top:14px; justify-content:flex-end">
+            <button class="btn btn-line" type="button" data-close>ยกเลิก</button>
+            <button class="btn btn-ok" id="btnConfirmSale" type="button">✅ บันทึกการขาย</button>
+        </div>
+    </div>
+</div>
+
+<!-- ขายสำเร็จ / ดูใบ -->
+<div class="modal" id="billModal">
+    <div class="modal-box" id="billBox"></div>
+</div>
+
+<!-- ลูกค้า -->
+<div class="modal" id="custModal">
+    <div class="modal-box">
+        <h2 id="custTitle">➕ ลูกค้าใหม่</h2>
+        <div class="form-grid">
+            <label>ชื่อลูกค้า / ร้าน *<input id="fName" maxlength="120"></label>
+            <label>เบอร์โทร<input id="fPhone" inputmode="tel" maxlength="30"></label>
+            <label>ระดับราคา<select id="fTier"></select></label>
+            <label>เลขผู้เสียภาษี (ถ้ามี)<input id="fTax" inputmode="numeric" maxlength="13" placeholder="13 หลัก"></label>
+            <label>สาขา<input id="fBranch" placeholder="สำนักงานใหญ่ หรือ เลขสาขา 5 หลัก"></label>
+            <label>เครดิต (วัน) <input id="fDays" type="number" min="0" max="180" value="0"></label>
+            <label>วงเงินเครดิต (บาท · 0 = ไม่จำกัด)<input id="fLimit" type="number" min="0" step="100" value="0"></label>
+            <label style="grid-column:1/-1">ที่อยู่ (ใช้ออกใบกำกับเต็มรูป)<textarea id="fAddr" rows="2"></textarea></label>
+            <label style="grid-column:1/-1">หมายเหตุ<input id="fNote" maxlength="200"></label>
+            <label style="flex-direction:row; align-items:center; gap:8px"><input id="fActive" type="checkbox" checked style="width:auto"> ใช้งานอยู่</label>
+        </div>
+        <div class="hint">เครดิต 0 วัน = จ่ายทันทีเท่านั้น · ใส่เครดิต (เช่น 30 วัน) ถึงจะขายเชื่อได้</div>
+        <div class="row" style="margin-top:14px; justify-content:flex-end">
+            <button class="btn btn-line" type="button" data-close>ยกเลิก</button>
+            <button class="btn btn-main" id="btnCustSave" type="button">💾 บันทึก</button>
+        </div>
+    </div>
+</div>
+
+<!-- รับชำระ -->
+<div class="modal" id="recvModal">
+    <div class="modal-box" id="recvBox"></div>
+</div>
+
+<div id="scanOverlay" role="dialog" aria-modal="true" aria-label="สแกนบาร์โค้ดสินค้า">
+    <div class="scan-box">
+        <div id="scanView"></div>
+        <div id="scanMsg">กำลังเปิดกล้อง...</div>
+        <button id="btnScanClose" class="btn btn-line" type="button" style="width:100%">✕ ปิดกล้อง</button>
+    </div>
+</div>
+
+<div id="toast"></div>
+<div id="printArea"></div>
+
+<script>
+(function () {
+    'use strict';
+    // เจ้าของสั่ง 01/12/2569: ขายหน้าร้าน + ขายส่ง · ระดับราคา = ลด % จากราคาหน้าร้าน · ราคาในระบบยังไม่รวม VAT
+    // ขายเงินสด/โอน + ขายเชื่อ (ลูกหนี้) · พนักงานเห็นใบของตัวเอง CEO/สิทธิ์ "ดูทั้งหมด" เห็นทุกใบ + สรุปยอด
+    // ทุกตัวเลขเงินคิดซ้ำในฐาน (ไม่เชื่อหน้าเว็บ) · ใบจากหน้านี้ = ใบส่งของ/ใบรับเงิน ยังไม่ใช่ใบกำกับภาษี
+    let db = null;
+    let S = { vat_rate: 7, seller: {}, glass_sqft_price: {}, slip_note: '' };
+    let tiers = [];
+    let cust = null;          // ลูกค้าที่เลือก (null = หน้าร้านไม่ระบุชื่อ)
+    let cart = [];            // [{key, kind:'stock'|'glass', item_id, code, name, unit, stock, qty, list_price, has_price, color, w, h}]
+    let payMode = 'cash';
+    let payKey = '';
+    const SQFT_CM2 = 929.0304;
+    const GLASS_COLORS = ['ใส', 'เขียว', 'ชาดำ', 'ฝ้า'];
+    const P = {};             // สิทธิ์
+
+    // ---------- เครื่องมือ ----------
+    const $ = id => document.getElementById(id);
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function r2(n) { n = Number(n) || 0; const s = n < 0 ? -1 : 1; return s * Math.round(parseFloat((Math.abs(n) * 100).toPrecision(12))) / 100; }
+    function baht(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function num(n) { return Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+    function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', ms || 2600); }
+    function bkkDate(off) { return new Date(Date.now() + (off || 0) * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }); }
+    function thDate(d) { if (!d) return '-'; const x = new Date(String(d).length <= 10 ? d + 'T00:00:00+07:00' : d); return x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Asia/Bangkok' }); }
+    function thTime(d) { return d ? new Date(d).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : ''; }
+    function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
+    async function rpc(fn, args) {
+        const { data, error } = await db.rpc(fn, args || {});
+        if (error) throw new Error(errMsg(error));
+        return data;
+    }
+    function openModal(id) { $(id).classList.add('show'); }
+    function closeModal(id) { $(id).classList.remove('show'); }
+    document.addEventListener('click', e => {
+        const c = e.target.closest('[data-close]');
+        if (c) c.closest('.modal').classList.remove('show');
+    });
+
+    // ---------- ราคา (คิดแบบเดียวกับในฐาน) ----------
+    function defaultTier() { return tiers.find(t => t.is_default) || tiers[0] || { id: null, name: 'หน้าร้าน', discount_pct: 0 }; }
+    function curTier() { return (cust && tiers.find(t => t.id === cust.tier_id)) || defaultTier(); }
+    function sqftEach(l) { return r2(l.w * l.h / SQFT_CM2); }
+    function lineCalc(l) {
+        const pct = Number(curTier().discount_pct) || 0;
+        const list = Number(l.list_price) || 0;
+        const unit = r2(list * (100 - pct) / 100);
+        const units = l.kind === 'glass' ? r2(sqftEach(l) * l.qty) : l.qty;
+        return { pct, list, unit, units, gross: r2(list * units), amount: r2(unit * units) };
+    }
+    function totals() {
+        let gross = 0, net = 0;
+        cart.forEach(l => { const c = lineCalc(l); gross += c.gross; net += c.amount; });
+        gross = r2(gross); net = r2(net);
+        const vat = r2(net * (Number(S.vat_rate) || 0) / 100);
+        return { gross, discount: r2(gross - net), net, vat, total: r2(net + vat) };
+    }
+
+    // ---------- ลูกค้า ----------
+    function renderCust() {
+        const t = curTier();
+        const tierPill = '<span class="pill violet">' + esc(t.name) + (Number(t.discount_pct) ? ' −' + num(t.discount_pct) + '%' : '') + '</span>';
+        if (!cust) {
+            $('custBox').innerHTML = '<span class="cust-name">🚶 ลูกค้าหน้าร้าน</span> ' + tierPill + ' <span class="muted small">ไม่ระบุชื่อ · จ่ายทันทีเท่านั้น</span>';
+        } else {
+            const cr = Number(cust.credit_days) > 0
+                ? '<span class="pill blue">เครดิต ' + cust.credit_days + ' วัน' + (Number(cust.credit_limit) ? ' · วงเงิน ' + num(cust.credit_limit) : '') + '</span>'
+                  + (Number(cust.outstanding) ? ' <span class="pill ' + (Number(cust.overdue) ? 'bad' : 'warn') + '">ค้าง ' + baht(cust.outstanding) + (Number(cust.overdue) ? ' (เกินกำหนด ' + baht(cust.overdue) + ')' : '') + '</span>' : '')
+                : '<span class="muted small">จ่ายทันทีเท่านั้น</span>';
+            $('custBox').innerHTML = '<span class="cust-name">' + esc(cust.name) + '</span> <span class="muted small">' + esc(cust.code || '') + (cust.phone ? ' · ' + esc(cust.phone) : '') + '</span> ' + tierPill + ' ' + cr;
+        }
+        renderCart();
+    }
+    let custTimer = null, custSeq = 0;
+    async function searchCust(q, listEl, pick) {
+        const seq = ++custSeq;
+        if (q.trim().length < 1) { listEl.classList.remove('show'); return; }
+        try {
+            const rows = await rpc('rpc_customer_search', { p_q: q.trim(), p_limit: 12 });
+            if (seq !== custSeq) return;
+            listEl.innerHTML = rows.length ? rows.map((c, i) => '<div class="dd-item" data-i="' + i + '"><b>' + esc(c.name) + '</b>'
+                + '<small>' + esc(c.code) + (c.phone ? ' · ' + esc(c.phone) : '') + ' · ' + esc(tierName(c.tier_id))
+                + (Number(c.credit_days) ? ' · เครดิต ' + c.credit_days + ' วัน' : '') + (Number(c.outstanding) ? ' · ค้าง ' + baht(c.outstanding) : '') + '</small></div>').join('')
+                : '<div class="dd-item muted">ไม่พบลูกค้า</div>';
+            listEl.classList.add('show');
+            listEl.onclick = e => { const it = e.target.closest('[data-i]'); if (!it) return; listEl.classList.remove('show'); pick(rows[+it.dataset.i]); };
+        } catch (e) { toast('❌ ' + errMsg(e)); }
+    }
+    function tierName(id) { const t = tiers.find(x => x.id === id); return t ? t.name : '-'; }
+
+    // ---------- ค้นสินค้า ----------
+    let itemTimer = null, itemSeq = 0, lastItems = [];
+    async function searchItems(q, exactAdd) {
+        const seq = ++itemSeq;
+        q = q.trim();
+        if (q.length < 2) { $('itemRes').innerHTML = '<div class="empty small">พิมพ์อย่างน้อย 2 ตัวอักษร</div>'; return; }
+        $('itemRes').innerHTML = '<div class="empty small">กำลังค้น...</div>';
+        try {
+            const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 40 });
+            if (seq !== itemSeq) return;
+            lastItems = rows;
+            if (exactAdd) {
+                const ex = rows.find(r => String(r.product_code).toLowerCase() === q.toLowerCase());
+                if (ex) { addItem(ex); $('itemQ').value = ''; $('itemRes').innerHTML = '<div class="empty small">✅ ใส่ ' + esc(ex.product_name) + ' แล้ว</div>'; return; }
+            }
+            $('itemRes').innerHTML = rows.length ? rows.map((r, i) => '<div class="res-item" data-i="' + i + '">'
+                + '<div class="nm"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code) + ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') + '</small></div>'
+                + '<div class="pr">' + (r.price != null ? '฿' + baht(r.price) + '<small>ต่อ ' + esc(r.unit || 'ชิ้น') + '</small>' : '<span class="pill warn">ยังไม่มีราคา</span>') + '</div></div>').join('')
+                : '<div class="empty small">ไม่พบสินค้า</div>';
+        } catch (e) { $('itemRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    function addItem(r) {
+        const ex = cart.find(l => l.kind === 'stock' && l.item_id === r.id);
+        if (ex) ex.qty += 1;
+        else cart.push({ key: 's' + r.id, kind: 'stock', item_id: r.id, code: r.product_code, name: r.product_name, unit: r.unit || 'ชิ้น',
+                         stock: Number(r.quantity) || 0, qty: 1, list_price: r.price != null ? Number(r.price) : '', has_price: r.price != null, orig_price: r.price });
+        renderCart();
+        toast('➕ ' + r.product_name);
+    }
+    function addGlass() {
+        const color = $('gColor').value, w = Number($('gW').value), h = Number($('gH').value), q = Math.floor(Number($('gQ').value));
+        if (!(w > 0 && h > 0)) { toast('ใส่กว้างและสูงเป็นเซนติเมตร'); return; }
+        if (w > 305 || h > 305) { toast('ขนาดใหญ่เกินแผ่นกระจก (ไม่เกิน 305 ซม.)'); return; }
+        if (!(q >= 1)) { toast('ใส่จำนวนแผ่น'); return; }
+        const price = Number((S.glass_sqft_price || {})[color]) || 0;
+        cart.push({ key: 'g' + Date.now() + Math.random(), kind: 'glass', color, w: r2(w), h: r2(h), qty: q,
+                    name: 'กระจก' + color + ' ' + num(w) + '×' + num(h) + ' ซม.', unit: 'แผ่น', list_price: price || '', has_price: price > 0 });
+        $('gW').value = ''; $('gH').value = ''; $('gQ').value = 1; $('gW').focus();
+        renderCart();
+    }
+    function glassHint() {
+        const w = Number($('gW').value), h = Number($('gH').value), q = Math.max(1, Math.floor(Number($('gQ').value) || 1));
+        const price = Number((S.glass_sqft_price || {})[$('gColor').value]) || 0;
+        if (w > 0 && h > 0) {
+            const sf = r2(w * h / SQFT_CM2);
+            $('gHint').innerHTML = 'แผ่นละ <b>' + num(sf) + ' ตร.ฟุต</b> · รวม ' + num(r2(sf * q)) + ' ตร.ฟุต' + (price ? ' · ราคาหน้าร้าน ฿' + baht(price) + '/ตร.ฟุต' : ' · <span class="warn-txt">ยังไม่ได้ตั้งราคาสีนี้</span>');
+        } else $('gHint').textContent = 'ใส่ขนาดเป็นเซนติเมตร' + (price ? ' · ราคาหน้าร้าน ฿' + baht(price) + '/ตร.ฟุต' : '');
+    }
+
+    // ---------- ตะกร้า ----------
+    function renderCart() {
+        const t = curTier();
+        if (!cart.length) {
+            $('cart').innerHTML = '<div class="empty">ยังไม่มีรายการ · ค้นสินค้าหรือใส่กระจกทางซ้าย</div>';
+        } else {
+            $('cart').innerHTML = cart.map((l, i) => {
+                const c = lineCalc(l);
+                const canEditPrice = !l.has_price || P.price;
+                const over = l.kind === 'stock' && l.qty > l.stock;
+                const sub = l.kind === 'glass'
+                    ? 'แผ่นละ ' + num(sqftEach(l)) + ' ตร.ฟุต · รวม ' + num(c.units) + ' ตร.ฟุต'
+                    : esc(l.code) + ' · ในระบบมี ' + num(l.stock) + ' ' + esc(l.unit) + (over ? ' <span class="bad-txt">· เกินยอดในระบบ</span>' : '');
+                return '<div class="cart-line" data-i="' + i + '">'
+                    + '<div class="cl-top"><div class="cl-name">' + esc(l.name) + '<small>' + sub + '</small></div>'
+                    + '<button class="cl-x" data-act="del" title="ลบ">✕</button></div>'
+                    + '<div class="cl-bot">'
+                    +   '<div class="qty"><button data-act="minus" type="button">−</button><input data-act="qty" type="number" min="1" step="1" inputmode="numeric" value="' + l.qty + '"><button data-act="plus" type="button">+</button></div>'
+                    +   '<span class="muted small">' + (l.kind === 'glass' ? 'แผ่น' : esc(l.unit)) + ' × ฿</span>'
+                    +   '<input class="price-in" data-act="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (l.list_price === '' ? '' : l.list_price) + '"'
+                    +     (canEditPrice ? '' : ' readonly title="ต้องมีสิทธิ์แก้ราคา"') + ' placeholder="ราคา">'
+                    +   '<span class="muted small">/' + (l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit)) + (c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</span>'
+                    +   '<span class="cl-amt">฿' + baht(c.amount) + '</span>'
+                    + '</div>'
+                    + (!l.has_price && l.kind === 'stock' ? '<div class="hint warn-txt">ยังไม่มีราคา — ใส่ราคาหน้าร้าน (ไม่รวม VAT) ระบบจะจำไว้ใช้ครั้งต่อไป</div>' : '')
+                    + (!l.has_price && l.kind === 'glass' ? '<div class="hint warn-txt">ยังไม่ได้ตั้งราคากระจกสีนี้ — ใส่ราคาต่อ ตร.ฟุต</div>' : '')
+                    + '</div>';
+            }).join('');
+        }
+        const T = totals();
+        $('totals').innerHTML =
+              '<div class="tr"><span>รวมราคาหน้าร้าน</span><span>฿' + baht(T.gross) + '</span></div>'
+            + (T.discount ? '<div class="tr"><span>ส่วนลด ' + esc(t.name) + ' ' + num(t.discount_pct) + '%</span><span>−฿' + baht(T.discount) + '</span></div>' : '')
+            + '<div class="tr"><span>ยอดก่อน VAT</span><span>฿' + baht(T.net) + '</span></div>'
+            + '<div class="tr"><span>VAT ' + num(S.vat_rate) + '%</span><span>฿' + baht(T.vat) + '</span></div>'
+            + '<div class="tr grand"><span>ยอดสุทธิ</span><span>฿' + baht(T.total) + '</span></div>';
+        const credit = cust && Number(cust.credit_days) > 0;
+        $('btnPayCredit').disabled = !credit || !P.credit;
+        $('payHint').textContent = !cust ? 'ขายเชื่อได้เฉพาะลูกค้าที่มีชื่อและตั้งเครดิตไว้'
+            : !credit ? 'ลูกค้ารายนี้ยังไม่ได้ตั้งเครดิต — จ่ายทันทีเท่านั้น'
+            : !P.credit ? 'ขายเชื่อต้องมีสิทธิ์ "ขายเชื่อ"' : '';
+    }
+    $('cart') && document.addEventListener('DOMContentLoaded', () => {});
+
+    function cartEvent(e) {
+        const row = e.target.closest('.cart-line'); if (!row) return;
+        const l = cart[+row.dataset.i]; if (!l) return;
+        const act = e.target.dataset.act;
+        if (e.type === 'click') {
+            if (act === 'del') { cart.splice(+row.dataset.i, 1); renderCart(); }
+            else if (act === 'plus') { l.qty += 1; renderCart(); }
+            else if (act === 'minus') { if (l.qty > 1) { l.qty -= 1; renderCart(); } }
+        } else if (e.type === 'change') {
+            if (act === 'qty') { const v = Math.floor(Number(e.target.value)); l.qty = v >= 1 ? v : 1; renderCart(); }
+            else if (act === 'price') { const v = Number(e.target.value); l.list_price = e.target.value === '' ? '' : (v >= 0 ? r2(v) : 0); renderCart(); }
+        }
+    }
+
+    // ---------- จ่ายเงิน ----------
+    function checkCart() {
+        if (!cart.length) return 'ยังไม่มีรายการ';
+        const noPrice = cart.find(l => l.list_price === '' || !(Number(l.list_price) > 0));
+        if (noPrice) return 'ใส่ราคาให้ครบ: ' + noPrice.name;
+        return '';
+    }
+    function openPay(mode) {
+        const bad = checkCart(); if (bad) { toast('⚠️ ' + bad); return; }
+        payMode = mode;
+        payKey = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+        const T = totals();
+        const over = cart.filter(l => l.kind === 'stock' && l.qty > l.stock);
+        const overHtml = over.length ? '<div class="card" style="border-color:#d97706; background:rgba(217,119,6,.07); margin:10px 0 0">⚠️ ขายเกินยอดในระบบ ' + over.length + ' รายการ: '
+            + over.map(l => esc(l.name) + ' (มี ' + num(l.stock) + ' ขาย ' + num(l.qty) + ')').join(', ')
+            + '<div class="hint">บันทึกได้ — ยอดในระบบจะเหลือ 0 และระบบจดไว้ให้ฝ่ายสต๊อกนับใหม่</div></div>' : '';
+        const who = cust ? esc(cust.name) + ' · ' + esc(curTier().name) : 'ลูกค้าหน้าร้าน';
+        let body = '<div class="muted">' + who + ' · ' + cart.length + ' รายการ</div><div class="big-no" style="color:#4f46e5">ยอดสุทธิ ฿' + baht(T.total) + '</div>';
+        if (mode === 'cash') {
+            $('payTitle').textContent = '💵 รับเงินสด';
+            body += '<div class="row" style="margin-top:10px"><label class="grow">รับเงินมา (บาท)<br><input id="cashIn" type="number" min="0" step="1" inputmode="decimal" style="width:100%; font-size:1.3rem"></label></div>'
+                + '<div class="row" style="margin-top:6px">' + [T.total, Math.ceil(T.total / 100) * 100, Math.ceil(T.total / 500) * 500, Math.ceil(T.total / 1000) * 1000]
+                    .filter((v, i, a) => a.indexOf(v) === i).map(v => '<button class="btn btn-line btn-sm" data-cash="' + v + '" type="button">' + baht(v) + '</button>').join('') + '</div>'
+                + '<div id="changeTxt" style="margin-top:8px; font-size:1.2rem; font-weight:700"></div>';
+        } else if (mode === 'transfer') {
+            $('payTitle').textContent = '🏦 โอน / QR';
+            body += '<label style="display:block; margin-top:10px">อ้างอิง (ถ้ามี เช่น 4 ตัวท้ายสลิป)<br><input id="payRef" maxlength="60" style="width:100%"></label>'
+                + '<div class="hint">เช็คว่าเงินเข้าบัญชีบริษัทแล้วก่อนกดบันทึก</div>';
+        } else {
+            $('payTitle').textContent = '📒 ขายเชื่อ';
+            const due = new Date(Date.now() + Number(cust.credit_days) * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+            const after = r2((Number(cust.outstanding) || 0) + T.total);
+            const lim = Number(cust.credit_limit) || 0;
+            body += '<div style="margin-top:8px">ครบกำหนดชำระ <b>' + thDate(due) + '</b> (' + cust.credit_days + ' วัน)</div>'
+                + '<div>ค้างอยู่เดิม ฿' + baht(cust.outstanding) + ' → หลังขายนี้ <b>฿' + baht(after) + '</b>' + (lim ? ' / วงเงิน ฿' + baht(lim) : '') + '</div>'
+                + (lim && after > lim ? '<div class="bad-txt" style="margin-top:6px">❌ เกินวงเงินเครดิต — ' + (P.ceo ? 'CEO บันทึกเกินวงเงินได้' : 'ให้ลูกค้าชำระยอดค้างก่อน หรือให้ CEO ปรับวงเงิน') + '</div>' : '')
+                + (Number(cust.overdue) ? '<div class="warn-txt" style="margin-top:6px">⚠️ มียอดเกินกำหนด ฿' + baht(cust.overdue) + '</div>' : '');
+            if (lim && after > lim && !P.ceo) setTimeout(() => { $('btnConfirmSale').disabled = true; }, 0);
+        }
+        body += overHtml;
+        $('payBody').innerHTML = body;
+        $('btnConfirmSale').disabled = false;
+        openModal('payModal');
+        if (mode === 'cash') {
+            const inp = $('cashIn');
+            const upd = () => { const v = Number(inp.value); $('changeTxt').innerHTML = inp.value === '' ? '' : v + 0.001 < T.total ? '<span class="bad-txt">เงินไม่พอ ขาด ฿' + baht(r2(T.total - v)) + '</span>' : 'เงินทอน <span style="color:#16a34a">฿' + baht(r2(v - T.total)) + '</span>'; };
+            inp.addEventListener('input', upd);
+            $('payBody').addEventListener('click', e => { const b = e.target.closest('[data-cash]'); if (b) { inp.value = b.dataset.cash; upd(); } });
+            setTimeout(() => inp.focus(), 50);
+        }
+    }
+    let saving = false;
+    async function confirmSale() {
+        if (saving) return;
+        const T = totals();
+        let received = null, ref = null;
+        if (payMode === 'cash') {
+            const v = $('cashIn').value;
+            if (v !== '' && Number(v) + 0.001 < T.total) { toast('เงินที่รับมาไม่พอ'); return; }
+            received = v === '' ? null : r2(Number(v));
+        } else if (payMode === 'transfer') ref = ($('payRef').value || '').trim() || null;
+        saving = true; $('btnConfirmSale').disabled = true; $('btnConfirmSale').textContent = 'กำลังบันทึก...';
+        const payload = {
+            client_key: payKey,
+            customer_id: cust ? cust.id : null,
+            pay_type: payMode === 'credit' ? 'credit' : 'cash',
+            method: payMode === 'credit' ? null : payMode,
+            received, ref,
+            expected_total: T.total,
+            note: ($('saleNote').value || '').trim() || null,
+            lines: cart.map(l => l.kind === 'glass'
+                ? { kind: 'glass', color: l.color, w: l.w, h: l.h, qty: l.qty, list_price: Number(l.list_price) }
+                : { kind: 'stock', item_id: l.item_id, qty: l.qty, list_price: Number(l.list_price) })
+        };
+        try {
+            const res = await rpc('rpc_sale_create', { p: payload });
+            closeModal('payModal');
+            cart = []; $('saleNote').value = ''; cust = null; renderCust();
+            showBill(res.id, true);
+            refreshAfterSale();
+        } catch (e) {
+            toast('❌ ' + errMsg(e), 6000);
+        } finally {
+            saving = false; $('btnConfirmSale').disabled = false; $('btnConfirmSale').textContent = '✅ บันทึกการขาย';
+        }
+    }
+    function refreshAfterSale() {
+        if ($('itemQ').value.trim().length >= 2) searchItems($('itemQ').value);
+    }
+
+    // ---------- ดูใบ / พิมพ์ ----------
+    let billCache = null;
+    async function showBill(id, justSaved) {
+        $('billBox').innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        openModal('billModal');
+        try {
+            const b = await rpc('rpc_sale_get', { p_id: id });
+            billCache = b;
+            const received = b.pay_type === 'cash' && b.method === 'cash' && b.received != null ? Number(b.received) : null;
+            const cancelled = b.status === 'cancelled';
+            const payTxt = b.pay_type === 'credit' ? '📒 ขายเชื่อ · ครบกำหนด ' + thDate(b.due_date) : (b.method === 'transfer' ? '🏦 โอน/QR' : '💵 เงินสด') + (b.pay_ref ? ' · อ้างอิง ' + esc(b.pay_ref) : '');
+            const bal = r2(Number(b.total) - Number(b.paid || 0));
+            let h = (justSaved ? '<div class="big-no">✅ บันทึกแล้ว ' + esc(b.sale_no) + '</div>' : '<h2>🧾 ' + esc(b.sale_no) + (cancelled ? ' <span class="pill bad">ยกเลิกแล้ว</span>' : '') + '</h2>')
+                + '<div class="muted small">' + thDate(b.sale_date) + ' ' + thTime(b.created_at) + ' · ' + esc(b.created_by_name || '') + ' · ' + payTxt + '</div>'
+                + '<div style="margin:6px 0"><b>' + esc((b.buyer && b.buyer.name) || 'ลูกค้าหน้าร้าน') + '</b> <span class="pill violet">' + esc(b.tier_name) + (Number(b.tier_pct) ? ' −' + num(b.tier_pct) + '%' : '') + '</span></div>'
+                + '<table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th class="n">ราคา/หน่วย</th><th class="n">จำนวนเงิน</th></tr></thead><tbody>'
+                + b.lines.map(l => '<tr><td>' + esc(l.name) + (l.kind === 'glass' ? '<div class="muted small">' + num(l.sqft_total) + ' ตร.ฟุต</div>' : '') + '</td>'
+                    + '<td class="n">' + num(l.qty) + ' ' + esc(l.unit || '') + '</td><td class="n">' + baht(l.unit_price) + (l.kind === 'glass' ? '/ตร.ฟ.' : '') + '</td><td class="n">' + baht(l.amount) + '</td></tr>').join('')
+                + '</tbody></table>'
+                + '<div class="totals">'
+                + (Number(b.discount) ? '<div class="tr"><span>รวมราคาหน้าร้าน</span><span>' + baht(b.subtotal) + '</span></div><div class="tr"><span>ส่วนลด</span><span>−' + baht(b.discount) + '</span></div>' : '')
+                + '<div class="tr"><span>ยอดก่อน VAT</span><span>' + baht(b.net) + '</span></div><div class="tr"><span>VAT ' + num(b.vat_rate) + '%</span><span>' + baht(b.vat) + '</span></div>'
+                + '<div class="tr grand"><span>ยอดสุทธิ</span><span>฿' + baht(b.total) + '</span></div>'
+                + (b.pay_type === 'credit' ? '<div class="tr"><span>ชำระแล้ว</span><span>' + baht(b.paid) + '</span></div><div class="tr"><b>คงค้าง</b><b>' + baht(bal) + '</b></div>' : '')
+                + (received != null ? '<div class="tr"><span>รับเงินมา</span><span>' + baht(received) + '</span></div><div class="tr"><b>เงินทอน</b><b style="color:#16a34a">' + baht(r2(received - b.total)) + '</b></div>' : '')
+                + '</div>'
+                + (b.note ? '<div class="hint">หมายเหตุ: ' + esc(b.note) + '</div>' : '')
+                + (cancelled ? '<div class="hint bad-txt">ยกเลิกโดย ' + esc(b.cancelled_by_name || '') + ' · ' + esc(b.cancel_reason || '') + '</div>' : '')
+                + (b.warnings && b.warnings.length ? '<div class="hint warn-txt">' + b.warnings.map(esc).join('<br>') + '</div>' : '')
+                + '<div class="row" style="margin-top:14px; justify-content:flex-end">'
+                + (!cancelled && P.cancel ? '<button class="btn btn-bad btn-sm" id="btnCancelBill" type="button">ยกเลิกใบนี้</button>' : '')
+                + '<button class="btn btn-line" id="btnPrintSlip" type="button">🖨️ ใบเล็ก</button>'
+                + '<button class="btn btn-line" id="btnPrintA4" type="button">🖨️ A4</button>'
+                + '<button class="btn btn-main" type="button" data-close>' + (justSaved ? 'เริ่มบิลใหม่' : 'ปิด') + '</button></div>';
+            $('billBox').innerHTML = h;
+            $('btnPrintSlip').onclick = () => printBill(b, 'slip', received);
+            $('btnPrintA4').onclick = () => printBill(b, 'a4', received);
+            if ($('btnCancelBill')) $('btnCancelBill').onclick = () => cancelBill(b);
+        } catch (e) { $('billBox').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div><div class="row" style="justify-content:flex-end"><button class="btn btn-line" data-close>ปิด</button></div>'; }
+    }
+    async function cancelBill(b) {
+        const reason = prompt('ยกเลิกใบ ' + b.sale_no + '\nสต็อกจะคืนตามรายการ · ใส่เหตุผล:');
+        if (reason == null) return;
+        if (!reason.trim()) { toast('ต้องใส่เหตุผล'); return; }
+        try {
+            await rpc('rpc_sale_cancel', { p_id: b.id, p_reason: reason.trim() });
+            toast('ยกเลิก ' + b.sale_no + ' แล้ว · คืนสต็อกแล้ว');
+            showBill(b.id);
+            if ($('v-bills').classList.contains('active')) loadBills();
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+    }
+    function printBill(b, kind, received) {
+        const sel = S.seller || {};
+        const head = '<div style="text-align:center"><b style="font-size:' + (kind === 'slip' ? '13px' : '17px') + '">' + esc(sel.name || '') + '</b><br>'
+            + esc(sel.address || '') + (sel.phone ? '<br>โทร ' + esc(sel.phone) : '') + (sel.tax_id ? '<br>เลขผู้เสียภาษี ' + esc(sel.tax_id) + ' ' + esc(sel.branch || '') : '') + '</div>';
+        const title = '<div style="text-align:center; margin:6px 0"><b>ใบส่งของ / ใบรับเงิน</b>' + (b.status === 'cancelled' ? ' (ยกเลิก)' : '') + '</div>';
+        const buyer = b.buyer || {};
+        const info = '<table><tr><td>เลขที่ ' + esc(b.sale_no) + '</td><td class="r">' + thDate(b.sale_date) + ' ' + thTime(b.created_at) + '</td></tr>'
+            + '<tr><td colspan="2">ลูกค้า: ' + esc(buyer.name || 'ลูกค้าหน้าร้าน') + (buyer.phone ? ' · ' + esc(buyer.phone) : '') + '</td></tr>'
+            + (kind === 'a4' && (buyer.tax_id || buyer.address) ? '<tr><td colspan="2">' + esc(buyer.address || '') + (buyer.tax_id ? ' · เลขผู้เสียภาษี ' + esc(buyer.tax_id) + ' ' + esc(buyer.branch || '') : '') + '</td></tr>' : '')
+            + '</table>';
+        const lines = '<table class="lines" style="margin-top:6px"><thead><tr><th style="text-align:left">รายการ</th><th class="r">จำนวน</th><th class="r">@</th><th class="r">เงิน</th></tr></thead><tbody>'
+            + b.lines.map(l => '<tr><td>' + esc(l.name) + (l.kind === 'glass' ? ' (' + num(l.sqft_total) + ' ตร.ฟ.)' : '') + '</td><td class="r">' + num(l.qty) + '</td><td class="r">' + baht(l.unit_price) + '</td><td class="r">' + baht(l.amount) + '</td></tr>').join('')
+            + '</tbody></table>';
+        const pay = b.pay_type === 'credit' ? 'ขายเชื่อ ครบกำหนด ' + thDate(b.due_date) : (b.method === 'transfer' ? 'โอน/QR' : 'เงินสด');
+        const tot = '<table style="margin-top:6px">'
+            + (Number(b.discount) ? '<tr><td>รวมราคาหน้าร้าน</td><td class="r">' + baht(b.subtotal) + '</td></tr><tr><td>ส่วนลด (' + esc(b.tier_name) + ')</td><td class="r">-' + baht(b.discount) + '</td></tr>' : '')
+            + '<tr><td>ยอดก่อน VAT</td><td class="r">' + baht(b.net) + '</td></tr><tr><td>VAT ' + num(b.vat_rate) + '%</td><td class="r">' + baht(b.vat) + '</td></tr>'
+            + '<tr><td><b>ยอดสุทธิ</b></td><td class="r"><b>' + baht(b.total) + '</b></td></tr>'
+            + (received != null ? '<tr><td>รับเงิน</td><td class="r">' + baht(received) + '</td></tr><tr><td>ทอน</td><td class="r">' + baht(r2(received - b.total)) + '</td></tr>' : '')
+            + '<tr><td colspan="2">ชำระ: ' + pay + ' · ผู้ขาย: ' + esc(b.created_by_name || '') + '</td></tr></table>';
+        const foot = '<div style="text-align:center; margin-top:8px">' + esc(S.slip_note || '') + '<br><span style="font-size:10px">เอกสารนี้ไม่ใช่ใบกำกับภาษี</span></div>'
+            + (kind === 'a4' ? '<table style="margin-top:40px"><tr><td style="text-align:center">.............................<br>ผู้รับของ</td><td style="text-align:center">.............................<br>ผู้ส่งของ</td></tr></table>' : '');
+        const pa = $('printArea');
+        pa.className = kind;
+        pa.innerHTML = head + title + info + lines + tot + foot;
+        window.print();
+    }
+
+    // ---------- ใบขาย ----------
+    async function loadBills() {
+        const from = $('bFrom').value || bkkDate(0), to = $('bTo').value || from;
+        $('billList').innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        $('bScope').textContent = P.all ? 'เห็นใบของทุกคน' : 'เห็นเฉพาะใบที่คุณออก';
+        try {
+            const rows = await rpc('rpc_sales_list', { p_from: from, p_to: to, p_q: ($('bQ').value || '').trim() || null });
+            if (!rows.length) { $('billList').innerHTML = '<div class="empty">ไม่มีใบขายในช่วงนี้</div>'; return; }
+            const ok = rows.filter(r => r.status !== 'cancelled');
+            const sum = r2(ok.reduce((a, r) => a + Number(r.total), 0));
+            $('billList').innerHTML = '<div class="muted small" style="margin-bottom:6px">' + rows.length + ' ใบ · รวม (ไม่นับที่ยกเลิก) ฿' + baht(sum) + '</div>'
+                + rows.map(r => '<div class="list-row" data-id="' + esc(r.id) + '" style="cursor:pointer">'
+                    + '<div class="main"><b>' + esc(r.sale_no) + '</b> ' + (r.status === 'cancelled' ? '<span class="pill bad">ยกเลิก</span>' : r.pay_type === 'credit' ? (Number(r.paid) + 0.001 >= Number(r.total) ? '<span class="pill ok">เชื่อ · จ่ายครบ</span>' : '<span class="pill warn">เชื่อ · ค้าง ' + baht(r2(r.total - r.paid)) + '</span>') : '<span class="pill ' + (r.method === 'transfer' ? 'blue">โอน' : 'ok">เงินสด') + '</span>')
+                    + '<small>' + thDate(r.sale_date) + ' ' + thTime(r.created_at) + ' · ' + esc(r.customer_name || 'ลูกค้าหน้าร้าน') + ' · ' + esc(r.tier_name) + ' · ' + esc(r.created_by_name || '') + '</small></div>'
+                    + '<div class="amt">฿' + baht(r.total) + '</div></div>').join('');
+        } catch (e) { $('billList').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+
+    // ---------- ลูกค้า (ทะเบียน) ----------
+    let editing = null;
+    function fillTierSelects() {
+        const opts = tiers.map(t => '<option value="' + t.id + '">' + esc(t.name) + (Number(t.discount_pct) ? ' (−' + num(t.discount_pct) + '%)' : '') + '</option>').join('');
+        $('fTier').innerHTML = opts;
+        $('cTier').innerHTML = '<option value="">ทุกระดับ</option>' + opts;
+    }
+    function openCust(c) {
+        if (!P.customer) { toast('ต้องมีสิทธิ์ "จัดการลูกค้า"'); return; }
+        editing = c || null;
+        $('custTitle').textContent = c ? '✏️ แก้ลูกค้า ' + (c.code || '') : '➕ ลูกค้าใหม่';
+        $('fName').value = c ? c.name : ($('custQ').value || '').trim();
+        $('fPhone').value = c ? c.phone || '' : '';
+        $('fTier').value = c ? c.tier_id : defaultTier().id;
+        $('fTax').value = c ? c.tax_id || '' : '';
+        $('fBranch').value = c ? c.branch || '' : '';
+        $('fDays').value = c ? c.credit_days || 0 : 0;
+        $('fLimit').value = c ? c.credit_limit || 0 : 0;
+        $('fAddr').value = c ? c.address || '' : '';
+        $('fNote').value = c ? c.note || '' : '';
+        $('fActive').checked = c ? c.active !== false : true;
+        $('fDays').disabled = $('fLimit').disabled = !P.ceo && !P.price;   // เครดิต/วงเงิน = CEO หรือคนตั้งราคา
+        openModal('custModal');
+        setTimeout(() => $('fName').focus(), 50);
+    }
+    async function saveCust() {
+        const name = $('fName').value.trim();
+        if (!name) { toast('ใส่ชื่อลูกค้า'); return; }
+        const tax = $('fTax').value.replace(/\D/g, '');
+        if (tax && tax.length !== 13) { toast('เลขผู้เสียภาษีต้องมี 13 หลัก'); return; }
+        const p = { id: editing ? editing.id : null, name, phone: $('fPhone').value.trim() || null, tier_id: Number($('fTier').value) || null,
+                    tax_id: tax || null, branch: $('fBranch').value.trim() || null, credit_days: Math.max(0, Math.floor(Number($('fDays').value) || 0)),
+                    credit_limit: Math.max(0, Number($('fLimit').value) || 0), address: $('fAddr').value.trim() || null,
+                    note: $('fNote').value.trim() || null, active: $('fActive').checked };
+        $('btnCustSave').disabled = true;
+        try {
+            const res = await rpc('rpc_customer_save', { p });
+            closeModal('custModal');
+            toast('💾 บันทึก ' + res.code + ' แล้ว');
+            if ($('v-pos').classList.contains('active') && (!editing || (cust && cust.id === editing.id))) {
+                const rows = await rpc('rpc_customer_search', { p_q: res.code, p_limit: 1 });
+                if (rows[0]) { cust = rows[0]; $('custQ').value = ''; renderCust(); }
+            }
+            if ($('v-cust').classList.contains('active')) loadCustTable();
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        finally { $('btnCustSave').disabled = false; }
+    }
+    async function loadCustTable() {
+        $('custTable').innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        try {
+            let rows = await rpc('rpc_customer_search', { p_q: ($('cQ').value || '').trim() || '', p_limit: 300, p_include_inactive: true });
+            const tf = Number($('cTier').value) || 0;
+            if (tf) rows = rows.filter(r => r.tier_id === tf);
+            $('custTable').innerHTML = rows.length ? '<div class="muted small" style="margin-bottom:6px">' + rows.length + ' ราย</div>' + rows.map((c, i) => '<div class="list-row" data-i="' + i + '" style="cursor:pointer' + (c.active === false ? '; opacity:.5' : '') + '">'
+                + '<div class="main"><b>' + esc(c.name) + '</b> <span class="pill violet">' + esc(tierName(c.tier_id)) + '</span>' + (c.active === false ? ' <span class="pill bad">ปิดใช้</span>' : '')
+                + '<small>' + esc(c.code) + (c.phone ? ' · ' + esc(c.phone) : '') + (c.tax_id ? ' · ภาษี ' + esc(c.tax_id) : '') + (Number(c.credit_days) ? ' · เครดิต ' + c.credit_days + ' วัน' : ' · เงินสด') + '</small></div>'
+                + (Number(c.outstanding) ? '<div class="amt ' + (Number(c.overdue) ? 'bad-txt' : 'warn-txt') + '">ค้าง ฿' + baht(c.outstanding) + '</div>' : '') + '</div>').join('')
+                : '<div class="empty">ยังไม่มีลูกค้า · กด ➕ ลูกค้าใหม่</div>';
+            $('custTable').onclick = e => { const r = e.target.closest('[data-i]'); if (r) openCust(rows[+r.dataset.i]); };
+        } catch (e) { $('custTable').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+
+    // ---------- ลูกหนี้ ----------
+    async function loadAR() {
+        $('arList').innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        try {
+            const rows = await rpc('rpc_ar_summary', {});
+            const tot = r2(rows.reduce((a, r) => a + Number(r.outstanding), 0)), od = r2(rows.reduce((a, r) => a + Number(r.overdue), 0));
+            $('arKpis').innerHTML = '<div class="kpi"><b>' + rows.length + '</b><span>ลูกค้าที่ค้างจ่าย</span></div>'
+                + '<div class="kpi"><b>฿' + baht(tot) + '</b><span>ยอดค้างรวม</span></div>'
+                + '<div class="kpi"><b class="' + (od ? 'bad-txt' : '') + '">฿' + baht(od) + '</b><span>เกินกำหนด</span></div>';
+            $('arList').innerHTML = rows.length ? rows.map((r, i) => '<div class="list-row" data-i="' + i + '">'
+                + '<div class="main"><b>' + esc(r.name) + '</b><small>' + esc(r.code) + (r.phone ? ' · ' + esc(r.phone) : '') + ' · ' + r.bills + ' ใบ · เก่าสุดครบกำหนด ' + thDate(r.oldest_due)
+                + (Number(r.max_overdue_days) > 0 ? ' · <span class="bad-txt">เกิน ' + r.max_overdue_days + ' วัน</span>' : '') + '</small></div>'
+                + '<div class="amt">฿' + baht(r.outstanding) + (Number(r.overdue) ? '<div class="small bad-txt">เกินกำหนด ฿' + baht(r.overdue) + '</div>' : '') + '</div>'
+                + '<button class="btn btn-ok btn-sm" data-recv="' + i + '" type="button">💰 รับชำระ</button></div>').join('')
+                : '<div class="empty">🎉 ไม่มียอดค้างชำระ</div>';
+            $('arList').onclick = e => { const b = e.target.closest('[data-recv]'); if (b) openRecv(rows[+b.dataset.recv]); };
+        } catch (e) { $('arList').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    async function openRecv(c) {
+        $('recvBox').innerHTML = '<div class="empty">กำลังโหลด...</div>'; openModal('recvModal');
+        try {
+            const bills = await rpc('rpc_ar_open_sales', { p_customer_id: c.customer_id });
+            const recvKey = 'rv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+            $('recvBox').innerHTML = '<h2>💰 รับชำระ — ' + esc(c.name) + '</h2>'
+                + '<div class="muted small">ติ๊กใบที่ลูกค้าจ่าย (เรียงจากเก่าสุด) · แบ่งจ่ายบางส่วนได้</div>'
+                + '<table class="t" style="margin-top:8px"><thead><tr><th></th><th>ใบ</th><th>ครบกำหนด</th><th class="n">ค้าง</th><th class="n">รับครั้งนี้</th></tr></thead><tbody>'
+                + bills.map((b, i) => '<tr><td><input type="checkbox" data-ck="' + i + '" style="width:auto"></td><td>' + esc(b.sale_no) + '<div class="muted small">' + thDate(b.sale_date) + '</div></td>'
+                    + '<td>' + thDate(b.due_date) + (b.overdue_days > 0 ? '<div class="small bad-txt">เกิน ' + b.overdue_days + ' วัน</div>' : '') + '</td>'
+                    + '<td class="n">' + baht(b.balance) + '</td><td class="n"><input data-amt="' + i + '" type="number" min="0" step="0.01" style="width:110px; text-align:right" value=""></td></tr>').join('')
+                + '</tbody></table>'
+                + '<div class="row" style="margin-top:10px"><label>วิธีรับเงิน<br><select id="rvMethod"><option value="transfer">🏦 โอน/QR</option><option value="cash">💵 เงินสด</option><option value="cheque">🧾 เช็ค</option></select></label>'
+                + '<label class="grow">อ้างอิง (เลขเช็ค/สลิป)<br><input id="rvRef" maxlength="60" style="width:100%"></label></div>'
+                + '<div id="rvSum" style="margin-top:8px; font-size:1.2rem; font-weight:800"></div>'
+                + '<div class="row" style="margin-top:12px; justify-content:flex-end"><button class="btn btn-line" data-close>ยกเลิก</button><button class="btn btn-ok" id="btnRecvSave" type="button">✅ บันทึกรับชำระ</button></div>';
+            const sumUp = () => {
+                let s = 0; bills.forEach((b, i) => { s += Number(document.querySelector('[data-amt="' + i + '"]').value) || 0; });
+                $('rvSum').textContent = 'รวมรับครั้งนี้ ฿' + baht(r2(s)); return r2(s);
+            };
+            $('recvBox').addEventListener('change', e => {
+                const ck = e.target.dataset.ck;
+                if (ck != null) { const a = document.querySelector('[data-amt="' + ck + '"]'); a.value = e.target.checked ? bills[+ck].balance : ''; }
+                const am = e.target.dataset.amt;
+                if (am != null) { const v = Number(e.target.value) || 0; if (v > Number(bills[+am].balance)) e.target.value = bills[+am].balance; document.querySelector('[data-ck="' + am + '"]').checked = v > 0; }
+                sumUp();
+            });
+            sumUp();
+            $('btnRecvSave').onclick = async () => {
+                const allocs = bills.map((b, i) => ({ sale_id: b.id, amount: r2(Number(document.querySelector('[data-amt="' + i + '"]').value) || 0) })).filter(a => a.amount > 0);
+                if (!allocs.length) { toast('ติ๊กใบที่รับชำระ'); return; }
+                $('btnRecvSave').disabled = true;
+                try {
+                    const res = await rpc('rpc_payment_receive', { p: { client_key: recvKey, customer_id: c.customer_id, method: $('rvMethod').value, ref: $('rvRef').value.trim() || null, allocs } });
+                    closeModal('recvModal'); toast('✅ รับชำระ ' + res.pay_no + ' ฿' + baht(res.amount)); loadAR();
+                } catch (e) { toast('❌ ' + errMsg(e), 6000); $('btnRecvSave').disabled = false; }
+            };
+        } catch (e) { $('recvBox').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+
+    // ---------- สรุปยอด ----------
+    function setRange(k) {
+        const today = bkkDate(0);
+        const [y, m] = today.split('-').map(Number);
+        const pad = n => String(n).padStart(2, '0');
+        let f = today, t = today;
+        if (k === 'yesterday') f = t = bkkDate(-1);
+        else if (k === 'month') { f = y + '-' + pad(m) + '-01'; }
+        else if (k === 'lastmonth') { const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; f = py + '-' + pad(pm) + '-01'; t = new Date(Date.UTC(py, pm, 0)).toISOString().slice(0, 10); }
+        $('rFrom').value = f; $('rTo').value = t; loadReport();
+    }
+    async function loadReport() {
+        const from = $('rFrom').value || bkkDate(0), to = $('rTo').value || from;
+        $('reportBody').innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        try {
+            const R = await rpc('rpc_sales_report', { p_from: from, p_to: to });
+            const tbl = (rows, cols) => rows.length ? '<table class="t"><thead><tr>' + cols.map(c => '<th' + (c.n ? ' class="n"' : '') + '>' + c.h + '</th>').join('') + '</tr></thead><tbody>'
+                + rows.map(r => '<tr>' + cols.map(c => '<td' + (c.n ? ' class="n"' : '') + '>' + c.f(r) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '<div class="empty small">-</div>';
+            $('reportBody').innerHTML = '<div class="kpis">'
+                + '<div class="kpi"><b>฿' + baht(R.total) + '</b><span>ยอดขายรวม VAT</span></div>'
+                + '<div class="kpi"><b>฿' + baht(R.net) + '</b><span>ก่อน VAT</span></div>'
+                + '<div class="kpi"><b>' + num(R.bills) + '</b><span>ใบ' + (R.cancelled ? ' · ยกเลิก ' + R.cancelled : '') + '</span></div>'
+                + '<div class="kpi"><b>฿' + baht(R.by_method.cash) + '</b><span>💵 เงินสด</span></div>'
+                + '<div class="kpi"><b>฿' + baht(R.by_method.transfer) + '</b><span>🏦 โอน/QR</span></div>'
+                + '<div class="kpi"><b>฿' + baht(R.by_method.credit) + '</b><span>📒 ขายเชื่อ</span></div>'
+                + '<div class="kpi"><b>฿' + baht(R.received) + '</b><span>💰 รับชำระหนี้ (ในช่วงนี้)</span></div>'
+                + '<div class="kpi"><b>' + num(R.glass_sqft) + '</b><span>🪟 กระจกตัดขาย (ตร.ฟุต)</span></div></div>'
+                + '<div class="grid2"><div class="card"><h2>🏷️ แยกตามระดับลูกค้า</h2>' + tbl(R.by_tier, [{ h: 'ระดับ', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div>'
+                + '<div class="card"><h2>🧑‍💼 แยกตามคนขาย</h2>' + tbl(R.by_staff, [{ h: 'คนขาย', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div></div>'
+                + (R.oversold && R.oversold.length ? '<div class="card" style="border-color:#d97706"><h2>⚠️ ขายเกินยอดในระบบ — ควรนับใหม่</h2>' + tbl(R.oversold, [{ h: 'ใบ', f: r => esc(r.sale_no) }, { h: 'รายการ', f: r => esc(r.name) + '<div class="muted small">' + esc(r.code || '') + '</div>' }, { h: 'เกิน', n: 1, f: r => num(r.short_qty) + ' ' + esc(r.unit || '') }]) + '</div>' : '')
+                + '<div class="card"><h2>📦 ขายมากสุด (ก่อน VAT)</h2>' + tbl(R.top_items, [{ h: 'รายการ', f: r => esc(r.name) }, { h: 'จำนวน', n: 1, f: r => num(r.qty) + ' ' + esc(r.unit || '') }, { h: 'ยอด', n: 1, f: r => baht(r.amount) }]) + '</div>';
+        } catch (e) { $('reportBody').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+
+    // ---------- ตั้งค่า ----------
+    function renderSettings() {
+        $('tierEdit').innerHTML = tiers.map((t, i) => '<div class="row" style="margin-bottom:6px" data-ti="' + i + '">'
+            + '<input data-f="name" value="' + esc(t.name) + '" maxlength="40" style="width:180px">'
+            + '<span>ลด</span><input data-f="pct" type="number" min="0" max="90" step="0.5" value="' + num(t.discount_pct) + '" style="width:90px"><span>%</span>'
+            + '<label class="small" style="display:flex; align-items:center; gap:4px"><input type="radio" name="tierDef" data-f="def"' + (t.is_default ? ' checked' : '') + ' style="width:auto"> ค่าเริ่มต้น</label>'
+            + (t.id ? '' : '<span class="pill blue">ใหม่</span>') + '</div>').join('');
+        $('glassPriceEdit').innerHTML = GLASS_COLORS.map(c => '<label>กระจก' + c + '<input data-gp="' + c + '" type="number" min="0" step="0.5" value="' + ((S.glass_sqft_price || {})[c] || '') + '" placeholder="บาท/ตร.ฟุต"></label>').join('');
+        const sel = S.seller || {};
+        $('sName').value = sel.name || ''; $('sTax').value = sel.tax_id || ''; $('sBranch').value = sel.branch || '';
+        $('sPhone').value = sel.phone || ''; $('sAddr').value = sel.address || ''; $('sNote').value = S.slip_note || '';
+    }
+    function readTierRows() {
+        document.querySelectorAll('#tierEdit [data-ti]').forEach(r => {
+            const t = tiers[+r.dataset.ti]; if (!t) return;
+            t.name = r.querySelector('[data-f="name"]').value; t.discount_pct = Number(r.querySelector('[data-f="pct"]').value) || 0;
+            t.is_default = r.querySelector('[data-f="def"]').checked;
+        });
+    }
+    async function saveSettings() {
+        const rows = [...document.querySelectorAll('#tierEdit [data-ti]')];
+        const tt = rows.map(r => {
+            const t = tiers[+r.dataset.ti];
+            return { id: t.id || null, name: r.querySelector('[data-f="name"]').value.trim(), discount_pct: Number(r.querySelector('[data-f="pct"]').value) || 0,
+                     is_default: r.querySelector('[data-f="def"]').checked };
+        });
+        if (tt.some(t => !t.name)) { toast('ตั้งชื่อระดับให้ครบ'); return; }
+        if (tt.some(t => t.discount_pct < 0 || t.discount_pct > 90)) { toast('% ลดต้องอยู่ระหว่าง 0–90'); return; }
+        const gp = {}; document.querySelectorAll('[data-gp]').forEach(i => { const v = Number(i.value); if (v > 0) gp[i.dataset.gp] = r2(v); });
+        const tax = $('sTax').value.replace(/\D/g, '');
+        if (tax && tax.length !== 13) { toast('เลขผู้เสียภาษีร้านต้องมี 13 หลัก'); return; }
+        const p = { tiers: tt, glass_sqft_price: gp, slip_note: $('sNote').value.trim(),
+                    seller: { name: $('sName').value.trim(), tax_id: tax, branch: $('sBranch').value.trim(), phone: $('sPhone').value.trim(), address: $('sAddr').value.trim() } };
+        $('btnSaveSettings').disabled = true;
+        try { await rpc('rpc_sales_settings_save', { p }); toast('💾 บันทึกการตั้งค่าแล้ว'); await loadBoot(); renderSettings(); }
+        catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        finally { $('btnSaveSettings').disabled = false; }
+    }
+
+    // ---------- สแกนกล้อง (เหมือนหน้าของตีกลับ) ----------
+    const SCAN_LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    let scanner = null, scanLibPromise = null, scanDone = false;
+    function loadScanLib() {
+        if (window.Html5Qrcode) return Promise.resolve();
+        if (!scanLibPromise) scanLibPromise = new Promise((ok, bad) => {
+            const el = document.createElement('script'); el.src = SCAN_LIB; el.onload = ok;
+            el.onerror = () => { scanLibPromise = null; bad(new Error('โหลดตัวสแกนไม่สำเร็จ เช็คอินเทอร์เน็ตแล้วลองใหม่')); };
+            document.head.appendChild(el);
+        });
+        return scanLibPromise;
+    }
+    async function openScan() {
+        $('scanOverlay').style.display = 'flex'; $('scanMsg').textContent = 'กำลังเปิดกล้อง...'; scanDone = false;
+        try {
+            await loadScanLib();
+            scanner = new Html5Qrcode('scanView');
+            await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 260, height: 140 } }, text => {
+                if (scanDone) return; scanDone = true; closeScan();
+                $('itemQ').value = text.trim(); searchItems(text, true);
+            });
+            $('scanMsg').textContent = 'เล็งบาร์โค้ด/QR ของสินค้าในกรอบ';
+        } catch (e) { $('scanMsg').textContent = '❌ ' + errMsg(e); }
+    }
+    async function closeScan() {
+        $('scanOverlay').style.display = 'none';
+        try { if (scanner) { await scanner.stop(); scanner.clear(); } } catch (e) {}
+        scanner = null;
+    }
+
+    // ---------- เริ่มทำงาน ----------
+    async function loadBoot() {
+        const b = await rpc('rpc_sales_bootstrap', {});
+        S = Object.assign({ vat_rate: 7, seller: {}, glass_sqft_price: {}, slip_note: '' }, b.settings || {});
+        tiers = (b.tiers || []).slice().sort((a, c) => (a.sort || 0) - (c.sort || 0));
+        fillTierSelects();
+        $('gColor').innerHTML = GLASS_COLORS.map(c => '<option value="' + c + '">กระจก' + c + '</option>').join('');
+        glassHint();
+    }
+    function showView(v) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+        document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
+        if (v === 'bills') loadBills();
+        else if (v === 'cust') loadCustTable();
+        else if (v === 'ar') loadAR();
+        else if (v === 'report') { if (!$('rFrom').value) setRange('today'); else loadReport(); }
+        else if (v === 'settings') renderSettings();
+    }
+
+    window.addEventListener('auth-ready', async () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('cart').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        const A = window.auth, has = k => !!(A.hasPermission && A.hasPermission(k));
+        P.ceo = A.role === 'Ceo';
+        P.credit = P.ceo || has('action_sale_credit');
+        P.cancel = P.ceo || has('action_sale_cancel');
+        P.price = P.ceo || has('action_sale_price');
+        P.customer = P.ceo || has('action_sale_customer');
+        P.receive = P.ceo || has('action_sale_receive');
+        P.all = P.ceo || has('action_sale_all');
+        document.querySelectorAll('[data-need]').forEach(el => { if (!P[el.dataset.need]) el.style.display = 'none'; });
+
+        try { await loadBoot(); } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        renderCust();
+        $('bFrom').value = $('bTo').value = bkkDate(0);
+
+        $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) showView(t.dataset.view); });
+        $('custQ').addEventListener('input', () => { clearTimeout(custTimer); custTimer = setTimeout(() => searchCust($('custQ').value, $('custList'), c => { cust = c; $('custQ').value = ''; renderCust(); }), 300); });
+        document.addEventListener('click', e => { if (!e.target.closest('.dd')) $('custList').classList.remove('show'); });
+        $('btnWalkin').onclick = () => { cust = null; renderCust(); };
+        $('btnNewCust').onclick = () => openCust(null);
+        $('btnCustNew2').onclick = () => openCust(null);
+        $('btnCustSave').onclick = saveCust;
+        $('itemQ').addEventListener('input', () => { clearTimeout(itemTimer); itemTimer = setTimeout(() => searchItems($('itemQ').value), 350); });
+        $('itemQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(itemTimer); searchItems($('itemQ').value, true); } });
+        $('itemRes').addEventListener('click', e => { const r = e.target.closest('[data-i]'); if (r) addItem(lastItems[+r.dataset.i]); });
+        $('btnScan').onclick = openScan; $('btnScanClose').onclick = closeScan;
+        ['gW', 'gH', 'gQ', 'gColor'].forEach(id => $(id).addEventListener('input', glassHint));
+        $('btnAddGlass').onclick = addGlass;
+        ['gW', 'gH', 'gQ'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addGlass(); } }));
+        $('cart').addEventListener('click', cartEvent);
+        $('cart').addEventListener('change', cartEvent);
+        $('btnClear').onclick = () => { if (cart.length && confirm('ล้างรายการทั้งหมด?')) { cart = []; renderCart(); } };
+        $('btnPayCash').onclick = () => openPay('cash');
+        $('btnPayTransfer').onclick = () => openPay('transfer');
+        $('btnPayCredit').onclick = () => openPay('credit');
+        $('btnConfirmSale').onclick = confirmSale;
+        $('btnBills').onclick = loadBills;
+        $('bQ').addEventListener('keydown', e => { if (e.key === 'Enter') loadBills(); });
+        $('billList').addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (r) showBill(r.dataset.id); });
+        $('cQ').addEventListener('input', () => { clearTimeout(custTimer); custTimer = setTimeout(loadCustTable, 350); });
+        $('cTier').addEventListener('change', loadCustTable);
+        document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => setRange(b.dataset.range));
+        $('btnReport').onclick = loadReport;
+        $('btnTierAdd').onclick = () => { readTierRows(); tiers.push({ id: null, name: '', discount_pct: 0, is_default: false, sort: tiers.length + 1 }); renderSettings(); };
+        $('btnSaveSettings').onclick = saveSettings;
+        window.addEventListener('beforeunload', e => { if (cart.length) { e.preventDefault(); e.returnValue = ''; } });
+    });
+})();
+</script>
+</body>
+</html>

@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="auth.js?v=20261130-1"></script>
+  <script src="auth.js?v=20261201-1"></script>
   <script src="sound-settings.js?v=20261112-3"></script>
   <link rel="stylesheet" href="theme.css">
   <script src="theme.js" defer></script>
@@ -407,6 +407,7 @@
       ['executive_dashboard.html','แดชบอร์ดผู้บริหาร'],
       ['executive_dashboard_money.html','แดชบอร์ดผู้บริหาร (เงิน)'],
       ['sales_dashboard.html','สินค้าขายดี'],
+      ['sales.html','ขายหน้าร้าน / ขายส่ง'],
       ['production.html','ฝ่ายผลิต'],
       ['production_history.html','ประวัติการผลิต'],
       ['material_prep.html','จัดเตรียมวัสดุ'],
@@ -447,7 +448,13 @@
       ['action_alu_bar_receive','📥 รับเส้นเต็มเข้า (🧱 เส้นที่ฝากโรงงานโมดูลาร่า)'],
       ['action_alu_bar_adjust','✏️ ตั้ง/ปรับยอดเส้นเต็ม (🧱 ตั้งยอดเริ่ม · ปรับตามนับจริง · ยกเลิกใบรับ · เริ่มใช้)'],
       ['action_alu_cut_run','🪚 งานตัดโรงงาน (เริ่มตัด = หักเส้นเต็ม · ตัดเสร็จ · ส่งแล้ว · ย้อนสถานะ)'],
-      ['action_confirm_shipped','🚚 ยืนยันส่งของ (กด ส่งแล้ว ในแท็บตรวจเสร็จรอจัดส่ง)']
+      ['action_confirm_shipped','🚚 ยืนยันส่งของ (กด ส่งแล้ว ในแท็บตรวจเสร็จรอจัดส่ง)'],
+      ['action_sale_customer','👥 ขาย: เพิ่ม/แก้ลูกค้า (ชื่อ เบอร์ ระดับราคา เลขภาษี)'],
+      ['action_sale_credit','📒 ขาย: ขายเชื่อ (ลูกค้าที่ตั้งเครดิตไว้)'],
+      ['action_sale_price','🏷️ ขาย: แก้ราคาสินค้า + ตั้งระดับราคา/ราคากระจก + ตั้งเครดิต/วงเงินลูกค้า'],
+      ['action_sale_cancel','❌ ขาย: ยกเลิกใบขาย (คืนสต็อก · พนักงานได้เฉพาะใบวันนี้)'],
+      ['action_sale_receive','💰 ขาย: ดูลูกหนี้ + รับชำระ'],
+      ['action_sale_all','📊 ขาย: เห็นใบขายทุกคน + สรุปยอดขาย']
     ];
 
     // การแจ้งเตือน: ติ๊กรายคน (CEO ก็เลือกได้ ไม่ได้รับอัตโนมัติ)
