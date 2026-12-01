@@ -64,6 +64,11 @@
         .hint { font-size:.8rem; color: var(--muted-strong,#64748b); margin-top:6px; }
         .warn-txt { color:#d97706; }
         .bad-txt { color:#dc2626; }
+        /* ทุน/กำไร (CEO เท่านั้น) */
+        .cost-line { font-size:.78rem; margin-top:6px; color:#0f766e; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+        .cost-line.bad { color:#dc2626; font-weight:600; }
+        .cost-line button { background:transparent; border:1px solid currentColor; color:inherit; border-radius:7px; font:inherit; padding:1px 8px; cursor:pointer; }
+        .ceo-box { border-color:#0d9488 !important; }
 
         /* ลูกค้า */
         .cust-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -165,6 +170,7 @@
         <button class="tab" data-view="cust" data-need="customer">👥 ลูกค้า</button>
         <button class="tab" data-view="ar" data-need="receive">💰 ลูกหนี้</button>
         <button class="tab" data-view="report" data-need="all">📊 สรุปยอด</button>
+        <button class="tab" data-view="cost" data-need="ceo">💵 ต้นทุน</button>
         <button class="tab" data-view="settings" data-need="price">⚙️ ราคา/ตั้งค่า</button>
     </div>
 
@@ -211,7 +217,10 @@
                 <div class="card">
                     <div class="row" style="justify-content:space-between">
                         <h2 style="margin:0">🛒 รายการขาย</h2>
-                        <button class="btn btn-line btn-sm" id="btnClear" type="button">🗑️ ล้าง</button>
+                        <div class="row">
+                            <button class="btn btn-line btn-sm" id="btnCostToggle" type="button" data-need="ceo" title="ทุน/กำไร เห็นเฉพาะ CEO — ซ่อนได้เวลาลูกค้ายืนดูจอ">🙈 ซ่อนทุน</button>
+                            <button class="btn btn-line btn-sm" id="btnClear" type="button">🗑️ ล้าง</button>
+                        </div>
                     </div>
                     <div id="cart" style="margin-top:10px"></div>
                     <div class="totals" id="totals"></div>
@@ -271,6 +280,34 @@
             </div>
         </div>
         <div id="reportBody"><div class="empty">กำลังโหลด...</div></div>
+    </div>
+
+    <!-- ===================== ต้นทุน (CEO เท่านั้น) ===================== -->
+    <div class="view" id="v-cost">
+        <div class="card ceo-box">
+            <b>💵 ต้นทุน — เห็นเฉพาะ CEO</b>
+            <div class="hint">ใส่ทุนต่อหน่วย <b>ไม่รวม VAT</b> ตามบิลซื้อ / PEAK · พนักงานไม่เห็นตัวเลข แต่ระบบจะไม่ให้ขายต่ำกว่าทุน (ยกเว้นคนที่ติ๊กสิทธิ์ 💸 ขายต่ำกว่าทุน)
+                · ส่วนลดระดับลูกค้าก็นับด้วย — ลดแล้วต่ำกว่าทุนก็ขายไม่ได้ · แก้ทุนทีหลัง ใบที่ขายไปแล้วไม่เปลี่ยน · สินค้าที่ยังไม่มีทุนขายได้ปกติ</div>
+            <label class="small" style="display:flex; gap:6px; align-items:center; margin-top:8px"><input type="checkbox" id="costBackfill" checked style="width:auto"> ใส่ทุนให้รายการที่ขายไปแล้วแต่ยังไม่มีทุนด้วย (ไม่ทับรายการที่มีทุนแล้ว)</label>
+        </div>
+        <div class="card">
+            <h2>🪟 ทุนกระจกตัดตามขนาด (บาท / ตร.ฟุต)</h2>
+            <div id="costGlass"></div>
+        </div>
+        <div class="card">
+            <h2>🔍 ใส่ / แก้ทุนสินค้า</h2>
+            <input id="costQ" type="text" placeholder="🔍 ค้นชื่อ / รหัสสินค้า" style="width:100%" autocomplete="off" inputmode="search">
+            <div id="costRes" style="margin-top:6px"></div>
+        </div>
+        <div class="card" style="border-color:#d97706">
+            <h2>⚠️ ขายแล้วแต่ยังไม่มีทุน <span class="muted small">(90 วันล่าสุด · ไม่นับในกำไร)</span></h2>
+            <div id="costMissing"><div class="empty small">กำลังโหลด...</div></div>
+        </div>
+        <div class="card">
+            <h2>📋 สินค้าที่ใส่ทุนแล้ว <span class="muted small" id="costCount"></span></h2>
+            <input id="costFilter" type="text" placeholder="กรองชื่อ / รหัส" style="width:100%; margin-bottom:6px" autocomplete="off">
+            <div id="costList"></div>
+        </div>
     </div>
 
     <!-- ===================== ตั้งค่า ===================== -->
@@ -374,6 +411,12 @@
     const SQFT_CM2 = 929.0304;
     const GLASS_COLORS = ['ใส', 'เขียว', 'ชาดำ', 'ฝ้า'];
     const P = {};             // สิทธิ์
+    // ทุน/กำไร (เจ้าของเคาะ 01/12): เห็นเฉพาะ CEO · ขายต่ำกว่าทุนต้องมีสิทธิ์ 💸 (ฐานกันอีกชั้นตอนบันทึก) · ทุนดูจากบิลซื้อ/PEAK
+    let costMap = {}, costNote = {};   // CEO: 's:'+item_id / 'g:'+สี → ทุนต่อหน่วย (ไม่รวม VAT)
+    let costData = null;               // CEO: ผล rpc_cost_overview
+    let costRows = {};                 // แถวในแท็บต้นทุน
+    let showCost = true;               // CEO: โชว์ทุนในหน้าขาย (ซ่อนได้เวลาลูกค้ายืนดูจอ)
+    let chk = { sig: '', below: [], can: false };   // ผลเช็คราคาต่ำกว่าทุนล่าสุด
 
     // ---------- เครื่องมือ ----------
     const $ = id => document.getElementById(id);
@@ -408,6 +451,30 @@
         const unit = r2(list * (100 - pct) / 100);
         const units = l.kind === 'glass' ? r2(sqftEach(l) * l.qty) : l.qty;
         return { pct, list, unit, units, gross: r2(list * units), amount: r2(unit * units) };
+    }
+    function costKey(l) { return l.kind === 'glass' ? 'g:' + l.color : 's:' + l.item_id; }
+    function cartSig() { return JSON.stringify([curTier().id, cart.map(l => [l.kind, l.item_id || l.color, Number(l.list_price)])]); }
+    function pct1(n) { return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('th-TH', { maximumFractionDigits: 1 }); }
+    function costHtml(l, c, i) {
+        if (P.ceo && showCost) {
+            const cost = costMap[costKey(l)], u = l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit);
+            if (cost == null) return '<div class="cost-line" style="color:var(--muted-strong,#64748b)">💵 ยังไม่มีทุน <button data-act="cost" type="button">ใส่ทุน</button></div>';
+            const below = c.list > 0 && c.unit < cost, prof = r2(c.amount - r2(cost * c.units));
+            return '<div class="cost-line' + (below ? ' bad' : '') + '">💵 ทุน ฿' + baht(cost) + '/' + u
+                + (c.list > 0 ? ' · กำไร ฿' + baht(prof) + (c.amount ? ' (' + pct1(prof / c.amount * 100) + '%)' : '') : '')
+                + (below ? ' · ⛔ ต่ำกว่าทุน' : '') + ' <button data-act="cost" type="button">แก้ทุน</button></div>';
+        }
+        if (!P.ceo && chk.sig === cartSig() && chk.below.indexOf(i) >= 0)
+            return '<div class="hint bad-txt">⛔ ราคานี้ต่ำกว่าที่กำหนด' + (chk.can ? ' — ต้องติ๊กยืนยันตอนบันทึก' : ' — ให้คนที่มีสิทธิ์ "ขายต่ำกว่าทุน" เป็นคนขาย') + '</div>';
+        return '';
+    }
+    function profitHtml() {
+        if (!(P.ceo && showCost && cart.length)) return '';
+        let cost = 0, net = 0, miss = 0;
+        cart.forEach(l => { const c = lineCalc(l), u = costMap[costKey(l)]; if (u == null || !(c.list > 0)) { miss++; return; } cost += r2(u * c.units); net += c.amount; });
+        const prof = r2(r2(net) - r2(cost));
+        return '<div class="tr cost-line' + (prof < 0 ? ' bad' : '') + '" style="justify-content:space-between"><span>💵 กำไรประมาณ (เห็นเฉพาะ CEO)</span><span>฿' + baht(prof) + (net ? ' (' + pct1(prof / net * 100) + '%)' : '') + '</span></div>'
+            + (miss ? '<div class="hint">ไม่นับ ' + miss + ' รายการที่ยังไม่มีทุน/ราคา</div>' : '');
     }
     function totals() {
         let gross = 0, net = 0;
@@ -524,6 +591,7 @@
                     + '</div>'
                     + (!l.has_price && l.kind === 'stock' ? '<div class="hint warn-txt">ยังไม่มีราคา — ใส่ราคาหน้าร้าน (ไม่รวม VAT) ระบบจะจำไว้ใช้ครั้งต่อไป</div>' : '')
                     + (!l.has_price && l.kind === 'glass' ? '<div class="hint warn-txt">ยังไม่ได้ตั้งราคากระจกสีนี้ — ใส่ราคาต่อ ตร.ฟุต</div>' : '')
+                    + costHtml(l, c, i)
                     + '</div>';
             }).join('');
         }
@@ -533,7 +601,8 @@
             + (T.discount ? '<div class="tr"><span>ส่วนลด ' + esc(t.name) + ' ' + num(t.discount_pct) + '%</span><span>−฿' + baht(T.discount) + '</span></div>' : '')
             + '<div class="tr"><span>ยอดก่อน VAT</span><span>฿' + baht(T.net) + '</span></div>'
             + '<div class="tr"><span>VAT ' + num(S.vat_rate) + '%</span><span>฿' + baht(T.vat) + '</span></div>'
-            + '<div class="tr grand"><span>ยอดสุทธิ</span><span>฿' + baht(T.total) + '</span></div>';
+            + '<div class="tr grand"><span>ยอดสุทธิ</span><span>฿' + baht(T.total) + '</span></div>'
+            + profitHtml();
         const credit = cust && Number(cust.credit_days) > 0;
         $('btnPayCredit').disabled = !credit || !P.credit;
         $('payHint').textContent = !cust ? 'ขายเชื่อได้เฉพาะลูกค้าที่มีชื่อและตั้งเครดิตไว้'
@@ -550,6 +619,7 @@
             if (act === 'del') { cart.splice(+row.dataset.i, 1); renderCart(); }
             else if (act === 'plus') { l.qty += 1; renderCart(); }
             else if (act === 'minus') { if (l.qty > 1) { l.qty -= 1; renderCart(); } }
+            else if (act === 'cost') editCostFromCart(l);
         } else if (e.type === 'change') {
             if (act === 'qty') { const v = Math.floor(Number(e.target.value)); l.qty = v >= 1 ? v : 1; renderCart(); }
             else if (act === 'price') { const v = Number(e.target.value); l.list_price = e.target.value === '' ? '' : (v >= 0 ? r2(v) : 0); renderCart(); }
@@ -563,8 +633,29 @@
         if (noPrice) return 'ใส่ราคาให้ครบ: ' + noPrice.name;
         return '';
     }
-    function openPay(mode) {
+    let payOpening = false;
+    async function openPay(mode) {
         const bad = checkCart(); if (bad) { toast('⚠️ ' + bad); return; }
+        if (payOpening) return;
+        // เช็คราคาต่ำกว่าทุนก่อน (ฐานตอบแค่ "ต่ำกว่าที่กำหนด" ไม่บอกตัวเลข) · เช็คไม่ได้ = ไปต่อ ฐานกันอีกชั้นตอนบันทึก
+        let below = [], canSell = true;
+        payOpening = true;
+        try {
+            const r = await rpc('rpc_sale_cost_check', { p: { lines: cart.map(l => ({ kind: l.kind, item_id: l.item_id || null, color: l.color || null, unit_price: lineCalc(l).unit })) } });
+            below = r.below || []; canSell = !!r.can_sell;
+        } catch (e) { /* ไปต่อ */ }
+        finally { payOpening = false; }
+        chk = { sig: cartSig(), below, can: canSell };
+        renderCart();
+        if (below.length && !canSell) {
+            toast('⛔ ราคาต่ำกว่าที่กำหนด: ' + below.map(i => cart[i] ? cart[i].name : '').filter(Boolean).join(', ') + ' — ให้คนที่มีสิทธิ์ "ขายต่ำกว่าทุน" เป็นคนขาย', 7000);
+            return;
+        }
+        const belowHtml = below.length ? '<div class="card" style="border-color:#dc2626; background:rgba(220,38,38,.06); margin:10px 0 0">⛔ ราคาต่ำกว่าทุน ' + below.length + ' รายการ: '
+            + below.map(i => { const l = cart[i]; if (!l) return ''; const c = lineCalc(l), cost = costMap[costKey(l)];
+                return esc(l.name) + (P.ceo && cost != null ? ' (ขาย ฿' + baht(c.unit) + ' / ทุน ฿' + baht(cost) + ')' : ''); }).join(', ')
+            + '<label style="display:flex; gap:8px; align-items:center; margin-top:8px; font-weight:600"><input type="checkbox" id="belowOk" style="width:auto"> ยืนยันขายต่ำกว่าทุน</label></div>' : '';
+        let blocked = false;
         payMode = mode;
         payKey = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
         const T = totals();
@@ -593,11 +684,13 @@
                 + '<div>ค้างอยู่เดิม ฿' + baht(cust.outstanding) + ' → หลังขายนี้ <b>฿' + baht(after) + '</b>' + (lim ? ' / วงเงิน ฿' + baht(lim) : '') + '</div>'
                 + (lim && after > lim ? '<div class="bad-txt" style="margin-top:6px">❌ เกินวงเงินเครดิต — ' + (P.ceo ? 'CEO บันทึกเกินวงเงินได้' : 'ให้ลูกค้าชำระยอดค้างก่อน หรือให้ CEO ปรับวงเงิน') + '</div>' : '')
                 + (Number(cust.overdue) ? '<div class="warn-txt" style="margin-top:6px">⚠️ มียอดเกินกำหนด ฿' + baht(cust.overdue) + '</div>' : '');
-            if (lim && after > lim && !P.ceo) setTimeout(() => { $('btnConfirmSale').disabled = true; }, 0);
+            if (lim && after > lim && !P.ceo) blocked = true;
         }
-        body += overHtml;
+        body += overHtml + belowHtml;
         $('payBody').innerHTML = body;
-        $('btnConfirmSale').disabled = false;
+        const lock = () => { $('btnConfirmSale').disabled = blocked || (below.length > 0 && !($('belowOk') && $('belowOk').checked)); };
+        lock();
+        if ($('belowOk')) $('belowOk').onchange = lock;
         openModal('payModal');
         if (mode === 'cash') {
             const inp = $('cashIn');
@@ -675,6 +768,7 @@
                 + (b.note ? '<div class="hint">หมายเหตุ: ' + esc(b.note) + '</div>' : '')
                 + (cancelled ? '<div class="hint bad-txt">ยกเลิกโดย ' + esc(b.cancelled_by_name || '') + ' · ' + esc(b.cancel_reason || '') + '</div>' : '')
                 + (b.warnings && b.warnings.length ? '<div class="hint warn-txt">' + b.warnings.map(esc).join('<br>') + '</div>' : '')
+                + '<div id="billProfit"></div>'
                 + '<div class="row" style="margin-top:14px; justify-content:flex-end">'
                 + (!cancelled && P.cancel ? '<button class="btn btn-bad btn-sm" id="btnCancelBill" type="button">ยกเลิกใบนี้</button>' : '')
                 + '<button class="btn btn-line" id="btnPrintSlip" type="button">🖨️ ใบเล็ก</button>'
@@ -684,7 +778,25 @@
             $('btnPrintSlip').onclick = () => printBill(b, 'slip', received);
             $('btnPrintA4').onclick = () => printBill(b, 'a4', received);
             if ($('btnCancelBill')) $('btnCancelBill').onclick = () => cancelBill(b);
+            if (P.ceo && showCost) loadBillProfit(b);
         } catch (e) { $('billBox').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div><div class="row" style="justify-content:flex-end"><button class="btn btn-line" data-close>ปิด</button></div>'; }
+    }
+    async function loadBillProfit(b) {
+        try {
+            const pf = await rpc('rpc_sale_profit', { p_id: b.id });
+            const box = $('billProfit'); if (!box || billCache !== b) return;
+            const byNo = {}; (pf.lines || []).forEach(x => { byNo[x.line_no] = x; });
+            box.innerHTML = '<div class="card ceo-box" style="margin:10px 0 0; padding:10px"><b>💵 ทุน/กำไร</b> <span class="muted small">เห็นเฉพาะ CEO · ไม่พิมพ์ลงใบ</span>'
+                + '<table class="t" style="margin-top:6px"><thead><tr><th>รายการ</th><th class="n">ทุน/หน่วย</th><th class="n">ทุนรวม</th><th class="n">กำไร</th></tr></thead><tbody>'
+                + b.lines.map(l => { const x = byNo[l.line_no] || {};
+                    return '<tr' + (x.below_cost ? ' class="bad-txt"' : '') + '><td>' + esc(l.name) + '</td>'
+                        + (x.cost_each == null ? '<td class="n muted" colspan="3">ยังไม่มีทุน</td>'
+                           : '<td class="n">' + baht(x.cost_each) + '</td><td class="n">' + baht(x.cost_total) + '</td><td class="n">' + baht(x.profit) + (x.below_cost ? ' ⛔' : '') + '</td>') + '</tr>'; }).join('')
+                + '</tbody></table>'
+                + '<div style="display:flex; justify-content:space-between; margin-top:6px"><b>กำไรใบนี้ (ก่อน VAT)</b><b style="color:' + (Number(pf.profit) < 0 ? '#dc2626' : '#0f766e') + '">฿' + baht(pf.profit)
+                + (Number(pf.net_costed) ? ' (' + pct1(pf.profit / pf.net_costed * 100) + '%)' : '') + '</b></div>'
+                + (Number(pf.missing) ? '<div class="hint">ไม่นับ ' + pf.missing + ' รายการที่ยังไม่มีทุน</div>' : '') + '</div>';
+        } catch (e) { /* ไม่โชว์ส่วนกำไร */ }
     }
     async function cancelBill(b) {
         const reason = prompt('ยกเลิกใบ ' + b.sale_no + '\nสต็อกจะคืนตามรายการ · ใส่เหตุผล:');
@@ -874,13 +986,41 @@
         else if (k === 'lastmonth') { const pm = m === 1 ? 12 : m - 1, py = m === 1 ? y - 1 : y; f = py + '-' + pad(pm) + '-01'; t = new Date(Date.UTC(py, pm, 0)).toISOString().slice(0, 10); }
         $('rFrom').value = f; $('rTo').value = t; loadReport();
     }
+    function tbl(rows, cols) {
+        return rows && rows.length ? '<div style="overflow-x:auto"><table class="t"><thead><tr>' + cols.map(c => '<th' + (c.n ? ' class="n"' : '') + '>' + c.h + '</th>').join('') + '</tr></thead><tbody>'
+            + rows.map(r => '<tr>' + cols.map(c => '<td' + (c.n ? ' class="n"' : '') + '>' + c.f(r) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<div class="empty small">-</div>';
+    }
+    let profitSeq = 0;
+    async function loadProfit(from, to) {
+        const seq = ++profitSeq, box = $('profitBox'); if (!box) return;
+        box.innerHTML = '<div class="card ceo-box"><div class="empty small">กำลังคิดกำไร...</div></div>';
+        try {
+            const R = await rpc('rpc_profit_report', { p_from: from, p_to: to });
+            if (seq !== profitSeq || !$('profitBox')) return;
+            const m = Number(R.net_costed) ? R.profit / R.net_costed * 100 : 0, neg = Number(R.profit) < 0;
+            $('profitBox').innerHTML = '<div class="card ceo-box"><h2>💵 กำไร <span class="muted small">เห็นเฉพาะ CEO · ก่อน VAT · ไม่นับใบยกเลิก</span></h2><div class="kpis">'
+                + '<div class="kpi"><b>฿' + baht(R.net_costed) + '</b><span>ยอดขายที่มีทุน</span></div>'
+                + '<div class="kpi"><b>฿' + baht(R.cost) + '</b><span>ทุนรวม</span></div>'
+                + '<div class="kpi"><b style="color:' + (neg ? '#dc2626' : '#0f766e') + '">฿' + baht(R.profit) + '</b><span>กำไร</span></div>'
+                + '<div class="kpi"><b style="color:' + (neg ? '#dc2626' : '#0f766e') + '">' + pct1(m) + '%</b><span>% กำไร</span></div></div>'
+                + (Number(R.lines_missing) ? '<div class="hint warn-txt" style="margin:-4px 0 10px">⚠️ ยังไม่มีทุน ' + num(R.lines_missing) + ' รายการ (ยอด ฿' + baht(R.net_missing) + ') — ไม่นับในกำไร · ใส่ทุนได้ที่แท็บ 💵 ต้นทุน</div>' : '')
+                + '<b>กำไรมากสุด</b>' + tbl(R.items, [{ h: 'รายการ', f: r => esc(r.name) }, { h: 'จำนวน', n: 1, f: r => num(r.units) + ' ' + esc(r.unit || '') },
+                      { h: 'ขาย', n: 1, f: r => baht(r.net) }, { h: 'ทุน', n: 1, f: r => baht(r.cost) },
+                      { h: 'กำไร', n: 1, f: r => '<span class="' + (r.profit < 0 ? 'bad-txt' : '') + '">' + baht(r.profit) + '</span>' },
+                      { h: '%', n: 1, f: r => Number(r.net) ? pct1(r.profit / r.net * 100) : '-' }])
+                + (R.below && R.below.length ? '<div style="margin-top:12px"><b class="bad-txt">⛔ ขายต่ำกว่าทุน ' + R.below.length + ' รายการ</b>' + tbl(R.below, [
+                      { h: 'ใบ', f: r => esc(r.sale_no) + '<div class="muted small">' + thDate(r.sale_date) + '</div>' }, { h: 'รายการ', f: r => esc(r.name) },
+                      { h: 'ขาย/หน่วย', n: 1, f: r => baht(r.unit_price) }, { h: 'ทุน/หน่วย', n: 1, f: r => baht(r.cost_each) },
+                      { h: 'ขาดทุน', n: 1, f: r => '<span class="bad-txt">' + baht(r.loss) + '</span>' },
+                      { h: 'คนขาย', f: r => esc(r.by || '') + (r.source === 'ใส่ย้อนหลัง' ? '<div class="muted small">ทุนใส่ย้อนหลัง</div>' : '') }]) + '</div>' : '')
+                + '</div>';
+        } catch (e) { if ($('profitBox')) $('profitBox').innerHTML = '<div class="card ceo-box"><div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div></div>'; }
+    }
     async function loadReport() {
         const from = $('rFrom').value || bkkDate(0), to = $('rTo').value || from;
         $('reportBody').innerHTML = '<div class="empty">กำลังโหลด...</div>';
         try {
             const R = await rpc('rpc_sales_report', { p_from: from, p_to: to });
-            const tbl = (rows, cols) => rows.length ? '<table class="t"><thead><tr>' + cols.map(c => '<th' + (c.n ? ' class="n"' : '') + '>' + c.h + '</th>').join('') + '</tr></thead><tbody>'
-                + rows.map(r => '<tr>' + cols.map(c => '<td' + (c.n ? ' class="n"' : '') + '>' + c.f(r) + '</td>').join('') + '</tr>').join('') + '</tbody></table>' : '<div class="empty small">-</div>';
             $('reportBody').innerHTML = '<div class="kpis">'
                 + '<div class="kpi"><b>฿' + baht(R.total) + '</b><span>ยอดขายรวม VAT</span></div>'
                 + '<div class="kpi"><b>฿' + baht(R.net) + '</b><span>ก่อน VAT</span></div>'
@@ -890,11 +1030,137 @@
                 + '<div class="kpi"><b>฿' + baht(R.by_method.credit) + '</b><span>📒 ขายเชื่อ</span></div>'
                 + '<div class="kpi"><b>฿' + baht(R.received) + '</b><span>💰 รับชำระหนี้ (ในช่วงนี้)</span></div>'
                 + '<div class="kpi"><b>' + num(R.glass_sqft) + '</b><span>🪟 กระจกตัดขาย (ตร.ฟุต)</span></div></div>'
+                + (P.ceo ? '<div id="profitBox"></div>' : '')
                 + '<div class="grid2"><div class="card"><h2>🏷️ แยกตามระดับลูกค้า</h2>' + tbl(R.by_tier, [{ h: 'ระดับ', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div>'
                 + '<div class="card"><h2>🧑‍💼 แยกตามคนขาย</h2>' + tbl(R.by_staff, [{ h: 'คนขาย', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div></div>'
                 + (R.oversold && R.oversold.length ? '<div class="card" style="border-color:#d97706"><h2>⚠️ ขายเกินยอดในระบบ — ควรนับใหม่</h2>' + tbl(R.oversold, [{ h: 'ใบ', f: r => esc(r.sale_no) }, { h: 'รายการ', f: r => esc(r.name) + '<div class="muted small">' + esc(r.code || '') + '</div>' }, { h: 'เกิน', n: 1, f: r => num(r.short_qty) + ' ' + esc(r.unit || '') }]) + '</div>' : '')
                 + '<div class="card"><h2>📦 ขายมากสุด (ก่อน VAT)</h2>' + tbl(R.top_items, [{ h: 'รายการ', f: r => esc(r.name) }, { h: 'จำนวน', n: 1, f: r => num(r.qty) + ' ' + esc(r.unit || '') }, { h: 'ยอด', n: 1, f: r => baht(r.amount) }]) + '</div>';
+            if (P.ceo) loadProfit(from, to);
         } catch (e) { $('reportBody').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+
+    // ---------- ต้นทุน (CEO เท่านั้น) ----------
+    async function loadCosts() {
+        if (!P.ceo) return;
+        costData = await rpc('rpc_cost_overview', {});
+        costMap = {}; costNote = {};
+        (costData.items || []).forEach(x => { costMap['s:' + x.item_id] = Number(x.cost); costNote['s:' + x.item_id] = x.note || ''; });
+        Object.keys(costData.glass || {}).forEach(c => { costMap['g:' + c] = Number(costData.glass[c].cost); costNote['g:' + c] = costData.glass[c].note || ''; });
+    }
+    function setCostBtn() { if ($('btnCostToggle')) $('btnCostToggle').textContent = showCost ? '🙈 ซ่อนทุน' : '💵 ดูทุน'; }
+    function marginTxt(price, cost) {
+        if (cost == null || isNaN(cost)) return '<span class="muted">ยังไม่มีทุน</span>';
+        if (price == null || !(Number(price) > 0)) return '<span class="muted">ยังไม่มีราคาขาย</span>';
+        price = Number(price); cost = Number(cost);
+        if (price < cost) return '<span class="bad-txt">⛔ ราคาหน้าร้านต่ำกว่าทุน</span>';
+        const bad = tiers.filter(t => r2(price * (100 - (Number(t.discount_pct) || 0)) / 100) < cost).map(t => t.name + ' −' + num(t.discount_pct) + '%');
+        return '<span style="color:#0f766e">กำไร ' + pct1((price - cost) / price * 100) + '%</span>'
+            + (bad.length ? '<br><span class="warn-txt">ระดับ ' + esc(bad.join(', ')) + ' ต่ำกว่าทุน</span>' : '');
+    }
+    function costRowHtml(r) {
+        const key = r.kind === 'glass' ? 'g:' + r.color : 's:' + r.item_id;
+        costRows[key] = r;
+        const cur = costMap[key], u = r.kind === 'glass' ? 'ตร.ฟุต' : (r.unit || 'ชิ้น');
+        return '<div class="list-row" data-ck="' + esc(key) + '">'
+            + '<div class="main"><b>' + esc(r.name) + '</b><small>' + (r.code ? esc(r.code) + ' · ' : '')
+            + (r.price != null && Number(r.price) > 0 ? 'ขายหน้าร้าน ฿' + baht(r.price) + '/' + esc(u) : 'ยังไม่มีราคาขาย') + (r.extra ? ' · ' + r.extra : '') + '</small></div>'
+            + '<input data-cf="cost" type="number" min="0" step="0.01" inputmode="decimal" value="' + (cur == null ? '' : cur) + '" placeholder="ทุน/' + esc(u) + '" style="width:110px; text-align:right">'
+            + '<input data-cf="note" maxlength="120" value="' + esc(costNote[key] || '') + '" placeholder="เลขบิลซื้อ / หมายเหตุ" style="width:170px">'
+            + '<span data-cf="mg" class="small" style="min-width:90px">' + marginTxt(r.price, cur) + '</span>'
+            + '<button class="btn btn-ok btn-sm" data-cf="save" type="button">💾</button></div>';
+    }
+    let lastCostSearch = [], costSearchSeq = 0, costTimer = null;
+    async function loadCostTab() {
+        $('costGlass').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
+        try { await loadCosts(); } catch (e) { $('costGlass').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; return; }
+        renderCostTab(true);
+    }
+    function renderCostTab(withMissing) {
+        const ref = (costData && costData.glass_ref) || {};
+        $('costGlass').innerHTML = GLASS_COLORS.map(c => costRowHtml({ kind: 'glass', color: c, name: 'กระจก' + c + ' (ทุกขนาด)', price: (S.glass_sqft_price || {})[c],
+            extra: ref[c] ? 'ราคาซื้อในหน้าสั่งกระจก ฿' + baht(ref[c].min) + (Number(ref[c].max) !== Number(ref[c].min) ? '–' + baht(ref[c].max) : '') + '/ตร.ฟุต' : '' })).join('');
+        renderCostList();
+        if (lastCostSearch.length) renderCostSearch();
+        if (withMissing) loadCostMissing();
+    }
+    function renderCostList() {
+        const q = ($('costFilter').value || '').trim().toLowerCase(), all = (costData && costData.items) || [];
+        const rows = all.filter(x => !q || ((x.code || '') + ' ' + x.name).toLowerCase().includes(q));
+        $('costCount').textContent = '(' + all.length + ' รายการ)';
+        $('costList').innerHTML = rows.length
+            ? rows.slice(0, 300).map(x => costRowHtml({ kind: 'stock', item_id: x.item_id, code: x.code, name: x.name, unit: x.unit, price: x.price,
+                  extra: x.updated_at ? 'แก้ล่าสุด ' + thDate(x.updated_at) : '' })).join('') + (rows.length > 300 ? '<div class="hint">แสดง 300 รายการแรก — พิมพ์กรองเพิ่ม</div>' : '')
+            : '<div class="empty small">' + (all.length ? 'ไม่พบ' : 'ยังไม่ได้ใส่ทุนสินค้า — ค้นด้านบน หรือใส่จากรายการ "ยังไม่มีทุน"') + '</div>';
+    }
+    async function loadCostMissing() {
+        $('costMissing').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
+        try {
+            const rows = await rpc('rpc_cost_missing', { p_days: 90 });
+            $('costMissing').innerHTML = rows.length ? rows.map(x => costRowHtml({ kind: x.kind, item_id: x.item_id, color: x.color, code: x.code, name: x.name,
+                    unit: x.kind === 'glass' ? 'ตร.ฟุต' : x.unit, price: x.price,
+                    extra: 'ขายไป ' + num(x.units) + ' ' + esc(x.unit || '') + ' ฿' + baht(x.amount)
+                         + (x.cost != null ? ' · <span class="warn-txt">มีทุนแล้ว แต่ใบเก่ายังไม่มี — ติ๊ก "ใส่ทุนให้รายการที่ขายไปแล้ว" แล้วกด 💾</span>' : '') })).join('')
+                : '<div class="empty small">✅ ทุกรายการที่ขายมีทุนครบ</div>';
+        } catch (e) { $('costMissing').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    async function costSearch(q) {
+        const seq = ++costSearchSeq; q = q.trim();
+        if (q.length < 2) { lastCostSearch = []; $('costRes').innerHTML = ''; return; }
+        $('costRes').innerHTML = '<div class="empty small">กำลังค้น...</div>';
+        try {
+            const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 });
+            if (seq !== costSearchSeq) return;
+            lastCostSearch = rows; renderCostSearch();
+        } catch (e) { $('costRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    function renderCostSearch() {
+        $('costRes').innerHTML = lastCostSearch.length ? lastCostSearch.map(r => costRowHtml({ kind: 'stock', item_id: r.id, code: r.product_code, name: r.product_name,
+            unit: r.unit, price: r.price, extra: 'มี ' + num(r.quantity) + ' ' + esc(r.unit || '') })).join('') : '<div class="empty small">ไม่พบสินค้า</div>';
+    }
+    async function saveCost(p) {
+        try {
+            const r = await rpc('rpc_cost_save', { p: Object.assign({ backfill: $('costBackfill').checked }, p) });
+            toast('💾 บันทึกทุนแล้ว' + (r.backfilled ? ' · ใส่ทุนย้อนให้ ' + r.backfilled + ' รายการที่ขายไปแล้ว' : ''));
+            await loadCosts();
+            renderCart();
+            if ($('v-cost').classList.contains('active')) renderCostTab(true);
+            return true;
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); return false; }
+    }
+    async function editCostFromCart(l) {
+        const key = costKey(l), cur = costMap[key], u = l.kind === 'glass' ? 'ตร.ฟุต' : l.unit;
+        const v = prompt('ทุนต่อ ' + u + ' (ไม่รวม VAT) ของ\n' + (l.kind === 'glass' ? 'กระจก' + l.color + ' (ทุกขนาด)' : l.name) + '\nเว้นว่าง = ลบทุน', cur == null ? '' : cur);
+        if (v == null) return;
+        const s = v.trim();
+        if (s === '' && cur == null) return;
+        if (s !== '' && !(Number(s) >= 0)) { toast('ทุนต้องเป็นตัวเลข 0 ขึ้นไป'); return; }
+        await saveCost({ kind: l.kind, item_id: l.item_id || null, color: l.color || null, cost: s === '' ? null : r2(Number(s)), note: costNote[key] || null });
+    }
+    function costTabEvents() {
+        const v = $('v-cost');
+        v.addEventListener('input', e => {
+            if (e.target.dataset.cf !== 'cost') return;
+            const row = e.target.closest('[data-ck]'), r = row && costRows[row.dataset.ck]; if (!r) return;
+            row.querySelector('[data-cf="mg"]').innerHTML = marginTxt(r.price, e.target.value === '' ? null : Number(e.target.value));
+        });
+        v.addEventListener('click', async e => {
+            const b = e.target.closest('[data-cf="save"]'); if (!b) return;
+            const row = b.closest('[data-ck]'), key = row.dataset.ck, r = costRows[key]; if (!r) return;
+            const val = row.querySelector('[data-cf="cost"]').value.trim(), note = row.querySelector('[data-cf="note"]').value.trim();
+            if (val !== '' && !(Number(val) >= 0)) { toast('ทุนต้องเป็นตัวเลข 0 ขึ้นไป'); return; }
+            if (val === '' && costMap[key] == null) { toast('ใส่ทุนก่อนกด 💾'); return; }
+            if (val === '' && !confirm('ลบทุนของ ' + r.name + ' ?\n(ใบที่ขายไปแล้วยังจำทุนเดิมไว้)')) return;
+            b.disabled = true;
+            await saveCost({ kind: r.kind, item_id: r.item_id || null, color: r.color || null, cost: val === '' ? null : r2(Number(val)), note });
+            b.disabled = false;
+        });
+        v.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || !e.target.dataset.cf || e.target.dataset.cf === 'save') return;
+            e.preventDefault();
+            const b = e.target.closest('[data-ck]').querySelector('[data-cf="save"]'); if (b) b.click();
+        });
+        $('costQ').addEventListener('input', () => { clearTimeout(costTimer); costTimer = setTimeout(() => costSearch($('costQ').value), 350); });
+        $('costFilter').addEventListener('input', renderCostList);
     }
 
     // ---------- ตั้งค่า ----------
@@ -983,6 +1249,7 @@
         else if (v === 'ar') loadAR();
         else if (v === 'report') { if (!$('rFrom').value) setRange('today'); else loadReport(); }
         else if (v === 'settings') renderSettings();
+        else if (v === 'cost') loadCostTab();
     }
 
     window.addEventListener('auth-ready', async () => {
@@ -999,6 +1266,13 @@
         document.querySelectorAll('[data-need]').forEach(el => { if (!P[el.dataset.need]) el.style.display = 'none'; });
 
         try { await loadBoot(); } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        if (P.ceo) {
+            try { showCost = localStorage.getItem('ccga_sales_show_cost') !== '0'; } catch (e) {}
+            try { await loadCosts(); } catch (e) { /* ยังไม่ได้รันฐานส่วนทุน → ไม่โชว์ทุน */ }
+            setCostBtn();
+            $('btnCostToggle').onclick = () => { showCost = !showCost; try { localStorage.setItem('ccga_sales_show_cost', showCost ? '1' : '0'); } catch (e) {} setCostBtn(); renderCart(); };
+            costTabEvents();
+        }
         renderCust();
         $('bFrom').value = $('bTo').value = bkkDate(0);
 
