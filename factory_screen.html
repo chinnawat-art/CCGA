@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>จอโรงงานสด | CGA ALUTECH</title>
+    <script>
+        // ใช้โหมดสว่าง/มืดเดียวกับหน้าอื่นของ ERP (ไม่ได้ตั้ง = ตามเครื่อง)
+        try { const t = localStorage.getItem('stock_record_theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261202-1"></script>
+    <script src="sku_reference.js?v=20260710-1"></script>
+    <style>
+/* ผัง: แถบตัวเลขบนสุด → ฉากโรงงานมุมเฉียงซ้าย + แผงสรุปขวา (มือถือเรียงลงล่าง) */
+:root{
+  --bg:#ecebe7;--card:#ffffff;--ink:#2b2a33;--mute:#6f6b78;--line:#ddd8cf;
+  --stage:#e6dfd3;--track:#efebe4;--hover:#f4f1ec;--sel:#e3ebfb;
+  --note-bg:#fef3c7;--note-fg:#8a4b0f;
+  --ok:#16a34a;--warn:#d97706;--bad:#dc2626;--acc:#2563eb;
+  --font:Kanit,"Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#1b1c20;--card:#26272d;--ink:#ecebef;--mute:#a5a2ad;--line:#3a3b42;
+  --stage:#3a3631;--track:#34353c;--hover:#30313a;--sel:#26355a;
+  --note-bg:#3b2f12;--note-fg:#f5d08a;
+  --ok:#22c55e;--warn:#f59e0b;--bad:#f87171;--acc:#7aa2ff;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1b1c20;--card:#26272d;--ink:#ecebef;--mute:#a5a2ad;--line:#3a3b42;
+  --stage:#3a3631;--track:#34353c;--hover:#30313a;--sel:#26355a;
+  --note-bg:#3b2f12;--note-fg:#f5d08a;
+  --ok:#22c55e;--warn:#f59e0b;--bad:#f87171;--acc:#7aa2ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 16px}
+.demo{background:var(--note-bg);color:var(--note-fg);text-align:center;padding:6px 12px;font-size:.85rem;border-radius:0 0 10px 10px}
+.top{display:flex;gap:10px;flex-wrap:wrap;padding-block:12px 10px;align-items:stretch}
+.brand{display:flex;flex-direction:column;justify-content:center;gap:4px;margin-right:6px}
+.brand b{font-size:1.25rem;font-weight:600}
+.brand span{font-size:.85rem;color:var(--mute)}
+.brand .btns{display:flex;gap:6px;flex-wrap:wrap;color:inherit;font-size:inherit}
+.brand button{font:inherit;font-size:.8rem;color:var(--acc);background:none;border:1px solid var(--line);border-radius:8px;padding:2px 10px;cursor:pointer}
+.live{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ok);margin-right:6px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:112px}
+.kpi b{font-size:1.55rem;font-weight:600;display:block;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi>span{font-size:.78rem;color:var(--mute)}
+.kpi small{font-size:.85rem;color:var(--mute);font-weight:400}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}
+.stage{background:var(--stage);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-width:0}
+.stage svg{display:block;width:100%;height:auto;user-select:none}
+.side{display:flex;flex-direction:column;gap:10px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.card h3{margin:0 0 6px;font-size:.9rem;font-weight:500;color:var(--mute)}
+.dept{display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:.88rem;padding:5px 0;border-bottom:1px dashed var(--line);font-variant-numeric:tabular-nums}
+.dept:last-child{border-bottom:0}
+.bar{grid-column:1/-1;height:6px;background:var(--track);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);transition:width .5s}
+.who{display:flex;width:100%;gap:8px;align-items:center;padding:4px 6px;border-radius:10px;cursor:pointer;font:inherit;font-size:.86rem;color:inherit;text-align:left;background:none;border:0}
+.who:hover{background:var(--hover)}
+.who.on{background:var(--sel)}
+.who:focus-visible,.brand button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.who .pic{width:34px;height:34px;flex:none;display:grid;place-items:center}
+.who .pic img{max-width:34px;max-height:34px}
+.who .dot{width:12px;height:12px;border-radius:50%}
+.who .st{color:var(--mute);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed div{font-size:.84rem;padding:3px 0;border-bottom:1px dashed var(--line)}
+.feed div:last-child{border-bottom:0}
+.feed .t{color:var(--mute);margin-right:6px;font-variant-numeric:tabular-nums}
+.feed .bad{color:var(--bad)}
+.note{font-size:.78rem;color:var(--mute);padding-top:12px;max-width:70ch}
+.kpi .otk{display:block;font-size:.76rem;color:var(--acc);font-weight:500}
+.kpi .otk:empty{display:none}
+#otBadge{color:var(--acc);font-weight:500}
+details.card>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary h3{margin:0}
+details.card>summary::after{content:'▾';margin-left:auto;color:var(--mute)}
+details.card:not([open])>summary::after{content:'▸'}
+details.card>summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+#otSum{font-size:.8rem;color:var(--mute)}
+.otnote{font-size:.76rem;color:var(--mute);margin:6px 0 2px}
+.otrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:.84rem;padding:5px 0;border-bottom:1px dashed var(--line)}
+.otrow:last-child{border-bottom:0}
+.otrow input{width:18px;height:18px;margin:0;accent-color:var(--acc)}
+.otrow label{min-width:0;cursor:pointer}
+.otrow .otn{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.otrow .otst{display:block;color:var(--mute);font-size:.76rem;font-variant-numeric:tabular-nums}
+.otb{display:flex;gap:4px}
+.otb button{font:inherit;font-size:.76rem;padding:3px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--acc);cursor:pointer}
+.otb button:disabled{color:var(--mute);opacity:.45;cursor:default}
+.otb button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.stage.ot svg{filter:brightness(.86) saturate(.92)}
+@media (max-width:980px){.wrap{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){.kpi{min-width:0;flex:1 1 calc(50% - 10px)}.brand{flex-basis:100%}}
+/* โหมดทีวี: ทั้งหน้าพอดีจอเดียว ตัวหนังสือโตตามขนาดจอ */
+html.tv{font-size:clamp(13px,.9vw,24px)}
+html.tv{overflow:hidden}
+html.tv body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;padding-bottom:12px}
+html.tv .note,html.tv #crewCard,html.tv #otList,html.tv .otnote,html.tv .otfoot,html.tv #permission-page-navigation,html.tv #ccga-alert-host,html.tv #pwa-install-btn{display:none!important}
+html.tv .top{flex:none;flex-wrap:nowrap;padding-block:10px 8px}
+html.tv .brand{flex:none}
+html.tv .kpi{flex:1 1 0;min-width:0;padding:6px 10px}
+html.tv .kpi>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.tv .wrap{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) clamp(240px,24vw,460px)}
+html.tv .stage{min-height:0}
+html.tv .stage svg{width:100%;height:100%}
+html.tv .side{min-height:0;overflow:hidden}
+html.tv details.card>summary{pointer-events:none}
+html.tv details.card>summary::after{content:none}
+[hidden]{display:none!important}
+body{margin:0}
+.live.off{background:var(--bad);animation:none}
+.otfoot{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.otfoot button{font:inherit;font-size:.78rem;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--acc);cursor:pointer}
+dialog.dlg{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:14px 16px;width:min(440px,calc(100vw - 32px));font-family:var(--font)}
+dialog.dlg::backdrop{background:rgba(0,0,0,.4)}
+dialog.dlg h3{margin:0 0 4px;font-size:1rem;font-weight:500}
+dialog.dlg label{display:flex;gap:8px;align-items:center;font-size:.9rem;margin:10px 0}
+dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1rem;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-width:0;flex:1}
+.dlgb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.dlgb button{font:inherit;font-size:.86rem;padding:6px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--acc);cursor:pointer}
+.dlgb button.warn{color:var(--bad)}
+.dlgb button:focus-visible,.otfoot button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#staffRows{max-height:58vh;overflow:auto}
+.strow{padding:6px 0;border-bottom:1px dashed var(--line)}
+.strow small{display:block;color:var(--mute);font-size:.74rem}
+.strow>div{display:flex;gap:8px;align-items:center}
+.strow label{margin:0!important;white-space:nowrap;font-size:.84rem!important}
+@media (prefers-reduced-motion:reduce){.live{animation:none}.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><b>🏭 CGA ALUTECH</b><span><i class="live off" id="liveDot"></i><span id="liveTxt">กำลังโหลดข้อมูล…</span> · <span id="clock">--:--</span> น. <span id="otBadge"></span></span><span class="btns"><button type="button" id="fs">📺 โหมดทีวี (เต็มจอ)</button></span></div>
+  <div class="kpi"><span>ผลิตเสร็จ (ประตู+หน้าต่าง)</span><b><span id="kDone">0</span> <small>/ <span id="kTarget">30</span> ชุด</small></b><small id="kOt" class="otk"></small></div>
+  <div class="kpi"><span>กำลังผลิต</span><b><span id="kWip">0</span> <small>ชุด</small></b></div>
+  <div class="kpi"><span>รอ QC</span><b id="kQc">0</b></div>
+  <div class="kpi"><span>QC ผ่านวันนี้</span><b id="kPass">0</b></div>
+  <div class="kpi"><span>ตรวจเสร็จรอจัดส่ง (ชุด)</span><b id="kReady">0</b></div>
+  <div class="kpi"><span>รถขนส่ง 14:30–15:00</span><b id="kTruck">-</b></div>
+  <div class="kpi"><span>เฉลี่ยต่อชุด</span><b><span id="kAvg">-</span> <small>นาที</small></b></div>
+</div>
+<div class="wrap">
+  <div class="stage"><svg id="svg" viewBox="40 24 1056 650" role="img" aria-label="ผังโรงงานแบบมุมเฉียง: คลังด้านหลัง ทางเดินกลางตัว T ห้องผลิตและออฟฟิศสองฝั่ง มีพนักงานทำงานและเดินส่งของตามงานจริงใน ERP">
+    <g id="gStatic"></g><g id="gScene"></g><g id="gSign"></g><g id="gFx"></g>
+  </svg></div>
+  <div class="side">
+    <div class="card"><h3>แต่ละแผนกวันนี้</h3><div id="depts"></div></div>
+    <details class="card" id="otCard" open><summary><h3>🌙 โอทีวันนี้</h3><span id="otSum"></span></summary>
+      <div class="otnote" id="otNoteCan" hidden>ติ๊กคนที่อยู่โอที · ตั้งแต่ 16:30 กด เข้า / ออก เพื่อลงเวลา (กดแทนพนักงานได้) · ลืมกดใช้ ⋯ ใส่เวลาย้อนหลัง · เก็บในระบบเป็นข้อมูล HR</div>
+      <div class="otnote" id="otNoteView">ผู้จัดการฝ่ายผลิต / แอดมินที่ได้สิทธิ์ ⏱ เป็นคนติ๊กและกดลงเวลา</div>
+      <div id="otList"></div>
+      <div class="otfoot" id="otTools" hidden><button type="button" id="otEdit">✏️ แก้รายชื่อพนักงาน</button><button type="button" id="otMonth">📄 สรุปโอทีเดือนนี้ (Excel)</button><button type="button" id="otPrev">📄 เดือนที่แล้ว</button></div>
+    </details>
+    <div class="card" id="crewCard"><h3>ทีมงาน 21 คน (กดเพื่อดู)</h3><div id="crew"></div></div>
+    <div class="card feed"><h3>ล่าสุด (จาก ERP)</h3><div id="feed"></div></div>
+  </div>
+</div>
+<div class="note">ตัวเลขทุกตัวมาจาก ERP จริง อัปเดตทุก 30 วินาที (🔨 เริ่มผลิต · ✅ ผลิตสำเร็จ · QC ผ่าน/ตีกลับ · 🚚 ส่งแล้ว) ตัวละครเดินตามเหตุการณ์จริง ส่วนท่าทางระหว่างรอเป็นภาพประกอบ · ของที่ QC ผ่านก่อน 14:00 นับว่าขึ้นรถรอบ 14:30 (วันอาทิตย์ไม่มีรถ) · นาที/ชุดนับเฉพาะเวลางาน 08:00–12:00 และ 13:00–17:00 (ช่วงโอทีนับตามจริง)</div>
+
+<dialog class="dlg" id="otDlg" aria-labelledby="otDlgName">
+  <h3 id="otDlgName"></h3>
+  <div class="otnote" id="otDlgNow"></div>
+  <label>เวลา <input type="time" id="otDlgTime"></label>
+  <div class="dlgb"><button type="button" data-d="in">ใช้เป็นเวลาเข้า</button><button type="button" data-d="out">ใช้เป็นเวลาออก</button></div>
+  <div class="dlgb"><button type="button" data-d="undo" class="warn">ยกเลิกเวลาล่าสุด</button><button type="button" data-d="close">ปิด</button></div>
+</dialog>
+<dialog class="dlg" id="staffDlg" aria-labelledby="staffDlgT">
+  <h3 id="staffDlgT">แก้รายชื่อพนักงานบนจอ</h3>
+  <div class="otnote">ใส่ชื่อจริง · ติ๊ก "ประจำ" = ระบบติ๊กอยู่โอทีไว้ให้ก่อนทุกวัน (เอาออกรายวันได้)</div>
+  <div id="staffRows"></div>
+  <div class="dlgb"><button type="button" id="staffSave">บันทึก</button><button type="button" data-close>ปิด</button></div>
+</dialog>
+
+<script src="factory-sprites.js?v=20261202-1"></script>
+<script src="factory-screen.js?v=20261202-1"></script>
+</body>
+</html>
