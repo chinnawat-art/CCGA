@@ -335,12 +335,35 @@ function actorOt(a) {
 }
 function goneNow(a) { Object.assign(a, { gone: true, leaving: false, state: 'gone', queue: [], path: [], text: 'กลับบ้านแล้ว 🏠' }); a.node.style.display = 'none'; }
 function comeBack(a) { Object.assign(a, { gone: false, leaving: false, x: 24.6, y: 6, state: 'idle', queue: [], path: [], text: 'กลับมาทำโอที' }); a.node.style.display = ''; }
+// ───────── พักเที่ยง 12:00-13:00 (02/12 เจ้าของขอ): ทุกคนเดินออกประตูหน้าโรงงาน · 13:00 เดินกลับเข้ามา ─────────
+// ออกไม่พร้อมกัน (สุ่มรอ 0-12 วิ) · งานผลิตทำชิ้นในมือให้เสร็จก่อน · เปิดจอตอนพักเที่ยง = ไม่มีใครอยู่ ไม่ต้องเดินออกให้ดู
+const LUNCH = 12 * 60, LUNCH_END = 13 * 60;
+function lunchGone(a) { goneNow(a); a.text = 'ไปพักเที่ยง 🍚'; }
+function lunchStep(t) {
+  const lunch = t >= LUNCH && t < LUNCH_END;
+  A.forEach(a => {
+    if (lunch) {
+      if (a.lunch || a.gone) return;
+      if (S.first) { a.lunch = true; lunchGone(a); return; }
+      if (a.lunchWait == null) a.lunchWait = now + Math.random() * 12;
+      if (now < a.lunchWait) return;
+      a.lunch = true; a.lunchWait = null; a.leaving = true; wrapUp(a);
+    } else if (a.lunch) {
+      if (a.backWait == null) a.backWait = now + Math.random() * 12;
+      if (now < a.backWait) return;
+      a.lunch = false; a.backWait = null;
+      if (a.gone) comeBack(a);
+      a.leaving = false; a.queue = [];
+      plan(a, [home(a, 'กลับจากพักเที่ยง')]);
+    } else a.lunchWait = null;
+  });
+}
 function otStep() {
   const t = S.gm, closed = t < OPEN || t >= CLOSE;
   if (!closed && S.closed) newDay();
   S.closed = closed;
   if (!R.ok) { if (closed) A.forEach(a => { if (!a.gone) goneNow(a); }); return; }
-  if (!closed && t < END) { OT.started = false; S.first = false; return; }
+  if (!closed && t < END) { lunchStep(t); OT.started = false; S.first = false; return; }
   if (!OT.started && !closed) {
     OT.started = true;
     if (!S.first) { const stay = A.filter(a => a.ot.sel); log('เลิกงานปกติ 17:00 · ' + (stay.length ? 'อยู่โอที ' + heads(stay) + ' คน' : 'วันนี้ไม่มีโอที') + ' · คนอื่นกลับบ้าน'); }
@@ -357,9 +380,10 @@ function otStep() {
   S.first = false;
 }
 function leave(a) {
-  plan(a, [{ go: SPOT.ready, text: 'กลับบ้าน 👋' }, { go: [25, 6], text: 'กลับบ้าน 👋' },
+  const t = a.lunch ? 'ไปพักเที่ยง 🍚' : 'กลับบ้าน 👋';
+  plan(a, [{ go: SPOT.ready, text: t }, { go: [25, 6], text: t },
     // ระหว่างเดินออก ถ้ามีคนติ๊กให้อยู่โอทีต่อ → ไม่หายไป เดินกลับมาทำงาน
-    { fn: () => { if (a.leaving) goneNow(a); } }]);
+    { fn: () => { if (a.leaving) { if (a.lunch) lunchGone(a); else goneNow(a); } } }]);
 }
 
 // ───────── ระบบงานของตัวละคร ─────────
@@ -624,6 +648,7 @@ function dynProps() {
   for (let i = 0; i < Math.min(S.boxQ, 4); i++) out.push([11.3 + i * .12 + .035 + 3.1, box(11.3 + i * .12, 2.6, .07, 1, 26, '#e2e8f0', 0, .95)]);
   if (S.boxQ) out.push([50, tag(11.5, 3.1, 40, 'รอใส่กล่อง ' + S.boxQ)]);
   if (S.closed) out.push([60, tag(12, 6, 120, '🌙 ปิดโรงงาน · เปิด 07:30')]);
+  else if (S.gm >= LUNCH && S.gm < LUNCH_END) out.push([60, tag(12, 6, 120, '🍚 พักเที่ยง · กลับมาทำงาน 13:00')]);
   else if (S.gm >= END) out.push([60, tag(12, 6, 120, '🌙 ช่วงโอที · อยู่ ' + R.otNow + ' คน · ผลิตเพิ่ม +' + otDone() + ' ชุด')]);
   const bd = Math.min(S.boxed, 8);
   for (let i = 0; i < bd; i++) {
@@ -683,7 +708,7 @@ function newDay() {
   OT.started = false; feed.length = 0;
   Object.assign(S, { pipe: 0, out: 0, packQ: 0, wrapped: 0, boxQ: 0, boxed: 0, staged: 2, netIn: { door: 0, win: 0 }, warn: {} });
   ['door', 'win'].forEach(k => { EV.done[k].length = 0; EV.start[k].length = 0; EV.fix[k].length = 0; }); EV.qc.length = 0;
-  A.forEach(a => { Object.assign(a, { gone: false, leaving: false, x: a.home[0], y: a.home[1], state: 'idle', queue: [], path: [], hold: 0, text: 'เข้างาน' }); a.node.style.display = ''; });
+  A.forEach(a => { Object.assign(a, { gone: false, leaving: false, lunch: false, lunchWait: null, backWait: null, x: a.home[0], y: a.home[1], state: 'idle', queue: [], path: [], hold: 0, text: 'เข้างาน' }); a.node.style.display = ''; });
   Object.assign(TRUCK, { state: 'away', off: 12, load: 0 });
   log('เปิดโรงงาน 07:30');
 }
@@ -727,7 +752,7 @@ function panel() {
   $('crew').innerHTML = A.map(a => {
     const sp = SPR && SPR[a.s];
     const pic = sp ? '<img src="' + sp.url + '" alt="">' : '<span class="dot" style="background:' + a.c + '"></span>';
-    return '<button type="button" class="who' + (sel === a.id ? ' on' : '') + '" data-id="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><span class="pic">' + pic + '</span><div style="min-width:0"><div>' + esc(a.name) + (a.name !== a.base ? ' <small style="color:var(--mute)">· ' + esc(a.base) + '</small>' : '') + '</div><div class="st">' + esc(a.gone ? 'กลับบ้านแล้ว 🏠' : a.state === 'walk' ? '🚶 ' + a.text : a.text) + '</div></div></button>';
+    return '<button type="button" class="who' + (sel === a.id ? ' on' : '') + '" data-id="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><span class="pic">' + pic + '</span><div style="min-width:0"><div>' + esc(a.name) + (a.name !== a.base ? ' <small style="color:var(--mute)">· ' + esc(a.base) + '</small>' : '') + '</div><div class="st">' + esc(a.gone ? (a.lunch ? 'ไปพักเที่ยง 🍚' : 'กลับบ้านแล้ว 🏠') : a.state === 'walk' ? '🚶 ' + a.text : a.text) + '</div></div></button>';
   }).join('');
   otPanel();
   const fl = R.feed.concat(feed).sort((x, y) => y[0] - x[0]).slice(0, 10);
