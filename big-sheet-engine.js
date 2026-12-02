@@ -16,6 +16,7 @@
     function upMM(cm) { return Math.ceil(Number(cm) * 10 - 0.01); }
     function downMM(cm) { return Math.floor(Number(cm) * 10 + 0.01); }
     function fmt(n) { return String(Math.round(Number(n) * 100) / 100); }
+    function mm(cm) { return String(Math.round(Number(cm) * 100) / 10); }   // ซม. → ข้อความ มม.
     function okStrip(d, ms) { return d === 0 || d >= ms; }
 
     // ตัวอักษรชิ้นลูกค้า A, B, … Z, AA, AB …
@@ -228,7 +229,7 @@
         (input.must || []).forEach(function (m) {
             var w = upMM(m.w), h = upMM(m.h), q = Math.max(0, Math.floor(Number(m.qty) || 0));
             if (!(w > 0 && h > 0)) throw new Error('ขนาดชิ้น ' + (m.label || m.key) + ' ไม่ถูกต้อง');
-            if (!((w <= W && h <= H) || (h <= W && w <= H))) throw new Error('ชิ้น ' + (m.label || m.key) + ' (' + fmt(m.w) + '×' + fmt(m.h) + ') ใหญ่กว่าแผ่น');
+            if (!((w <= W && h <= H) || (h <= W && w <= H))) throw new Error('ชิ้น ' + (m.label || m.key) + ' (' + mm(m.w) + '×' + mm(m.h) + ' มม.) ใหญ่กว่าแผ่น');
             real[m.key] = { w: Number(m.w), h: Number(m.h) };
             for (var i = 0; i < q; i++) pieces.push({ key: m.key, kind: m.kind || 'c', w: w, h: h });
         });
@@ -304,7 +305,7 @@
             var x = r.x * sc, y = r.y * sc, w = r.w * sc, h = r.h * sc;
             var fill = print ? (r.kind === 'c' ? '#d4d4d4' : '#f2f2f2') : c + '2e';
             parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + (print ? '#000' : c) + '" stroke-width="' + (r.kind === 'c' ? 2.2 : 1.3) + '"/>');
-            var label = opts.labelOf ? opts.labelOf(r) : fmt(r.w) + '×' + fmt(r.h);
+            var label = opts.labelOf ? opts.labelOf(r) : mm(r.w) + '×' + mm(r.h);
             var lines = String(label).split('\n');
             var longest = Math.max.apply(null, lines.map(function (t) { return t.length; }));
             var fs = Math.max(7, Math.min(opts.maxFont || 14, Math.min(w / (longest * 0.6), h / (lines.length * 1.35))));
@@ -319,7 +320,7 @@
         return parts.join('');
     }
 
-    var api = { SHEET: SHEET, DEFAULTS: DEFAULTS, KIND: KIND, plan: plan, svg: svg, letter: letter, fmt: fmt,
+    var api = { SHEET: SHEET, DEFAULTS: DEFAULTS, KIND: KIND, plan: plan, svg: svg, letter: letter, fmt: fmt, mm: mm,
                 _packMust: packMust, _fillRect: fillRect, _okStrip: okStrip, _upMM: upMM, _downMM: downMM };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.BigSheet = api;

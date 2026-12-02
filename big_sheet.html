@@ -17,7 +17,7 @@
     <script src="config.js"></script>
     <script src="auth.js?v=20261202-1"></script>
     <script src="glass-recut-engine.js?v=20261113-1"></script>
-    <script src="big-sheet-engine.js?v=20261201-1"></script>
+    <script src="big-sheet-engine.js?v=20261202-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -147,7 +147,7 @@
     <div class="shell">
         <a href="stock_management.html" class="back">← กลับหน้าจัดการสต็อก</a>
         <h1>📐 ตัดแผ่นใหญ่ 96×72</h1>
-        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (243.8×182.9 ซม.) แล้วเติมที่ว่างด้วยขนาดในสต็อกที่ใกล้หมด (สีเดียวกัน)<br>
+        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (2438×1829 มม.) แล้วเติมที่ว่างด้วยขนาดในสต็อกที่ใกล้หมด (สีเดียวกัน)<br>
             ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ขนาดสต็อกเพิ่ม · ชิ้นลูกค้าจดว่าตัดแล้ว · ที่เหลือคือเศษทิ้ง</p>
 
         <div id="user-display-area"></div>
@@ -193,8 +193,8 @@
                 <summary>⚙️ ตั้งค่าการจัดผัง <span class="meta" id="setSummary"></span></summary>
                 <div class="set-grid">
                     <label>เติมที่ว่างด้วยขนาดที่ใกล้หมด <input type="checkbox" id="sFill" style="width:22px;height:22px;"></label>
-                    <label>เศษขอบที่ต้องหักทิ้ง กว้างอย่างน้อย (ซม.) <input type="number" class="num" id="sStrip" min="0" max="10" step="0.5"></label>
-                    <label>ตัดขอบแผ่นทิ้งรอบด้าน (ซม.) <input type="number" class="num" id="sTrim" min="0" max="5" step="0.5"></label>
+                    <label>เศษขอบที่ต้องหักทิ้ง กว้างอย่างน้อย (มม.) <input type="number" class="num" id="sStrip" min="0" max="100" step="1" inputmode="decimal"></label>
+                    <label>ตัดขอบแผ่นทิ้งรอบด้าน (มม.) <input type="number" class="num" id="sTrim" min="0" max="50" step="1" inputmode="decimal"></label>
                     <label>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="50" step="1"></label>
                 </div>
                 <div class="meta" style="margin-top:6px;">เศษขอบ: ถ้าตัดแล้วเหลือขอบบางกว่านี้จะหักไม่ออก (เคยเจอขอบ 4 มม. ในใบ RC-0005) ระบบจะไม่จัดแบบนั้น · ตัดชิดพอดี (เหลือ 0) ได้เสมอ<br>
@@ -262,7 +262,10 @@
     }
     function fmtDay(v) { return v ? new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { day:'numeric', month:'short' }) : '-'; }
     function num(n) { return Number(n || 0).toLocaleString('th-TH'); }
-    const f2 = B.fmt;
+    // ขนาดกระจกบนหน้านี้แสดงเป็น มม. · ข้างใน (ผัง/ฐานข้อมูล/รหัสสต็อก) ยังเป็น ซม. เหมือนเดิม
+    const f2 = B.mm;
+    const toMm = cm => Math.round(Number(cm) * 100) / 10;
+    function mmSize(p) { return f2(p.a) + '×' + f2(p.b); }
     function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
     function settings() {
         let s = {};
@@ -276,7 +279,7 @@
         return Object.assign({}, G.DEFAULTS, s);
     }
     function isLetter(k) { return /^[A-Z]{1,3}$/.test(k); }
-    function sizeOf(code) { const p = G.parse(code); return p ? G.sizeText(p) : code; }
+    function sizeOf(code) { const p = G.parse(code); return p ? mmSize(p) : code; }
     function kindOf(code) { const p = G.parse(code); return p ? p.kind : ''; }
     function bigItem(c) { return items.find(i => String(i.product_code).startsWith('BIG-กระจก-' + c + '-')); }
     function reserved(c) { return jobs.filter(j => j.status === 'pending' && j.color === c).reduce((a, j) => a + (Number(j.sheets) || 0), 0); }
@@ -393,7 +396,7 @@
         const st = cust[l.line_id] || { on: false, qty: 0 }, left = Number(l.left) || 0;
         return '<div class="row' + (noPick || st.on ? '' : ' off') + '" data-line="' + l.line_id + '">'
             + (noPick ? '' : '<input type="checkbox" class="chk" data-on ' + (st.on ? 'checked' : '') + '>')
-            + '<div class="grow"><span class="size">' + f2(l.w) + ' × ' + f2(l.h) + ' ซม.</span> <span class="pill gry">' + esc(l.color) + '</span>'
+            + '<div class="grow"><span class="size">' + f2(l.w) + ' × ' + f2(l.h) + ' มม.</span> <span class="pill gry">' + esc(l.color) + '</span>'
             + '<div class="meta">' + esc(l.sale_no) + ' · ' + esc(l.customer || '-') + ' · ' + fmtDay(l.sale_date) + (l.seller ? ' · ขายโดย ' + esc(l.seller) : '') + '</div></div>'
             + (noPick ? '<span class="meta">รอตัด ' + left + ' ชิ้น</span>'
                 : '<label class="meta">ตัด <input type="number" class="num" data-qty min="1" max="' + left + '" value="' + st.qty + '" inputmode="numeric"> / ' + left + ' ชิ้น</label>')
@@ -413,8 +416,8 @@
     }
     function renderManual() {
         $('manList').innerHTML = manual.map((m, i) => '<div class="row" data-man="' + i + '">'
-            + '<input type="number" class="num w" data-m="w" min="1" max="999" step="0.1" placeholder="กว้าง" value="' + (m.w || '') + '" inputmode="decimal"> ×'
-            + '<input type="number" class="num w" data-m="h" min="1" max="999" step="0.1" placeholder="สูง" value="' + (m.h || '') + '" inputmode="decimal"> ซม. ×'
+            + '<input type="number" class="num w" data-m="w" min="1" max="9999" step="0.5" placeholder="กว้าง" value="' + (m.w ? toMm(m.w) : '') + '" inputmode="decimal"> ×'
+            + '<input type="number" class="num w" data-m="h" min="1" max="9999" step="0.5" placeholder="สูง" value="' + (m.h ? toMm(m.h) : '') + '" inputmode="decimal"> มม. ×'
             + '<input type="number" class="num" data-m="qty" min="1" max="500" value="' + (m.qty || 1) + '" inputmode="numeric"> ชิ้น'
             + '<input type="text" class="txt" data-m="label" maxlength="120" placeholder="ชื่อลูกค้า / หมายเหตุ (ต้องใส่)" value="' + esc(m.label || '') + '">'
             + '<button type="button" class="btn btn-sm btn-bad" data-mdel="' + i + '">✕</button></div>').join('');
@@ -437,17 +440,17 @@
             });
         $('needSel').innerHTML = '<option value="">— เลือกขนาดกระจก' + esc(color) + ' —</option>' + opts.map(o => {
             const st = statBy[o.code];
-            return '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + G.sizeText(o.p)) + ' · มี ' + o.q
+            return '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + mmSize(o.p)) + ' · มี ' + o.q
                 + (st && st.need > 0 ? ' · ⚠️ ใกล้หมด' : '') + '</option>';
         }).join('');
     }
     function renderSettings() {
         const s = settings();
         $('sFill').checked = !!s.fill;
-        $('sStrip').value = s.minStrip;
-        $('sTrim').value = s.trim;
+        $('sStrip').value = toMm(s.minStrip);
+        $('sTrim').value = toMm(s.trim);
         $('sExtra').value = extraSheets;
-        $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' : 'ไม่เติม') + ' · เศษขอบ ≥ ' + s.minStrip + ' ซม.' + (s.trim ? ' · ตัดขอบ ' + s.trim + ' ซม.' : '')
+        $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
             + (extraSheets ? ' · เปิดเพิ่ม ' + extraSheets + ' แผ่น' : '');
     }
     function renderAll() {
@@ -472,7 +475,7 @@
             meta.push({ letter: L, sale_line_id: null, man: mi, w: m.w, h: m.h, qty: m.qty, label: (m.label || '').trim() });
         });
         needs.forEach(n => { if (n.qty > 0 && G.parse(n.code)) needQty[n.code] = (needQty[n.code] || 0) + n.qty; });
-        Object.keys(needQty).forEach(code => { const p = G.parse(code); must.push({ key: code, kind: 'n', w: p.a, h: p.b, qty: needQty[code], label: G.sizeText(p) }); });
+        Object.keys(needQty).forEach(code => { const p = G.parse(code); must.push({ key: code, kind: 'n', w: p.a, h: p.b, qty: needQty[code], label: mmSize(p) }); });
         const s = settings();
         const fill = s.fill ? stats.filter(x => x.color === color && x.room > 0 && !excluded.has(x.code))
             .map(x => ({ key: x.code, w: x.a, h: x.b, cap: Math.max(0, x.room - (needQty[x.code] || 0)), wt: x.need > 0 ? 1 : 0.35 }))
@@ -528,7 +531,7 @@
             + '</span><span class="meta">ใช้เนื้อ ' + pct(l.util) + ' · ' + l.rects.length + ' ชิ้น</span></div>'
             + B.svg(B.SHEET, l.rects, { width: 760, labelOf }) + '</div>').join('');
         if (result.meta.length) {
-            h += '<h2 style="margin-top:12px;">ชิ้นลูกค้า</h2><div class="tbl"><table class="t"><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (ซม.)</th><th>จำนวน</th></tr>'
+            h += '<h2 style="margin-top:12px;">ชิ้นลูกค้า</h2><div class="tbl"><table class="t"><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (มม.)</th><th>จำนวน</th></tr>'
                 + result.meta.map(m => '<tr><td><span class="letter">' + m.letter + '</span></td><td style="text-align:left;white-space:normal;">' + esc(m.label || '-')
                     + (m.sale_line_id ? '' : ' <span class="pill amb">ไม่มีใบขาย</span>') + '</td><td>' + f2(m.w) + '×' + f2(m.h) + '</td><td>' + m.qty + '</td></tr>').join('')
                 + '</table></div>';
@@ -660,7 +663,7 @@
         }
         h += '<h3>ชิ้นเข้าสต็อก</h3><div data-outs>' + outs.map(o => outRowHtml(o.code, o.qty, o.qty)).join('') + '</div>'
             + '<div class="toolbar"><select data-xsel style="flex:1 1 220px;min-width:0;"><option value="">➕ ได้ขนาดอื่นนอกแผน…</option>'
-            + optCodes(j, outs.map(o => o.code)).map(o => '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + G.sizeText(o.p)) + '</option>').join('')
+            + optCodes(j, outs.map(o => o.code)).map(o => '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + mmSize(o.p)) + '</option>').join('')
             + '</select><button type="button" class="btn btn-sm" data-xadd>➕ เพิ่ม</button></div>'
             + '<div class="row"><span class="area meta" data-area></span></div>'
             + '<div class="toolbar"><button type="button" class="btn btn-ok" data-save="' + j.id + '">💾 บันทึกตัดเสร็จ</button>'
@@ -739,12 +742,12 @@
         const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
         const big = byCode[j.source];
         document.getElementById('printArea').innerHTML = '<h1>📐 ใบตัดกระจกแผ่นใหญ่ ' + esc(j.job_no) + ' — กระจก' + esc(j.color) + '</h1>'
-            + '<div class="pm">เบิกแผ่นใหญ่ 96×72 นิ้ว (243.8×182.9 ซม.) <b>' + j.sheets + ' แผ่น</b>' + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
+            + '<div class="pm">เบิกแผ่นใหญ่ 96×72 นิ้ว (2438×1829 มม.) <b>' + j.sheets + ' แผ่น</b>' + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
             + ' · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-') + (j.note ? ' · ' + esc(j.note) : '')
-            + ' · หน่วย ซม. · ตัดตรงทะลุแผ่นทีละเส้น · ตัวอักษร = ชิ้นลูกค้า</div>'
+            + ' · หน่วย มม. · ตัดตรงทะลุแผ่นทีละเส้น · ตัวอักษร = ชิ้นลูกค้า</div>'
             + (j.layouts || []).map((l, i) => '<div class="pl"><div class="plh">แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น</div>'
                 + B.svg(j.sheet || B.SHEET, l.rects, { width: 700, print: true, labelOf, maxFont: 13 }) + '</div>').join('')
-            + (ps.length ? '<table><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (ซม.)</th><th>จำนวน</th><th>ตัดได้</th></tr>'
+            + (ps.length ? '<table><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (มม.)</th><th>จำนวน</th><th>ตัดได้</th></tr>'
                 + ps.map(p => '<tr><td><b>' + esc(p.letter) + '</b></td><td>' + esc(p.label || '') + '</td><td>' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</td><td>' + p.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
                 + '</table>' : '')
             + (outs.length ? '<table><tr><th>เข้าสต็อก (ขนาด)</th><th>จำนวน</th><th>ได้จริง</th></tr>'
@@ -828,7 +831,7 @@
             }
             const v = Number(e.target.value);
             if (k === 'qty') m.qty = Number.isInteger(v) && v > 0 && v <= 500 ? v : 0;
-            else m[k] = v > 0 && v < 1000 ? Math.round(v * 100) / 100 : null;
+            else m[k] = v > 0 && v < 10000 ? Math.round(v * 10) / 100 : null;   // พิมพ์ มม. → เก็บ ซม.
             schedulePlan();
         });
         $('manList').addEventListener('click', e => {
@@ -862,7 +865,7 @@
         $('setBox').addEventListener('change', () => {
             const s = settings();
             s.fill = $('sFill').checked;
-            const ms = Number($('sStrip').value), tr = Number($('sTrim').value), ex = Number($('sExtra').value);
+            const ms = Number($('sStrip').value) / 10, tr = Number($('sTrim').value) / 10, ex = Number($('sExtra').value);   // พิมพ์ มม. → เก็บ ซม.
             if (Number.isFinite(ms) && ms >= 0 && ms <= 10) s.minStrip = ms;
             if (Number.isFinite(tr) && tr >= 0 && tr <= 5) s.trim = tr;
             extraSheets = Number.isInteger(ex) && ex >= 0 && ex <= 50 ? ex : 0;
