@@ -71,15 +71,15 @@ function buildStatic() {
   // ป้ายแผนก: แถบคลัง = บนผนังหลัง · ฝั่งบนจอ = บนผนังหลังห้อง · ฝั่งล่างจอ = ตั้งริมขอบหน้า
   let sign = '';
   ZONES.forEach(z => {
-    const cx = z.x + z.w / 2, hh = z.sub ? 19 : 12;
+    const cx = z.x + z.w / 2, hh = z.sub ? 15 : 10;   // 02/12 เจ้าของขอตัวหนังสือป้ายแผนกเล็กลง
     const [x, y] = z.side === 'back' ? P(.05, z.y + z.h / 2, 58) : z.side === 'top' ? P(cx, .05, 62) : P(cx, z.y + z.h - .2, 16);
-    const w = Math.max(glyphs(z.n) * 9, z.sub ? glyphs(z.sub) * 7 : 0) + 24;
-    sign += '<g transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')"><rect x="' + (-w / 2) + '" y="' + (-hh) + '" width="' + w + '" height="' + hh * 2 + '" rx="12" fill="#fff" stroke="#d9cdbd"/>'
-      + '<text y="' + (z.sub ? -3 : 5) + '" text-anchor="middle" font-size="13" fill="#5b5248" font-family="' + FONT + '">' + esc(z.n) + '</text>'
-      + (z.sub ? '<text y="12" text-anchor="middle" font-size="11" fill="#8a7d6d" font-family="' + FONT + '">' + esc(z.sub) + '</text>' : '') + '</g>';
+    const w = Math.max(glyphs(z.n) * 7.2, z.sub ? glyphs(z.sub) * 5.8 : 0) + 18;
+    sign += '<g transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')"><rect x="' + (-w / 2) + '" y="' + (-hh) + '" width="' + w + '" height="' + hh * 2 + '" rx="10" fill="#fff" stroke="#d9cdbd"/>'
+      + '<text y="' + (z.sub ? -2.5 : 4) + '" text-anchor="middle" font-size="10.5" fill="#5b5248" font-family="' + FONT + '">' + esc(z.n) + '</text>'
+      + (z.sub ? '<text y="9.5" text-anchor="middle" font-size="9" fill="#8a7d6d" font-family="' + FONT + '">' + esc(z.sub) + '</text>' : '') + '</g>';
   });
-  const [fx, fy] = P(23.1, 8.25, 16), fw = glyphs('จุดพักของรอส่งขึ้นรถ') * 9 + 24;
-  sign += '<g transform="translate(' + fx.toFixed(1) + ',' + fy.toFixed(1) + ')"><rect x="' + (-fw / 2) + '" y="-12" width="' + fw + '" height="24" rx="12" fill="#fff7ed" stroke="#f0b37a"/><text y="5" text-anchor="middle" font-size="13" fill="#9a3412" font-family="' + FONT + '">จุดพักของรอส่งขึ้นรถ</text></g>';
+  const [fx, fy] = P(23.1, 8.25, 16), fw = glyphs('จุดพักของรอส่งขึ้นรถ') * 7.2 + 18;
+  sign += '<g transform="translate(' + fx.toFixed(1) + ',' + fy.toFixed(1) + ')"><rect x="' + (-fw / 2) + '" y="-10" width="' + fw + '" height="20" rx="10" fill="#fff7ed" stroke="#f0b37a"/><text y="4" text-anchor="middle" font-size="10.5" fill="#9a3412" font-family="' + FONT + '">จุดพักของรอส่งขึ้นรถ</text></g>';
   document.getElementById('gStatic').innerHTML = s;
   document.getElementById('gSign').innerHTML = sign;
 }
@@ -959,7 +959,7 @@ S.gm = clockMin(); S.staged = 2;
 setInterval(panel, 500); panel();
 requestAnimationFrame(step);
 // ตัดตัวละครจากภาพรวม แล้วเปลี่ยนจากตัวชั่วคราวเป็นรูปจริง
-if (window.loadSprites) loadSprites('factory-chars.png?v=20261202-1').then(sp => { if (sp) { SPR = sp; A.forEach(setLook); panel(); } });
+if (window.loadSprites) loadSprites('factory-chars.png?v=20261202-2').then(sp => { if (sp) { SPR = sp; A.forEach(setLook); panel(); } });
 if (window.FACTORY_MOCK) { window.__fs = { refresh, R, S, A, TRUCK, EV }; start(); }   // ทดสอบในเครื่องเท่านั้น
 
 })();
