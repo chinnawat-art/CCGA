@@ -548,7 +548,8 @@ const gName = mk('g'); gName.id = 'gName';
 document.getElementById('gFx').parentNode.insertBefore(gName, document.getElementById('gFx'));
 function setName(a) {
   if (!a.nm) return;
-  const n = a.name.length > 24 ? a.name.slice(0, 23) + '…' : a.name;
+  const raw = a.tag != null ? a.tag : a.name;   // a.tag = ชื่อเล่นจริง (หน้า ERP) · ว่าง = ยังไม่ได้ตั้งชื่อ ไม่ขึ้นป้าย
+  const n = raw.length > 24 ? raw.slice(0, 23) + '…' : raw;
   if (a.nm.textContent !== n) a.nm.textContent = n;
   a.lw = glyphs(n) * 6.4; a._n = -1;   // ความกว้างชื่อ → ขยับจุดกำลังทำงานไปขวาของชื่อ
 }
@@ -861,6 +862,11 @@ function workMins(s, c) {
 function truckDayBack(from) { for (let o = from; o > from - 8; o--) if (!NO_TRUCK_DAYS.includes(((R.dow + o) % 7 + 7) % 7)) return o; return from; }
 const here = id => { const a = AID[id]; return !!a && !a.gone && !a.leaving; };
 const push = (q, x) => { if (q.length < 4) { q.push(x); return true; } return false; };
+// ชื่อเริ่มต้นตอนสร้างตาราง (ชื่อตำแหน่ง) → ยังไม่ขึ้นป้ายเหนือหัว รอใส่ชื่อจริง
+const SEED_NAMES = new Set(['ผู้จัดการฝ่ายผลิต', 'จัดเตรียมวัสดุ 1 · ตัดอลู', 'จัดเตรียมวัสดุ 2 · ตัดกระจก', 'จัดเตรียมวัสดุ 3 · เตรียมของ',
+  'ช่างผลิตมุ้ง 1', 'ช่างผลิตมุ้ง 2', 'ช่างผลิตประตู 1', 'ช่างผลิตประตู 2', 'ช่างผลิตหน้าต่าง 1', 'ช่างผลิตหน้าต่าง 2',
+  'QC (พนักงานประจำ)', 'แพ็กเกจจิ้ง (พนักงานประจำ)', 'เด็กฝึกงาน 1 · ใส่กล่อง', 'เด็กฝึกงาน 2 · ใส่กล่อง',
+  'ฝ่ายขายและแอดมิน 1', 'ฝ่ายขายและแอดมิน 2', 'ผู้จัดการฝ่ายสต๊อก', 'CEO', 'การตลาด', 'CFO', 'บัญชี']);
 function setStaff(list) {
   const sig = JSON.stringify(list);
   if (sig === R.staffSig) return;
@@ -869,6 +875,7 @@ function setStaff(list) {
   A.forEach(a => {
     a.staff = R.staff.filter(p => p.slot === a.id);
     a.name = a.staff.length ? a.staff.map(p => p.name).join(' · ') : a.base;
+    a.tag = a.staff.filter(p => !SEED_NAMES.has(p.name)).map(p => p.name).join(' · ');   // ป้ายเหนือหัว = เฉพาะชื่อที่ตั้งแล้ว
     setName(a);
   });
   buildOtList();
@@ -967,6 +974,7 @@ document.addEventListener('visibilitychange', keepAwake); keepAwake();
 
 buildStatic(); buildProps();
 PROPN = PROPS.map(([k, h]) => { const g = mk('g'); g.innerHTML = h; return [k, g]; });
+A.forEach(a => { a.tag = ''; });   // ยังไม่ได้ข้อมูล = ยังไม่ขึ้นป้ายชื่อ
 A.forEach(makeActor);
 S.gm = clockMin(); S.staged = 2;
 setInterval(panel, 500); panel();
