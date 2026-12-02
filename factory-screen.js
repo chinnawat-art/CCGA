@@ -1031,7 +1031,7 @@ S.gm = clockMin(); S.staged = 2;
 setInterval(panel, 500); panel();
 requestAnimationFrame(step);
 // ตัดตัวละครจากภาพรวม แล้วเปลี่ยนจากตัวชั่วคราวเป็นรูปจริง
-if (window.loadSprites) loadSprites('factory-chars.png?v=20261202-3').then(sp => { if (sp) { SPR = sp; A.forEach(setLook); panel(); } });
+if (window.loadSprites) loadSprites('factory-chars.png?v=20261202-4').then(sp => { if (sp) { SPR = sp; A.forEach(setLook); panel(); } });
 if (window.FACTORY_MOCK) { window.__fs = { refresh, R, S, A, TRUCK, EV }; start(); }   // ทดสอบในเครื่องเท่านั้น
 
 })();
