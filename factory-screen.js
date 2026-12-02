@@ -201,7 +201,7 @@ function buildProps() {
   [[.4, 3.4], [8.6, 11.6]].forEach(([y0, y1]) => { for (let y = y0; y < y1 - 1e-6; y += .6) grp(22.1, y, .55, .6, box(22.1, y, .55, .6, 9, '#cbd5e1') + box(22.15, y + .05, .45, .5, 8, '#4ade80', 9) + box(22.3, y + .22, .12, .12, 3, '#ffffff', 17)); });
 }
 
-// ───────── ทีมงาน 21 คน (คู่ช่างนับเป็น 1 ตัว 2 คน) ─────────
+// ───────── ทีมงาน 21 คน (1 ตัว = 1 คน · ช่างประตู/หน้าต่าง/มุ้ง ตำแหน่งละ 2 ตัว ใช้ slot เดียวกัน) ─────────
 const SPOT = {
   aluPick: [2.45, 5], glassCut: [2.45, 11.3], stageDrop: [5.2, 2.6], stagePick: [6.5, 2.7],
   netDoor: [8.55, 3.75], netWin: [10.3, 9.45], doorDrop: [10.5, 3.6], winDrop: [8, 8.35],
@@ -212,9 +212,12 @@ const A = [
   { id: 'pr1', s: 'prep1', r: 'alu', name: 'จัดเตรียมวัสดุ 1 · ตัดอลู', home: [2.3, 0], h: 60, c: '#a16207' },
   { id: 'pr2', s: 'prep2', r: 'glass', name: 'จัดเตรียมวัสดุ 2 · ตัดกระจก', home: [2.3, 1.5], h: 62, c: '#a16207' },
   { id: 'pr3', s: 'prep3', r: 'prep', name: 'จัดเตรียมวัสดุ 3 · เตรียมของ', home: [2.3, 3], h: 60, c: '#a16207' },
-  { id: 'nt', s: 'net', r: 'net', name: 'ช่างผลิตมุ้ง (2 คน)', home: [5.7, 8.85], h: 64, c: '#ca8a04' },
-  { id: 'dr', s: 'door', r: 'door', name: 'ช่างผลิตประตู (2 คน)', home: [9.4, 3], h: 66, c: '#b45309' },
-  { id: 'wn', s: 'win', r: 'win', name: 'ช่างผลิตหน้าต่าง (2 คน)', home: [9, 8.85], h: 64, c: '#c2410c' },
+  { id: 'nt', s: 'net1', r: 'net', name: 'ช่างผลิตมุ้ง', home: [5.25, 8.85], h: 64, c: '#ca8a04' },
+  { id: 'nt2', slot: 'nt', s: 'net2', r: 'net', name: 'ช่างผลิตมุ้ง', home: [6.2, 8.9], h: 64, c: '#ca8a04' },
+  { id: 'dr', s: 'door1', r: 'door', name: 'ช่างผลิตประตู', home: [8.95, 3], h: 66, c: '#b45309' },
+  { id: 'dr2', slot: 'dr', s: 'door2', r: 'door', name: 'ช่างผลิตประตู', home: [9.9, 3.05], h: 66, c: '#b45309' },
+  { id: 'wn', s: 'win1', r: 'win', name: 'ช่างผลิตหน้าต่าง', home: [8.55, 8.85], h: 64, c: '#c2410c' },
+  { id: 'wn2', slot: 'wn', s: 'win2', r: 'win', name: 'ช่างผลิตหน้าต่าง', home: [9.5, 8.9], h: 64, c: '#c2410c' },
   { id: 'qc', s: 'qc1', r: 'qc', name: 'QC (พนักงานประจำ)', home: [12.3, 8.85], h: 68, c: '#15803d' },
   { id: 'pk', s: 'pack1', r: 'pack', name: 'แพ็กเกจจิ้ง (พนักงานประจำ)', home: [13.4, 8.85], h: 68, c: '#7c3aed' },
   { id: 'i1', s: 'int1', r: 'box', name: 'เด็กฝึกงาน 1 · ใส่กล่อง', home: [12.1, 2.8], h: 66, c: '#7c3aed', slow: 1.4 },
@@ -314,6 +317,9 @@ const END = 17 * 60, OPEN = 7 * 60 + 30, CLOSE = 22 * 60, OT = { started: false 
 const PROD = ['alu', 'glass', 'prep', 'net', 'door', 'win', 'qc', 'pack', 'box'];
 A.forEach(a => { a.base = a.name; a.staff = []; a.ot = { sel: false, in: null, out: null, open: false, pending: false }; });
 const AID = Object.fromEntries(A.map(a => [a.id, a]));
+// ตำแหน่งในฐานข้อมูล (factory_staff.slot) · ช่างคู่ 2 ตัวใช้ตำแหน่งเดียวกัน เช่น dr + dr2 = 'dr'
+const slotOf = a => a.slot || a.id;
+const actorOf = p => A.find(a => a.staff.includes(p)) || AID[p.slot];
 const heads = list => list.reduce((n, a) => n + Math.max(1, a.staff.length), 0);
 const dur = m => Math.floor(m / 60) + ':' + String(Math.floor(m % 60)).padStart(2, '0') + ' ชม.';
 // ใกล้ถึงเวลากลับ → เคลียร์ของในมือให้หมดก่อน
@@ -325,7 +331,7 @@ function personOt(p) {
   const r = R.otBy[p.id];
   return { stay: r ? r.stay : p.ot_default, in: r && r.in != null ? r.in : null, out: r && r.out != null ? r.out : null };
 }
-// ตัวละคร 1 ตัว (คู่ช่าง = 2 คน)
+// ตัวละคร 1 ตัว (ปกติ 1 คน · ถ้ามีคนในตำแหน่งเกินจำนวนตัว คนที่เกินรวมอยู่ตัวสุดท้าย)
 function actorOt(a) {
   const ps = a.staff.map(personOt);
   const ins = ps.filter(p => p.in != null).map(p => p.in), outs = ps.filter(p => p.out != null).map(p => p.out);
@@ -811,7 +817,7 @@ OTL.addEventListener('click', e => {
   const p = staffOf(b); if (!p) return;
   if (b.dataset.act === 'more') return openFix(p);
   const inn = b.dataset.act === 'in';
-  act(() => callRpc('rpc_ot_clock', { p_staff_id: p.id, p_action: b.dataset.act }), p.name + (inn ? ' ลงเวลาเข้าโอที ' : ' ลงเวลาออกโอที ') + hm(S.gm), AID[p.slot]);
+  act(() => callRpc('rpc_ot_clock', { p_staff_id: p.id, p_action: b.dataset.act }), p.name + (inn ? ' ลงเวลาเข้าโอที ' : ' ลงเวลาออกโอที ') + hm(S.gm), actorOf(p));
 });
 // ⋯ ใส่เวลาย้อนหลัง (ลืมกด) / ยกเลิกเวลาล่าสุด
 const FIX = $('otDlg'); let fixP = null;
@@ -902,7 +908,8 @@ function workMins(s, c) {
 }
 // วันที่มีรถย้อนหลังนับจากวันนี้ (0 = วันนี้ · -1 = เมื่อวาน) ข้ามวันที่ไม่มีรถ
 function truckDayBack(from) { for (let o = from; o > from - 8; o--) if (!NO_TRUCK_DAYS.includes(((R.dow + o) % 7 + 7) % 7)) return o; return from; }
-const here = id => { const a = AID[id]; return !!a && !a.gone && !a.leaving; };
+// ตำแหน่งนี้มีคนอยู่ในโรงงานไหม (ช่างคู่: อยู่คนเดียวก็นับว่าอยู่)
+const here = id => A.some(a => slotOf(a) === id && !a.gone && !a.leaving);
 const push = (q, x) => { if (q.length < 4) { q.push(x); return true; } return false; };
 // ชื่อเริ่มต้นตอนสร้างตาราง (ชื่อตำแหน่ง) → ยังไม่ขึ้นป้ายเหนือหัว รอใส่ชื่อจริง
 const SEED_NAMES = new Set(['ผู้จัดการฝ่ายผลิต', 'จัดเตรียมวัสดุ 1 · ตัดอลู', 'จัดเตรียมวัสดุ 2 · ตัดกระจก', 'จัดเตรียมวัสดุ 3 · เตรียมของ',
@@ -915,7 +922,9 @@ function setStaff(list) {
   R.staffSig = sig;
   R.staff = list.map(x => ({ id: x[0], slot: x[1], name: x[2], ot_default: !!x[3] }));
   A.forEach(a => {
-    a.staff = R.staff.filter(p => p.slot === a.id);
+    // ช่างคู่แยกเป็นทีละคน: คนที่ 1 ของตำแหน่ง (ตามลำดับ) → ตัวที่ 1 · คนที่ 2 → ตัวที่ 2 · ถ้ามีเกินจำนวนตัว รวมไว้ตัวสุดท้าย
+    const all = R.staff.filter(p => p.slot === slotOf(a)), mates = A.filter(b => slotOf(b) === slotOf(a)), i = mates.indexOf(a);
+    a.staff = i === mates.length - 1 ? all.slice(i) : all.slice(i, i + 1);
     a.name = a.staff.length ? a.staff.map(p => p.name).join(' · ') : a.base;
     a.tag = a.staff.filter(p => !SEED_NAMES.has(p.name)).map(p => p.name).join(' · ');   // ป้ายเหนือหัว = เฉพาะชื่อที่ตั้งแล้ว
     setName(a);
@@ -1022,7 +1031,7 @@ S.gm = clockMin(); S.staged = 2;
 setInterval(panel, 500); panel();
 requestAnimationFrame(step);
 // ตัดตัวละครจากภาพรวม แล้วเปลี่ยนจากตัวชั่วคราวเป็นรูปจริง
-if (window.loadSprites) loadSprites('factory-chars.png?v=20261202-2').then(sp => { if (sp) { SPR = sp; A.forEach(setLook); panel(); } });
+if (window.loadSprites) loadSprites('factory-chars.png?v=20261202-3').then(sp => { if (sp) { SPR = sp; A.forEach(setLook); panel(); } });
 if (window.FACTORY_MOCK) { window.__fs = { refresh, R, S, A, TRUCK, EV }; start(); }   // ทดสอบในเครื่องเท่านั้น
 
 })();
