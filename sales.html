@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261202-1"></script>
+    <script src="auth.js?v=20261202-2"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
     <script src="theme.js" defer></script>
@@ -69,6 +69,34 @@
         .cost-line.bad { color:#dc2626; font-weight:600; }
         .cost-line button { background:transparent; border:1px solid currentColor; color:inherit; border-radius:7px; font:inherit; padding:1px 8px; cursor:pointer; }
         .ceo-box { border-color:#0d9488 !important; }
+
+        /* 🛍️ ออเดอร์ออนไลน์ (แอปสั่งของของลูกค้า) */
+        .tab .tb { display:inline-block; min-width:20px; padding:0 6px; margin-left:6px; border-radius:99px; background:#dc2626; color:#fff; font-size:.74rem; line-height:20px; text-align:center; }
+        .tab .tb[hidden] { display:none; }
+        .sh-card.sh-hot { border-color:#d97706; box-shadow:0 0 0 2px rgba(217,119,6,.18); }
+        .sh-top { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; flex-wrap:wrap; }
+        .sh-top .amt { font-weight:800; font-size:1.15rem; white-space:nowrap; }
+        .sh-no { font-size:1.05rem; }
+        .sh-note { margin-top:6px; padding:7px 10px; border-radius:10px; background:rgba(37,99,235,.08); font-size:.88rem; }
+        .sh-lines { margin-top:8px; }
+        .sh-msg { margin-top:8px; padding:8px 10px; border-radius:10px; font-size:.88rem; }
+        .sh-msg.warn { background:rgba(217,119,6,.12); color:#b45309; }
+        .sh-msg.bad { background:rgba(220,38,38,.1); color:#b91c1c; }
+        .sh-msg.ok { background:rgba(22,163,74,.1); color:#15803d; }
+        .sh-msg.info { background:rgba(99,102,241,.09); }
+        .sh-acts { margin-top:10px; }
+        .sh-tl { list-style:none; margin:10px 0 0; padding:6px 10px; border-left:3px solid var(--border-strong,#cbd5e1); font-size:.84rem; }
+        .sh-tl li { margin-bottom:6px; }
+        .sh-tl li span { display:block; color: var(--muted-strong,#64748b); font-size:.74rem; }
+        .sh-slip { display:block; max-width:100%; max-height:66vh; margin:10px auto 0; border-radius:10px; border:1px solid var(--border-strong,#e2e8f0); }
+        /* มือถือ: ปุ่มลอย (หน้าที่เข้าถึง/โหมดสว่าง) ทับปุ่มล่างของป๊อปอัป → เว้นที่ให้เลื่อนปุ่มขึ้นมาพ้น */
+        @media (max-width: 640px) { #shopBox { padding-bottom: 120px; } .sh-slip { max-height: 46vh; } }
+        .sh-item { align-items:flex-start; }
+        .sh-item .ed { display:flex; gap:6px; flex-wrap:wrap; align-items:center; flex:1 1 420px; }
+        .sh-item .ed input, .sh-item .ed select { padding:6px 8px; font-size:.86rem; }
+        .sh-item .ed input[data-f="title"], .sh-item .ed input[data-f="detail"] { flex:1 1 150px; }
+        .sh-item .ed input[data-f="sort"] { width:66px; }
+        details > summary { cursor:pointer; }
 
         /* ลูกค้า */
         .cust-box { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
@@ -166,6 +194,7 @@
 
     <div class="tabs" id="tabs">
         <button class="tab active" data-view="pos">🧾 ขาย</button>
+        <button class="tab" data-view="shop" id="tabShop">🛍️ ออเดอร์ออนไลน์<span class="tb" id="shopBadge" hidden></span></button>
         <button class="tab" data-view="bills">📋 ใบขาย</button>
         <button class="tab" data-view="cust" data-need="customer">👥 ลูกค้า</button>
         <button class="tab" data-view="ar" data-need="receive">💰 ลูกหนี้</button>
@@ -233,6 +262,28 @@
                     <div class="hint" id="payHint"></div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ===================== ออเดอร์ออนไลน์ (ลูกค้าสั่งเองในแอป shop.html) ===================== -->
+    <div class="view" id="v-shop">
+        <div class="card">
+            <div class="row">
+                <button class="btn btn-sm btn-main" data-shscope="open" type="button">ยังไม่จบ</button>
+                <button class="btn btn-sm btn-line" data-shscope="all" type="button">ทั้งหมด 60 วัน</button>
+                <input id="shQ" class="grow" type="text" placeholder="🔍 เลขออเดอร์ / ชื่อลูกค้า / เลขใบขาย" autocomplete="off">
+                <button class="btn btn-line btn-sm" id="btnShopReload" type="button">↻ โหลดใหม่</button>
+            </div>
+            <div class="hint" id="shopInfo"></div>
+        </div>
+        <div id="shopList"><div class="card empty">กำลังโหลด...</div></div>
+        <div class="card" data-need="price">
+            <details id="shopSetBox"><summary><b>⚙️ ตั้งค่าแอปสั่งของ</b> <span class="muted small">เปิด/ปิดรับออเดอร์ · พร้อมเพย์ · ประกาศ · ลิงก์ส่งลูกค้า</span></summary>
+                <div id="shopSet"><div class="empty small">กำลังโหลด...</div></div></details>
+        </div>
+        <div class="card" data-need="price">
+            <details id="shopItemBox"><summary><b>📦 สินค้าที่โชว์ในแอป</b> <span class="muted small">เลือกจากสต็อก · ราคา = ราคาหน้าร้าน − ส่วนลดระดับลูกค้า · กระจกตัดตามขนาดโชว์เองตามราคาที่ตั้ง</span></summary>
+                <div id="shopItems"><div class="empty small">กำลังโหลด...</div></div></details>
         </div>
     </div>
 
@@ -372,11 +423,17 @@
             <label style="flex-direction:row; align-items:center; gap:8px"><input id="fActive" type="checkbox" checked style="width:auto"> ใช้งานอยู่</label>
         </div>
         <div class="hint">เครดิต 0 วัน = จ่ายทันทีเท่านั้น · ใส่เครดิต (เช่น 30 วัน) ถึงจะขายเชื่อได้</div>
+        <div id="custLinks"></div>
         <div class="row" style="margin-top:14px; justify-content:flex-end">
             <button class="btn btn-line" type="button" data-close>ยกเลิก</button>
             <button class="btn btn-main" id="btnCustSave" type="button">💾 บันทึก</button>
         </div>
     </div>
+</div>
+
+<!-- ออเดอร์ออนไลน์: ดูสลิป -->
+<div class="modal" id="shopModal">
+    <div class="modal-box" id="shopBox"></div>
 </div>
 
 <!-- รับชำระ -->
@@ -877,6 +934,7 @@
         $('fNote').value = c ? c.note || '' : '';
         $('fActive').checked = c ? c.active !== false : true;
         $('fDays').disabled = $('fLimit').disabled = !P.ceo && !P.price;   // เครดิต/วงเงิน = CEO หรือคนตั้งราคา
+        loadLinks(editing);   // บัญชีแอปสั่งของ (เฉพาะลูกค้าที่มีอยู่แล้ว)
         openModal('custModal');
         setTimeout(() => $('fName').focus(), 50);
     }
@@ -1202,6 +1260,383 @@
         finally { $('btnSaveSettings').disabled = false; }
     }
 
+    // ---------- 🛍️ ออเดอร์ออนไลน์ (ลูกค้าสั่งเองในแอป shop.html) ----------
+    // เจ้าของสั่ง 02/12/2569: ลูกค้าสั่ง → CGA ยืนยัน (ล็อกราคา) → เครดิต = ออกใบขายเชื่อทันที / QR = ลูกค้าโอน + แนบสลิป
+    // → กด "เงินเข้าแล้ว" = ออกใบขาย (โอน) → จัดของ → ของพร้อม → ส่งมอบ · ทุกขั้นขึ้นแจ้งเตือนในแอปลูกค้าเอง
+    // สต็อกลดตอนออกใบขาย (ไม่กันของตอนลูกค้าสั่ง) · ทุกเงื่อนไขฐานข้อมูลตรวจซ้ำ หน้านี้แค่ช่วยเตือน
+    let shScope = 'open', shRows = [], shAt = 0, shBadgeAt = 0, shBusy = false, shOff = false;
+    const shOpen = {};
+    let shSet = null, shItems = null, shFound = [];
+    const SH_CAT = { alu: 'อลูมิเนียม', part: 'อะไหล่', glass: 'กระจก', other: 'อื่นๆ' };
+    const shopLink = () => new URL('shop.html', location.href).href;
+    function shUser(e) { return String(e || '').replace(/@stock\.local$/i, ''); }
+    function shWhen(d) { return d ? thDate(d) + ' ' + thTime(d) : ''; }
+    function shHot(o) { return o.status === 'pending' || (o.status === 'accepted' && o.pay_status === 'slip' && !o.sale); }
+    function shMissing(e) { return /Could not find the function|does not exist|schema cache/i.test(errMsg(e)); }
+    function shGone(e) {
+        if (!shMissing(e)) return false;
+        shOff = true;   // ยังไม่ได้ติดตั้งฐานข้อมูลส่วนแอปสั่งของ → ซ่อนแท็บไว้ก่อน
+        $('tabShop').style.display = 'none';
+        if ($('v-shop').classList.contains('active')) showView('pos');
+        return true;
+    }
+    function shBadge(rows) {
+        const n = rows.filter(shHot).length, b = $('shopBadge');
+        b.textContent = n; b.hidden = !n;
+        b.title = n ? 'รอยืนยัน/สลิปรอตรวจ ' + n + ' ใบ' : '';
+    }
+    function shStatus(o) {
+        if (o.status === 'accepted') {
+            if (o.pay_method === 'credit') return ['blue', '📒 ยืนยันแล้ว · รอจัดของ'];
+            if (o.sale) return ['blue', '💰 จ่ายแล้ว · รอจัดของ'];
+            if (o.pay_status === 'slip') return ['violet', '🧾 สลิปรอตรวจ'];
+            return ['warn', '💳 รอลูกค้าโอน'];
+        }
+        return ({ pending: ['warn', '⏳ รอยืนยัน'], packing: ['blue', '📦 กำลังจัดของ'], ready: ['ok', '✅ ของพร้อม'],
+                  done: ['ok', '🤝 ส่งมอบแล้ว'], rejected: ['bad', 'ไม่รับ'], cancelled: ['bad', 'ยกเลิก'] })[o.status] || ['', o.status];
+    }
+    async function loadShop(quiet) {
+        if (shOff) return;
+        if (!quiet) $('shopList').innerHTML = '<div class="card empty">กำลังโหลด...</div>';
+        try {
+            const scope = shScope, rows = await rpc('rpc_shop_orders', { p_scope: scope });
+            if (scope !== shScope) return;
+            shRows = rows || []; shAt = Date.now();
+            if (scope === 'open') { shBadge(shRows); shBadgeAt = shAt; }
+            renderShop();
+        } catch (e) {
+            if (shGone(e)) return;
+            if (!quiet) $('shopList').innerHTML = '<div class="card empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>';
+        }
+    }
+    function shPoll() {
+        if (shOff || document.hidden || !db) return;
+        const now = Date.now();
+        if ($('v-shop').classList.contains('active')) { if (now - shAt > 110000 && !shBusy) loadShop(true); return; }
+        if (now - shBadgeAt < 110000) return;
+        shBadgeAt = now;
+        rpc('rpc_shop_orders', { p_scope: 'open' }).then(r => { shBadge(r || []); }).catch(shGone);
+    }
+    function renderShop() {
+        document.querySelectorAll('[data-shscope]').forEach(b => { b.className = 'btn btn-sm ' + (b.dataset.shscope === shScope ? 'btn-main' : 'btn-line'); });
+        const q = ($('shQ').value || '').trim().toLowerCase();
+        const rows = q ? shRows.filter(o => [o.order_no, o.customer && o.customer.name, o.customer && o.customer.code, o.ref, o.sale && o.sale.sale_no]
+                                            .join(' ').toLowerCase().includes(q)) : shRows;
+        const np = shRows.filter(o => o.status === 'pending').length, ns = shRows.filter(o => o.status === 'accepted' && o.pay_status === 'slip' && !o.sale).length;
+        $('shopInfo').innerHTML = (shScope === 'open' ? 'ออเดอร์ที่ยังไม่จบ ' : 'ออเดอร์ 60 วันล่าสุด ') + shRows.length + ' ใบ'
+            + (np ? ' · <b class="warn-txt">รอยืนยัน ' + np + '</b>' : '') + (ns ? ' · <b style="color:#7c3aed">สลิปรอตรวจ ' + ns + '</b>' : '')
+            + (shAt ? ' · อัปเดต ' + thTime(new Date(shAt).toISOString()) : '') + ' · ลิงก์ให้ลูกค้า <b>' + esc(shopLink()) + '</b>';
+        $('shopList').innerHTML = rows.length ? rows.map(shCard).join('')
+            : '<div class="card empty">' + (q ? 'ไม่พบออเดอร์ที่ค้น' : shScope === 'open' ? 'ไม่มีออเดอร์ค้าง 🎉' : 'ยังไม่มีออเดอร์ใน 60 วัน') + '</div>';
+    }
+    function shCard(o) {
+        const [cls, label] = shStatus(o), c = o.customer || {}, L = o.lines || [];
+        const closed = ['rejected', 'cancelled', 'done'].includes(o.status), sale = o.sale, saleOk = !!(sale && sale.status === 'active');
+        const changed = o.status === 'pending' && o.now_total != null && Math.abs(Number(o.now_total) - Number(o.total)) > 0.005;
+        const b = (act, text, k, to) => '<button class="btn btn-sm ' + k + '" type="button" data-sh="' + act + '" data-id="' + o.id + '"'
+            + (to ? ' data-to="' + to + '"' : '') + (shBusy ? ' disabled' : '') + '>' + text + '</button>';
+        let h = '<div class="card sh-card' + (shHot(o) ? ' sh-hot' : '') + '" id="sh-' + o.id + '">'
+            + '<div class="sh-top"><div><b class="sh-no">' + esc(o.order_no) + '</b> <span class="pill ' + cls + '">' + label + '</span> '
+            + (o.pay_method === 'credit' ? '<span class="pill blue">📒 เครดิต</span>' : '<span class="pill violet">📱 QR</span>') + '</div>'
+            + '<div class="amt">฿' + baht(o.total) + '</div></div>'
+            + '<div class="muted small">' + shWhen(o.created_at) + ' · <b style="color:var(--text-main,#0f172a)">' + esc(c.name || (o.buyer && o.buyer.name) || '-') + '</b>'
+            + (c.code ? ' (' + esc(c.code) + ')' : '') + (c.phone ? ' · ☎ ' + esc(c.phone) : '') + ' · ' + esc(o.tier_name || '') + (Number(o.tier_pct) ? ' −' + num(o.tier_pct) + '%' : '')
+            + (o.created_by_name ? ' · สั่งโดย ' + esc(shUser(o.created_by_name)) : '') + '</div>'
+            + '<div class="small" style="margin-top:3px">' + (o.delivery === 'deliver' ? '🚚 ให้ CGA ไปส่ง (ค่าส่งแจ้งแยก)' : '🏪 มารับเอง')
+            + (o.want_date ? ' · ต้องการ <b>' + thDate(o.want_date) + '</b>' : '') + (o.ref ? ' · อ้างอิงลูกค้า ' + esc(o.ref) : '') + '</div>'
+            + (o.note ? '<div class="sh-note">💬 ' + esc(o.note) + '</div>' : '');
+        h += '<table class="t sh-lines"><tbody>' + L.map(l => {
+            const glass = l.kind === 'glass';
+            const sub = glass ? num(l.sqft_each) + ' ตร.ฟ./แผ่น' + (Number(l.qty) > 1 ? ' · รวม ' + num(l.sqft_total) + ' ตร.ฟ.' : '') + ' · ฿' + baht(l.unit_price) + '/ตร.ฟ.'
+                                + (sale ? ' · ตัดแล้ว ' + num(l.cut) + '/' + num(l.qty) : '')
+                              : esc(l.code || '') + ' · ฿' + baht(l.unit_price) + '/' + esc(l.unit || '');
+            const short = !glass && !sale && !closed && l.stock_now != null && Number(l.stock_now) < Number(l.qty);
+            return '<tr><td>' + esc(l.name) + ' <b>× ' + num(l.qty) + ' ' + esc(l.unit || '') + '</b>'
+                + '<div class="muted small">' + sub + (l.note ? ' · ' + esc(l.note) : '') + '</div>'
+                + (short ? '<div class="small warn-txt">⚠️ ในสต็อกมี ' + num(l.stock_now) + ' — ไม่พอ</div>' : '')
+                + (l.below_cost && !sale && !closed ? '<div class="small bad-txt">⛔ ราคาต่ำกว่าทุน — คนกด' + (o.pay_method === 'credit' ? 'ยืนยัน' : '"เงินเข้าแล้ว"') + 'ต้องมีสิทธิ์ 💸 ขายต่ำกว่าทุน</div>' : '')
+                + '</td><td class="n">฿' + baht(l.amount) + '</td></tr>';
+        }).join('') + '</tbody></table>'
+            + '<div class="muted small" style="text-align:right">ก่อน VAT ฿' + baht(o.net) + ' · VAT ' + num(o.vat_rate) + '% ฿' + baht(o.vat) + '</div>';
+        // ข้อความสถานะ
+        if (changed) h += '<div class="sh-msg warn">⚠️ ราคาตอนนี้ <b>฿' + baht(o.now_total) + '</b> (ตอนลูกค้าสั่ง ฿' + baht(o.total) + ') — กดยืนยันจะใช้ยอดใหม่ ลูกค้าจะเห็นแจ้งเตือน</div>';
+        if (o.status === 'pending' && o.now_missing && o.now_missing.length) h += '<div class="sh-msg bad">❌ ยังไม่ได้ตั้งราคา: ' + o.now_missing.map(esc).join(', ') + ' — ตั้งราคาในแท็บ ⚙️ ก่อนจึงยืนยันได้</div>';
+        if (o.status === 'accepted' && o.pay_method === 'qr' && !sale) {
+            h += o.pay_status === 'slip'
+                ? '<div class="sh-msg info">🧾 ลูกค้าแนบสลิปเมื่อ ' + shWhen(o.slip_at) + ' — เปิดดูสลิป แล้วเช็คว่าเงินเข้าบัญชีร้านจริง ฿' + baht(o.total) + '</div>'
+                : (o.slip_note ? '<div class="sh-msg bad">สลิปก่อนหน้าไม่ผ่าน: ' + esc(o.slip_note) + '</div>' : '')
+                  + '<div class="sh-msg warn">รอลูกค้าโอน ฿' + baht(o.total) + ' · สต็อกยังไม่ลด · ถ้าลูกค้าจ่ายหน้าร้านหรือโอนแล้วไม่ได้แนบสลิป กด "เงินเข้าแล้ว" ได้เลย</div>';
+        }
+        if (sale) h += '<div class="sh-msg ' + (saleOk ? 'ok' : 'bad') + '">🧾 ใบขาย <b>' + esc(sale.sale_no) + '</b> · '
+            + (sale.pay_type === 'credit' ? 'ขายเชื่อ ครบกำหนด ' + thDate(sale.due_date) + (Number(sale.paid) + 0.001 >= Number(sale.total) ? ' · จ่ายครบแล้ว' : ' · ค้าง ฿' + baht(r2(sale.total - sale.paid))) : 'รับเงินโอนแล้ว')
+            + (saleOk ? '' : ' · <b>ใบขายถูกยกเลิกแล้ว</b>') + '</div>';
+        if (o.status === 'rejected' || o.status === 'cancelled') {
+            const byCust = (o.events || []).some(e => e.mine && e.kind === 'cancel');
+            h += '<div class="sh-msg bad">' + (o.status === 'rejected' ? 'ไม่รับออเดอร์' : 'ยกเลิก') + (o.closed_reason ? ': ' + esc(o.closed_reason) : '')
+                + (o.closed_by_name ? ' · โดย ' + esc(shUser(o.closed_by_name)) : '') + (o.closed_at ? ' · ' + shWhen(o.closed_at) : '') + '</div>';
+            if (o.pay_status === 'paid') h += '<div class="sh-msg warn">💸 ลูกค้าจ่ายแล้ว ฿' + baht(o.total) + ' — ต้องคืนเงินลูกค้า</div>';
+            else if (byCust && o.slip_at) h += '<div class="sh-msg warn">⚠️ ลูกค้ายกเลิกหลังเคยแนบสลิป — เช็คบัญชีร้านว่ามีเงินเข้าไหม ถ้ามีต้องคืนเงิน</div>';
+        }
+        // ปุ่ม
+        let a = '';
+        if (o.status === 'pending') a += b('accept', '✅ ยืนยันออเดอร์', 'btn-ok') + b('reject', '❌ ไม่รับ', 'btn-line');
+        if (o.status === 'accepted' && o.pay_method === 'qr' && !sale) {
+            if (o.pay_status === 'slip') a += b('slip', '🧾 ดูสลิป', 'btn-blue') + b('paid', '✅ เงินเข้าแล้ว', 'btn-ok') + b('badslip', 'สลิปไม่ผ่าน', 'btn-line');
+            else a += b('paid', '✅ เงินเข้าแล้ว', 'btn-ok');
+        }
+        if (saleOk) {
+            const nx = { accepted: ['packing', '📦 เริ่มจัดของ'], packing: ['ready', o.delivery === 'pickup' ? '✅ ของพร้อม (แจ้งลูกค้ามารับ)' : '✅ ของพร้อม (รอส่ง)'],
+                         ready: ['done', o.delivery === 'pickup' ? '🤝 ลูกค้ารับของแล้ว' : '🚚 ส่งของถึงแล้ว'] }[o.status];
+            if (nx) a += b('step', nx[1], 'btn-main', nx[0]);
+            const pv = { packing: 'accepted', ready: 'packing', done: 'ready' }[o.status];
+            if (pv) a += b('back', '↩ ย้อนขั้น', 'btn-line', pv);
+        }
+        if (sale) a += b('bill', '🧾 ดูใบขาย', 'btn-line');
+        if (!closed && o.status !== 'pending' && !(o.pay_status === 'slip' && !sale) && (!sale || P.cancel)) a += b('cancel', 'ยกเลิกออเดอร์', 'btn-line');
+        if (!closed) a += b('note', '💬 ส่งข้อความถึงลูกค้า', 'btn-line');
+        a += b('hist', shOpen[o.id] ? 'ซ่อนประวัติ' : '🕘 ประวัติ', 'btn-line');
+        h += '<div class="row sh-acts">' + a + '</div>';
+        if (shOpen[o.id]) {
+            h += '<ul class="sh-tl">' + (o.events || []).slice().reverse().map(e => '<li><span>' + shWhen(e.at) + ' · ' + (e.mine ? '👤 ลูกค้า ' : '🏢 ') + esc(shUser(e.by || '')) + '</span>'
+                + esc(e.msg) + '</li>').join('') + '</ul>';
+        }
+        return h + '</div>';
+    }
+    function shWarn(w) { if (w && w.length) alert('⚠️ เตือน\n' + w.join('\n')); }
+    function shAsk(msg, def) {
+        const v = prompt(msg, def || '');
+        if (v == null) return null;
+        if (v.trim().length < 3) { toast('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร (ลูกค้าจะเห็น)'); return null; }
+        return v.trim();
+    }
+    async function shDo(fn, args, ok) {
+        if (shBusy) return;
+        shBusy = true; renderShop();
+        try { const r = await rpc(fn, args); if (ok) ok(r || {}); }
+        catch (e) { toast('❌ ' + errMsg(e), 7000); }
+        finally { shBusy = false; await loadShop(true); renderShop(); }
+    }
+    async function shopEvent(e) {
+        const btn = e.target.closest('[data-sh]');
+        if (!btn || btn.disabled || shBusy) return;
+        const o = shRows.find(x => x.id === btn.dataset.id);
+        if (!o) return;
+        const act = btn.dataset.sh, cn = (o.customer && o.customer.name) || '';
+        if (act === 'hist') { shOpen[o.id] = !shOpen[o.id]; renderShop(); return; }
+        if (act === 'bill') { if (o.sale) showBill(o.sale.id); return; }
+        if (act === 'slip') { shSlip(o); return; }
+        if (act === 'accept') {
+            if (o.now_missing && o.now_missing.length) { toast('❌ ยังไม่ได้ตั้งราคา: ' + o.now_missing.join(', '), 7000); return; }
+            const changed = o.now_total != null && Math.abs(Number(o.now_total) - Number(o.total)) > 0.005, tot = changed ? Number(o.now_total) : Number(o.total);
+            const short = (o.lines || []).filter(l => l.kind === 'stock' && l.stock_now != null && Number(l.stock_now) < Number(l.qty)).length;
+            if (!confirm('ยืนยันออเดอร์ ' + o.order_no + ' (' + cn + ')\nยอด ฿' + baht(tot)
+                + (changed ? '\n⚠️ ราคาเปลี่ยนจากตอนลูกค้าสั่ง (฿' + baht(o.total) + ') — ลูกค้าจะเห็นยอดใหม่' : '')
+                + (short ? '\n⚠️ ของในสต็อกไม่พอ ' + short + ' รายการ' : '')
+                + (o.pay_method === 'credit' ? '\n\nเครดิต → ออกใบขายเชื่อ + ตัดสต็อกทันที' : '\n\nQR → ลูกค้าจะเห็น QR ให้โอน · สต็อกยังไม่ลดจนกว่าจะกด "เงินเข้าแล้ว"'))) return;
+            return shDo('rpc_shop_accept', { p_id: o.id, p_total: changed ? tot : null }, r => {
+                toast('✅ ยืนยัน ' + r.order_no + (r.sale_no ? ' · ออกใบขาย ' + r.sale_no : '') + ' แล้ว · แจ้งลูกค้าแล้ว', 4000); shWarn(r.warnings); });
+        }
+        if (act === 'reject') {
+            const why = shAsk('ไม่รับออเดอร์ ' + o.order_no + ' (' + cn + ')\nเหตุผล (ลูกค้าจะเห็น) เช่น ของหมด / ขนาดนี้ตัดไม่ได้:');
+            if (why) return shDo('rpc_shop_cancel', { p_id: o.id, p_reason: why }, r => toast('แจ้งลูกค้าแล้ว: ไม่รับ ' + r.order_no));
+            return;
+        }
+        if (act === 'cancel') {
+            const why = shAsk('ยกเลิกออเดอร์ ' + o.order_no + ' (' + cn + ')'
+                + (o.sale ? '\nใบขาย ' + o.sale.sale_no + ' จะถูกยกเลิก + คืนสต็อก' : '')
+                + (o.pay_status === 'paid' ? '\n💸 ลูกค้าจ่ายแล้ว ฿' + baht(o.total) + ' — ต้องคืนเงินเอง' : '')
+                + '\n\nเหตุผล (ลูกค้าจะเห็น):');
+            if (why) return shDo('rpc_shop_cancel', { p_id: o.id, p_reason: why }, r => toast('ยกเลิก ' + r.order_no + ' แล้ว' + (r.refund ? ' · อย่าลืมคืนเงินลูกค้า' : ''), 5000));
+            return;
+        }
+        if (act === 'paid') {
+            if (!confirm('ยืนยันว่าเงินเข้าบัญชีร้านแล้ว ฿' + baht(o.total) + '\n' + o.order_no + ' (' + cn + ')\n\nระบบจะออกใบขาย (โอน/QR) + ตัดสต็อก แล้วแจ้งลูกค้า')) return;
+            closeModal('shopModal');
+            return shDo('rpc_shop_paid', { p_id: o.id }, r => { toast('✅ ออกใบขาย ' + r.sale_no + ' แล้ว · แจ้งลูกค้าแล้ว', 4000); shWarn(r.warnings); });
+        }
+        if (act === 'badslip') {
+            const why = shAsk('สลิปของ ' + o.order_no + ' ไม่ผ่านเพราะ? (ลูกค้าจะเห็น แล้วแนบใหม่ได้)', 'ยอดเงินยังไม่เข้าบัญชี');
+            if (!why) return;
+            closeModal('shopModal');
+            return shDo('rpc_shop_badslip', { p_id: o.id, p_reason: why }, () => toast('แจ้งลูกค้าให้แนบสลิปใหม่แล้ว'));
+        }
+        if (act === 'step') return shDo('rpc_shop_step', { p_id: o.id, p_to: btn.dataset.to }, () => toast('อัปเดตสถานะแล้ว · แจ้งลูกค้าแล้ว'));
+        if (act === 'back') {
+            if (!confirm('ย้อนสถานะ ' + o.order_no + ' กลับ 1 ขั้น? (ลูกค้าไม่ได้รับแจ้ง)')) return;
+            return shDo('rpc_shop_step', { p_id: o.id, p_to: btn.dataset.to }, () => toast('ย้อนสถานะแล้ว'));
+        }
+        if (act === 'note') {
+            const m = prompt('ข้อความถึง ' + cn + ' (ขึ้นในแอปของลูกค้า · ไม่เกิน 300 ตัวอักษร)\nเช่น ของเข้าวันศุกร์ / ค่าส่ง 300 บาท:');
+            if (m && m.trim()) return shDo('rpc_shop_note', { p_id: o.id, p_msg: m.trim() }, () => toast('ส่งข้อความแล้ว'));
+        }
+    }
+    async function shSlip(o) {
+        $('shopBox').innerHTML = '<div class="empty">กำลังเปิดสลิป...</div>';
+        openModal('shopModal');
+        let url = '';
+        try {
+            const { data, error } = await db.storage.from('shop-slips').createSignedUrl(o.slip_path, 600);
+            if (error) throw error;
+            url = data.signedUrl;
+        } catch (e) {
+            $('shopBox').innerHTML = '<div class="empty bad-txt">❌ เปิดสลิปไม่ได้: ' + esc(errMsg(e)) + '</div><div class="row" style="justify-content:flex-end"><button class="btn btn-line" type="button" data-close>ปิด</button></div>';
+            return;
+        }
+        $('shopBox').innerHTML = '<h2>🧾 สลิป ' + esc(o.order_no) + '</h2>'
+            + '<div class="muted small">' + esc((o.customer && o.customer.name) || '') + ' · แนบเมื่อ ' + shWhen(o.slip_at) + '</div>'
+            + '<div class="big-no" style="color:#4f46e5">ยอดที่ต้องได้ ฿' + baht(o.total) + '</div>'
+            + '<div class="hint">เทียบยอด · ชื่อบัญชีปลายทาง · วันเวลา กับแอปธนาคารของร้านก่อนกด — สลิปปลอมทำง่าย ดูเงินเข้าจริงเท่านั้น</div>'
+            + '<a href="' + esc(url) + '" target="_blank" rel="noopener"><img class="sh-slip" src="' + esc(url) + '" alt="สลิปโอนเงิน"></a>'
+            + '<div class="row" style="margin-top:12px; justify-content:flex-end">'
+            + '<button class="btn btn-line" type="button" data-close>ปิด</button>'
+            + '<button class="btn btn-line" type="button" data-sh="badslip" data-id="' + o.id + '">❌ สลิปไม่ผ่าน</button>'
+            + '<button class="btn btn-ok" type="button" data-sh="paid" data-id="' + o.id + '">✅ เงินเข้าแล้ว</button></div>';
+    }
+
+    // ตั้งค่าแอป (ต้องมีสิทธิ์ 🏷️ แก้ราคา)
+    async function loadShopSet() {
+        $('shopSet').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
+        try { shSet = await rpc('rpc_shop_settings'); renderShopSet(); }
+        catch (e) { $('shopSet').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    function renderShopSet() {
+        const s = shSet || {};
+        $('shopSet').innerHTML = '<div class="form-grid" style="margin-top:10px">'
+            + '<label style="grid-column:1/-1; flex-direction:row; align-items:center; gap:8px; color:var(--text-main,#0f172a)"><input id="ssOpen" type="checkbox" style="width:auto"' + (s.open ? ' checked' : '') + '> <b>เปิดรับออเดอร์</b> <span class="muted small">(ปิด = ลูกค้าเข้าดูได้แต่สั่งไม่ได้)</span></label>'
+            + '<label>พร้อมเพย์ร้าน (เบอร์มือถือ 10 หลัก / เลขผู้เสียภาษี 13 หลัก)<input id="ssPp" inputmode="numeric" maxlength="20" value="' + esc(s.promptpay_id || '') + '"></label>'
+            + '<label>ชื่อบัญชีที่ลูกค้าจะเห็นใต้ QR<input id="ssName" maxlength="80" value="' + esc(s.pay_name || '') + '" placeholder="ชื่อบัญชีตามธนาคาร"></label>'
+            + '<label style="grid-column:1/-1">ประกาศบนหน้าแอป (ไม่บังคับ · เช่น หยุดสงกรานต์ 12-16 เม.ย.)<textarea id="ssNotice" rows="2" maxlength="300">' + esc(s.notice || '') + '</textarea></label></div>'
+            + (!s.promptpay_id ? '<div class="hint warn-txt">⚠️ ยังไม่ได้ใส่พร้อมเพย์ — ลูกค้าที่เลือกจ่าย QR จะไม่เห็น QR (ต้องโทรถามเลขบัญชี)</div>' : '')
+            + '<div class="row" style="margin-top:10px"><button class="btn btn-main" id="btnShopSet" type="button">💾 บันทึกตั้งค่าแอป</button>'
+            + '<button class="btn btn-line btn-sm" id="btnShopLink" type="button">📋 คัดลอกลิงก์ส่งลูกค้า</button></div>'
+            + '<div class="hint">ลิงก์แอป: ' + esc(shopLink()) + (s.updated_at ? ' · แก้ล่าสุด ' + esc(shUser(s.updated_by)) + ' ' + shWhen(s.updated_at) : '') + '</div>';
+        $('btnShopSet').onclick = saveShopSet;
+        $('btnShopLink').onclick = async () => {
+            try { await navigator.clipboard.writeText(shopLink()); toast('📋 คัดลอกลิงก์แล้ว — ส่งให้ลูกค้าทางไลน์ได้เลย'); }
+            catch (e) { prompt('คัดลอกลิงก์นี้ส่งให้ลูกค้า:', shopLink()); }
+        };
+    }
+    async function saveShopSet() {
+        const pp = $('ssPp').value.replace(/\D/g, ''), s = shSet || {};
+        if (pp && !(/^0\d{9}$/.test(pp) || /^\d{13}$/.test(pp) || /^\d{15}$/.test(pp))) { toast('พร้อมเพย์ต้องเป็นเบอร์มือถือ 10 หลัก หรือเลข 13 หลัก'); return; }
+        if (pp !== (s.promptpay_id || '') && pp && !confirm('ตรวจเลขพร้อมเพย์อีกครั้ง — เงินลูกค้าจะโอนเข้าเลขนี้:\n\n' + pp + '\n\nถูกต้องแน่นอน?')) return;
+        const open = $('ssOpen').checked;
+        if (!open && s.open && !confirm('ปิดรับออเดอร์? ลูกค้าจะสั่งใหม่ไม่ได้จนกว่าจะเปิด (ออเดอร์เดิมยังทำต่อได้)')) return;
+        $('btnShopSet').disabled = true;
+        try {
+            shSet = await rpc('rpc_shop_settings_save', { p: { open, promptpay_id: pp, pay_name: $('ssName').value.trim(), notice: $('ssNotice').value.trim() } });
+            renderShopSet(); toast('💾 บันทึกตั้งค่าแอปแล้ว');
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); if ($('btnShopSet')) $('btnShopSet').disabled = false; }
+    }
+
+    // สินค้าที่โชว์ในแอป (ต้องมีสิทธิ์ 🏷️ แก้ราคา)
+    async function loadShopItems() {
+        $('shopItems').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
+        try { shItems = await rpc('rpc_shop_items'); renderShopItems(); }
+        catch (e) { $('shopItems').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    function shCatSel(v) { return '<select data-f="cat">' + Object.keys(SH_CAT).map(k => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + SH_CAT[k] + '</option>').join('') + '</select>'; }
+    function shGuessCat(n) { n = String(n || ''); return /กระจก/.test(n) ? 'glass' : /อลู|ราง|เสา|กรอบ|ธรณี|ท่อน|เส้น|ฉาก|โปรไฟล์/.test(n) ? 'alu' : /ซิลิโคน|กาว|สกรู|น็อต|พุก/.test(n) ? 'other' : 'part'; }
+    function renderShopItems() {
+        const rows = shItems || [], f = (($('siFilter') && $('siFilter').value) || '').trim().toLowerCase();
+        const list = f ? rows.filter(r => [r.code, r.stock_name, r.title].join(' ').toLowerCase().includes(f)) : rows;
+        const shown = rows.filter(r => r.active && r.price != null).length;
+        $('shopItems').innerHTML = '<div class="row" style="margin-top:10px"><input id="siAdd" class="grow" placeholder="➕ เพิ่มสินค้า: ค้นชื่อ / รหัสในสต็อก" autocomplete="off"></div><div id="siFound"></div>'
+            + '<div class="row" style="margin-top:10px"><input id="siFilter" class="grow" placeholder="กรองรายการที่อยู่ในแอป" value="' + esc(f) + '" autocomplete="off">'
+            + '<span class="muted small">ในแอป ' + rows.length + ' รายการ · ลูกค้าเห็น ' + shown + '</span></div>'
+            + (list.length ? list.map(r => '<div class="list-row sh-item" data-item="' + r.item_id + '">'
+                + '<div class="main"><b>' + esc(r.stock_name) + '</b><small>' + esc(r.code) + ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '')
+                + (r.price != null ? ' · ราคาหน้าร้าน ฿' + baht(r.price) : ' · <span class="bad-txt">ยังไม่มีราคาหน้าร้าน — ลูกค้าไม่เห็น</span>') + (!r.active ? ' · <span class="warn-txt">ซ่อนอยู่</span>' : '') + '</small></div>'
+                + '<div class="ed">' + shCatSel(r.category)
+                + '<input data-f="title" maxlength="80" placeholder="ชื่อในแอป (ว่าง = ชื่อสต็อก)" value="' + esc(r.title || '') + '">'
+                + '<input data-f="detail" maxlength="200" placeholder="รายละเอียดสั้น" value="' + esc(r.detail || '') + '">'
+                + '<input data-f="sort" type="number" min="-999" max="9999" title="ลำดับ (น้อยขึ้นก่อน)" value="' + esc(r.sort || 0) + '">'
+                + '<label class="small"><input data-f="active" type="checkbox" style="width:auto"' + (r.active ? ' checked' : '') + '> โชว์</label>'
+                + '<button class="btn btn-main btn-sm" type="button" data-si="save">💾</button>'
+                + '<button class="btn btn-line btn-sm" type="button" data-si="rm" title="เอาออกจากแอป">🗑</button></div></div>').join('')
+              : '<div class="empty small">' + (f ? 'ไม่พบ' : 'ยังไม่มีสินค้าในแอป — ค้นด้านบนแล้วกด ➕') + '</div>');
+        let t = null;
+        $('siAdd').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => shFind($('siAdd').value), 350); });
+        let t2 = null;
+        $('siFilter').addEventListener('input', () => { clearTimeout(t2); t2 = setTimeout(() => { const pos = $('siFilter').selectionStart; renderShopItems(); $('siFilter').focus(); try { $('siFilter').setSelectionRange(pos, pos); } catch (e) {} }, 300); });
+    }
+    async function shFind(q) {
+        q = q.trim();
+        if (q.length < 2) { $('siFound').innerHTML = ''; return; }
+        try {
+            shFound = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 });
+            if (($('siAdd').value || '').trim() !== q) return;
+            const have = new Set((shItems || []).map(r => r.item_id));
+            $('siFound').innerHTML = shFound.length ? shFound.map((r, i) => '<div class="list-row sh-item" data-found="' + i + '"><div class="main"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code)
+                + ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') + (r.price != null ? ' · ฿' + baht(r.price) : ' · <span class="bad-txt">ยังไม่มีราคา</span>') + '</small></div>'
+                + (have.has(r.id) ? '<span class="pill ok">อยู่ในแอปแล้ว</span>' : '<div class="ed">' + shCatSel(shGuessCat(r.product_name)) + '<button class="btn btn-ok btn-sm" type="button" data-si="add">➕ ใส่ในแอป</button></div>') + '</div>').join('')
+                : '<div class="empty small">ไม่พบสินค้า</div>';
+        } catch (e) { $('siFound').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    async function shItemEvent(e) {
+        const btn = e.target.closest('[data-si]');
+        if (!btn || btn.disabled) return;
+        const row = btn.closest('[data-item],[data-found]'), act = btn.dataset.si;
+        let p;
+        if (act === 'add') {
+            const r = shFound[+row.dataset.found]; if (!r) return;
+            p = { item_id: r.id, category: row.querySelector('[data-f="cat"]').value, sort: 0, active: true };
+        } else {
+            const id = row.dataset.item, r = (shItems || []).find(x => x.item_id === id); if (!r) return;
+            if (act === 'rm') {
+                if (!confirm('เอา "' + r.stock_name + '" ออกจากแอป? (ไม่กระทบสต็อก/ออเดอร์เดิม)')) return;
+                p = { item_id: id, remove: true };
+            } else {
+                const sort = row.querySelector('[data-f="sort"]').value.trim() || '0';
+                if (!/^-?\d{1,4}$/.test(sort)) { toast('ลำดับต้องเป็นตัวเลข'); return; }
+                p = { item_id: id, category: row.querySelector('[data-f="cat"]').value, title: row.querySelector('[data-f="title"]').value.trim(),
+                      detail: row.querySelector('[data-f="detail"]').value.trim(), sort: Number(sort), active: row.querySelector('[data-f="active"]').checked };
+            }
+        }
+        btn.disabled = true;
+        try {
+            shItems = await rpc('rpc_shop_item_save', { p });
+            const keep = act === 'add' ? ($('siAdd').value || '') : null;
+            renderShopItems();
+            if (keep) { $('siAdd').value = keep; shFind(keep); }
+            toast(act === 'rm' ? 'เอาออกจากแอปแล้ว' : act === 'add' ? '➕ ใส่ในแอปแล้ว' : '💾 บันทึกแล้ว');
+        } catch (err) { toast('❌ ' + errMsg(err), 6000); btn.disabled = false; }
+    }
+
+    // ผูกบัญชีลูกค้ากับแอป (ในกล่องแก้ลูกค้า) · ดูได้ = สิทธิ์จัดการลูกค้า · ผูก/เอาออก = สิทธิ์ 🏷️ แก้ราคา (ฐานข้อมูลตรวจซ้ำ)
+    async function loadLinks(c) {
+        const box = $('custLinks');
+        if (shOff) { box.innerHTML = ''; return; }
+        if (!c) { box.innerHTML = P.price ? '<div class="hint">📱 บัญชีแอปสั่งของ: บันทึกลูกค้าก่อน แล้วเปิดลูกค้าคนนี้อีกครั้งเพื่อผูกบัญชี</div>' : ''; return; }
+        box.innerHTML = '<div class="hint">กำลังโหลดบัญชีแอปสั่งของ...</div>';
+        try { const rows = await rpc('rpc_shop_links', { p_customer_id: c.id }); if (editing === c) renderLinks(c, rows || []); }
+        catch (e) { box.innerHTML = shMissing(e) ? '' : '<div class="hint bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    function renderLinks(c, rows) {
+        $('custLinks').innerHTML = '<div class="card" style="margin:12px 0 0; padding:10px"><b>📱 บัญชีแอปสั่งของ</b> <span class="muted small">บัญชีที่ผูกแล้วสั่งของออนไลน์ในชื่อ "' + esc(c.name) + '" ได้'
+            + (Number(c.credit_days) > 0 ? ' (รวมขายเชื่อ ' + c.credit_days + ' วัน)' : '') + '</span>'
+            + (rows.length ? rows.map(r => '<div class="list-row"><div class="main"><b>' + esc(shUser(r.email)) + '</b><small>' + esc(r.name || '') + ' · ผูกเมื่อ ' + thDate(r.created_at) + '</small></div>'
+                + (P.price ? '<button class="btn btn-line btn-sm" type="button" data-unlink="' + esc(r.email) + '">เอาออก</button>' : '') + '</div>').join('')
+              : '<div class="hint">ยังไม่มีบัญชีผูก</div>')
+            + (P.price ? '<div class="row" style="margin-top:8px"><input id="lkUser" class="grow" placeholder="ชื่อผู้ใช้ของลูกค้า" autocomplete="off" autocapitalize="none">'
+                + '<button class="btn btn-blue btn-sm" id="btnLink" type="button">🔗 ผูกบัญชี</button></div>'
+                + '<div class="hint">สร้างบัญชีให้ลูกค้าในหน้าจัดการสมาชิกก่อน (ไม่ต้องติ๊กสิทธิ์อะไร) แล้วพิมพ์ชื่อผู้ใช้ที่นี่ · ส่งลิงก์ ' + esc(shopLink()) + ' ให้ลูกค้า</div>'
+              : '<div class="hint">ผูก/เอาออก ต้องมีสิทธิ์ 🏷️ แก้ราคา</div>') + '</div>';
+        const doLink = async (email, on) => {
+            try { const r = await rpc('rpc_shop_link', { p_customer_id: c.id, p_email: email, p_on: on }); if (editing === c) renderLinks(c, r || []); toast(on ? '🔗 ผูกบัญชีแล้ว' : 'เอาบัญชีออกแล้ว'); }
+            catch (e) { toast('❌ ' + errMsg(e), 7000); }
+        };
+        if ($('btnLink')) $('btnLink').onclick = () => {
+            const v = ($('lkUser').value || '').trim().toLowerCase();
+            if (!v) { toast('พิมพ์ชื่อผู้ใช้ของลูกค้า'); return; }
+            const email = v.includes('@') ? v : v + '@stock.local';
+            if (confirm('ผูกบัญชี ' + shUser(email) + ' กับลูกค้า "' + c.name + '"?\nบัญชีนี้จะสั่งของในชื่อลูกค้านี้ได้' + (Number(c.credit_days) > 0 ? ' รวมขายเชื่อ' : '') + ' และจะเข้าหน้า ERP ไม่ได้')) doLink(email, true);
+        };
+        $('custLinks').querySelectorAll('[data-unlink]').forEach(btn => btn.onclick = () => {
+            if (confirm('เอาบัญชี ' + shUser(btn.dataset.unlink) + ' ออกจากลูกค้า "' + c.name + '"?\nบัญชีนี้จะสั่งของออนไลน์ไม่ได้อีก (ออเดอร์เดิมยังอยู่)')) doLink(btn.dataset.unlink, false);
+        });
+    }
+
     // ---------- สแกนกล้อง (เหมือนหน้าของตีกลับ) ----------
     const SCAN_LIB = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
     let scanner = null, scanLibPromise = null, scanDone = false;
@@ -1244,7 +1679,8 @@
     function showView(v) {
         document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
         document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
-        if (v === 'bills') loadBills();
+        if (v === 'shop') { if (shAt && Date.now() - shAt < 15000) renderShop(); else loadShop(); }
+        else if (v === 'bills') loadBills();
         else if (v === 'cust') loadCustTable();
         else if (v === 'ar') loadAR();
         else if (v === 'report') { if (!$('rFrom').value) setRange('today'); else loadReport(); }
@@ -1306,6 +1742,18 @@
         $('btnReport').onclick = loadReport;
         $('btnTierAdd').onclick = () => { readTierRows(); tiers.push({ id: null, name: '', discount_pct: 0, is_default: false, sort: tiers.length + 1 }); renderSettings(); };
         $('btnSaveSettings').onclick = saveSettings;
+        // 🛍️ ออเดอร์ออนไลน์
+        $('shopList').addEventListener('click', shopEvent);
+        $('shopBox').addEventListener('click', e => { if (e.target.closest('[data-sh]')) shopEvent(e); });
+        document.querySelectorAll('[data-shscope]').forEach(b => b.onclick = () => { if (shScope !== b.dataset.shscope) { shScope = b.dataset.shscope; shRows = []; shAt = 0; } loadShop(); });
+        $('shQ').addEventListener('input', renderShop);
+        $('btnShopReload').onclick = () => loadShop();
+        $('shopSetBox').addEventListener('toggle', () => { if ($('shopSetBox').open && !shSet) loadShopSet(); });
+        $('shopItemBox').addEventListener('toggle', () => { if ($('shopItemBox').open && !shItems) loadShopItems(); });
+        $('shopItems').addEventListener('click', shItemEvent);
+        setInterval(shPoll, 30000);
+        document.addEventListener('visibilitychange', shPoll);
+        if (location.hash === '#shop') showView('shop'); else shPoll();   // ป้ายเตือนทุกหน้าลิงก์มาที่ sales.html#shop
         window.addEventListener('beforeunload', e => { if (cart.length) { e.preventDefault(); e.returnValue = ''; } });
     });
 })();

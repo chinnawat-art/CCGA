@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="auth.js?v=20261202-1"></script>
+  <script src="auth.js?v=20261202-2"></script>
   <script src="sound-settings.js?v=20261112-3"></script>
   <link rel="stylesheet" href="theme.css">
   <script src="theme.js" defer></script>
@@ -466,7 +466,8 @@
     const NOTIFY_PERMISSIONS = [
       ['notify_glass_recut_low','🔔 วันนี้งานน้อย ควรตัดกระจกส่วนเกิน (ป้ายขึ้นทุกหน้า)'],
       ['notify_alu_low','🔔 อลูมิเนียมบานเลื่อนใกล้หมด ควรสั่งตัด (ป้ายขึ้นทุกหน้า)'],
-      ['notify_daily_count','🔔 นับรายวันยังไม่ครบ (ป้ายขึ้นทุกหน้า)']
+      ['notify_daily_count','🔔 นับรายวันยังไม่ครบ (ป้ายขึ้นทุกหน้า)'],
+      ['notify_shop_order','🔔 ออเดอร์ออนไลน์รอยืนยัน / สลิปรอตรวจ (ป้ายขึ้นทุกหน้า · ต้องเข้าหน้าขายได้)']
     ];
     const NOTIFY_KEYS = new Set(NOTIFY_PERMISSIONS.map(([key]) => key));
 

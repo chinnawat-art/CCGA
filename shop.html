@@ -859,6 +859,7 @@ function toast(m) {
 function loginView() {
   S = fresh(); S.mode = 'login'; renderChrome();
   $('bd').innerHTML = '<div class="login"><div class="brand"><span class="logo">CGA</span><h1>สั่งของออนไลน์</h1><p class="mut">อลูมิเนียม · อะไหล่ · กระจกตัดตามขนาด<br>ราคาตามบัญชีร้านของคุณ</p></div>'
+    + (/[?&]from=erp\b/.test(location.search) ? '<p class="pay wa" style="margin:0 0 12px">บัญชีของคุณเป็นบัญชีลูกค้า — ล็อกอินสั่งของที่หน้านี้ได้เลย</p>' : '')
     + '<form id="lf" novalidate><label class="f">ชื่อผู้ใช้หรืออีเมล<input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>'
     + '<label class="f">รหัสผ่าน<span class="pw"><input id="lp" type="password" autocomplete="current-password" required><button type="button" data-a="pw">แสดง</button></span></label>'
     + '<p class="err" id="lerr" role="alert" hidden></p><button class="btn main wide" id="lb" style="margin-top:12px">เข้าสู่ระบบ</button></form>'

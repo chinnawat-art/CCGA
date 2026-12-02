@@ -139,6 +139,7 @@ async function checkAuth() {
         .eq('id', session.user.id)
         .single();
 
+    if (isShopCustomerError(error)) { await sendToShopApp(); return; }
     if (error || !profile) {
         console.error("Auth Error:", error);
         // Error handling for missing profile
@@ -188,6 +189,71 @@ async function checkAuth() {
     showGlassRecutAlert(userRole, pagePermissions, currentPage);
     showAluLowAlert(userRole, pagePermissions, currentPage);
     showDailyCountAlert(userRole, pagePermissions, currentPage);
+    showShopOrderAlert(userRole, pagePermissions, currentPage);
+}
+
+// บัญชีลูกค้าแอปสั่งของ (shop.html · 02/12/2569) ถูกฐานข้อมูลกันไม่ให้อ่านข้อมูล ERP
+// → ถ้าลูกค้าเผลอล็อกอินหน้า ERP ให้ออกจากระบบเฉพาะเครื่องนี้ แล้วส่งไปหน้าแอปสั่งของ (ล็อกอินแยกกล่อง)
+function isShopCustomerError(err) {
+    return !!err && /ใช้ได้เฉพาะแอปสั่งของ/.test(String(err.message || ''));
+}
+async function sendToShopApp() {
+    try { await supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) {}
+    window.location.replace('shop.html?from=erp');
+}
+
+// ─── 🛍️ ป้ายเตือน "ออเดอร์ออนไลน์รอยืนยัน / สลิปรอตรวจ" (02/12/2569) ───
+// ขึ้นเฉพาะบัญชีที่ติ๊ก 🔔 + เข้าหน้าขายได้ (ฐานข้อมูลตรวจซ้ำ · CEO ก็ต้องติ๊กเอง) · ไม่ขึ้นในหน้าขาย (มีตัวเลขบนแท็บแล้ว)
+// ถามฐานข้อมูลไม่เกินทุก 2 นาทีต่อแท็บ (เปิดหน้าค้างไว้ก็เช็คเอง) · กด ✕ = ซ่อนจนกว่าจะมีออเดอร์ใหม่/จำนวนเปลี่ยน
+async function showShopOrderAlert(role, pagePermissions, currentPage) {
+    try {
+        if (currentPage === 'sales.html' || currentPage === 'login.html') return;
+        const subscribed = pagePermissions.some(p => p.page_key === 'notify_shop_order' && p.can_access === true);
+        if (role !== 'Ceo' && !subscribed) return;   // CEO ไม่ได้โหลดรายการสิทธิ์ → ให้ฐานข้อมูลตัดสิน
+        if (!window.__ccgaShopAlertTimer) {
+            window.__ccgaShopAlertTimer = setInterval(() => {
+                if (!document.hidden) showShopOrderAlert(role, pagePermissions, currentPage);
+            }, 2 * 60 * 1000);
+        }
+        const DISMISS = 'ccga.shopOrderAlert.dismissed', CACHE = 'ccga.shopOrderAlert.cache';
+        let res = null;
+        try {
+            const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
+            if (c && Date.now() - c.t < 2 * 60 * 1000 - 5000) res = c.res;
+        } catch (e) {}
+        if (!res) {
+            const { data, error } = await supabaseClient.rpc('rpc_shop_alert');
+            if (error) return;   // ยังไม่ได้ติดตั้งฝั่งฐานข้อมูล หรือเน็ตหลุด → เงียบไว้
+            res = data || {};
+            try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), res: res })); } catch (e) {}
+        }
+        const old = document.getElementById('shop-order-alert');
+        if (!res || res.show !== true) { if (old) old.remove(); return; }
+        const sig = [res.pending, res.slips, res.latest].join('|');
+        try { if (localStorage.getItem(DISMISS) === sig) { if (old) old.remove(); return; } } catch (e) {}
+        if (old && old.dataset.sig === sig) return;
+        if (old) old.remove();
+        const p = Number(res.pending) || 0, s = Number(res.slips) || 0;
+        const bar = document.createElement('div');
+        bar.id = 'shop-order-alert';
+        bar.dataset.sig = sig;
+        bar.setAttribute('role', 'status');
+        bar.style.cssText = 'box-sizing:border-box;pointer-events:auto;'
+            + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;padding:10px 14px;border-radius:14px;'
+            + 'background:#0e7490;color:#fff;font-family:Kanit,sans-serif;font-size:.92rem;line-height:1.45;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.35);';
+        bar.innerHTML = '<span>🛍️ <b>ออเดอร์ออนไลน์</b> — '
+            + (p ? 'รอยืนยัน ' + p.toLocaleString('th-TH') + ' ใบ' : '') + (p && s ? ' · ' : '')
+            + (s ? 'สลิปรอตรวจ ' + s.toLocaleString('th-TH') + ' ใบ' : '') + '</span>'
+            + '<a href="sales.html#shop" style="background:#fff;color:#0e7490;font-weight:700;padding:5px 12px;border-radius:9px;text-decoration:none;">🛍️ ไปดู</a>'
+            + '<button type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:9px;padding:4px 10px;cursor:pointer;font:inherit;">✕ ซ่อน</button>';
+        bar.querySelector('button').addEventListener('click', () => {
+            try { localStorage.setItem(DISMISS, sig); } catch (e) {}
+            bar.remove();
+        });
+        alertHost().appendChild(bar);
+    } catch (e) {
+        console.warn('shop order alert:', e);
+    }
 }
 
 // ─── 🔔 ป้ายเตือน "นับรายวันยังไม่ครบ" (30/11/2569) ───
@@ -522,11 +588,12 @@ async function redirectBasedOnRole(user, role = null, pagePermissions = null) {
 
     }
 
-    const { data: profile } = await supabaseClient
+    const { data: profile, error: profileError } = await supabaseClient
         .from('profiles')
         .select('role')
         .eq('id', user.id)
         .single();
+    if (isShopCustomerError(profileError)) { await sendToShopApp(); return; }
     if (!profile) {
         await logout();
         return;
