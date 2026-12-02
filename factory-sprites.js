@@ -1,12 +1,16 @@
 // ตัดตัวละครจากภาพรวม chars.png (1448x1086) ทีละตำแหน่ง → รูปพื้นโปร่งใส (ทำในเบราว์เซอร์ตอนเปิดหน้า)
 window.SHEET_BOX = {
-  ceo: [55, 40, 428, 512], cfo: [55, 568, 412, 1012],
+  ceo: [55, 4, 436, 520], cfo: [55, 568, 412, 1012],
   door: [480, 4, 716, 204], win: [758, 4, 1028, 204], net: [1062, 4, 1352, 204],
   prep1: [470, 228, 603, 412], prep2: [601, 228, 729, 412], prep3: [727, 228, 872, 412],
   stock: [902, 230, 1088, 412], mkt: [1142, 230, 1310, 412],
   sales1: [524, 436, 652, 600], sales2: [652, 436, 774, 600],
   acct: [862, 440, 1005, 600], pm: [1122, 440, 1284, 600],
   qc1: [498, 636, 742, 952], pack1: [738, 636, 992, 952], int1: [994, 632, 1152, 952], int2: [1150, 632, 1328, 952]
+};
+// จุดพื้นหลังที่ถูกตัวละครล้อมไว้ (ไม่ต่อถึงขอบ เลยลบเองไม่ได้) · พิกัดในภาพรวม
+window.SHEET_HOLES = {
+  ceo: [[211, 362], [151, 247]]   // วงกลมเขียวอ่อนที่โผล่ระหว่างขา + ข้างสะโพก
 };
 window.loadSprites = function (src) {
   return new Promise(resolve => {
@@ -24,6 +28,7 @@ window.loadSprites = function (src) {
         const seen = new Uint8Array(w * h), st = [];
         for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
         for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+        (window.SHEET_HOLES && window.SHEET_HOLES[k] || []).forEach(([hx, hy]) => { if (hx >= x0 && hx < x1 && hy >= y0 && hy < y1) st.push((hy - y0) * w + (hx - x0)); });
         while (st.length) {
           const q = st.pop(); if (seen[q]) continue; seen[q] = 1;
           if (!bg(q)) continue;
