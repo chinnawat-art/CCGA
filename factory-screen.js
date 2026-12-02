@@ -541,36 +541,49 @@ function setLook(a) {
   else { a.W = 24; a.body.innerHTML = placeholder(a); }
   const rx = Math.max(18, a.W * .45);
   a.ring.setAttribute('rx', rx.toFixed(1)); a.ring.setAttribute('ry', (rx * .42).toFixed(1));
-  a.nm.setAttribute('y', -a.h - 8);
+  a.ly = -a.h - 4;   // เส้นฐานป้ายชื่อ: เหนือหัวเล็กน้อย (หัวโยกตอนเดินไม่ชนชื่อ)
+}
+// ป้ายชื่อเหนือหัว (02/12 เจ้าของขอ) · อยู่ชั้นบนฉาก ไม่โดนโต๊ะ/ป้ายห้องบัง · กล่องคำพูดยกขึ้นไปอยู่เหนือชื่อ
+const gName = mk('g'); gName.id = 'gName';
+document.getElementById('gFx').parentNode.insertBefore(gName, document.getElementById('gFx'));
+function setName(a) {
+  if (!a.nm) return;
+  const n = a.name.length > 24 ? a.name.slice(0, 23) + '…' : a.name;
+  if (a.nm.textContent !== n) a.nm.textContent = n;
+  a.lw = glyphs(n) * 6.4; a._n = -1;   // ความกว้างชื่อ → ขยับจุดกำลังทำงานไปขวาของชื่อ
 }
 function makeActor(a) {
   const g = mk('g'); g.setAttribute('data-id', a.id); g.style.cursor = 'pointer';
-  g.innerHTML = '<ellipse class="ring" fill="none" stroke="#2563eb" stroke-width="2.5" display="none"/><g class="body"></g><g class="dots"></g>'
-    + '<text class="nm" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a" font-family="' + FONT + '" stroke="#fff" stroke-width="3" paint-order="stroke" display="none">' + esc(a.name) + '</text>';
-  a.node = g; a.body = g.querySelector('.body'); a.ring = g.querySelector('.ring'); a.dots = g.querySelector('.dots'); a.nm = g.querySelector('.nm');
-  setLook(a);
+  g.innerHTML = '<ellipse class="ring" fill="none" stroke="#2563eb" stroke-width="2.5" display="none"/><g class="body"></g><g class="dots"></g>';
+  const lab = mk('g'); lab.setAttribute('data-id', a.id); lab.style.cursor = 'pointer';
+  lab.innerHTML = '<text class="nm" text-anchor="middle" font-size="10.5" font-weight="600" fill="#3f3a33" font-family="' + FONT + '" stroke="#fffaf2" stroke-width="3" stroke-linejoin="round" paint-order="stroke"></text>';
+  gName.appendChild(lab);
+  a.node = g; a.lab = lab; a.body = g.querySelector('.body'); a.ring = g.querySelector('.ring'); a.dots = g.querySelector('.dots'); a.nm = lab.querySelector('.nm');
+  setName(a); setLook(a);
 }
 function drawActor(a, t) {
   const [sx, sy] = P(a.x, a.y);
   a.node.setAttribute('transform', 'translate(' + sx.toFixed(1) + ',' + sy.toFixed(1) + ')');
+  a.lab.setAttribute('transform', 'translate(' + sx.toFixed(1) + ',' + (sy + a.ly).toFixed(1) + ')');
+  if (a.lab.style.display) a.lab.style.display = '';
   const walk = a.state === 'walk', work = a.state === 'work' && a.text !== 'พักเที่ยง';
   const ph = t * 9 + a.ph;
   const bob = walk ? Math.abs(Math.sin(ph)) * 3.2 : work ? (Math.sin(t * 6 + a.ph) + 1) * 1.1 : 0;
   const tilt = walk ? Math.sin(ph) * 3 : work ? Math.sin(t * 3 + a.ph) * 1.2 : 0;
   a.body.setAttribute('transform', 'translate(0,' + (-bob).toFixed(1) + ') rotate(' + tilt.toFixed(1) + ') scale(' + a.flip + ',1)');
   const on = sel === a.id;
-  if (a._on !== on) { a.ring.setAttribute('display', on ? 'inline' : 'none'); a.nm.setAttribute('display', on ? 'inline' : 'none'); a._on = on; }
+  if (a._on !== on) { a.ring.setAttribute('display', on ? 'inline' : 'none'); a.nm.setAttribute('fill', on ? '#1d4ed8' : '#3f3a33'); a._on = on; }
   const n = work ? Math.floor(t * 2.5) % 3 + 1 : 0;
   if (a._n !== n) {
     a._n = n;
-    a.dots.innerHTML = n ? '<g transform="translate(' + (a.W * .32 + 4).toFixed(1) + ',' + (-a.h - 2) + ')"><rect x="-4" y="-9" width="26" height="14" rx="7" fill="#fff" stroke="#d6cfc4"/>'
+    a.dots.innerHTML = n ? '<g transform="translate(' + Math.max(a.W * .32 + 4, a.lw / 2 + 5).toFixed(1) + ',' + (-a.h - 6) + ')"><rect x="-4" y="-9" width="26" height="14" rx="7" fill="#fff" stroke="#d6cfc4"/>'
       + [0, 1, 2].map(i => '<circle cx="' + (3 + i * 7) + '" cy="-2" r="2" fill="' + (i < n ? a.c : '#e5e7eb') + '"/>').join('') + '</g>' : '';
   }
 }
 function bubbleSVG(a) {
   const b = bubbles[a.id]; if (!b || b.until < now) return '';
   const [sx, sy] = P(a.x, a.y), w = b.text.length * 7.6 + 20;
-  return '<g transform="translate(' + sx.toFixed(1) + ',' + (sy - a.h - 22).toFixed(1) + ')"><rect x="' + (-w / 2) + '" y="-13" width="' + w + '" height="24" rx="12" fill="' + (b.bad ? '#fee2e2' : '#ffffff') + '" stroke="' + (b.bad ? '#f87171' : '#cbbfae') + '"/>'
+  return '<g transform="translate(' + sx.toFixed(1) + ',' + (sy - a.h - 36).toFixed(1) + ')"><rect x="' + (-w / 2) + '" y="-13" width="' + w + '" height="24" rx="12" fill="' + (b.bad ? '#fee2e2' : '#ffffff') + '" stroke="' + (b.bad ? '#f87171' : '#cbbfae') + '"/>'
     + '<path d="M-5,11 L0,17 L5,11 Z" fill="' + (b.bad ? '#fee2e2' : '#ffffff') + '"/><text y="4" text-anchor="middle" font-size="12.5" fill="' + (b.bad ? '#b91c1c' : '#3f3a33') + '" font-family="' + FONT + '">' + esc(b.text) + '</text></g>';
 }
 
@@ -628,7 +641,7 @@ function step(ms) {
   otStep();
   truckStep(dt);
   A.forEach(a => {
-    if (a.gone) return;
+    if (a.gone) { if (a.lab.style.display !== 'none') a.lab.style.display = 'none'; return; }
     if (a.state === 'walk') {
       let mv = SPEED * dt * (a.leaving ? 3 : 1);   // ลงเวลาออกแล้ว รีบเดินกลับบ้าน
       while (mv > 0 && a.path.length) {
@@ -696,7 +709,7 @@ function panel() {
   $('crew').innerHTML = A.map(a => {
     const sp = SPR && SPR[a.s];
     const pic = sp ? '<img src="' + sp.url + '" alt="">' : '<span class="dot" style="background:' + a.c + '"></span>';
-    return '<button type="button" class="who' + (sel === a.id ? ' on' : '') + '" data-id="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><span class="pic">' + pic + '</span><div style="min-width:0"><div>' + esc(a.name) + '</div><div class="st">' + esc(a.gone ? 'กลับบ้านแล้ว 🏠' : a.state === 'walk' ? '🚶 ' + a.text : a.text) + '</div></div></button>';
+    return '<button type="button" class="who' + (sel === a.id ? ' on' : '') + '" data-id="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><span class="pic">' + pic + '</span><div style="min-width:0"><div>' + esc(a.name) + (a.name !== a.base ? ' <small style="color:var(--mute)">· ' + esc(a.base) + '</small>' : '') + '</div><div class="st">' + esc(a.gone ? 'กลับบ้านแล้ว 🏠' : a.state === 'walk' ? '🚶 ' + a.text : a.text) + '</div></div></button>';
   }).join('');
   otPanel();
   const fl = R.feed.concat(feed).sort((x, y) => y[0] - x[0]).slice(0, 10);
@@ -856,7 +869,7 @@ function setStaff(list) {
   A.forEach(a => {
     a.staff = R.staff.filter(p => p.slot === a.id);
     a.name = a.staff.length ? a.staff.map(p => p.name).join(' · ') : a.base;
-    if (a.nm) a.nm.textContent = a.name;
+    setName(a);
   });
   buildOtList();
 }
