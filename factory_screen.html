@@ -157,13 +157,13 @@ dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1
   </svg></div>
   <div class="side">
     <div class="card"><h3>แต่ละแผนกวันนี้</h3><div id="depts"></div></div>
-    <details class="card" id="otCard" open><summary><h3>🌙 โอทีวันนี้</h3><span id="otSum"></span></summary>
+    <details class="card" id="otCard" open hidden><summary><h3>🌙 โอทีวันนี้</h3><span id="otSum"></span></summary>
       <div class="otnote" id="otNoteCan" hidden>ติ๊กคนที่อยู่โอที · ตั้งแต่ 16:30 กด เข้า / ออก เพื่อลงเวลา (กดแทนพนักงานได้) · ลืมกดใช้ ⋯ ใส่เวลาย้อนหลัง · เก็บในระบบเป็นข้อมูล HR</div>
       <div class="otnote" id="otNoteView">ผู้จัดการฝ่ายผลิต / แอดมินที่ได้สิทธิ์ ⏱ เป็นคนติ๊กและกดลงเวลา</div>
       <div id="otList"></div>
       <div class="otfoot" id="otTools" hidden><button type="button" id="otEdit">✏️ แก้รายชื่อพนักงาน</button><button type="button" id="otMonth">📄 สรุปโอทีเดือนนี้ (Excel)</button><button type="button" id="otPrev">📄 เดือนที่แล้ว</button></div>
     </details>
-    <div class="card" id="crewCard"><h3>ทีมงาน 21 คน (กดเพื่อดู)</h3><div id="crew"></div></div>
+    <div class="card" id="crewCard"><h3>ทีมงาน 21 คน (กดเพื่อดู)</h3><div id="crew"></div><div class="otfoot" id="crewTools" hidden><button type="button" id="staffEdit">✏️ แก้ชื่อพนักงาน</button></div></div>
     <div class="card feed"><h3>ล่าสุด (จาก ERP)</h3><div id="feed"></div></div>
   </div>
 </div>
@@ -184,6 +184,6 @@ dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1
 </dialog>
 
 <script src="factory-sprites.js?v=20261202-5"></script>
-<script src="factory-screen.js?v=20261202-7"></script>
+<script src="factory-screen.js?v=20261202-8"></script>
 </body>
 </html>

@@ -314,6 +314,8 @@ function truckText(short) {
 // ───────── โอที (ข้อมูลจริง): เลือกคนอยู่ + ลงเวลาเข้า/ออก เก็บในฐานข้อมูล ot_attendance ─────────
 // 07:30 เปิดโรงงาน · 17:00 เลิกงานปกติ คนที่ไม่อยู่โอทีเดินกลับบ้าน · 22:00 ปิดจอ (ยกเว้นคนที่ยังไม่ลงเวลาออก)
 const END = 17 * 60, OPEN = 7 * 60 + 30, CLOSE = 22 * 60, OT = { started: false };
+// 02/12 เจ้าของ: เอาโอทีออกจากจอก่อน → ไปรวมกับระบบลงเวลา HR (เครื่องสแกน) · false = 17:00 ทุกคนกลับบ้าน ไม่มีการ์ดโอที
+const OT_ON = false;
 const PROD = ['alu', 'glass', 'prep', 'net', 'door', 'win', 'qc', 'pack', 'box'];
 A.forEach(a => { a.base = a.name; a.staff = []; a.ot = { sel: false, in: null, out: null, open: false, pending: false }; });
 const AID = Object.fromEntries(A.map(a => [a.id, a]));
@@ -372,7 +374,7 @@ function otStep() {
   if (!closed && t < END) { lunchStep(t); OT.started = false; S.first = false; return; }
   if (!OT.started && !closed) {
     OT.started = true;
-    if (!S.first) { const stay = A.filter(a => a.ot.sel); log('เลิกงานปกติ 17:00 · ' + (stay.length ? 'อยู่โอที ' + heads(stay) + ' คน' : 'วันนี้ไม่มีโอที') + ' · คนอื่นกลับบ้าน'); }
+    if (!S.first) { const stay = A.filter(a => a.ot.sel); log(!OT_ON ? 'เลิกงาน 17:00 · ทุกคนกลับบ้าน' : 'เลิกงานปกติ 17:00 · ' + (stay.length ? 'อยู่โอที ' + heads(stay) + ' คน' : 'วันนี้ไม่มีโอที') + ' · คนอื่นกลับบ้าน'); }
   }
   const anyOpen = A.some(b => b.id !== 'pm' && b.ot.open);
   A.forEach(a => {
@@ -655,7 +657,7 @@ function dynProps() {
   if (S.boxQ) out.push([50, tag(11.5, 3.1, 40, 'รอใส่กล่อง ' + S.boxQ)]);
   if (S.closed) out.push([60, tag(12, 6, 120, '🌙 ปิดโรงงาน · เปิด 07:30')]);
   else if (S.gm >= LUNCH && S.gm < LUNCH_END) out.push([60, tag(12, 6, 120, '🍚 พักเที่ยง · กลับมาทำงาน 13:00')]);
-  else if (S.gm >= END) out.push([60, tag(12, 6, 120, '🌙 ช่วงโอที · อยู่ ' + R.otNow + ' คน · ผลิตเพิ่ม +' + otDone() + ' ชุด')]);
+  else if (S.gm >= END) out.push([60, tag(12, 6, 120, OT_ON ? '🌙 ช่วงโอที · อยู่ ' + R.otNow + ' คน · ผลิตเพิ่ม +' + otDone() + ' ชุด' : '🌙 หลังเลิกงาน' + (otDone() ? ' · ผลิตเพิ่ม +' + otDone() + ' ชุด' : ''))]);
   const bd = Math.min(S.boxed, 8);
   for (let i = 0; i < bd; i++) {
     const c = i % 2, w = Math.floor(i / 2) % 2, l = Math.floor(i / 4), x = 13.65 + c * .48, y = 3.2 + w * .48;
@@ -724,7 +726,7 @@ const stageEl = document.querySelector('.stage');
 function panel() {
   $('clock').textContent = hm(S.gm);
   const isOt = S.gm >= END && !S.closed;
-  $('otBadge').textContent = S.closed ? '· ปิดโรงงาน' : isOt ? '· 🌙 ช่วงโอที' : '';
+  $('otBadge').textContent = S.closed ? '· ปิดโรงงาน' : isOt ? (OT_ON ? '· 🌙 ช่วงโอที' : '· 🌙 หลังเลิกงาน') : '';
   stageEl.classList.toggle('ot', isOt || S.closed);
   // สถานะการเชื่อมต่อ: เกิน 90 วินาทีไม่ได้ข้อมูลใหม่ = จุดแดง
   const age = R.at ? (Date.now() - R.at) / 1000 : 1e9;
@@ -776,6 +778,8 @@ function buildOtList() {
     || '<div class="otnote">ยังไม่มีรายชื่อพนักงาน</div>';
 }
 function otPanel() {
+  setp($('crewTools'), 'hidden', !R.canOt);
+  if (!OT_ON) return;
   const can = R.canOt, early = S.gm >= END - 30;   // กดเข้าได้ตั้งแต่ 16:30
   R.staff.forEach(p => {
     const r = OTL.querySelector('[data-sid="' + p.id + '"]'); if (!r) return;
@@ -845,16 +849,17 @@ FIX.addEventListener('click', e => {
 const SD = $('staffDlg');
 $('otEdit').addEventListener('click', () => {
   $('staffRows').innerHTML = R.staff.map(p => '<div class="strow" data-sid="' + p.id + '"><small>' + esc((AID[p.slot] || {}).base || p.slot) + '</small><div><input type="text" maxlength="60" value="' + esc(p.name) + '" aria-label="ชื่อ ' + esc(p.name) + '">'
-    + '<label><input type="checkbox"' + (p.ot_default ? ' checked' : '') + '> ประจำ</label></div></div>').join('');
+    + (OT_ON ? '<label><input type="checkbox"' + (p.ot_default ? ' checked' : '') + '> ประจำ</label>' : '') + '</div></div>').join('');
   openDlg(SD);
 });
+$('staffEdit').addEventListener('click', () => $('otEdit').click());
 SD.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.hasAttribute('data-close')) return closeDlg(SD);
   if (b.id !== 'staffSave') return;
   const rows = [...SD.querySelectorAll('.strow')].map(r => {
     const p = R.staff.find(x => x.id === +r.dataset.sid); if (!p) return null;
-    const name = r.querySelector('input[type=text]').value.trim(), def = r.querySelector('input[type=checkbox]').checked;
+    const name = r.querySelector('input[type=text]').value.trim(), cb = r.querySelector('input[type=checkbox]'), def = cb ? cb.checked : p.ot_default;
     return name !== p.name || def !== p.ot_default ? { id: p.id, name, ot_default: def } : null;
   }).filter(Boolean);
   if (!rows.length) return closeDlg(SD);
@@ -939,7 +944,7 @@ function applyData(d) {
   R.canOt = !!d.can_ot; R.back = d.backlog || {};
   setStaff(d.staff || []);
   R.otBy = {}; (d.ot || []).forEach(x => { R.otBy[x[0]] = { stay: !!x[1], in: x[2], out: x[3] }; });
-  A.forEach(a => Object.assign(a.ot, actorOt(a)));
+  A.forEach(a => Object.assign(a.ot, OT_ON ? actorOt(a) : { sel: false, in: null, out: null, open: false, pending: false }));
   R.otNow = R.staff.filter(p => { const o = personOt(p); return o.in != null && o.out == null; }).length;
 
   // รถ 14:30: ของที่ QC ผ่านก่อน 14:00 ขึ้นรถรอบนั้น · หลัง 15:00 ถือว่ารถรอบวันนี้ออกไปแล้ว
