@@ -436,6 +436,20 @@ function loadTruck(a) {
   return plan(a, [{ go: SPOT.ready, text: 'หยิบกล่องจากจุดพักของ' }, { go: SPOT.truck, text: 'เข็นกล่องขึ้นรถขนส่ง (' + n + ' กล่อง)' }, drop]);
 }
 const truckHere = () => TRUCK.state === 'parked' || TRUCK.state === 'in';
+// ฝ่ายออฟฟิศ: สุ่มงานโต๊ะตามน้ำหนัก (ไม่ซ้ำงานเดิมติดกัน) → ขึ้นกล่องคำพูดบอกงาน · สถานะสมมติ ไม่ได้ดึงจากระบบ
+// คนข้าง ๆ กำลังพูดอยู่ → รอพูดครึ่งหลังของงานแทน กล่องคำพูดไม่ซ้อนกัน
+const bw = t => t.length * 7.6 + 20;   // กว้างเท่ากล่องคำพูดใน bubbleSVG
+const talkNear = (a, text) => { const [ax, ay] = P(a.x, a.y); return A.some(o => { const q = bubbles[o.id]; if (o === a || !q || q.until < now) return false; const [ox, oy] = P(o.x, o.y); return Math.abs((ay - a.h) - (oy - o.h)) < 30 && Math.abs(ax - ox) < (bw(text) + bw(q.text)) / 2 + 6; }); };
+function officeTask(a, back, list, chance = 1) {   // chance = โอกาสขึ้นกล่องคำพูด (หัวหน้าพูดน้อยลง ให้แอดมิน/บัญชีเด่นกว่า)
+  const pool = list.length > 1 ? list.filter(x => x[1] !== a.lastTask) : list;
+  let r = Math.random() * pool.reduce((s, x) => s + x[2], 0), t = pool[0];
+  for (const x of pool) { r -= x[2]; if (r < 0) { t = x; break; } }
+  a.lastTask = t[1];
+  let shown = Math.random() >= chance;
+  const talk = { fn: () => { const s = t[0] + ' ' + t[1]; if (!shown && !talkNear(a, s)) { shown = true; say(a, s, 5); } } };
+  const w = rnd(9, 15);
+  return plan(a, [...(back ? [home(a, back)] : []), talk, { work: w / 2, text: t[1] }, talk, { work: w / 2, text: t[1] }]);
+}
 const storeBusy = a => plan(a, [home(a), { work: rnd(4, 6), text: pick1(['รับของเข้าคลัง', 'จัดของเข้าชั้น', 'นับสต็อกรายวัน']) }]);
 function think(a) {
   if (a.gone) { a.state = 'gone'; return; }
@@ -467,7 +481,7 @@ function think(a) {
         { go: SPOT.storeCheck, text: 'เดินตรวจงานฝ่ายคลังวัสดุ' }, { work: 2.5, text: 'ตรวจงานจัดเตรียมวัสดุ' },
         { fn: () => say(a, 'งานรอผลิต ' + waitAll() + ' · กำลังผลิต ' + wipAll() + ' ชุด') },
         { go: SPOT.parts, text: 'ตรวจนับสต็อกอะไหล่' }, { work: 3, text: 'นับสต๊อกรายวัน' }, home(a, 'กลับห้อง CEO')]);
-      return plan(a, [home(a, 'กลับห้อง CEO'), { work: rnd(10, 16), text: pick1(['ตรวจยอดสต๊อกในระบบ', 'อนุมัติจ่ายวัสดุ', 'สั่งวัสดุเข้า', 'ดูใบงานตัดกระจก/อลู']) }]);
+      return officeTask(a, 'กลับห้อง CEO', [['📦', 'ตรวจยอดสต๊อกในระบบ', 2], ['✅', 'อนุมัติจ่ายวัสดุ', 1], ['🚚', 'สั่งวัสดุเข้า', 1], ['📐', 'ดูใบงานตัดกระจก/อลู', 1]]);
     case 'qc': {
       const ev = EV.qc.shift();
       if (ev) {
@@ -505,18 +519,21 @@ function think(a) {
       return plan(a, [{ fn: () => { S.boxQ--; } }, { go: SPOT.boxDrop, text: 'รับของที่ห่อแล้ว' }, home(a, 'ยกมาที่โต๊ะ'),
         { work: 2.2, text: 'ใส่กล่อง + แปะลาเบล' }, { go: SPOT.boxOut, text: 'ตรวจเสร็จรอจัดส่ง · วางกล่องข้างประตู' },
         { fn: () => { S.boxed++; } }]);   // ไม่ต้องเดินกลับโต๊ะ มีของรอก็ไปหยิบต่อเลย
-    case 'sales': return plan(a, [home(a, 'กลับโต๊ะ'), { work: rnd(10, 20), text: pick1(['ตอบแชทลูกค้า', 'รับออเดอร์', 'ออกใบเสนอราคา', 'โทรนัดส่งของ']) },]);
-    case 'acct': return plan(a, [{ work: rnd(12, 20), text: pick1(['ออกบิล', 'ตรวจยอดเงินเข้า', 'ทำเอกสารภาษี']) }]);
+    // แอดมิน: อัปโหลดงานเข้าระบบ + ตอบแชทลูกค้า เป็นหลัก · บัญชี: บันทึกงานขายทุกออเดอร์
+    case 'sales': return officeTask(a, 'กลับโต๊ะ', [['⬆️', 'อัปโหลดงานเข้าระบบ', 3], ['💬', 'ตอบแชทลูกค้า', 3], ['📋', 'เช็คออเดอร์ใหม่', 1], ['📞', 'โทรนัดส่งของ', 1]]);
+    case 'acct': return officeTask(a, 'กลับโต๊ะ', [['🧾', 'บันทึกงานขาย', 4], ['💰', 'ตรวจยอดเงินเข้า', 1], ['📄', 'ออกบิล', 1]]);
     case 'mkt':
-      if (Math.random() < .4) return plan(a, [{ go: SPOT.photo, text: 'ไปถ่ายรูปบานที่ผ่าน QC' }, { work: 3, text: 'ถ่ายรูปสินค้า 📸' }, { fn: () => say(a, 'ได้รูปลงเพจแล้ว 📸') }, home(a, 'กลับโต๊ะ')]);
-      return plan(a, [home(a, 'กลับโต๊ะ'), { work: rnd(10, 16), text: pick1(['ตัดต่อคลิป', 'โพสต์ขายของ', 'ตอบคอมเมนต์']) }]);
+      if (Math.random() < .3) return plan(a, [{ go: SPOT.photo, text: 'ไปถ่ายรูปบานที่ผ่าน QC' }, { work: 3, text: 'ถ่ายรูปสินค้า 📸' }, { fn: () => say(a, 'ได้รูปลงเพจแล้ว 📸') }, home(a, 'กลับโต๊ะ')]);
+      return officeTask(a, 'กลับโต๊ะ', [['📱', 'โพสต์ขายของ', 2], ['🎬', 'ตัดต่อคลิป', 1], ['💬', 'ตอบคอมเมนต์ลูกค้า', 1]]);
     case 'ceo': {
       const r = Math.random();
       if (r < .25) return plan(a, [{ go: [9.4, 5.9], text: 'เดินดูงานฝ่ายผลิต' }, { work: 2, text: 'ดูงานช่าง' }, { fn: () => say(a, 'สู้ ๆ นะทุกคน 💪') }, { go: [11.85, 6.2], text: 'เดินดูงาน QC และแพ็ก' }, { work: 2, text: 'ดูงาน QC' }, home(a, 'กลับห้อง')]);
       if (r < .4) return plan(a, [{ go: SPOT.pmVisit, text: 'ไปห้องผู้จัดการฝ่ายผลิต' }, { work: 3, text: 'คุยแผนผลิตกับผู้จัดการฝ่ายผลิต' }, { fn: () => say(a, 'วันนี้ได้ตามเป้าไหม?') }, home(a, 'กลับห้อง')]);
-      return plan(a, [home(a, 'กลับห้อง'), { work: rnd(12, 20), text: pick1(['ดูภาพรวมโรงงาน', 'ประชุมทีม', 'วางแผนงาน']) }]);
+      return officeTask(a, 'กลับห้อง', [['📊', 'ดูภาพรวมโรงงาน', 1], ['👥', 'ประชุมทีม', 1], ['🗂️', 'วางแผนงาน', 1]]);
     }
-    case 'cfo': return plan(a, [{ work: rnd(14, 22), text: pick1(['ดูยอดขาย', 'คุมต้นทุน', 'อนุมัติจ่ายเงิน']) }, { fn: () => { if (Math.random() < .3) say(a, 'วันนี้ผลิตได้ ' + fgDone() + ' ชุด'); } }]);
+    case 'cfo':
+      if (Math.random() < .25) return plan(a, [{ work: rnd(8, 12), text: 'ดูยอดผลิตวันนี้' }, { fn: () => { const s = 'วันนี้ผลิตได้ ' + fgDone() + ' ชุด'; if (!talkNear(a, s)) say(a, s, 4); } }]);
+      return officeTask(a, null, [['📈', 'ดูยอดขาย', 1], ['🧮', 'คุมต้นทุน', 1], ['✅', 'อนุมัติจ่ายเงิน', 1]], .35);
     case 'pm': {
       // ผู้จัดการฝ่ายผลิต: สลับกัน นั่งวางแผนในห้อง ↔ เดินตรวจหน้าห้อง มุ้ง → ประตู → หน้าต่าง → QC → แพ็กกล่อง
       if (a.k++ % 2) return plan(a, [home(a, 'กลับห้องผู้จัดการฝ่ายผลิต'), { work: rnd(8, 14), text: pick1(['วางแผนผลิตวันนี้', 'จัดคิวงานช่าง', 'ดูรายงาน QC']) }]);
