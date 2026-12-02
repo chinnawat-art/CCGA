@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#334155">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="shop-manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CGA สั่งของ">
+<title>สั่งของออนไลน์ | CGA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<!-- ตัววาด QR พร้อมเพย์ (ล็อกรุ่น + ตรวจลายนิ้วมือไฟล์ กันไฟล์ถูกสับเปลี่ยน) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<style>
+/* แอปสั่งของสำหรับลูกค้า CGA — แยกจาก ERP (ลูกค้าเปิดจากลิงก์) · ธีม "อลูมิเนียม" สว่างเสมอ */
+:root{color-scheme:light;--bg:#eceff2;--sf:#fff;--sf2:#f2f4f6;--ink:#1d252c;--mut:#566270;--line:#d8dde3;--br:#0e7490;--brh:#0b5f76;--brs:#dff1f5;--hd:linear-gradient(135deg,#334155,#52606f);--ok:#0b7d55;--oks:#e1f5ec;--wa:#a9520a;--was:#fcefdc;--bad:#b42318;--bads:#fde7e5;--navh:60px}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Kanit,'Noto Sans Thai',sans-serif;font-weight:600;line-height:1.2;letter-spacing:-.01em}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+.wrap{max-width:1000px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.apphd{background:var(--hd);color:#fff;padding-top:env(safe-area-inset-top);position:sticky;top:0;z-index:20}
+.hd-in{padding-top:10px;padding-bottom:10px}
+.hd-row{display:flex;align-items:center;gap:10px}
+.logo{font-family:Kanit,sans-serif;font-weight:600;background:#fff;color:#334155;border-radius:9px;padding:2px 9px;font-size:16px;flex:none}
+.hd-t{flex:1}
+.hd-t b{display:block;font-family:Kanit,sans-serif;font-weight:600;font-size:17px;line-height:1.25}
+.hd-t span{display:block;font-size:13px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon{position:relative;border:0;background:rgba(255,255,255,.15);color:#fff;border-radius:11px;width:44px;height:44px;display:grid;place-items:center;flex:none}
+.badge{position:absolute;top:2px;right:2px;background:#f59e0b;color:#1b1200;border-radius:99px;font-size:12px;font-weight:700;min-width:18px;line-height:18px;text-align:center;padding:0 4px;font-style:normal}
+svg.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tier{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:13px}
+.tier span{background:rgba(255,255,255,.16);border-radius:99px;padding:2px 10px}
+.tier button{margin-left:auto;border:0;background:none;color:#fff;text-decoration:underline;font-size:13px;opacity:.92;padding:4px 0;min-height:32px}
+main.wrap{padding-top:12px;padding-bottom:calc(var(--navh) + 28px + env(safe-area-inset-bottom))}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--sf);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.nav-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:560px;margin:0 auto}
+.nav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;padding:7px 2px 6px;font-size:13px;color:var(--mut);position:relative;min-height:var(--navh)}
+.nav button.on{color:var(--br);font-weight:600}
+.nav .badge{top:3px;right:calc(50% - 28px)}
+.note{border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;background:var(--brs);color:#114e5f}
+.note.bad{background:var(--bads);color:var(--bad)}
+.note b{display:block}
+.search{width:100%;border:1px solid var(--line);background:var(--sf);border-radius:12px;padding:10px 12px;font-size:16px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--sf);border-radius:99px;padding:6px 14px;font-size:14px;white-space:nowrap;min-height:38px;flex:none}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:8px}
+.it{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:10px;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:start}
+.it-ic{width:44px;height:44px;border-radius:10px;background:var(--sf2);display:grid;place-items:center;color:#7d8694}
+.it-ic svg{width:34px;height:34px}
+.it-m b{display:block;font-size:15px;font-weight:600;line-height:1.35}
+.it-m .sub{display:block;font-size:13px;color:var(--mut);line-height:1.35;margin:1px 0 4px;overflow-wrap:anywhere}
+.it-r{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}
+.pr b{font-family:Kanit,sans-serif;font-weight:600;font-size:18px;white-space:nowrap}
+.pr span{font-size:13px;color:var(--mut)}
+.it-r s{font-size:13px;color:var(--mut)}
+.pill{display:inline-block;border-radius:99px;padding:1px 9px;font-size:13px;font-weight:600;white-space:nowrap}
+.pill.ok{background:var(--oks);color:var(--ok)}.pill.wa{background:var(--was);color:var(--wa)}.pill.bad{background:var(--bads);color:var(--bad)}.pill.br{background:var(--brs);color:var(--br)}.pill.mu{background:var(--sf2);color:var(--mut)}
+.add{border:0;background:var(--br);color:#fff;border-radius:10px;padding:7px 12px;font-weight:600;font-size:14px;min-height:40px;margin-top:4px;white-space:nowrap}
+.stp{display:flex;align-items:center;border:1.5px solid var(--br);border-radius:10px;margin-top:4px;min-height:40px;background:var(--sf)}
+.stp button{border:0;background:none;width:38px;height:38px;font-size:20px;color:var(--br);flex:none}
+.stp input{width:52px;border:0;background:none;text-align:center;font-weight:700;font-size:16px;padding:0}
+.promo{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--sf);border-radius:14px;padding:8px 12px 8px 8px;margin-bottom:10px}
+.promo .it-ic{width:64px;height:52px;color:#5f8fa3}
+.promo .it-ic svg{width:52px;height:44px}
+.promo b{display:block;font-family:Kanit,sans-serif;font-weight:600;font-size:16px}
+.promo span span{font-size:13px;color:var(--mut)}
+.box{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.box h3{margin:0 0 2px;font-size:18px}
+.mut{color:var(--mut)}.sm{font-size:13px}
+.gcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px;margin:10px 0}
+.gcol{border:1.5px solid var(--line);background:var(--sf);border-radius:11px;padding:7px 4px;display:flex;flex-direction:column;align-items:center;font-size:14px;line-height:1.3}
+.gcol i{width:30px;height:18px;border-radius:4px;border:1px solid rgba(0,0,0,.15);margin-bottom:3px}
+.gcol b{font-family:Kanit,sans-serif;font-weight:600;font-size:15px}
+.gcol span{font-size:13px;color:var(--mut)}
+.gcol.on{border-color:var(--br);background:var(--brs)}
+.gin{display:grid;grid-template-columns:1fr 1fr .8fr;gap:6px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut);margin-top:8px}
+label.f input,label.f textarea{border:1px solid var(--line);background:var(--sf);border-radius:10px;padding:9px 10px;font-size:16px;color:var(--ink);width:100%}
+.gin label.f{margin-top:0}
+.gres{background:var(--sf2);border-radius:10px;padding:9px 10px;margin:8px 0;font-size:14px;min-height:42px}
+.err{color:var(--bad);font-size:14px;margin:6px 0}
+.btn{border:0;border-radius:11px;padding:10px 14px;font-weight:600;font-size:15px;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.btn.main{background:var(--br);color:#fff}.btn.ok{background:var(--ok);color:#fff}.btn.bad{background:var(--bad);color:#fff}
+.btn.line{background:var(--sf);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.wide{width:100%}
+.lnk{border:0;background:none;color:var(--br);font-weight:600;font-size:14px;padding:8px 0;min-height:40px}
+.cl{display:grid;grid-template-columns:minmax(0,1fr) auto 36px;gap:4px 8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.cl-m b{display:block;font-size:15px;font-weight:600;line-height:1.35}
+.cl-m span{display:block;font-size:13px;color:var(--mut)}
+.cl-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.cl-r>b{font-family:Kanit,sans-serif;font-weight:600;white-space:nowrap}
+.cl .stp{margin:0;min-height:36px}.cl .stp button{width:34px;height:34px}.cl .stp input{width:46px}
+.cl.gone .cl-m b{color:var(--bad)}
+.x{border:0;background:none;color:var(--bad);font-size:24px;width:36px;height:44px}
+.opt{display:grid;gap:6px;margin:6px 0 4px}
+.op{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;border:1.5px solid var(--line);background:var(--sf);border-radius:12px;padding:9px 11px}
+.op.on{border-color:var(--br);background:var(--brs)}
+.op:disabled{opacity:.55;cursor:not-allowed}
+.op i{flex:none;width:18px;height:18px;border-radius:99px;border:2px solid var(--mut);margin-top:3px}
+.op.on i{border:5px solid var(--br)}
+.op b{display:block;font-size:15px}
+.op span span{font-size:13px;color:var(--mut)}
+.sec{font-family:Kanit,sans-serif;font-weight:600;font-size:16px;margin:16px 0 4px}
+.tt{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:15px}
+.tt .g{font-family:Kanit,sans-serif;font-weight:600;font-size:22px;color:var(--br)}
+.save{color:var(--ok);font-size:13px;grid-column:1/-1}
+.sum{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:14px}
+.cf{background:var(--sf);border:1.5px solid var(--br);border-radius:14px;padding:10px 12px;margin-top:8px}
+.cf p{margin:0 0 8px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>.btn{flex:1 1 130px}
+.empty{text-align:center;color:var(--mut);padding:40px 12px}
+.oc{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.oc.hl{border-color:var(--br);box-shadow:0 0 0 2px var(--brs)}
+.oc-top{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+.oc-top b{font-family:Kanit,sans-serif;font-weight:600;font-size:16px}
+.oc-top .pill{margin-left:auto}
+.dots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:12px 0 4px}
+.dots div{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:var(--mut);text-align:center;position:relative;line-height:1.25}
+.dots div::before{content:'';position:absolute;top:7px;left:-50%;width:100%;height:3px;background:var(--line)}
+.dots div:first-child::before{display:none}
+.dots div.on::before{background:var(--ok)}
+.dots b{width:17px;height:17px;border-radius:99px;background:var(--sf);border:3px solid var(--line);position:relative;z-index:1}
+.dots div.on b{background:var(--ok);border-color:var(--ok)}
+.dots div.cur{color:var(--ink);font-weight:600}
+.ol{list-style:none;padding:0;margin:8px 0;font-size:14px}
+.ol li{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.ol li>span:last-child{white-space:nowrap}
+.ol small{display:block;color:var(--mut);font-size:13px}
+.ot{display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--line);padding-top:6px;font-size:14px}
+.ot b{font-family:Kanit,sans-serif;font-weight:600;font-size:17px;white-space:nowrap}
+.om{font-size:13px;color:var(--mut);margin-top:4px}
+.pay{border-radius:10px;padding:8px 10px;font-size:14px;margin-top:8px;font-weight:500}
+.pay.ok{background:var(--oks);color:var(--ok)}.pay.wa{background:var(--was);color:var(--wa)}.pay.br{background:var(--brs);color:var(--brh)}.pay.bad{background:var(--bads);color:var(--bad)}.pay.mu{background:var(--sf2);color:var(--mut)}
+.paybox{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;background:var(--sf2);border-radius:12px;padding:10px;margin-top:8px}
+.qr{width:150px;height:150px;border-radius:6px;background:#fff;display:block}
+.qr svg{width:100%;height:100%;display:block}
+.paybox b{display:block;font-family:Kanit,sans-serif;font-weight:600;font-size:18px}
+.paybox p{margin:0 0 8px;font-size:13px;color:var(--mut)}
+.paybox .row .btn{min-height:42px;padding:8px 10px;font-size:14px;flex:1 1 110px}
+.slipv{display:flex;gap:10px;align-items:center;background:var(--sf2);border-radius:12px;padding:10px;margin-top:8px}
+.slipv img{width:84px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none;background:#fff}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.oa{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.oa .btn{min-height:42px;padding:8px 12px;font-size:14px}
+.tl{list-style:none;margin:10px 0 0;padding:0 0 0 14px;border-left:2px solid var(--line);font-size:14px}
+.tl li{position:relative;padding:0 0 8px}
+.tl li::before{content:'';position:absolute;left:-20px;top:6px;width:10px;height:10px;border-radius:99px;background:var(--line)}
+.tl li.cga::before{background:var(--br)}
+.tl span{display:block;font-size:12px;color:var(--mut)}
+.nt{display:block;width:100%;text-align:left;background:var(--sf);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.nt.new{border-color:var(--br);box-shadow:inset 4px 0 0 var(--br)}
+.nt span{font-size:13px;color:var(--mut)}
+.nt p{margin:2px 0 0;font-size:15px}
+.hdx{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
+.hdx h2{margin:0;font-size:21px}
+.login{max-width:420px;margin:0 auto;padding:28px 0 40px;display:flex;flex-direction:column;gap:6px}
+.login .brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;margin-bottom:8px}
+.login .brand .logo{font-size:26px;padding:6px 16px;background:var(--hd);color:#fff}
+.login h1{margin:8px 0 0;font-size:26px}
+.login form{background:var(--sf);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px}
+.pw{display:flex;gap:6px}
+.pw input{flex:1}
+.pw button{border:1px solid var(--line);background:var(--sf2);border-radius:10px;padding:0 12px;font-size:14px;flex:none}
+.center{text-align:center}
+.foot{font-size:13px;color:var(--mut);text-align:center;margin:18px 0 0}
+.foot a{color:var(--br);white-space:nowrap}
+.nw{white-space:nowrap}
+input:focus-visible,textarea:focus-visible,button:focus-visible,label.btn:focus-within{outline:2px solid var(--br);outline-offset:1px}
+#toast{position:fixed;left:50%;bottom:calc(var(--navh) + 16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d252c;color:#fff;padding:10px 16px;border-radius:12px;z-index:50;width:max-content;max-width:min(92vw,520px);font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.spin{display:inline-block;width:18px;height:18px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:99px;animation:sp .8s linear infinite;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media(max-width:420px){.gin{grid-template-columns:1fr 1fr}.gin label:last-child{grid-column:1/-1}.qr{width:128px;height:128px}.paybox{grid-template-columns:1fr;justify-items:center;text-align:center}.paybox .row{justify-content:center}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<header class="apphd"><div class="wrap hd-in" id="hd"></div></header>
+<main class="wrap" id="bd"><p class="empty"><span class="spin"></span> กำลังโหลด…</p></main>
+<nav class="nav" id="nv" hidden><div class="nav-in" id="nvi"></div></nav>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="empty">ต้องเปิด JavaScript เพื่อใช้แอปสั่งของ</p></noscript>
+
+<script>
+'use strict';
+(function () {
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- เงิน: คิดเป็นสตางค์ (จำนวนเต็ม) ให้ตรงกับฐานข้อมูลทุกสตางค์ ----------
+const sat = x => Math.round(Number(x || 0) * 100);
+const rdiv = (n, d) => { const q = Math.floor(n / d), r = n - q * d; return q + (r * 2 >= d ? 1 : 0); };   // ปัดครึ่งขึ้น (n, d เป็นบวก)
+const bahtStr = c => Math.floor(c / 100) + '.' + String(c % 100).padStart(2, '0');
+const money = (c, fix) => '฿' + (c / 100).toLocaleString('th-TH', { minimumFractionDigits: (fix || c % 100) ? 2 : 0, maximumFractionDigits: 2 });
+const sq2 = h => (h / 100).toFixed(2);
+
+// ---------- วันที่ (เวลาไทย) ----------
+const todayStr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const thDate = d => d ? new Date(d + 'T00:00:00+07:00').toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit' }) : '';
+const tparse = s => Date.parse(String(s || '').replace(/(\.\d{3})\d+/, '$1'));   // Safari รุ่นเก่าอ่านทศนิยมวินาทีเกิน 3 หลักไม่ได้
+const thAt = at => at ? new Date(tparse(at)).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+
+const CAT = { alu: 'อลูมิเนียม', part: 'อะไหล่', glass: 'กระจก', other: 'อื่นๆ' };
+const GC = { 'ใส': '#d4ecf5', 'เขียว': '#a7d8bd', 'ชาดำ': '#5e6672', 'ฝ้า': '#eef1f3' };
+const IC = {
+  shop: '<svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+  cart: '<svg class="ic" viewBox="0 0 24 24"><path d="M3 4h2.5l2.2 10.5h10.4L20.5 7.5H7"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="16.5" cy="19" r="1.5"/></svg>',
+  ord: '<svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6"/></svg>',
+  bell: '<svg class="ic" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  alu: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5 27 29 10l6 3-24 17z" fill="#d6dbe2"/><path d="M11 30v4l24-17v-4" fill="#bcc3cd"/><path d="M5 27v4l6 3v-4" fill="#a9b1bc"/></svg>',
+  part: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="8" y="8" width="24" height="10" rx="2" fill="#d6dbe2"/><circle cx="14" cy="24" r="6" fill="#eef1f4"/><circle cx="14" cy="24" r="2" fill="currentColor"/><circle cx="26" cy="24" r="6" fill="#eef1f4"/><circle cx="26" cy="24" r="2" fill="currentColor"/></svg>',
+  glass: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M7 6h26l-2 28H5z" fill="#cfe7f1"/><path d="M12 22l6-11M16 24l5-9" stroke="#fff" stroke-width="2.2"/></svg>',
+  other: '<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 13l14-6 14 6v15l-14 6-14-6z" fill="#e3e7ec"/><path d="M6 13l14 6 14-6M20 19v15"/></svg>'
+};
+
+// ---------- QR พร้อมเพย์ (มาตรฐาน EMVCo ของ ธปท.) ----------
+function ppCrc(s) {
+  let c = 0xFFFF;
+  for (let i = 0; i < s.length; i++) {
+    c ^= s.charCodeAt(i) << 8;
+    for (let b = 0; b < 8; b++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+  }
+  return c.toString(16).toUpperCase().padStart(4, '0');
+}
+function ppPayload(id, satang) {
+  const f = (t, v) => t + String(v.length).padStart(2, '0') + v;
+  const d = String(id || '').replace(/\D/g, '');
+  let acc;
+  if (/^0\d{9}$/.test(d)) acc = f('01', ('0000000000000' + d.replace(/^0/, '66')).slice(-13));
+  else if (/^\d{13}$/.test(d)) acc = f('02', d);
+  else if (/^\d{15}$/.test(d)) acc = f('03', d);
+  else return null;
+  const amt = satang > 0 ? f('54', bahtStr(satang)) : '';
+  const body = f('00', '01') + f('01', satang > 0 ? '12' : '11') + f('29', f('00', 'A000000677010111') + acc)
+    + f('58', 'TH') + f('53', '764') + amt + '6304';
+  return body + ppCrc(body);
+}
+function qrModules(text) {
+  if (typeof window.qrcode !== 'function') return null;
+  const q = window.qrcode(0, 'M'); q.addData(text); q.make();
+  return q;
+}
+function qrSvg(text) {
+  const q = qrModules(text); if (!q) return '';
+  const n = q.getModuleCount(), m = 3; let d = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + m) + ' ' + (r + m) + 'h1v1h-1z';
+  return '<svg viewBox="0 0 ' + (n + 2 * m) + ' ' + (n + 2 * m) + '" shape-rendering="crispEdges" role="img" aria-label="QR พร้อมเพย์"><rect width="100%" height="100%" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+}
+const ppMask = id => { const d = String(id || '').replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-xxx-' + d.slice(6) : d.slice(0, 4) + 'x'.repeat(Math.max(d.length - 7, 0)) + d.slice(-3); };
+
+// ---------- เชื่อมฐานข้อมูล (กันค้างตอนพักจอบนมือถือ) ----------
+const READ_RPC = /\/rpc\/rpc_myshop_(boot|orders|unread)\b/;
+let hiddenAt = 0;
+const pendingReads = new Set();
+function fetchT(input, init) {
+  init = init || {};
+  const url = typeof input === 'string' ? input : String((input && input.url) || '');
+  if (!/\/(rest|auth)\/v1\//.test(url) || typeof AbortController === 'undefined') return fetch(input, init);
+  const isAuth = /\/auth\/v1\//.test(url), isRead = isAuth || READ_RPC.test(url);
+  const ctrl = new AbortController(), outer = init.signal;
+  if (outer) { if (outer.aborted) ctrl.abort(); else outer.addEventListener('abort', () => ctrl.abort(), { once: true }); }
+  let why = '';
+  const timer = setTimeout(() => { why = 't'; ctrl.abort(); }, isRead ? 20000 : 45000);
+  const ent = { t: Date.now(), stale: () => { why = 's'; ctrl.abort(); } };
+  if (isRead && !isAuth) pendingReads.add(ent);
+  return fetch(input, Object.assign({}, init, { signal: ctrl.signal }))
+    .catch(e => { if (why && !(outer && outer.aborted)) throw new Error(isRead ? 'เน็ตช้าหรือหลุด — ลองใหม่อีกครั้ง' : 'NETSLOW'); throw e; })
+    .finally(() => { clearTimeout(timer); pendingReads.delete(ent); });
+}
+function errText(e) {
+  const m = String((e && (e.message || e.error_description || e.error)) || e || '');
+  if (/NETSLOW/.test(m)) return 'เน็ตช้า ไม่แน่ใจว่าสำเร็จหรือยัง — กดอัปเดตดูสถานะก่อนทำซ้ำ';
+  if (/Failed to fetch|NetworkError|Load failed|network error/i.test(m)) return 'เชื่อมต่อไม่ได้ — ตรวจสัญญาณเน็ตแล้วลองใหม่';
+  if (/JWT|refresh token|not authenticated/i.test(m)) return 'หมดเวลาเข้าสู่ระบบ — กรุณาเข้าสู่ระบบใหม่';
+  if (/row-level security|Unauthorized|permission denied/i.test(m)) return 'ไม่มีสิทธิ์ทำรายการนี้ — ออกจากระบบแล้วเข้าใหม่';
+  return m.replace(/^(Error|TypeError|AbortError|FetchError):\s*/, '') || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
+}
+let sb = null;
+async function api(fn, args) {
+  const r = await sb.rpc(fn, args || {});
+  if (r.error) { const e = new Error(r.error.message || 'เกิดข้อผิดพลาด'); e.code = r.error.code; throw e; }
+  return r.data;
+}
+
+// ---------- สถานะแอป ----------
+const VIEWS = ['shop', 'cart', 'orders', 'noti'];
+let S = fresh();
+function fresh() {
+  return { mode: 'loading', uid: null, boot: null, bootAt: 0, view: 'shop', cat: 'all', q: '', err: '',
+    cart: [], ship: 'pickup', want: '', ref: '', note: '', pay: 'qr', cfm: false, cfmErr: '', key: null, busy: false,
+    orders: null, ordersAt: 0, olimit: 30, seenAt: null, notiSeen: null, unread: 0, open: {}, hl: null,
+    slip: null, picking: 0, cxl: null, g: { c: null, w: '', h: '', q: '1', n: '' } };
+}
+const itemById = id => (S.boot && S.boot.items || []).find(x => x.id === id);
+const glassOf = c => (S.boot && S.boot.glass || []).find(x => x.color === c);
+
+// ---------- ตะกร้า (จำไว้ในเครื่อง แยกตามบัญชี) ----------
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MM = /^\d{1,4}(\.\d)?$/;
+const cartKey = () => 'ccga-shop-cart:' + S.uid;
+function validLine(l) {
+  if (!l || typeof l !== 'object') return false;
+  if (l.k === 'stock') return UUID.test(l.id) && Number.isInteger(l.q) && l.q >= 1 && l.q <= 9999;
+  if (l.k === 'glass') return typeof l.c === 'string' && MM.test(l.w) && MM.test(l.h) && Number.isInteger(l.q) && l.q >= 1 && l.q <= 500 && (!l.n || String(l.n).length <= 80);
+  return false;
+}
+function loadCart() {
+  try {
+    const x = JSON.parse(localStorage.getItem(cartKey()) || 'null');
+    if (x && Array.isArray(x.c)) { S.cart = x.c.filter(validLine).slice(0, 200); S.ship = x.s === 'deliver' ? 'deliver' : 'pickup'; S.pay = x.p === 'credit' ? 'credit' : 'qr'; }
+  } catch (e) { /* ไม่มีที่เก็บในเครื่อง ก็ใช้ตะกร้าว่าง */ }
+}
+function saveCart() { try { localStorage.setItem(cartKey(), JSON.stringify({ c: S.cart, s: S.ship, p: S.pay })); } catch (e) { /* ข้าม */ } }
+function cartChanged() { S.key = null; S.cfm = false; S.cfmErr = ''; saveCart(); }
+
+function glassCheck(w, h, q) {
+  w = String(w).trim(); h = String(h).trim(); q = String(q).trim();
+  if (!MM.test(w) || !MM.test(h)) return { err: 'ใส่ความกว้างและความสูงเป็นตัวเลข มม. (ทศนิยมได้ 1 ตำแหน่ง)' };
+  const W = +w, H = +h;
+  if (Math.min(W, H) < 20) return { err: 'ขนาดเล็กเกินไป (อย่างน้อย 20 มม.)' };
+  const sh = S.boot.sheet || { long_mm: 2438, short_mm: 1829 };
+  if (Math.max(W, H) > sh.long_mm || Math.min(W, H) > sh.short_mm) return { err: 'ใหญ่เกินแผ่นกระจก ' + sh.long_mm + ' × ' + sh.short_mm + ' มม.' };
+  if (!/^\d{1,3}$/.test(q) || +q < 1 || +q > 500) return { err: 'จำนวน 1–500 แผ่น' };
+  return { w: String(Math.round(W * 10) / 10), h: String(Math.round(H * 10) / 10), q: +q };
+}
+// ราคาต่อบรรทัด — สูตรเดียวกับระบบขายใน ERP (ตร.ฟุต = กว้าง ซม. × สูง ซม. ÷ 929.0304 ปัด 2 ตำแหน่ง)
+function lineCalc(l) {
+  if (l.k === 'glass') {
+    const name = 'กระจก' + l.c + ' ' + l.w + '×' + l.h + ' มม.', g = glassOf(l.c);
+    if (!g) return { gone: true, name, sub: 'สีนี้ปิดขายแล้ว' };
+    const wt = Math.round(+l.w * 10), ht = Math.round(+l.h * 10);
+    const sqftH = rdiv(wt * ht * 100, 9290304), unitsH = sqftH * l.q, uC = sat(g.unit_price), lC = sat(g.list_price);
+    return { name, sub: sq2(sqftH) + ' ตร.ฟุต/แผ่น · ' + money(uC) + '/ตร.ฟุต' + (l.n ? ' · ' + l.n : ''), amt: rdiv(uC * unitsH, 100), full: rdiv(lC * unitsH, 100), max: 500 };
+  }
+  const it = itemById(l.id);
+  if (!it) return { gone: true, name: l.name || 'สินค้านี้', sub: 'ปิดขายแล้ว' };
+  const uC = sat(it.unit_price), lC = sat(it.list_price);
+  return { name: it.name, sub: money(uC) + ' / ' + it.unit, amt: uC * l.q, full: lC * l.q, max: 9999 };
+}
+function totals() {
+  let net = 0, full = 0, gone = 0;
+  for (const l of S.cart) { const x = lineCalc(l); if (x.gone) { gone++; continue; } net += x.amt; full += x.full; }
+  const rateH = sat(S.boot.vat_rate), vat = rdiv(net * rateH, 10000);
+  return { net, vat, total: net + vat, gone, save: full > net ? rdiv((full - net) * (10000 + rateH), 10000) : 0 };
+}
+function creditInfo(total) {
+  const c = S.boot.customer;
+  if (!(c.credit_days > 0)) return null;
+  const lim = sat(c.credit_limit), out = sat(c.outstanding);
+  const pend = (S.orders || []).filter(o => o.pay_method === 'credit' && o.status === 'pending').reduce((s, o) => s + sat(o.total), 0);
+  const left = lim > 0 ? lim - out - pend : Infinity;
+  return { days: c.credit_days, lim, left, ok: total <= left, overdue: sat(c.overdue) };
+}
+const needPay = o => o.status === 'accepted' && o.pay_method === 'qr' && !o.sale && o.pay_status === 'unpaid';
+
+// ---------- วาดหน้า ----------
+function render() { renderChrome(); renderBody(); }
+function renderChrome() {
+  const hd = $('hd');
+  if (S.mode !== 'app') {
+    hd.innerHTML = '<div class="hd-row"><span class="logo">CGA</span><div class="hd-t"><b>สั่งของออนไลน์</b><span>อลูมิเนียม · อะไหล่ · กระจกตัดตามขนาด</span></div></div>';
+    $('nv').hidden = true; return;
+  }
+  const b = S.boot, c = b.customer, cn = S.cart.length, pay = (S.orders || []).filter(needPay).length;
+  hd.innerHTML = '<div class="hd-row"><span class="logo">CGA</span><div class="hd-t"><b>สั่งของออนไลน์</b><span>' + esc(c.name) + '</span></div>'
+    + '<button class="icon" data-a="go" data-v="noti" aria-label="แจ้งเตือน' + (S.unread ? ' ' + S.unread + ' รายการใหม่' : '') + '">' + IC.bell + (S.unread ? '<i class="badge">' + S.unread + '</i>' : '') + '</button>'
+    + '<button class="icon" data-a="go" data-v="cart" aria-label="ตะกร้า ' + cn + ' รายการ">' + IC.cart + (cn ? '<i class="badge">' + cn + '</i>' : '') + '</button></div>'
+    + '<div class="tier"><span>' + esc(c.tier_name || 'ราคาหน้าร้าน') + (Number(c.tier_pct) > 0 ? ' · ลด ' + Number(c.tier_pct) + '% จากราคาหน้าร้าน' : '') + '</span>'
+    + (c.credit_days > 0 ? '<span>เครดิต ' + c.credit_days + ' วัน</span>' : '') + '<button data-a="logout">ออกจากระบบ</button></div>';
+  $('nv').hidden = false;
+  $('nvi').innerHTML = [['shop', 'สินค้า', IC.shop, 0], ['cart', 'ตะกร้า', IC.cart, cn], ['orders', 'ออเดอร์', IC.ord, pay], ['noti', 'แจ้งเตือน', IC.bell, S.unread]]
+    .map(([v, t, ic, n]) => '<button class="' + (S.view === v ? 'on' : '') + '" data-a="go" data-v="' + v + '"' + (S.view === v ? ' aria-current="page"' : '') + '>' + ic + t + (n ? '<i class="badge">' + n + '</i>' : '') + '</button>').join('');
+}
+function renderBody() {
+  const bd = $('bd');
+  if (S.mode === 'loading') { bd.innerHTML = '<p class="empty"><span class="spin"></span> กำลังโหลด…</p>'; return; }
+  if (S.mode === 'login') return;   // ฟอร์มล็อกอินวาดครั้งเดียว ไม่ล้างที่พิมพ์ไว้
+  if (S.mode === 'blocked' || S.mode === 'error') {
+    bd.innerHTML = '<div class="login"><div class="box center"><h3>' + (S.mode === 'blocked' ? 'บัญชีนี้ยังสั่งของออนไลน์ไม่ได้' : 'โหลดข้อมูลไม่สำเร็จ') + '</h3>'
+      + '<p class="mut">' + esc(S.err) + '</p><div class="row">' + (S.mode === 'error' ? '<button class="btn main" data-a="retry">ลองใหม่</button>' : '')
+      + '<button class="btn line" data-a="logout">ออกจากระบบ</button></div></div></div>';
+    return;
+  }
+  bd.innerHTML = S.view === 'cart' ? cartView() : S.view === 'orders' ? ordersView() : S.view === 'noti' ? notiView() : shopView();
+  if (S.view === 'shop' && S.cat === 'glass') gres();
+}
+
+// ----- หน้าสินค้า -----
+function shopNotes() {
+  const sh = S.boot.shop;
+  if (!sh.open) return '<div class="note bad"><b>ตอนนี้ CGA ปิดรับออเดอร์ออนไลน์ชั่วคราว</b>' + (sh.notice ? esc(sh.notice) : 'ดูสินค้าและใส่ตะกร้าไว้ก่อนได้') + '</div>';
+  return sh.notice ? '<div class="note"><b>ประกาศจาก CGA</b>' + esc(sh.notice) + '</div>' : '';
+}
+function cats() {
+  const items = S.boot.items, out = [['all', 'ทั้งหมด']];
+  for (const k of ['alu', 'part', 'glass', 'other']) if (items.some(x => x.cat === k) || (k === 'glass' && S.boot.glass.length)) out.push([k, CAT[k]]);
+  return out;
+}
+function itemRow(it) {
+  const i = S.cart.findIndex(l => l.k === 'stock' && l.id === it.id), pct = Number(S.boot.customer.tier_pct) > 0;
+  return '<article class="it"><div class="it-ic">' + (IC[it.cat] || IC.other) + '</div>'
+    + '<div class="it-m"><b>' + esc(it.name) + '</b><span class="sub">' + esc(it.code || '') + (it.detail ? ' · ' + esc(it.detail) : '') + '</span>'
+    + (it.ready ? '<span class="pill ok">พร้อมส่ง</span>' : '<span class="pill wa" title="CGA จะแจ้งวันได้ของตอนยืนยันออเดอร์">รอของ</span>') + '</div>'
+    + '<div class="it-r"><div class="pr"><b>' + money(sat(it.unit_price)) + '</b><span>/' + esc(it.unit || '') + '</span></div>'
+    + (pct ? '<s>' + money(sat(it.list_price)) + '</s>' : '')
+    + (i >= 0 ? stepper(i, S.cart[i].q) : '<button class="add" data-a="add" data-id="' + it.id + '">ใส่ตะกร้า</button>') + '</div></article>';
+}
+const stepper = (i, q) => '<div class="stp"><button data-a="q" data-i="' + i + '" data-d="-1" aria-label="ลด">−</button><input class="qn" data-qi="' + i + '" inputmode="numeric" value="' + q + '" aria-label="จำนวน"><button data-a="q" data-i="' + i + '" data-d="1" aria-label="เพิ่ม">+</button></div>';
+function plist() {
+  const q = S.q.trim().toLowerCase();
+  const list = S.boot.items.filter(x => (S.cat === 'all' || x.cat === S.cat) && (!q || (x.name + ' ' + (x.code || '') + ' ' + (x.detail || '')).toLowerCase().includes(q)));
+  if (!list.length) return S.cat === 'glass' ? '' : '<p class="empty">' + (q ? 'ไม่พบสินค้าที่ค้นหา' : 'ยังไม่มีสินค้าในหมวดนี้') + '</p>';
+  return (S.cat === 'glass' ? '<div class="sec">กระจกขนาดสำเร็จ</div>' : '') + '<div class="list">' + list.map(itemRow).join('') + '</div>';
+}
+function glassBox() {
+  const G = S.boot.glass, g = S.g, sh = S.boot.sheet;
+  if (!G.length) return '';
+  return '<section class="box"><h3>กระจกตัดตามขนาด</h3><div class="mut sm">ใส่ขนาดเป็นมิลลิเมตร (มม.) · คิดราคาตาม ตร.ฟุต · ใหญ่สุด ' + sh.long_mm + ' × ' + sh.short_mm + ' มม.</div>'
+    + '<div class="gcols">' + G.map(x => '<button class="gcol' + (g.c === x.color ? ' on' : '') + '" data-a="gcol" data-v="' + esc(x.color) + '" aria-pressed="' + (g.c === x.color) + '"><i style="background:' + (GC[x.color] || '#ddd') + '"></i>' + esc(x.color) + '<b>' + money(sat(x.unit_price)) + '</b><span>/ตร.ฟุต</span></button>').join('') + '</div>'
+    + '<div class="gin"><label class="f">กว้าง (มม.)<input id="gW" inputmode="decimal" autocomplete="off" value="' + esc(g.w) + '"></label><label class="f">สูง (มม.)<input id="gH" inputmode="decimal" autocomplete="off" value="' + esc(g.h) + '"></label><label class="f">จำนวนแผ่น<input id="gQ" inputmode="numeric" autocomplete="off" value="' + esc(g.q) + '"></label></div>'
+    + '<label class="f">หมายเหตุแผ่นนี้ (ไม่บังคับ)<input id="gN" maxlength="80" placeholder="เช่น ห้องนอน 2 / บานซ้าย" value="' + esc(g.n) + '"></label>'
+    + '<div class="gres" id="gRes" aria-live="polite"></div><button class="btn main wide" data-a="gadd">ใส่ตะกร้า</button></section>';
+}
+function gres() {
+  const el = $('gRes'); if (!el) return;
+  const g = S.g;
+  if (!String(g.w).trim() && !String(g.h).trim()) { el.innerHTML = '<span class="mut">ใส่ขนาดแล้วจะเห็นราคาทันที</span>'; return; }
+  const v = glassCheck(g.w, g.h, g.q);
+  if (v.err) { el.innerHTML = '<span style="color:var(--bad)">' + esc(v.err) + '</span>'; return; }
+  const x = lineCalc({ k: 'glass', c: g.c, w: v.w, h: v.h, q: v.q });
+  if (x.gone) { el.textContent = 'เลือกสีกระจกก่อน'; return; }
+  el.innerHTML = esc(x.sub.split(' · ')[0]) + ' × ' + v.q + ' แผ่น = <b>' + money(x.amt, 1) + '</b> <span class="mut">(ก่อน VAT)</span>';
+}
+function shopView() {
+  const sh = S.boot.seller || {};
+  let h = shopNotes() + '<input id="sq" class="search" type="search" enterkeyhint="search" placeholder="ค้นหาชื่อสินค้า หรือรหัส" value="' + esc(S.q) + '" aria-label="ค้นหาสินค้า">'
+    + '<div class="chips">' + cats().map(([k, t]) => '<button class="chip' + (S.cat === k ? ' on' : '') + '" data-a="cat" data-v="' + k + '" aria-pressed="' + (S.cat === k) + '">' + t + '</button>').join('') + '</div>';
+  if (S.cat === 'glass') h += glassBox();
+  else if (S.cat === 'all' && !S.q && S.boot.glass.length) {
+    const g0 = S.boot.glass[0];
+    h += '<button class="promo" data-a="cat" data-v="glass"><span class="it-ic">' + IC.glass + '</span><span><b>กระจกตัดตามขนาด</b><span>ใส่ขนาดเป็น มม. · กระจก' + esc(g0.color) + ' ' + money(sat(g0.unit_price)) + ' ต่อ ตร.ฟุต</span></span></button>';
+  }
+  if (!S.boot.items.length && !S.boot.glass.length) h += '<p class="empty">ยังไม่มีสินค้าเปิดขายออนไลน์</p>';
+  else h += '<div id="pl">' + plist() + '</div>';
+  return h + '<p class="foot">ราคาไม่รวม VAT · สอบถาม ' + esc(sh.name || 'CGA') + (sh.phone ? ' โทร <a href="tel:' + esc(String(sh.phone).replace(/[^0-9+]/g, '')) + '">' + esc(sh.phone) + '</a>' : '') + '</p>';
+}
+
+// ----- หน้าตะกร้า -----
+function cartView() {
+  const L = S.cart;
+  if (!L.length) return '<div class="empty"><p>ยังไม่มีของในตะกร้า</p><button class="btn main" data-a="go" data-v="shop">เลือกสินค้า</button></div>';
+  const t = totals(), cr = creditInfo(t.total), sh = S.boot.shop, today = todayStr();
+  if (S.pay === 'credit' && (!cr || !cr.ok)) S.pay = 'qr';
+  const opt = (k, v, b, s, dis) => '<button class="op' + (S[k] === v ? ' on' : '') + '" data-a="opt" data-k="' + k + '" data-v="' + v + '"' + (dis ? ' disabled' : '') + ' aria-pressed="' + (S[k] === v) + '"><i></i><span><b>' + b + '</b><span>' + s + '</span></span></button>';
+  let h = '<div class="hdx"><h2>ตะกร้า ' + L.length + ' รายการ</h2><button class="lnk" data-a="go" data-v="shop">+ เลือกสินค้าเพิ่ม</button></div>' + shopNotes();
+  h += L.map((l, i) => {
+    const x = lineCalc(l);
+    if (x.gone) return '<div class="cl gone"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + ' — เอาออกจากตะกร้า</span></div><div></div><button class="x" data-a="rm" data-i="' + i + '" aria-label="เอาออก">×</button></div>';
+    return '<div class="cl"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span></div>'
+      + '<div class="cl-r">' + stepper(i, l.q) + '<b>' + money(x.amt, 1) + '</b></div>'
+      + '<button class="x" data-a="rm" data-i="' + i + '" aria-label="เอาออก">×</button></div>';
+  }).join('');
+  if (t.gone) h += '<p class="err">มี ' + t.gone + ' รายการที่ปิดขายแล้ว — กด × เอาออกก่อนสั่ง</p>';
+  h += '<div class="sec">รับของ</div><div class="opt">' + opt('ship', 'pickup', 'มารับที่ CGA', 'จัดของเสร็จแล้วแจ้งในแอป') + opt('ship', 'deliver', 'ให้ CGA ไปส่ง', 'ค่าส่งแจ้งแยก CGA จะติดต่อกลับ') + '</div>'
+    + '<label class="f">อยากได้วันที่ (ไม่บังคับ)<input id="cWant" type="date" min="' + today + '" max="' + addDays(today, 180) + '" value="' + esc(S.want) + '"></label>'
+    + '<label class="f">เลขอ้างอิงของคุณ (ไม่บังคับ)<input id="cRef" maxlength="60" placeholder="เช่น เลขงาน / เลข PO" value="' + esc(S.ref) + '"></label>'
+    + '<label class="f">หมายเหตุถึง CGA<textarea id="cNote" rows="2" maxlength="300" placeholder="เช่น ส่งหน้างาน / ติดต่อใคร">' + esc(S.note) + '</textarea></label>'
+    + '<div class="sec">ชำระเงิน</div><div class="opt">' + opt('pay', 'qr', 'สแกน QR พร้อมเพย์ แล้วแนบสลิป', 'จ่ายหลัง CGA ยืนยันยอดและของ')
+    + (cr ? opt('pay', 'credit', 'เครดิต ' + cr.days + ' วัน', cr.ok ? (cr.left === Infinity ? 'วางบิล นับวันจากวันที่ CGA ยืนยัน' : 'วงเงินเหลือ ' + money(cr.left, 1)) : 'เกินวงเงินที่เหลือ ' + money(Math.max(cr.left, 0), 1) + ' — ใช้ QR แทน', !cr.ok) : '') + '</div>'
+    + (cr && cr.overdue > 0 ? '<p class="err">มียอดค้างเกินกำหนดชำระ ' + money(cr.overdue, 1) + ' — CGA อาจขอให้ชำระก่อนรับออเดอร์เครดิต</p>' : '');
+  const rate = Number(S.boot.vat_rate);
+  h += '<div class="sum"><div class="tt"><span>ราคาก่อน VAT</span><span>' + money(t.net, 1) + '</span><span>VAT ' + rate + '%</span><span>' + money(t.vat, 1) + '</span><b>รวมทั้งสิ้น</b><b class="g">' + money(t.total, 1) + '</b>'
+    + (t.save > 0 ? '<span class="save">ถูกกว่าราคาหน้าร้าน ' + money(t.save, 1) + '</span>' : '') + '</div>';
+  const block = !sh.open ? 'ตอนนี้ปิดรับออเดอร์ชั่วคราว' : t.gone ? 'เอารายการที่ปิดขายออกก่อน' : '';
+  if (S.cfm && !block) {
+    h += '<div class="cf"><p>ยืนยันสั่ง ' + L.length + ' รายการ ยอด <b>' + money(t.total, 1) + '</b> · ' + (S.ship === 'pickup' ? 'มารับเอง' : 'ให้ CGA ส่ง') + (S.want ? ' ' + thDate(S.want) : '')
+      + ' · ' + (S.pay === 'qr' ? 'จ่าย QR หลัง CGA ยืนยัน' : 'เครดิต') + '</p>' + (S.cfmErr ? '<p class="err" role="alert">' + esc(S.cfmErr) + '</p>' : '')
+      + '<div class="row"><button class="btn line" data-a="cfm0"' + (S.busy ? ' disabled' : '') + '>แก้ไข</button><button class="btn ok" data-a="submit"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '<span class="spin"></span> กำลังส่ง…' : 'ยืนยันสั่ง') + '</button></div></div>';
+  } else {
+    h += '<button class="btn main wide" style="margin-top:8px" data-a="cfm"' + (block ? ' disabled' : '') + '>' + (block || 'สั่งซื้อ ' + money(t.total, 1)) + '</button>';
+  }
+  return h + '</div><p class="foot">CGA ตรวจของและยืนยันยอดก่อน แล้วแจ้งในแอป · ยังไม่ตัดเงินจนกว่าคุณจะจ่าย</p>';
+}
+
+// ----- หน้าออเดอร์ -----
+function stInfo(o) {
+  const pick = o.delivery === 'pickup';
+  switch (o.status) {
+    case 'pending': return ['wa', 'รอ CGA ยืนยัน'];
+    case 'accepted':
+      if (o.sale) return ['br', o.pay_method === 'credit' ? 'ยืนยันแล้ว · เครดิต' : 'จ่ายแล้ว · รอจัดของ'];
+      return o.pay_status === 'slip' ? ['wa', 'รอ CGA ตรวจสลิป'] : ['bad', 'รอชำระเงิน'];
+    case 'packing': return ['br', 'กำลังจัดของ'];
+    case 'ready': return ['ok', pick ? 'พร้อมให้มารับ' : 'พร้อมส่ง'];
+    case 'done': return ['mu', pick ? 'รับของแล้ว' : 'ส่งของแล้ว'];
+    case 'rejected': return ['bad', 'CGA ไม่รับออเดอร์'];
+    default: return ['mu', 'ยกเลิกแล้ว'];
+  }
+}
+function dots(o) {
+  const pick = o.delivery === 'pickup';
+  const k = { pending: 0, accepted: o.sale ? 2 : 1, packing: 3, ready: 4, done: 5 }[o.status];
+  const steps = ['ส่งออเดอร์', 'CGA ยืนยัน', o.pay_method === 'credit' ? 'เครดิต' : 'ชำระเงิน', 'จัดของ', pick ? 'พร้อมรับ' : 'พร้อมส่ง', pick ? 'รับของ' : 'ได้รับของ'];
+  return '<div class="dots" aria-label="ขั้นตอน: ' + esc(steps[k]) + '">' + steps.map((s, i) => '<div class="' + (i <= k ? 'on' : '') + (i === k ? ' cur' : '') + '"><b></b>' + s + '</div>').join('') + '</div>';
+}
+function lineLi(l, withSale) {
+  const g = l.kind === 'glass';
+  const sub = g ? sq2(sat(l.sqft_each)) + ' ตร.ฟุต/แผ่น' + (withSale && l.cut > 0 ? ' · ตัดแล้ว ' + Math.min(l.cut, l.qty) + '/' + l.qty : '') + (l.note ? ' · ' + esc(l.note) : '') : (l.note ? esc(l.note) : '');
+  return '<li><span>' + esc(l.name) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
+}
+function payBox(o) {
+  const sh = S.boot.shop, seller = S.boot.seller || {}, tot = sat(o.total);
+  if (o.status === 'rejected' || o.status === 'cancelled') return '<div class="pay mu">' + (o.status === 'rejected' ? 'CGA แจ้ง: ' : 'เหตุผล: ') + esc(o.closed_reason || (o.status === 'rejected' ? 'ไม่รับออเดอร์' : 'ยกเลิก')) + '</div>';
+  if (o.status === 'pending') return '<div class="pay wa">รอ CGA ตรวจของและยืนยันยอด — ยังไม่ต้องจ่าย' + (o.pay_method === 'credit' ? ' (เครดิต)' : '') + '</div>';
+  if (o.pay_method === 'credit') return '<div class="pay br">เครดิต' + (o.sale ? ' · ใบขาย <span class="nw">' + esc(o.sale.sale_no) + '</span>' + (o.sale.due_date ? ' · ครบกำหนดชำระ <span class="nw">' + thDate(o.sale.due_date) + '</span>' : '') : '') + '</div>';
+  if (o.sale) return '<div class="pay ok">จ่ายแล้ว ' + money(tot, 1) + ' · CGA ตรวจแล้ว · ใบขาย <span class="nw">' + esc(o.sale.sale_no) + '</span></div>';
+  if (o.status !== 'accepted') return '';
+  const pick = '<label class="btn main slipbtn">แนบสลิป<input class="vh" type="file" accept="image/*" data-slip="' + o.id + '"></label>';
+  let h = '';
+  if (S.slip && S.slip.id === o.id) {
+    return '<div class="slipv"><img src="' + S.slip.url + '" alt="สลิปที่เลือก"><div><b>ตรวจรูปสลิปก่อนส่ง</b><p class="mut sm">ยอดที่ต้องโอน ' + money(tot, 1) + '</p><div class="row">'
+      + '<button class="btn ok" data-a="slipsend"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '<span class="spin"></span> กำลังส่ง…' : 'ส่งสลิปนี้') + '</button>'
+      + '<button class="btn line" data-a="slipx"' + (S.busy ? ' disabled' : '') + '>เลือกใหม่</button></div></div></div>';
+  }
+  if (o.pay_status === 'slip') {
+    return '<div class="pay wa">ส่งสลิปแล้ว ' + thAt(o.slip_at) + ' · รอ CGA ตรวจยอด ' + money(tot, 1) + '</div>'
+      + '<div class="oa"><label class="btn line slipbtn">แนบสลิปใหม่<input class="vh" type="file" accept="image/*" data-slip="' + o.id + '"></label></div>';
+  }
+  if (o.slip_note) h += '<div class="pay bad">CGA แจ้ง: ' + esc(o.slip_note) + ' — แนบสลิปใหม่อีกครั้ง</div>';
+  const payload = ppPayload(sh.promptpay_id, tot), svg = payload ? qrSvg(payload) : '';
+  if (svg) {
+    h += '<div class="paybox"><div class="qr">' + svg + '</div><div><b>สแกนจ่าย ' + money(tot, 1) + '</b><p>พร้อมเพย์ ' + esc(sh.pay_name || 'CGA') + ' (' + esc(ppMask(sh.promptpay_id)) + ')<br>ตรวจชื่อบัญชีในแอปธนาคารก่อนกดโอน</p>'
+      + '<div class="row">' + pick + '<button class="btn line" data-a="qrsave" data-id="' + o.id + '">บันทึกรูป QR</button></div></div></div>';
+  } else {
+    h += '<div class="pay wa">ยอดที่ต้องชำระ ' + money(tot, 1) + ' — ติดต่อ CGA เพื่อขอช่องทางโอน' + (seller.phone ? ' โทร ' + esc(seller.phone) : '') + ' แล้วแนบสลิปที่นี่</div><div class="oa">' + pick + '</div>';
+  }
+  return h;
+}
+function orderCard(o) {
+  const [cls, label] = stInfo(o), open = !!S.open[o.id], L = o.lines || [], withSale = !!o.sale;
+  const shown = open ? L : L.slice(0, 3);
+  const meta = (o.delivery === 'pickup' ? 'มารับที่ CGA' : 'ให้ CGA ไปส่ง') + (o.want_date ? ' · ต้องการ ' + thDate(o.want_date) : '') + (o.ref ? ' · อ้างอิง ' + esc(o.ref) : '') + (o.note ? ' · ' + esc(o.note) : '');
+  const canCancel = !o.sale && (o.status === 'pending' || (o.status === 'accepted' && o.pay_status === 'unpaid'));
+  let h = '<article class="oc' + (S.hl === o.id ? ' hl' : '') + '" id="o-' + o.id + '"><div class="oc-top"><b>' + esc(o.order_no) + '</b><span class="mut sm">' + thAt(o.created_at) + '</span><span class="pill ' + cls + '">' + label + '</span></div>';
+  if (!['rejected', 'cancelled'].includes(o.status)) h += dots(o);
+  h += '<ul class="ol">' + shown.map(l => lineLi(l, withSale)).join('') + '</ul>'
+    + (L.length > shown.length ? '<button class="lnk" data-a="ox" data-id="' + o.id + '">ดูอีก ' + (L.length - shown.length) + ' รายการ</button>' : '')
+    + '<div class="ot"><span>รวม ' + L.length + ' รายการ (รวม VAT ' + Number(o.vat_rate) + '%)</span><b>' + money(sat(o.total), 1) + '</b></div>'
+    + '<div class="om">' + meta + '</div>' + payBox(o);
+  if (S.cxl === o.id) {
+    h += '<div class="cf"><p>ยกเลิกออเดอร์ ' + esc(o.order_no) + '?' + (o.slip_at ? '<br><span class="sm">เคยแนบสลิปแล้ว — ถ้าโอนเงินไปแล้ว CGA จะติดต่อคืนเงิน</span>' : '') + '</p><div class="row"><button class="btn line" data-a="cxl0">ไม่ยกเลิก</button><button class="btn bad" data-a="cxlgo" data-id="' + o.id + '"' + (S.busy ? ' disabled' : '') + '>ยกเลิกออเดอร์</button></div></div>';
+  }
+  if (open) {
+    const ev = (o.events || []).slice().reverse();
+    h += '<ul class="tl" aria-label="ความเคลื่อนไหว">' + ev.map(e => '<li class="' + (e.mine ? '' : 'cga') + '"><span>' + thAt(e.at) + ' · ' + esc(e.mine ? 'คุณ' : 'CGA') + '</span>' + esc(e.msg) + '</li>').join('') + '</ul>';
+  }
+  h += '<div class="oa">' + (canCancel && S.cxl !== o.id ? '<button class="btn line" data-a="cxl" data-id="' + o.id + '">ยกเลิกออเดอร์</button>' : '')
+    + '<button class="lnk" data-a="ox" data-id="' + o.id + '">' + (open ? 'ย่อ' : 'ดูความเคลื่อนไหว') + '</button></div>';
+  return h + '</article>';
+}
+function ordersView() {
+  let h = '<div class="hdx"><h2>ออเดอร์ของฉัน</h2><button class="lnk" data-a="reload">↻ อัปเดต</button></div>';
+  if (!S.orders) return h + '<p class="empty"><span class="spin"></span> กำลังโหลด…</p>';
+  if (!S.orders.length) return h + '<div class="empty"><p>ยังไม่มีออเดอร์</p><button class="btn main" data-a="go" data-v="shop">เริ่มสั่งของ</button></div>';
+  h += S.orders.map(orderCard).join('');
+  if (S.orders.length >= S.olimit && S.olimit < 100) h += '<button class="btn line wide" data-a="more">ดูออเดอร์เก่ากว่านี้</button>';
+  return h;
+}
+
+// ----- หน้าแจ้งเตือน -----
+function notiView() {
+  let h = '<div class="hdx"><h2>แจ้งเตือน</h2><button class="lnk" data-a="reload">↻ อัปเดต</button></div>';
+  if (!S.orders) return h + '<p class="empty"><span class="spin"></span> กำลังโหลด…</p>';
+  const seen = S.notiSeen ? tparse(S.notiSeen) : 0, list = [];
+  for (const o of S.orders) for (const e of o.events || []) if (!e.mine) list.push({ o, e, t: tparse(e.at) });
+  list.sort((a, b) => b.t - a.t);
+  if (!list.length) return h + '<p class="empty">ยังไม่มีแจ้งเตือนจาก CGA</p>';
+  return h + list.slice(0, 80).map(x => '<button class="nt' + (x.t > seen ? ' new' : '') + '" data-a="openo" data-id="' + x.o.id + '"><span>' + thAt(x.e.at) + ' · ' + esc(x.o.order_no) + '</span><p>' + esc(x.e.msg) + '</p></button>').join('');
+}
+
+// ---------- โหลดข้อมูล ----------
+async function loadBoot() {
+  const b = await api('rpc_myshop_boot');
+  const ord = { alu: 1, part: 2, glass: 3, other: 4 };
+  b.items = (b.items || []).map((x, i) => Object.assign(x, { _i: i })).sort((a, c) => (ord[a.cat] || 9) - (ord[c.cat] || 9) || a._i - c._i);
+  b.glass = b.glass || []; b.shop = b.shop || { open: true }; b.sheet = b.sheet || { long_mm: 2438, short_mm: 1829 };
+  S.boot = b; S.bootAt = Date.now(); S.unread = b.unread | 0;
+  if (!glassOf(S.g.c)) S.g.c = b.glass.length ? b.glass[0].color : null;
+}
+async function loadOrders() {
+  const r = await api('rpc_myshop_orders', { p_limit: S.olimit });
+  S.orders = r.orders || []; S.seenAt = r.seen_at; S.ordersAt = Date.now();
+  if (S.slip && !S.orders.some(o => o.id === S.slip.id && needPay(o) || (o.id === S.slip.id && o.pay_status === 'slip' && !o.sale))) dropSlip();
+}
+async function markSeen() {
+  if (!S.unread) return;
+  try { await api('rpc_myshop_seen'); S.unread = 0; renderChrome(); } catch (e) { /* ลองใหม่รอบหน้า */ }
+}
+
+// ---------- เปลี่ยนหน้า (ปุ่มย้อนกลับของมือถือใช้ได้) ----------
+function go(v) { if (location.hash !== '#' + v) location.hash = v; else show(v); }
+function show(v) {
+  if (S.mode !== 'app') return;
+  if (!VIEWS.includes(v)) v = 'shop';
+  S.view = v; S.cxl = null;
+  if (v !== 'orders') S.hl = null;
+  if (v === 'noti') { S.notiSeen = S.seenAt; }
+  render(); window.scrollTo(0, 0);
+  if (v === 'orders' || v === 'noti' || (v === 'cart' && !S.orders)) {
+    if (!S.orders || Date.now() - S.ordersAt > 15000) refreshOrders(v === 'noti');
+    else if (v === 'noti') markSeen();
+  }
+  if (v === 'cart' && Date.now() - S.bootAt > 120000) loadBoot().then(() => { if (S.view === 'cart' && !S.cfm) render(); }).catch(() => {});
+}
+async function refreshOrders(seen) {
+  try {
+    await loadOrders();
+    if (seen) S.notiSeen = S.seenAt;
+    renderChrome(); if (['orders', 'noti', 'cart'].includes(S.view) && !S.picking) renderBody();
+    if (seen) markSeen();
+    if (S.hl) { const el = $('o-' + S.hl); if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  } catch (e) { toast(errText(e)); if (!S.orders) { S.orders = []; renderBody(); } }
+}
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+// ---------- คอยดูแจ้งเตือนใหม่ (เบา: ถามแค่จำนวน) ----------
+let lastPoll = 0;
+async function poll(force) {
+  if (S.mode !== 'app' || document.hidden) return;
+  const now = Date.now();
+  if (now - lastPoll < (force ? 15000 : 55000)) return;
+  lastPoll = now;
+  try {
+    const n = (await api('rpc_myshop_unread')).unread | 0;
+    const more = n > S.unread;
+    S.unread = n;
+    if (more || (S.view === 'orders' && now - S.ordersAt > 60000)) {
+      await loadOrders();
+      if (more) toast('มีความเคลื่อนไหวใหม่จาก CGA');
+      if (['orders', 'noti'].includes(S.view) && !S.picking && !S.busy && !S.cxl) renderBody();
+      if (S.view === 'noti') markSeen();
+    }
+    renderChrome();
+  } catch (e) { /* เงียบไว้ รอบหน้าลองใหม่ */ }
+}
+setInterval(() => poll(false), 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const h = hiddenAt; hiddenAt = 0;
+  if (h) pendingReads.forEach(p => { if (p.t <= h) p.stale(); });
+  poll(true);
+});
+
+// ---------- ทำรายการ ----------
+function newKey() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+}
+async function submit() {
+  if (S.busy) return;
+  const t = totals();
+  if (!S.cart.length || t.gone || !S.boot.shop.open) return;
+  if (!S.key) S.key = newKey();
+  const p = { client_key: S.key, pay_method: S.pay, delivery: S.ship, want_date: S.want || null, ref: S.ref.trim() || null, note: S.note.trim() || null,
+    expected_total: bahtStr(t.total),
+    lines: S.cart.map(l => l.k === 'glass' ? { kind: 'glass', color: l.c, w_mm: l.w, h_mm: l.h, qty: l.q, note: l.n || null } : { kind: 'stock', item_id: l.id, qty: l.q }) };
+  S.busy = true; S.cfmErr = ''; renderBody();
+  try {
+    const r = await api('rpc_myshop_submit', { p });
+    S.cart = []; S.key = null; S.cfm = false; S.want = ''; S.ref = ''; S.note = ''; saveCart();
+    toast((r.duplicate ? 'ออเดอร์นี้ส่งไปแล้ว: ' : 'ส่งออเดอร์ ') + r.order_no + (r.duplicate ? '' : ' แล้ว · รอ CGA ยืนยัน'));
+    S.busy = false; S.hl = r.id; S.open[r.id] = false; S.ordersAt = 0;
+    go('orders');
+  } catch (e) {
+    const m = e.message || '';
+    if (/NETSLOW/.test(m)) S.cfmErr = 'เน็ตช้า ไม่แน่ใจว่าส่งถึง CGA หรือยัง — กด "ยืนยันสั่ง" อีกครั้งได้เลย ระบบกันสั่งซ้ำให้';
+    else if (/ราคาเพิ่งเปลี่ยน|ยังไม่เปิดขาย|ปิดขาย|ปิดรับออเดอร์/.test(m)) {
+      try { await loadBoot(); S.cfmErr = /ราคาเพิ่งเปลี่ยน/.test(m) ? 'ราคาเพิ่งเปลี่ยน — ตรวจยอดใหม่ด้านบน แล้วกดยืนยันอีกครั้ง' : errText(e).replace(/ — กดโหลดหน้าใหม่$/, ''); }
+      catch (e2) { S.cfmErr = errText(e); }
+    } else S.cfmErr = errText(e);
+    S.busy = false;
+  }
+  render();
+}
+async function cancelOrder(id) {
+  if (S.busy) return;
+  S.busy = true; renderBody();
+  try { const r = await api('rpc_myshop_cancel', { p_id: id }); toast('ยกเลิก ' + r.order_no + ' แล้ว'); S.cxl = null; await loadOrders(); }
+  catch (e) { toast(errText(e)); S.cxl = null; try { await loadOrders(); } catch (e2) { /* ข้าม */ } }
+  S.busy = false; render();
+}
+function dropSlip() { if (S.slip) { try { URL.revokeObjectURL(S.slip.url); } catch (e) { /* ข้าม */ } } S.slip = null; }
+async function shrink(file) {
+  let src = null, w = 0, h = 0, tmp = null;
+  if (window.createImageBitmap) { try { src = await createImageBitmap(file); w = src.width; h = src.height; } catch (e) { src = null; } }
+  if (!src) {
+    tmp = URL.createObjectURL(file);
+    src = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = tmp; });
+    w = src.naturalWidth; h = src.naturalHeight;
+  }
+  try {
+    if (!w || !h) throw new Error('ภาพว่าง');
+    const k = Math.min(1, 1600 / Math.max(w, h)), cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); g.drawImage(src, 0, 0, cw, ch);
+    for (const qy of [0.85, 0.7, 0.5]) {
+      const b = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', qy));
+      if (b && b.size <= 4500000) return b;
+    }
+    throw new Error('ไฟล์ใหญ่เกินไป');
+  } finally { if (tmp) URL.revokeObjectURL(tmp); if (src && src.close) src.close(); }
+}
+async function prepSlip(id, file) {
+  S.picking = 0;
+  if (file.type && !/^image\//.test(file.type)) { toast('เลือกไฟล์รูปสลิป (jpg / png)'); return; }
+  try {
+    const blob = await shrink(file);
+    dropSlip(); S.slip = { id, blob, url: URL.createObjectURL(blob) }; renderBody();
+  } catch (e) { toast('เปิดรูปนี้ไม่ได้ — ลองแคปหน้าจอสลิปแล้วแนบใหม่'); }
+}
+async function sendSlip() {
+  const s = S.slip; if (!s || S.busy) return;
+  const o = (S.orders || []).find(x => x.id === s.id);
+  S.busy = true; renderBody();
+  try {
+    const rnd = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
+    const path = S.uid + '/' + String((o && o.order_no) || 'slip').replace(/[^A-Za-z0-9._-]/g, '') + '-' + Date.now().toString(36) + '-' + rnd + '.jpg';
+    const up = await sb.storage.from('shop-slips').upload(path, s.blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '3600' });
+    if (up.error) throw up.error;
+    await api('rpc_myshop_slip', { p_id: s.id, p_path: path });
+    dropSlip(); toast('ส่งสลิปแล้ว · รอ CGA ตรวจยอด');
+    await loadOrders();
+  } catch (e) { toast(errText(e)); }
+  S.busy = false; render();
+}
+async function saveQr(id) {
+  const o = (S.orders || []).find(x => x.id === id); if (!o) return;
+  const payload = ppPayload(S.boot.shop.promptpay_id, sat(o.total)), q = payload && qrModules(payload);
+  if (!q) return;
+  const n = q.getModuleCount(), cell = 8, pad = 32, qs = n * cell, W = qs + pad * 2, H = qs + pad * 2 + 96;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+  g.textAlign = 'center'; g.fillStyle = '#1d252c';
+  g.font = '600 28px Kanit, sans-serif'; g.fillText('พร้อมเพย์ ' + money(sat(o.total), 1), W / 2, qs + pad + 40);
+  g.font = '20px sans-serif'; g.fillStyle = '#566270'; g.fillText((S.boot.shop.pay_name || 'CGA') + ' · ' + o.order_no, W / 2, qs + pad + 74);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  if (!blob) { toast('บันทึกรูปไม่สำเร็จ — แคปหน้าจอแทนได้'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'QR-' + o.order_no + '.png';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  toast('บันทึกรูป QR แล้ว · เปิดแอปธนาคาร > สแกน > เลือกรูปจากอัลบั้ม');
+}
+
+// ---------- ปุ่มต่าง ๆ ----------
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (!b || b.disabled) return;
+  const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'go') return go(v);
+  if (a === 'logout') return logout();
+  if (a === 'retry') return enter();
+  if (a === 'pw') { const i = $('lp'); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'แสดง' : 'ซ่อน'; return; }
+  if (S.mode !== 'app') return;
+  switch (a) {
+    case 'cat': S.cat = v; S.q = ''; if (S.view !== 'shop') go('shop'); else { renderBody(); window.scrollTo(0, 0); } break;
+    case 'add': {
+      const it = itemById(b.dataset.id); if (!it) return;
+      S.cart.push({ k: 'stock', id: it.id, q: 1 }); cartChanged(); renderChrome(); swapList(); toast('ใส่ตะกร้าแล้ว: ' + it.name); break;
+    }
+    case 'q': {
+      const i = +b.dataset.i, l = S.cart[i]; if (!l) return;
+      const nq = l.q + (+b.dataset.d), max = l.k === 'glass' ? 500 : 9999;
+      if (nq < 1) S.cart.splice(i, 1); else l.q = Math.min(nq, max);
+      cartChanged(); renderChrome(); if (S.view === 'shop') swapList(); else renderBody(); break;
+    }
+    case 'rm': S.cart.splice(+b.dataset.i, 1); cartChanged(); render(); break;
+    case 'gcol': S.g.c = v; renderBody(); break;
+    case 'gadd': {
+      const vv = glassCheck(S.g.w, S.g.h, S.g.q);
+      if (vv.err || !glassOf(S.g.c)) { gres(); return; }
+      const n = String(S.g.n || '').trim().slice(0, 80);
+      const same = S.cart.find(l => l.k === 'glass' && l.c === S.g.c && l.w === vv.w && l.h === vv.h && (l.n || '') === n);
+      if (same) same.q = Math.min(500, same.q + vv.q); else S.cart.push({ k: 'glass', c: S.g.c, w: vv.w, h: vv.h, q: vv.q, n: n || undefined });
+      cartChanged(); toast('ใส่ตะกร้าแล้ว: กระจก' + S.g.c + ' ' + vv.w + '×' + vv.h + ' มม. × ' + vv.q);
+      S.g.w = ''; S.g.h = ''; S.g.q = '1'; S.g.n = ''; render();
+      const w = $('gW'); if (w) w.focus({ preventScroll: true });
+      break;
+    }
+    case 'opt': S[b.dataset.k] = v; cartChanged(); renderBody(); break;
+    case 'cfm': S.cfm = true; S.cfmErr = ''; renderBody(); break;
+    case 'cfm0': S.cfm = false; S.cfmErr = ''; renderBody(); break;
+    case 'submit': submit(); break;
+    case 'reload': S.ordersAt = 0; refreshOrders(S.view === 'noti'); break;
+    case 'more': S.olimit = 100; refreshOrders(false); break;
+    case 'ox': S.open[b.dataset.id] = !S.open[b.dataset.id]; renderBody(); break;
+    case 'openo': S.hl = b.dataset.id; S.open[b.dataset.id] = true; go('orders'); break;
+    case 'cxl': S.cxl = b.dataset.id; renderBody(); break;
+    case 'cxl0': S.cxl = null; renderBody(); break;
+    case 'cxlgo': cancelOrder(b.dataset.id); break;
+    case 'slipsend': sendSlip(); break;
+    case 'slipx': dropSlip(); renderBody(); break;
+    case 'qrsave': saveQr(b.dataset.id); break;
+  }
+});
+// กดเลือกรูปสลิป: ระหว่างเลือกไฟล์ ห้ามวาดหน้าออเดอร์ใหม่ (ไม่งั้นปุ่มเลือกไฟล์หายกลางทาง)
+document.addEventListener('pointerdown', e => { if (e.target.closest('.slipbtn')) S.picking = Date.now(); });
+setInterval(() => { if (S.picking && Date.now() - S.picking > 180000) S.picking = 0; }, 30000);
+function swapList() { const pl = $('pl'); if (pl) pl.innerHTML = plist(); }
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'sq') { S.q = t.value; swapList(); return; }
+  if (t.id === 'gW') { S.g.w = t.value; gres(); return; }
+  if (t.id === 'gH') { S.g.h = t.value; gres(); return; }
+  if (t.id === 'gQ') { S.g.q = t.value; gres(); return; }
+  if (t.id === 'gN') { S.g.n = t.value; return; }
+  if (t.id === 'cRef') { S.ref = t.value; S.key = null; return; }
+  if (t.id === 'cNote') { S.note = t.value; S.key = null; return; }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'cWant') { S.want = t.value; S.key = null; if (S.cfm) renderBody(); return; }
+  if (t.matches && t.matches('input[data-slip]')) { const f = t.files && t.files[0]; const id = t.dataset.slip; t.value = ''; if (f) prepSlip(id, f); else S.picking = 0; return; }
+  if (t.classList && t.classList.contains('qn')) {
+    const i = +t.dataset.qi, l = S.cart[i]; if (!l) return;
+    const s = String(t.value).trim(), max = l.k === 'glass' ? 500 : 9999;
+    if (/^\d{1,4}$/.test(s)) { const n = +s; if (n === 0) S.cart.splice(i, 1); else l.q = Math.min(n, max); cartChanged(); }
+    renderChrome(); if (S.view === 'shop') swapList(); else renderBody();
+  }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('qn')) e.target.blur(); });
+
+let toastT = 0;
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3800);
+}
+
+// ---------- เข้าสู่ระบบ ----------
+function loginView() {
+  S = fresh(); S.mode = 'login'; renderChrome();
+  $('bd').innerHTML = '<div class="login"><div class="brand"><span class="logo">CGA</span><h1>สั่งของออนไลน์</h1><p class="mut">อลูมิเนียม · อะไหล่ · กระจกตัดตามขนาด<br>ราคาตามบัญชีร้านของคุณ</p></div>'
+    + '<form id="lf" novalidate><label class="f">ชื่อผู้ใช้หรืออีเมล<input id="lu" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>'
+    + '<label class="f">รหัสผ่าน<span class="pw"><input id="lp" type="password" autocomplete="current-password" required><button type="button" data-a="pw">แสดง</button></span></label>'
+    + '<p class="err" id="lerr" role="alert" hidden></p><button class="btn main wide" id="lb" style="margin-top:12px">เข้าสู่ระบบ</button></form>'
+    + '<p class="foot">ยังไม่มีบัญชี หรือลืมรหัสผ่าน — ติดต่อ CGA</p></div>';
+  $('lf').addEventListener('submit', doLogin);
+}
+async function doLogin(ev) {
+  ev.preventDefault();
+  const name = $('lu').value.trim().toLowerCase(), pw = $('lp').value, err = $('lerr'), btn = $('lb');
+  const say = m => { err.textContent = m; err.hidden = !m; };
+  if (!name || !pw) { say('ใส่ชื่อผู้ใช้และรหัสผ่าน'); return; }
+  say(''); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> กำลังเข้าสู่ระบบ…';
+  try {
+    const r = await sb.auth.signInWithPassword({ email: name.includes('@') ? name : name + '@stock.local', password: pw });
+    if (r.error) throw r.error;
+    await enter(r.data.user);
+  } catch (e) {
+    say(/invalid login|invalid_credentials|invalid grant/i.test(String(e.message || e.code || '')) ? 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' : errText(e));
+    btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
+  }
+}
+async function logout() {
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) { /* ออกในเครื่องอยู่ดี */ }
+  dropSlip(); loginView();
+}
+async function enter(user) {
+  if (!user) { const r = await sb.auth.getSession(); user = r.data.session && r.data.session.user; }
+  if (!user) return loginView();
+  const keep = S.mode === 'login' ? null : S;
+  S = fresh(); S.uid = user.id; S.mode = 'loading';
+  if (keep && keep.uid === user.id) { S.view = keep.view; }
+  render(); loadCart();
+  try { await loadBoot(); }
+  catch (e) {
+    const m = e.message || '';
+    S.mode = (e.code === '42501' || /ยังไม่ได้เปิดให้สั่งซื้อ|ปิดใช้อยู่|ใช้ได้เฉพาะแอปสั่งของ/.test(m)) ? 'blocked' : 'error';
+    S.err = errText(e);
+    if (S.mode === 'blocked' && /ใช้ได้เฉพาะแอปสั่งของ/.test(m)) S.err = 'บัญชีนี้เป็นบัญชีลูกค้า ใช้ได้เฉพาะแอปสั่งของ';
+    render(); return;
+  }
+  S.mode = 'app';
+  show(location.hash.slice(1) || 'shop');
+  refreshOrders(false);
+}
+
+async function start() {
+  if (!window.supabase || !window.SUPABASE_CONFIG) {
+    S.mode = 'error'; renderChrome();
+    $('bd').innerHTML = '<p class="empty">โหลดระบบไม่สำเร็จ — ตรวจสัญญาณเน็ตแล้วกดรีเฟรช</p>'; return;
+  }
+  // เก็บการล็อกอินแยกจาก ERP (คนละกล่อง) → ล็อกอินแอปนี้ไม่ไปปนกับบัญชีพนักงานในเครื่องเดียวกัน
+  sb = window.supabase.createClient(window.SUPABASE_CONFIG.URL, window.SUPABASE_CONFIG.KEY, {
+    auth: { storageKey: 'ccga-shop-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    global: { fetch: fetchT }
+  });
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && S.mode !== 'login') { dropSlip(); loginView(); } });
+  let session = null;
+  try { session = (await sb.auth.getSession()).data.session; } catch (e) { session = null; }
+  if (!session) return loginView();
+  enter(session.user);
+}
+start();
+})();
+</script>
+</body>
+</html>
