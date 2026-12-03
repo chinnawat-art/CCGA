@@ -96,6 +96,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['shipping_labels.html', 'ลาเบลส่งของ', '🚚'],
     ['returns.html', 'ของตีกลับ', '🔄'],
     ['panels.html', 'สต๊อกบาน', '🪟'],
+    ['prebuilt.html', 'ประตูประกอบรอ', '🧰'],
     ['stock_management.html', 'จัดการสต็อก', '📦'],
     ['stock_count.html', 'ตรวจนับสต็อก', '🔢'],
     ['stock_audit.html', 'ตรวจยอดผิดปกติ', '🔎'],

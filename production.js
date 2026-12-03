@@ -201,7 +201,7 @@ async function loadProductImage(sku) {
 // ─── LOAD DATA ────────────────────────────
 async function loadData() {
     log('กำลังโหลดข้อมูลจาก Supabase...');
-    const selectColumns = 'id,order_date,platform,order_number,production_number,tracking_number,product_code,product_name,product_size,slots,quantity,buyer_name,tracking_status,note,pattern,production_started_at,production_completed_at,payment_time,ship_by_date,aluminum_color,glass_color,screen_type,stock_deducted,qc_checked_at,qc_checked_by,qc_reject_count,qc_last_reject_reason,qc_last_rejected_at,qc_last_rejected_by,panels_used,custom_width,custom_height,custom_size_by,custom_size_at,cancel_requested_at,cancel_requested_by,cancel_request_reason';
+    const selectColumns = 'id,order_date,platform,order_number,production_number,tracking_number,product_code,product_name,product_size,slots,quantity,buyer_name,tracking_status,note,pattern,production_started_at,production_completed_at,payment_time,ship_by_date,aluminum_color,glass_color,screen_type,stock_deducted,qc_checked_at,qc_checked_by,qc_reject_count,qc_last_reject_reason,qc_last_rejected_at,qc_last_rejected_by,panels_used,prebuilt_used,custom_width,custom_height,custom_size_by,custom_size_at,cancel_requested_at,cancel_requested_by,cancel_request_reason';
     const fallbackColumns = 'id,order_date,platform,order_number,production_number,tracking_number,product_code,product_name,product_size,slots,quantity,buyer_name,tracking_status,note,pattern,production_started_at,production_completed_at,aluminum_color,glass_color,screen_type,qc_checked_at,qc_checked_by,qc_reject_count,qc_last_reject_reason,qc_last_rejected_at,qc_last_rejected_by';
     const viewableStatuses = getViewableProductionStatuses();
     try {
@@ -216,6 +216,16 @@ async function loadData() {
             .order('order_date', { ascending: true })
             .order('id', { ascending: true }));
 
+        // ฐานข้อมูลยังไม่มีช่อง prebuilt_used (ยังไม่ได้รัน prebuilt-step1.sql) → โหลดต่อได้ ไม่ต้องหยุดทั้งหน้า
+        if (response.error && /prebuilt_used/i.test(String(response.error.message || ''))) {
+            response = await fetchAllRows(() => db
+                .from(TABLE)
+                .select(selectColumns.replace(',prebuilt_used', ''))
+                .in('tracking_status', viewableStatuses)
+                .or(`tracking_number.is.null,tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
+                .order('order_date', { ascending: true })
+                .order('id', { ascending: true }));
+        }
         if (response.error) {
             const message = String(response.error.message || '');
             if (/stock_deducted/i.test(message)) {
@@ -239,6 +249,7 @@ async function loadData() {
         await enrichOrdersWithDispatchStatus();
         await enrichOrdersWithDamageStatus();
         await loadPanelStockForHints();
+        await loadPrebuiltForHints();
         applyFilters();
     } catch (err) {
         log(`โหลดล้มเหลว: ${err.message}`, 'error');
@@ -721,7 +732,7 @@ async function rpcReturnBackupStockForOrder(order) {
     return data;
 }
 
-function openComponentsModal(order, comps, backupOption = null, panelOption = null) {
+function openComponentsModal(order, comps, backupOption = null, panelOption = null, prebuiltOption = null) {
     return new Promise((resolve) => {
         const modal = document.getElementById('componentsModal');
         const list = document.getElementById('componentsList');
@@ -758,7 +769,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     ${order.product_code ? `<div style="font-size:0.75rem; color:var(--primary); margin-top:2px;">SKU: ${esc(order.product_code)}</div>` : ''}
                     ${hasCustomSize(order) ? `<div class="custom-size-note">✂️ ขนาดพิเศษ ${fmtCm(order.custom_width)} x ${fmtCm(order.custom_height)} ซม. — ตัดวัสดุของ SKU นี้ แล้วช่างตัดลงตามขนาดที่หน้าเตรียมวัสดุ (ใช้บานเก็บ/สต็อกสำรองไม่ได้)</div>` : ''}
                 </div>`;
-        list.innerHTML = headerInfo + warningHtml + renderPanelUseSection(panelOption);
+        list.innerHTML = headerInfo + warningHtml + renderPrebuiltUseSection(prebuiltOption) + renderPanelUseSection(panelOption);
 
         list.innerHTML += `
             <div class="components-selection-toolbar">
@@ -875,9 +886,12 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             confirmBtn.style.cursor = selectedInsufficient ? 'not-allowed' : '';
             confirmBtn.title = selectedInsufficient ? 'ไม่สามารถยืนยันได้เมื่อรายการที่เลือกมีสต็อกไม่เพียงพอ' : '';
             const panelsN = getPanelsUsed().reduce((s, p) => s + p.qty, 0);
+            const pb = getPrebuiltUsed();
+            const pbN = pb.body + pb.net + pb.pattern;
+            const reduced = panelsN || pb.body || pb.net;
             confirmBtn.textContent = selectedCount > 0
-                ? `ยืนยันและตัด ${panelsN ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ` · ใช้บานเก็บ ${panelsN} บาน` : ''}`
-                : 'ยืนยันโดยไม่ตัดวัสดุ';
+                ? `ยืนยันและตัด ${reduced ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ` · ใช้บานเก็บ ${panelsN} บาน` : ''}${pbN ? ` · หยิบของประกอบรอ ${pbN}` : ''}`
+                : (pbN ? `หยิบของประกอบรอ ${pbN} (ไม่ตัดวัสดุ)` : 'ยืนยันโดยไม่ตัดวัสดุ');
         };
 
         // 🪟 ใช้บานเก็บ: ลดจำนวนวัสดุที่ต้องตัดตามสูตรต่อบาน
@@ -886,8 +900,17 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         const getPanelsUsed = () => panelInputs
             .map(i => ({ type: i.dataset.pu, qty: Math.max(0, Math.min(parseInt(i.value, 10) || 0, Number(i.max) || 0)) }))
             .filter(p => p.qty > 0);
+        // 🧰 หยิบของประกอบรอ: โครงประตู/มุ้ง ลดวัสดุส่วนนั้นตามจำนวนชุดที่หยิบ · เส้นลายไม่มีใน BOM (นับอย่างเดียว)
+        const prebuiltInputs = [...list.querySelectorAll('input[data-pb]')];
+        const getPrebuiltUsed = () => {
+            const r = { body: 0, net: 0, pattern: 0 };
+            prebuiltInputs.forEach(i => { r[i.dataset.pb] = Math.max(0, Math.min(parseInt(i.value, 10) || 0, Number(i.max) || 0)); });
+            return r;
+        };
         const applyPanelUse = () => {
             const used = getPanelsUsed();
+            const pb = getPrebuiltUsed();
+            const pbSets = (prebuiltOption && prebuiltOption.sets) || 1;
             // บานมุ้ง = BOM ต่อชุด × บานมุ้งที่ใช้ ÷ บานมุ้งต่อชุด (ตรงกับฐานข้อมูล) · บานกระจก = สูตรต่อบาน × จำนวน
             const netPer = (((panelOption && panelOption.layout && panelOption.layout.net) || 1) * ((panelOption && panelOption.sets) || 1));
             normalizedComps.forEach(c => {
@@ -898,6 +921,11 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     if (!(c.part in rec)) return;
                     red += p.type === 'net' ? Math.floor(base * p.qty / netPer) : rec[c.part] * p.qty;
                 });
+                if (pb.body || pb.net) {
+                    const g = prebuiltPartGroup(c.component_product_code);
+                    const n = g === 'body' ? pb.body : (g === 'net' ? pb.net : 0);
+                    if (n) red += Math.round(base * n / pbSets);
+                }
                 c.need = Math.max(0, base - red);
                 const el = list.querySelector(`[data-need-key="${CSS.escape(c.row_key)}"]`);
                 if (el) el.innerHTML = c.need === c.base_need ? String(c.need)
@@ -909,6 +937,12 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         const panelFillBtn = list.querySelector('#panelUseFill');
         if (panelFillBtn) panelFillBtn.addEventListener('click', () => {
             panelInputs.forEach(i => { i.value = i.max; });
+            applyPanelUse();
+        });
+        prebuiltInputs.forEach(i => i.addEventListener('input', applyPanelUse));
+        const prebuiltFillBtn = list.querySelector('#prebuiltUseFill');
+        if (prebuiltFillBtn) prebuiltFillBtn.addEventListener('click', () => {
+            prebuiltInputs.forEach(i => { i.value = i.max; });
             applyPanelUse();
         });
         componentCheckboxes.forEach(input => input.addEventListener('change', updateComponentSelectionState));
@@ -964,11 +998,20 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             resolve(result);
         };
 
-        confirmBtn.onclick = () => onDone({
-            mode: 'components',
-            selectedComponents: getSelectedComponents(),
-            panels: getPanelsUsed()
-        });
+        confirmBtn.onclick = () => {
+            const pb = getPrebuiltUsed();
+            const pbN = pb.body + pb.net + pb.pattern;
+            if (pbN && getPanelsUsed().length) {
+                alert('ใช้บานเก็บ (สต๊อกบาน) กับของประกอบรอในใบเดียวกันไม่ได้ — เลือกอย่างใดอย่างหนึ่ง');
+                return;
+            }
+            onDone({
+                mode: 'components',
+                selectedComponents: getSelectedComponents(),
+                panels: getPanelsUsed(),
+                prebuilt: pbN ? pb : null
+            });
+        };
         if (backupBtn) backupBtn.onclick = () => {
             const allocations = getSelectedAllocations();
             const total = allocations.reduce((sum, item) => sum + item.qty, 0);
@@ -1114,7 +1157,8 @@ async function performDeduction(order) {
 
         const backupOption = await fetchBackupStockOption(order);
         const panelOption = isBOM ? await getPanelUseOption(order) : null;
-        const deductionMode = await openComponentsModal(order, compsWithNeed, backupOption, panelOption);
+        const prebuiltOption = isBOM ? getPrebuiltUseOption(order) : null;
+        const deductionMode = await openComponentsModal(order, compsWithNeed, backupOption, panelOption, prebuiltOption);
         if (!deductionMode) return false;
 
         if (deductionMode?.mode === 'backup') {
@@ -1126,6 +1170,19 @@ async function performDeduction(order) {
         const selectedComponents = Array.isArray(deductionMode?.selectedComponents)
             ? deductionMode.selectedComponents
             : compsWithNeed;
+
+        // 🧰 หยิบของประกอบรอ → หักสต็อกประกอบรอ + ตัดวัสดุเฉพาะส่วนที่ขาด (ทำในฐานข้อมูลทีเดียว)
+        const prebuiltUse = deductionMode?.prebuilt || null;
+        if (isBOM && prebuiltUse && (prebuiltUse.body || prebuiltUse.net || prebuiltUse.pattern)) {
+            const { data, error } = await db.rpc('rpc_deduct_components_with_prebuilt', {
+                p_order_id: order.id,
+                p_selected_component_codes: [...new Set(selectedComponents.map(c => String(c.component_product_code || '').trim()).filter(Boolean))],
+                p_use: prebuiltUse
+            });
+            if (error) throw error;
+            log(`🧰 หยิบของประกอบรอ (โครง ${prebuiltUse.body} · มุ้ง ${prebuiltUse.net} · ลาย ${prebuiltUse.pattern}) · ตัดวัสดุลดลง ${data?.saved_pieces ?? 0} ชิ้น`, 'success');
+            return { mode: 'components', stockDeducted: data?.stock_deducted === true };
+        }
 
         if (selectedComponents.length === 0) {
             log(`ℹ️ ผู้ใช้เลือกไม่ตัดวัสดุสำหรับออเดอร์ ${order.order_number || order.id}`, 'info');
@@ -1220,14 +1277,17 @@ function renderOrderCard(o) {
         : (status === STATUS_DONE ? 'is-done' : (status === STATUS_PRODUCING ? 'is-producing' : 'is-pending'));
     const canUsePanels = panelUsableNow(o);
     const usedPanels = status === STATUS_PRODUCING && Array.isArray(o.panels_used) && o.panels_used.length > 0;
-    const panelCls = canUsePanels ? ' has-panels' : (usedPanels ? ' used-panels' : '');
+    const canUsePrebuilt = prebuiltUsableNow(o);
+    const usedPrebuilt = status === STATUS_PRODUCING && Array.isArray(o.prebuilt_used) && o.prebuilt_used.length > 0;
+    const panelCls = (canUsePanels || canUsePrebuilt) ? ' has-panels' : ((usedPanels || usedPrebuilt) ? ' used-panels' : '');
 
     let badgeHtml = '';
     let actionsHtml = '';
 
     if (status === STATUS_PENDING) {
         badgeHtml = `<span class="badge badge-pending">⏳ รอผลิต</span>`
-            + (canUsePanels ? '<span class="badge badge-panels">🪟 เบิกบานได้</span>' : '');
+            + (canUsePanels ? '<span class="badge badge-panels">🪟 เบิกบานได้</span>' : '')
+            + (canUsePrebuilt ? '<span class="badge badge-panels">🧰 มีของประกอบรอ</span>' : '');
         const canFinishPending = window.auth?.role === 'Ceo' || window.auth?.hasPermission?.('action_complete_pending_production') === true;
         actionsHtml = `
             ${canCancel ? `<button class="btn btn-outline btn-sm" style="color:#f87171;border-color:rgba(239,68,68,0.35);" onclick="cancelProductionOrder('${o.id}',this)">❌ ยกเลิก</button>` : ''}
@@ -1237,6 +1297,7 @@ function renderOrderCard(o) {
     } else if (status === STATUS_PRODUCING) {
         badgeHtml = `<span class="badge badge-producing">🔨 กำลังผลิต</span>`
             + (usedPanels ? '<span class="badge badge-panels">🪟 ใช้บานเก็บ</span>' : '')
+            + (usedPrebuilt ? '<span class="badge badge-panels">🧰 หยิบของประกอบรอ</span>' : '')
             + (Number(o.qc_reject_count) > 0 ? `<span class="badge badge-qcreject">🔁 QC ตีกลับ</span>` : '');
         // 27/11/2569 เดิมผูกกับ role (Ceo/pdtPerson) → เปลี่ยนเป็นช่องติ๊กสิทธิ์ (ตอนเปลี่ยน ให้ทุกบัญชีฝ่ายผลิตเดิม ยกเว้นโมดูลาร่า)
         const canFinish = canFinishProducing();
@@ -1425,6 +1486,7 @@ function renderOrderCard(o) {
                 ${timeDetails.join('')}
                 ${o.note ? `<div class="card-note"><div class="card-note-label">📢 หมายเหตุ — อ่านก่อนผลิต</div><div class="card-note-text">${esc(o.note)}</div></div>` : ''}
                 ${panelHintHtml(o)}
+                ${prebuiltHintHtml(o)}
                 <div style="font-size:0.85rem;color:var(--muted);margin-top:auto;padding-top:8px;">👤 ${esc(o.buyer_name || '-')} &nbsp;|&nbsp; #${esc(o.order_number || '-')}</div>
             </div>
         </div>
@@ -1644,6 +1706,97 @@ function panelHintHtml(o) {
         <div>🔨 ต้องทำ: <b>${Object.keys(layout).every(t => t === 'net') ? 'ตัวบาน + กรอบ (ยกเว้นมุ้ง)' : 'กรอบ' + (make.length ? ' + ' + make.join(' + ') : 'อย่างเดียว')}</b></div>
         ${sameSku > 1 ? `<div class="card-panels-warn">⚠️ มีงาน SKU นี้รออยู่ ${sameSku} ใบ ใช้บานชุดเดียวกัน</div>` : ''}
         <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวนบานเก็บที่จะใช้ · ระบบตัดวัสดุน้อยลงและหักบานจากสต๊อกบานให้เอง</div>
+    </div>`;
+}
+
+// ═══ 🧰 ของประกอบรอ (โครงประตู / มุ้งประตู / เส้นลาย · เจ้าของขอ 03/12/2569) ═══════════
+// เก็บตามรุ่น SLD + จำนวนบาน + ขนาด + สีอลู เช่น SLD4P2020W (ตรงกับ prebuilt_base ในฐานข้อมูล)
+// ออเดอร์ประตูรอผลิตที่รุ่นตรง → การ์ดบอกให้หยิบ · กดเริ่มผลิตแล้วใส่จำนวน ระบบตัดวัสดุเฉพาะส่วนที่ขาด
+const PREBUILT_LABEL = { door_body: 'โครงประตู', door_net: 'มุ้งประตู', door_pattern: 'เส้นลาย' };
+let prebuiltStock = {};   // 'kind|key' → { qty, loc }
+function prebuiltBase(sku) { const m = String(sku || '').match(/^(SLD\dP\d{4}[A-Z])[A-Z][NX]L\d+$/); return m ? m[1] : null; }
+function prebuiltPattern(sku) { const m = String(sku || '').match(/^SLD\dP\d{4}[A-Z][A-Z][NX]L(\d+)$/); return m && m[1] !== '0' ? 'L' + m[1] : null; }
+function prebuiltHasNet(sku) { return /^SLD\dP\d{4}[A-Z][A-Z]N/.test(String(sku || '')); }
+function prebuiltPartGroup(code) {
+    const p = bomPartName(code);
+    if (p === 'กระจก') return 'glass';
+    return ['กรอบมุ้งกว้าง', 'กรอบมุ้งสูง', 'มือจับมุ้ง', 'ล้อมุ้งมุม'].includes(p) ? 'net' : 'body';
+}
+
+async function loadPrebuiltForHints() {
+    prebuiltStock = {};
+    try {
+        const { data, error } = await db.from('prebuilt_stock')
+            .select('kind, item_key, quantity, storage_location')
+            .gt('quantity', 0).limit(1000);
+        if (error) return;   // ยังไม่มีตาราง = ไม่ต้องเตือน
+        (data || []).forEach(r => { prebuiltStock[r.kind + '|' + r.item_key] = { qty: r.quantity, loc: r.storage_location }; });
+    } catch (e) { /* เตือนไม่ได้ก็ไม่เป็นไร หน้าผลิตใช้ต่อได้ */ }
+}
+
+// ของประกอบรอที่ใช้กับใบนี้ได้ [{ kind, key, part, label, have, loc, max }]
+function prebuiltAvailFor(o) {
+    const base = prebuiltBase(o.product_code);
+    if (!base || hasCustomSize(o)) return [];
+    // ใบที่เคยหยิบของประกอบรอแล้ว (เช่น ผลิตเสร็จแล้วถูกย้อนกลับมา) → ไม่เสนอให้หยิบซ้ำ
+    if (Array.isArray(o.prebuilt_used) && o.prebuilt_used.length) return [];
+    const sets = Math.max(1, parseInt(o.quantity, 10) || 1);
+    const pat = prebuiltPattern(o.product_code);
+    const cand = [['door_body', base, 'body', '🚪 โครงประตู']];
+    if (prebuiltHasNet(o.product_code)) cand.push(['door_net', base, 'net', '🕸️ มุ้งประตู']);
+    if (pat) cand.push(['door_pattern', base + '-' + pat, 'pattern', '〰️ เส้นลาย ' + pat]);
+    return cand.map(([kind, key, part, label]) => {
+        const s = prebuiltStock[kind + '|' + key];
+        return s && s.qty > 0 ? { kind, key, part, label, have: s.qty, loc: s.loc, max: Math.min(sets, s.qty) } : null;
+    }).filter(Boolean);
+}
+
+function prebuiltUsableNow(o) {
+    return o.tracking_status === STATUS_PENDING && prebuiltAvailFor(o).length > 0;
+}
+
+function getPrebuiltUseOption(order) {
+    const items = prebuiltAvailFor(order);
+    if (!items.length) return null;
+    return { base: prebuiltBase(order.product_code), sets: Math.max(1, parseInt(order.quantity, 10) || 1), items };
+}
+
+function renderPrebuiltUseSection(opt) {
+    if (!opt) return '';
+    return `<section class="panel-use">
+        <div class="panel-use-head">🧰 มีของประกอบรอรุ่นนี้ — หยิบกี่ชุด?
+            <button type="button" class="btn btn-sm btn-outline" id="prebuiltUseFill">หยิบเต็มที่มี</button></div>
+        <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุส่วนนั้นจะลดลงจากรายการด้านล่างทันที · ของจะถูกหักออกจากสต็อกประกอบรอ · ไม่ใช้ใส่ 0</div>
+        ${opt.items.map(t => `<div class="panel-use-row">
+            <span>${t.label} <small>งานนี้ใช้ ${opt.sets} ชุด · มีเก็บ ${t.have}${t.loc ? ' (📍' + esc(t.loc) + ')' : ''}${t.part === 'body' ? ' · ยังไม่ใส่กระจก' : ''}</small></span>
+            <input type="number" min="0" max="${t.max}" value="0" data-pb="${t.part}" inputmode="numeric" aria-label="หยิบ${esc(t.label)}">
+        </div>`).join('')}
+    </section>`;
+}
+
+function prebuiltHintHtml(o) {
+    // กำลังผลิต: บอกว่าใบนี้หยิบของประกอบรอแล้ว (ไปหยิบที่ช่องไหน)
+    if (o.tracking_status === STATUS_PRODUCING) {
+        const used = Array.isArray(o.prebuilt_used) ? o.prebuilt_used : [];
+        if (!used.length) return '';
+        return '<div class="card-panels"><div class="card-panels-label">🧰 งานนี้หยิบของประกอบรอแล้ว</div><div><b>'
+            + used.map(p => {
+                const s = prebuiltStock[p.kind + '|' + p.key];
+                return (PREBUILT_LABEL[p.kind] || p.kind) + (p.kind === 'door_pattern' ? ' ' + esc(String(p.key).split('-')[1] || '') : '')
+                    + ' ' + p.qty + (s && s.loc ? ' (📍' + esc(s.loc) + ')' : '');
+            }).join(' · ') + '</b>'
+            + (used.some(p => p.kind === 'door_body') ? ' · ใส่กระจกได้เลย' : '') + '</div></div>';
+    }
+    if (o.tracking_status !== STATUS_PENDING) return '';
+    const items = prebuiltAvailFor(o);
+    if (!items.length) return '';
+    const base = prebuiltBase(o.product_code);
+    const sameBase = allOrders.filter(x => x.tracking_status === STATUS_PENDING && prebuiltBase(x.product_code) === base && !hasCustomSize(x)).length;
+    return `<div class="card-panels">
+        <div class="card-panels-label">🧰 มีของประกอบรอรุ่นนี้ หยิบใช้ได้</div>
+        <div>✅ มีเก็บ: <b>${items.map(t => t.label + ' ' + t.have + (t.loc ? ' (📍' + esc(t.loc) + ')' : '')).join(' · ')}</b></div>
+        ${sameBase > 1 ? `<div class="card-panels-warn">⚠️ มีงานประตูรุ่นนี้รออยู่ ${sameBase} ใบ ใช้ของชุดเดียวกัน</div>` : ''}
+        <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวนที่หยิบ · ระบบหักของประกอบรอและตัดวัสดุเฉพาะส่วนที่ขาดให้เอง</div>
     </div>`;
 }
 

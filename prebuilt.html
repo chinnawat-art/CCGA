@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ประตูประกอบรอ | Prebuilt Doors</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261203-1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:980px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.55; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:9px; margin-bottom:14px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+               border-radius:14px; padding:11px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.4rem; line-height:1.25; color:#2563eb; }
+        .kpi b small { font-size:.85rem; color: var(--muted-strong,#64748b); font-weight:600; }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+                border-radius:15px; padding:14px; margin-bottom:12px; }
+        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .btn { padding:7px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer;
+               font:600 .85rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background: linear-gradient(135deg,#3b82f6,#2563eb); color:#fff; border:0; padding:10px 14px; font-size:.92rem; }
+        .btn-ok { background:#16a34a; color:#fff; border-color:#16a34a; }
+        .btn-x { color:#dc2626; border-color:#fecaca; }
+        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.5; }
+        .model { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:9px; }
+        .model-name { font-weight:700; }
+        .model-code { font-size:.8rem; color: var(--muted-strong,#64748b); font-family:ui-monospace,monospace; }
+        .line { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;
+                padding:8px 0 0; margin-top:8px; border-top:1px dashed var(--border-strong,#e2e8f0); }
+        .line-l { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+        .kind { font-weight:600; min-width:118px; }
+        .have { font-size:1.25rem; font-weight:800; color:#2563eb; min-width:30px; text-align:center; }
+        .have.zero { color:#94a3b8; }
+        .of { font-size:.82rem; color: var(--muted-strong,#64748b); }
+        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.76rem; font-weight:700; }
+        .tag-short { background:#fef3c7; color:#b45309; }
+        .tag-full { background:#dcfce7; color:#15803d; }
+        .tag-make { background: rgba(37,99,235,.12); color:#2563eb; }
+        .tag-wait { background:#fee2e2; color:#b91c1c; }
+        .loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.76rem; }
+        .acts { display:flex; gap:5px; flex-wrap:wrap; }
+        .acts .btn { padding:5px 9px; font-size:.8rem; }
+        .job { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:8px;
+               display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; }
+        .job.closed { opacity:.75; }
+        .job-no { font-weight:800; font-family:ui-monospace,monospace; }
+        .log-row { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid var(--border-strong,#e2e8f0);
+                   padding:8px 2px; font-size:.85rem; }
+        .log-row:last-child { border-bottom:0; }
+        .up { color:#16a34a; font-weight:800; } .down { color:#dc2626; font-weight:800; }
+        .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
+        #form { display:none; border:2px solid #2563eb; border-radius:13px; padding:12px; margin-bottom:12px; background: rgba(37,99,235,.05); }
+        .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:9px; }
+        .f > label { font-weight:600; min-width:108px; }
+        .f select, .f input[type=text], .f input[type=number] { font-family:inherit; font-size:.95rem; padding:9px 11px; flex:1 1 200px; min-width:0;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .f input.num { flex:0 0 96px; text-align:center; }
+        .kinds { display:flex; gap:6px; flex-wrap:wrap; }
+        .kinds label { border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; padding:7px 11px; cursor:pointer; font-weight:600; font-size:.9rem; }
+        .kinds input { margin-right:4px; }
+        .kinds label:has(input:checked) { border-color:#2563eb; background: rgba(37,99,235,.1); color:#1d4ed8; }
+        .done-box { border:1px dashed #d97706; border-radius:10px; padding:8px 10px; background: rgba(217,119,6,.06); font-size:.88rem; }
+        table.mat { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:8px; }
+        table.mat th, table.mat td { padding:6px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; }
+        table.mat td.n, table.mat th.n { text-align:right; white-space:nowrap; }
+        tr.short td { color:#dc2626; font-weight:700; }
+        .note-box { font-size:.85rem; padding:8px 10px; border-radius:10px; background: rgba(15,118,110,.08); color:#0f766e; margin-top:8px; }
+        .bad { color:#dc2626; }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+                background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
+                max-width:calc(100vw - 32px); text-align:center; }
+        @media (max-width: 560px) {
+            .kind { min-width:0; }
+            .line { align-items:flex-start; }
+        }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="production.html" class="back">← ไปหน้าฝ่ายผลิต</a>
+        <h1>🧰 ประตูประกอบรอ</h1>
+        <p class="sub">วันงานน้อย ให้แผนกประตูประกอบ <b>โครงประตู</b> (กรอบ+เฟรม+บาน ยังไม่ใส่กระจก) · <b>มุ้งประตู</b> · <b>เส้นลาย</b> เก็บไว้ตามรุ่น
+            → วันโปร/งานพีค ออเดอร์ประตูหยิบของประกอบรอไปใส่กระจกได้เลย แล้วโยกคนไปช่วยหน้าต่าง
+            · ตอนกด "เริ่มผลิต" ออเดอร์ประตูที่มีของ ระบบจะถามว่าจะหยิบไหม และตัดวัสดุเฉพาะส่วนที่ขาด (ไม่ตัดซ้ำ)</p>
+
+        <div id="user-display-area"></div>
+
+        <div class="kpis">
+            <div class="kpi"><b id="kBody">-</b><span>🚪 โครงประตูพร้อมใช้ / เป้า</span></div>
+            <div class="kpi"><b id="kNet">-</b><span>🕸️ มุ้งประตู / เป้า</span></div>
+            <div class="kpi"><b id="kPat">-</b><span>〰️ เส้นลาย / เป้า</span></div>
+            <div class="kpi"><b id="kMaking">-</b><span>🔨 งานกำลังทำ (ชุด)</span></div>
+            <div class="kpi"><b id="kShort" style="color:#d97706">-</b><span>ยังขาดจากเป้า (ชุด)</span></div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>🔨 งานประกอบรอ</h2>
+                <button type="button" class="btn btn-main" id="btnNew">➕ สร้างงานประกอบรอ</button>
+            </div>
+            <div id="form">
+                <div style="font-weight:700;">➕ สร้างงานประกอบรอ <span class="meta">— ระบบตัดวัสดุทันที แล้วขึ้นหน้าจัดเตรียมวัสดุเป็นการ์ด PB-xxxx ให้ฝ่ายสต๊อกจ่าย</span></div>
+                <div class="f"><label>ทำอะไร *</label>
+                    <div class="kinds" id="fKind">
+                        <label><input type="radio" name="kind" value="door_body" checked>🚪 โครงประตู</label>
+                        <label><input type="radio" name="kind" value="door_net">🕸️ มุ้งประตู</label>
+                        <label><input type="radio" name="kind" value="door_pattern">〰️ เส้นลาย</label>
+                    </div>
+                </div>
+                <div class="f"><label for="fBase">รุ่น *</label><select id="fBase"></select></div>
+                <div class="f" id="fPatRow" style="display:none"><label for="fPat">ลาย *</label><select id="fPat"></select></div>
+                <div class="f"><label for="fQty">จำนวน *</label><input id="fQty" class="num" type="number" min="1" max="200" step="1" value="1" inputmode="numeric"><span class="meta" id="fQtyHint">ชุด</span></div>
+                <div class="f"><label for="fNote">หมายเหตุ</label><input id="fNote" type="text" maxlength="300" placeholder="ไม่บังคับ เช่น ชื่อช่างที่ทำ"></div>
+                <div class="f"><label></label>
+                    <div class="done-box"><label style="cursor:pointer;"><input type="checkbox" id="fDone"> ทำเสร็จแล้ว (หยิบวัสดุไปแล้ว)</label>
+                        <div class="meta">ติ๊กเมื่อช่างประกอบเสร็จก่อนลงระบบ → ตัดวัสดุแบบ "จ่ายแล้ว" (ไม่ขึ้นหน้าเตรียมวัสดุ) และเข้าสต็อกประกอบรอทันที</div></div>
+                </div>
+                <div id="fPreview"></div>
+                <div class="f" style="justify-content:flex-end;">
+                    <button type="button" class="btn" id="btnCancelForm">ปิด</button>
+                    <button type="button" class="btn btn-main" id="btnSave">💾 สร้างงาน</button>
+                </div>
+            </div>
+            <div id="jobs"><div class="empty">กำลังโหลด...</div></div>
+            <details id="closedWrap" style="margin-top:6px;"><summary class="meta" style="cursor:pointer;">งานที่เสร็จ/ยกเลิกล่าสุด</summary><div id="closed" style="margin-top:8px;"></div></details>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>📦 ของประกอบรอ ตามรุ่น</h2>
+                <label class="meta" style="cursor:pointer;"><input type="checkbox" id="showAll"> แสดงทุกรุ่นในทะเบียน</label>
+            </div>
+            <div id="models"><div class="empty">กำลังโหลด...</div></div>
+        </div>
+
+        <div class="card">
+            <h2 style="margin-bottom:8px;">🕘 ความเคลื่อนไหวล่าสุด</h2>
+            <div id="log"><div class="empty">กำลังโหลด...</div></div>
+        </div>
+    </div>
+
+<script>
+    const KIND = {
+        door_body:    { label: 'โครงประตู', icon: '🚪' },
+        door_net:     { label: 'มุ้งประตู', icon: '🕸️' },
+        door_pattern: { label: 'เส้นลาย',  icon: '〰️' }
+    };
+    let db = null, catalog = [], stock = [], jobs = [], closedJobs = [], waitingJobIds = new Set();
+    let previewSeq = 0;
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    }
+    function toast(msg, ms) {
+        const t = document.createElement('div');
+        t.className = 'toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), ms || 3200);
+    }
+    function fmtDate(v) {
+        return v ? new Date(v).toLocaleString('th-TH', { hour12:false, day:'2-digit', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '-';
+    }
+    function normalizeLoc(v) {
+        return String(v || '').replace(/\s+/g, '').toUpperCase().replace(/^([A-Z]+)-?0*(\d{1,3})$/, (m, a, b) => a + b.padStart(2, '0'));
+    }
+    function baseOf(kind, key) { return kind === 'door_pattern' ? String(key).split('-')[0] : key; }
+    function baseLabel(base) {
+        const m = String(base).match(/^SLD(\d)P(\d{2})(\d{2})([A-Z])$/);
+        if (!m) return base;
+        const c = catalog.find(x => x.base === base);
+        const size = (c && c.size_label) ? c.size_label.replace(/\s*[xX]\s*/, '×') : (Number(m[2]) * 10) + '×' + (Number(m[3]) * 10);
+        const color = { W: 'อลูขาว', B: 'อลูดำ' }[m[4]] || ('สี ' + m[4]);
+        return 'ประตู ' + m[1] + ' บาน ' + size + ' ' + color;
+    }
+    function itemLabel(kind, key) {
+        return KIND[kind].icon + ' ' + KIND[kind].label + (kind === 'door_pattern' ? ' ลาย ' + String(key).split('-')[1] : '');
+    }
+    function stockRow(kind, key) { return stock.find(r => r.kind === kind && r.item_key === key) || null; }
+    function makingQty(kind, key) { return jobs.filter(j => j.kind === kind && j.item_key === key).reduce((s, j) => s + j.qty, 0); }
+
+    async function loadAll() {
+        const [cat, st, mk, cl] = await Promise.all([
+            db.rpc('rpc_prebuilt_catalog'),
+            db.from('prebuilt_stock').select('kind, item_key, quantity, target, storage_location, updated_at').limit(1000),
+            db.from('prebuilt_jobs').select('id, job_no, kind, item_key, qty, status, note, materials, created_by, created_at')
+                .eq('status', 'making').order('created_at').limit(300),
+            db.from('prebuilt_jobs').select('id, job_no, kind, item_key, qty, status, note, created_by, created_at, done_by, done_at, cancelled_by, cancelled_at, cancel_reason')
+                .neq('status', 'making').order('created_at', { ascending: false }).limit(15)
+        ]);
+        const err = cat.error || st.error || mk.error || cl.error;
+        if (err) {
+            const msg = /prebuilt/.test(err.message || '') ? 'ฐานข้อมูลยังไม่มีระบบประกอบรอ (ต้องรัน SQL ก่อน)' : err.message;
+            document.getElementById('models').innerHTML = '<div class="empty">❌ โหลดไม่สำเร็จ: ' + esc(msg) + '</div>';
+            document.getElementById('jobs').innerHTML = '';
+            return;
+        }
+        catalog = cat.data || [];
+        stock = st.data || [];
+        jobs = mk.data || [];
+        closedJobs = cl.data || [];
+        await loadWaiting();
+        fillBaseSelect();
+        renderAll();
+    }
+
+    // งานไหนยังรอฝ่ายสต๊อกจ่ายวัสดุ (ยังมีรายการค้างในหน้าเตรียมวัสดุ)
+    async function loadWaiting() {
+        waitingJobIds = new Set();
+        if (!jobs.some(j => (j.materials || []).length)) return;
+        const { data, error } = await db.from('stock_movement_log').select('reason')
+            .like('reason', 'ตัดสต็อกอัตโนมัติ (เริ่มผลิต) 🧰ประกอบรอ%').eq('dispatched', false).limit(1000);
+        if (error) return;
+        (data || []).forEach(r => { const m = String(r.reason).match(/ID ออเดอร์:\s*([0-9a-f-]{36})/); if (m) waitingJobIds.add(m[1]); });
+    }
+
+    function renderAll() { renderKpis(); renderJobs(); renderModels(); }
+
+    function renderKpis() {
+        const sum = (kind, f) => stock.filter(r => r.kind === kind).reduce((s, r) => s + f(r), 0);
+        ['door_body', 'door_net', 'door_pattern'].forEach((k, i) => {
+            const el = document.getElementById(['kBody', 'kNet', 'kPat'][i]);
+            el.innerHTML = sum(k, r => r.quantity) + ' <small>/ ' + sum(k, r => r.target) + '</small>';
+        });
+        document.getElementById('kMaking').textContent = jobs.reduce((s, j) => s + j.qty, 0);
+        document.getElementById('kShort').textContent = stock.reduce((s, r) =>
+            s + Math.max(r.target - r.quantity - makingQty(r.kind, r.item_key), 0), 0);
+    }
+
+    function renderJobs() {
+        const box = document.getElementById('jobs');
+        if (!jobs.length) {
+            box.innerHTML = '<div class="empty">ไม่มีงานที่กำลังทำ · กด "➕ สร้างงานประกอบรอ" เมื่อแผนกประตูว่าง</div>';
+        } else {
+            box.innerHTML = jobs.map(j => {
+                const base = baseOf(j.kind, j.item_key);
+                const hasMat = (j.materials || []).length > 0;
+                const waiting = waitingJobIds.has(j.id);
+                const st = !hasMat ? '<span class="tag tag-make">🔨 กำลังทำ (ไม่ต้องเบิกวัสดุ)</span>'
+                    : waiting ? '<span class="tag tag-wait">⏳ รอฝ่ายสต๊อกจ่ายวัสดุ</span>'
+                    : '<span class="tag tag-make">🔨 จ่ายวัสดุแล้ว · กำลังประกอบ</span>';
+                return '<div class="job"><div>'
+                    + '<div><span class="job-no">' + esc(j.job_no) + '</span> · <b>' + itemLabel(j.kind, j.item_key) + ' × ' + j.qty + '</b> ' + st + '</div>'
+                    + '<div class="meta">' + esc(baseLabel(base)) + ' <span class="model-code">' + esc(j.item_key) + '</span>'
+                    + (j.note ? ' · ' + esc(j.note) : '') + '<br>สร้างโดย ' + esc(j.created_by || '-') + ' · ' + fmtDate(j.created_at) + '</div></div>'
+                    + '<div class="acts"><button class="btn btn-ok" data-act="finish" data-id="' + j.id + '">✅ เสร็จ เข้าสต็อก</button>'
+                    + (waiting || !hasMat ? '<button class="btn btn-x" data-act="cancel" data-id="' + j.id + '">✖ ยกเลิก</button>' : '')
+                    + '</div></div>';
+            }).join('');
+        }
+        const cbox = document.getElementById('closed');
+        cbox.innerHTML = closedJobs.length ? closedJobs.map(j =>
+            '<div class="job closed"><div><span class="job-no">' + esc(j.job_no) + '</span> · ' + itemLabel(j.kind, j.item_key) + ' × ' + j.qty
+            + ' <span class="model-code">' + esc(j.item_key) + '</span>'
+            + '<div class="meta">' + (j.status === 'done'
+                ? '✅ เสร็จ ' + fmtDate(j.done_at) + ' · ' + esc(j.done_by || '-')
+                : '✖ ยกเลิก ' + fmtDate(j.cancelled_at) + ' · ' + esc(j.cancelled_by || '-') + ' · ' + esc(j.cancel_reason || ''))
+            + '</div></div></div>').join('') : '<div class="meta">ยังไม่มี</div>';
+    }
+
+    function renderModels() {
+        const showAll = document.getElementById('showAll').checked;
+        const bases = new Set();
+        stock.forEach(r => { if (r.quantity > 0 || r.target > 0) bases.add(baseOf(r.kind, r.item_key)); });
+        jobs.forEach(j => bases.add(baseOf(j.kind, j.item_key)));
+        if (showAll) catalog.forEach(c => bases.add(c.base));
+        const list = [...bases].sort((a, b) => {
+            const t = x => stock.filter(r => baseOf(r.kind, r.item_key) === x).reduce((s, r) => s + r.target, 0);
+            return t(b) - t(a) || a.localeCompare(b);
+        });
+        const box = document.getElementById('models');
+        if (!list.length) { box.innerHTML = '<div class="empty">ยังไม่มีรุ่นที่ตั้งเป้า · ติ๊ก "แสดงทุกรุ่น" เพื่อเลือกรุ่นอื่น</div>'; return; }
+        box.innerHTML = list.map(base => {
+            const cat = catalog.find(c => c.base === base) || { has_net: false, patterns: [] };
+            const lines = [['door_body', base]];
+            if (cat.has_net || stockRow('door_net', base)) lines.push(['door_net', base]);
+            const pats = new Set(stock.filter(r => r.kind === 'door_pattern' && baseOf(r.kind, r.item_key) === base && (r.quantity > 0 || r.target > 0)).map(r => r.item_key));
+            jobs.filter(j => j.kind === 'door_pattern' && baseOf(j.kind, j.item_key) === base).forEach(j => pats.add(j.item_key));
+            [...pats].sort().forEach(k => lines.push(['door_pattern', k]));
+            return '<div class="model"><div class="model-name">' + esc(baseLabel(base)) + ' <span class="model-code">' + esc(base) + '</span></div>'
+                + lines.map(([kind, key]) => lineHtml(kind, key)).join('')
+                + (cat.patterns && cat.patterns.length ? '<div class="meta" style="margin-top:6px;">ลายที่มีในรุ่นนี้: ' + cat.patterns.map(esc).join(' · ')
+                    + ' · <a href="#" data-act="newpat" data-base="' + esc(base) + '" style="color:#2563eb">➕ ตัดเส้นลายรอ</a></div>' : '')
+                + '</div>';
+        }).join('');
+    }
+
+    function lineHtml(kind, key) {
+        const r = stockRow(kind, key) || { quantity: 0, target: 0, storage_location: null };
+        const mk = makingQty(kind, key);
+        const short = Math.max(r.target - r.quantity - mk, 0);
+        const k = esc(kind) + '|' + esc(key);
+        return '<div class="line"><div class="line-l">'
+            + '<span class="kind">' + itemLabel(kind, key) + '</span>'
+            + '<span class="have' + (r.quantity ? '' : ' zero') + '">' + r.quantity + '</span>'
+            + '<span class="of">/ เป้า ' + r.target + '</span>'
+            + (mk ? '<span class="tag tag-make">กำลังทำ ' + mk + '</span>' : '')
+            + (r.target ? (short ? '<span class="tag tag-short">ขาด ' + short + '</span>' : '<span class="tag tag-full">ครบเป้า</span>') : '')
+            + (r.storage_location ? '<span class="loc">📍 ' + esc(r.storage_location) + '</span>' : '')
+            + '</div><div class="acts">'
+            + '<button class="btn" data-act="new" data-key="' + k + '" data-qty="' + (short || 1) + '" title="สร้างงานประกอบรุ่นนี้">➕ ทำ</button>'
+            + (r.quantity ? '<button class="btn" data-act="minus" data-key="' + k + '" data-have="' + r.quantity + '" title="ปรับลด เช่น ของเสีย/นับแล้วไม่ตรง">➖ ปรับลด</button>'
+                          + '<button class="btn" data-act="move" data-key="' + k + '" title="ย้ายช่องเก็บ">📍</button>' : '')
+            + '<button class="btn" data-act="target" data-key="' + k + '" data-target="' + r.target + '" title="ตั้งเป้าที่อยากมีเก็บไว้">🎯</button>'
+            + '</div></div>';
+    }
+
+    async function loadLog() {
+        const { data, error } = await db.from('prebuilt_stock_log')
+            .select('kind, item_key, old_qty, new_qty, reason, operator, created_at')
+            .order('created_at', { ascending: false }).limit(50);
+        const box = document.getElementById('log');
+        if (error) { box.innerHTML = '<div class="empty">โหลดประวัติไม่สำเร็จ</div>'; return; }
+        if (!data || !data.length) { box.innerHTML = '<div class="empty">ยังไม่มีความเคลื่อนไหว</div>'; return; }
+        box.innerHTML = data.map(l => {
+            const d = l.new_qty - l.old_qty;
+            return '<div class="log-row"><div><b>' + itemLabel(l.kind, l.item_key) + '</b> <span class="model-code">' + esc(l.item_key) + '</span>'
+                + '<div class="meta">' + esc(l.reason || '-') + '<br>' + esc(l.operator || '-') + ' · ' + fmtDate(l.created_at) + '</div></div>'
+                + '<div style="text-align:right;white-space:nowrap;">' + (d ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + d + '</span>' : '<span class="meta">ย้ายช่อง</span>')
+                + '<div class="meta">' + l.old_qty + ' → ' + l.new_qty + '</div></div></div>';
+        }).join('');
+    }
+
+    // ── ฟอร์มสร้างงาน ──
+    function formKind() { return document.querySelector('input[name=kind]:checked').value; }
+    function fillBaseSelect(keep) {
+        const kind = formKind();
+        const sel = document.getElementById('fBase');
+        const prev = keep || sel.value;
+        const opts = catalog.filter(c => kind !== 'door_net' || c.has_net).filter(c => kind !== 'door_pattern' || (c.patterns || []).length);
+        const tgt = b => stock.filter(r => baseOf(r.kind, r.item_key) === b).reduce((s, r) => s + r.target, 0);
+        opts.sort((a, b) => tgt(b.base) - tgt(a.base) || a.base.localeCompare(b.base));
+        sel.innerHTML = '<option value="">— เลือกรุ่น —</option>' + opts.map(c =>
+            '<option value="' + esc(c.base) + '">' + esc(baseLabel(c.base)) + ' · ' + esc(c.base) + '</option>').join('');
+        if (opts.some(c => c.base === prev)) sel.value = prev;
+        fillPatSelect();
+    }
+    function fillPatSelect(keep) {
+        const isPat = formKind() === 'door_pattern';
+        document.getElementById('fPatRow').style.display = isPat ? '' : 'none';
+        const c = catalog.find(x => x.base === document.getElementById('fBase').value);
+        const sel = document.getElementById('fPat');
+        const prev = keep || sel.value;
+        const pats = (c && c.patterns) || [];
+        sel.innerHTML = pats.map(p => '<option value="' + esc(p) + '">ลาย ' + esc(p) + '</option>').join('');
+        if (pats.includes(prev)) sel.value = prev;
+    }
+    function formKey() {
+        const base = document.getElementById('fBase').value;
+        if (!base) return '';
+        return formKind() === 'door_pattern' ? (document.getElementById('fPat').value ? base + '-' + document.getElementById('fPat').value : '') : base;
+    }
+    function formQty() {
+        const raw = document.getElementById('fQty').value.trim();
+        const n = parseInt(raw, 10);
+        return (Number.isInteger(n) && String(n) === raw && n >= 1 && n <= 200) ? n : null;
+    }
+
+    async function refreshPreview() {
+        const box = document.getElementById('fPreview');
+        const kind = formKind(), key = formKey(), qty = formQty();
+        const r = key ? stockRow(kind, key) : null;
+        const hint = document.getElementById('fQtyHint');
+        if (key) {
+            const mk = makingQty(kind, key);
+            const have = r ? r.quantity : 0, target = r ? r.target : 0;
+            hint.textContent = 'ชุด · มี ' + have + ' · กำลังทำ ' + mk + ' · เป้า ' + target
+                + (target > have + mk ? ' → ขาด ' + (target - have - mk) : '');
+        } else hint.textContent = 'ชุด';
+        if (!key || !qty) { box.innerHTML = ''; return; }
+        if (kind === 'door_pattern') {
+            box.innerHTML = '<div class="note-box">〰️ เส้นลายไม่มีในสูตรวัสดุ (BOM) — ระบบนับจำนวนอย่างเดียว ไม่ตัดวัสดุ</div>';
+            return;
+        }
+        const seq = ++previewSeq;
+        box.innerHTML = '<div class="meta" style="margin-top:8px;">กำลังคิดวัสดุ...</div>';
+        const { data, error } = await db.rpc('rpc_prebuilt_preview', { p_kind: kind, p_item_key: key, p_qty: qty });
+        if (seq !== previewSeq) return;
+        if (error) { box.innerHTML = '<div class="bad" style="margin-top:8px;">❌ ' + esc(error.message) + '</div>'; return; }
+        const rows = data || [];
+        const short = rows.filter(m => m.have < m.need);
+        box.innerHTML = '<table class="mat"><thead><tr><th>วัสดุที่จะตัด (' + rows.length + ' รายการ)</th><th>ช่อง</th><th class="n">ต่อชุด</th><th class="n">ใช้</th><th class="n">มี</th></tr></thead><tbody>'
+            + rows.map(m => '<tr class="' + (m.have < m.need ? 'short' : '') + '"><td>' + esc(m.product_name) + '<div class="meta">' + esc(m.component_product_code) + '</div></td>'
+                + '<td>' + esc(m.storage_location || '-') + '</td><td class="n">' + m.per_unit + '</td><td class="n">' + m.need + '</td><td class="n">' + m.have + '</td></tr>').join('')
+            + '</tbody></table>'
+            + (short.length ? '<div class="bad" style="margin-top:6px;">⚠️ วัสดุไม่พอ ' + short.length + ' รายการ — ลดจำนวนหรือรอของเข้าก่อน</div>' : '');
+    }
+
+    function openForm(kind, key, qty) {
+        const f = document.getElementById('form');
+        f.style.display = 'block';
+        if (kind) {
+            document.querySelector('input[name=kind][value="' + kind + '"]').checked = true;
+            const base = baseOf(kind, key || '');
+            fillBaseSelect(base);
+            if (kind === 'door_pattern' && key) fillPatSelect(String(key).split('-')[1]);
+        }
+        if (qty) document.getElementById('fQty').value = Math.min(Math.max(qty, 1), 200);
+        refreshPreview();
+        f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function closeForm() {
+        document.getElementById('form').style.display = 'none';
+        document.getElementById('fDone').checked = false;
+        document.getElementById('fNote').value = '';
+        document.getElementById('fQty').value = '1';
+    }
+
+    async function saveJob(btn) {
+        const kind = formKind(), key = formKey(), qty = formQty();
+        const done = document.getElementById('fDone').checked;
+        const note = document.getElementById('fNote').value.trim();
+        if (!key) { toast('กรุณาเลือกรุ่น' + (kind === 'door_pattern' ? ' และลาย' : '')); return; }
+        if (!qty) { toast('จำนวนต้องเป็นเลข 1–200'); return; }
+        const msg = (done ? 'ลงของที่ประกอบเสร็จแล้ว' : 'สร้างงานประกอบรอ') + '\n\n'
+            + itemLabel(kind, key) + ' × ' + qty + ' ชุด\n' + baseLabel(baseOf(kind, key)) + ' (' + key + ')\n\n'
+            + (kind === 'door_pattern' ? 'เส้นลาย: ไม่ตัดวัสดุ นับจำนวนอย่างเดียว'
+               : done ? 'ระบบจะตัดวัสดุแบบ "จ่ายแล้ว" และเพิ่มเข้าสต็อกประกอบรอทันที'
+                      : 'ระบบจะตัดวัสดุทันที → ขึ้นหน้าจัดเตรียมวัสดุให้ฝ่ายสต๊อกจ่าย\nประกอบเสร็จแล้วกด ✅ เสร็จ เพื่อเข้าสต็อก');
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        const { data, error } = await db.rpc('rpc_prebuilt_create_job', {
+            p_kind: kind, p_item_key: key, p_qty: qty, p_already_done: done, p_note: note || null });
+        btn.disabled = false;
+        if (error) { toast('❌ ' + error.message, 7000); return; }
+        toast(done ? '✅ ' + data.job_no + ' เข้าสต็อกประกอบรอแล้ว ' + qty + ' ชุด'
+                   : '✅ สร้างงาน ' + data.job_no + ' แล้ว' + (data.materials ? ' — วัสดุขึ้นหน้าจัดเตรียมวัสดุแล้ว' : ''), 5000);
+        closeForm();
+        loadAll(); loadLog();
+    }
+
+    async function finishJob(id) {
+        const j = jobs.find(x => x.id === id);
+        if (!j) return;
+        const r = stockRow(j.kind, j.item_key);
+        const loc = prompt(j.job_no + ' ประกอบเสร็จ ' + itemLabel(j.kind, j.item_key) + ' × ' + j.qty + '\n'
+            + (waitingJobIds.has(j.id) ? '⚠️ ฝ่ายสต๊อกยังไม่กดจ่ายวัสดุงานนี้\n' : '')
+            + '\nเก็บไว้ช่องไหน? (ไม่บังคับ' + (r && r.storage_location ? ' · ตอนนี้ ' + r.storage_location : '') + ')', '');
+        if (loc === null) return;
+        const { error } = await db.rpc('rpc_prebuilt_finish_job', { p_job_id: id, p_location: normalizeLoc(loc) || null });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ' + j.job_no + ' เข้าสต็อกประกอบรอแล้ว');
+        loadAll(); loadLog();
+    }
+
+    async function cancelJob(id) {
+        const j = jobs.find(x => x.id === id);
+        if (!j) return;
+        const reason = prompt('ยกเลิก ' + j.job_no + ' ' + itemLabel(j.kind, j.item_key) + ' × ' + j.qty
+            + '\nระบบจะคืนวัสดุทั้งหมดเข้าสต็อก และเอาออกจากหน้าจัดเตรียมวัสดุ\n\nเหตุผล:', '');
+        if (reason === null) return;
+        if (reason.trim().length < 3) { toast('กรุณาใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
+        const { data, error } = await db.rpc('rpc_prebuilt_cancel_job', { p_job_id: id, p_reason: reason.trim() });
+        if (error) { toast('❌ ' + error.message, 7000); return; }
+        toast('✅ ยกเลิก ' + j.job_no + ' แล้ว · คืนวัสดุ ' + data.returned_items + ' รายการ');
+        loadAll(); loadLog();
+    }
+
+    async function adjustDown(key, have) {
+        const [kind, item] = key.split('|');
+        const v = prompt('ปรับลด ' + itemLabel(kind, item) + ' ' + item + '\nตอนนี้มี ' + have + ' ชุด · ลดกี่ชุด?', '1');
+        if (v === null) return;
+        const n = parseInt(v, 10);
+        if (!Number.isInteger(n) || String(n) !== v.trim() || n < 1 || n > have) { toast('ใส่จำนวน 1 ถึง ' + have); return; }
+        const reason = prompt('เหตุผลที่ลด ' + n + ' ชุด (เช่น ของเสีย / นับแล้วไม่ตรง):', '');
+        if (reason === null) return;
+        if (reason.trim().length < 3) { toast('กรุณาใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
+        const { error } = await db.rpc('rpc_prebuilt_adjust', { p_kind: kind, p_item_key: item, p_delta: -n, p_reason: reason.trim(), p_location: null });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ลดแล้ว ' + n + ' ชุด');
+        loadAll(); loadLog();
+    }
+    async function moveLoc(key) {
+        const [kind, item] = key.split('|');
+        const v = prompt('ย้าย ' + itemLabel(kind, item) + ' ' + item + ' ไปช่องไหน (เช่น P02):', '');
+        if (v === null) return;
+        const loc = normalizeLoc(v);
+        if (!loc) { toast('กรุณาใส่ช่องเก็บ'); return; }
+        const { error } = await db.rpc('rpc_prebuilt_adjust', { p_kind: kind, p_item_key: item, p_delta: 0, p_reason: null, p_location: loc });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ย้ายไปช่อง ' + loc + ' แล้ว');
+        loadAll(); loadLog();
+    }
+    async function setTarget(key, cur) {
+        const [kind, item] = key.split('|');
+        const v = prompt('เป้า ' + itemLabel(kind, item) + ' ' + item + '\nอยากมีเก็บไว้กี่ชุด? (0 = ไม่ต้องเก็บ)', String(cur));
+        if (v === null) return;
+        const n = parseInt(v, 10);
+        if (!Number.isInteger(n) || String(n) !== v.trim() || n < 0 || n > 500) { toast('ใส่เลข 0 ถึง 500'); return; }
+        const { error } = await db.rpc('rpc_prebuilt_set_target', { p_kind: kind, p_item_key: item, p_target: n });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ตั้งเป้า ' + n + ' ชุดแล้ว');
+        loadAll();
+    }
+
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { document.getElementById('models').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        loadAll();
+        loadLog();
+        document.getElementById('showAll').addEventListener('change', renderModels);
+        document.getElementById('btnNew').addEventListener('click', () => {
+            const f = document.getElementById('form');
+            if (f.style.display === 'block') closeForm(); else openForm();
+        });
+        document.getElementById('btnCancelForm').addEventListener('click', closeForm);
+        document.getElementById('btnSave').addEventListener('click', e => saveJob(e.currentTarget));
+        document.getElementById('fKind').addEventListener('change', () => { fillBaseSelect(); refreshPreview(); });
+        document.getElementById('fBase').addEventListener('change', () => { fillPatSelect(); refreshPreview(); });
+        document.getElementById('fPat').addEventListener('change', refreshPreview);
+        let qt = null;
+        document.getElementById('fQty').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(refreshPreview, 350); });
+        document.querySelector('.shell').addEventListener('click', e => {
+            const b = e.target.closest('[data-act]');
+            if (!b) return;
+            const act = b.dataset.act;
+            if (act === 'finish') finishJob(b.dataset.id);
+            if (act === 'cancel') cancelJob(b.dataset.id);
+            if (act === 'new') { const [k, item] = b.dataset.key.split('|'); openForm(k, item, Number(b.dataset.qty) || 1); }
+            if (act === 'newpat') { e.preventDefault(); openForm('door_pattern', b.dataset.base + '-', 1); fillBaseSelect(b.dataset.base); refreshPreview(); }
+            if (act === 'minus') adjustDown(b.dataset.key, Number(b.dataset.have));
+            if (act === 'move') moveLoc(b.dataset.key);
+            if (act === 'target') setTarget(b.dataset.key, Number(b.dataset.target));
+        });
+    });
+</script>
+</body>
+</html>
