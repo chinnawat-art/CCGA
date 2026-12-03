@@ -643,6 +643,54 @@
         const nav = document.getElementById('permission-page-navigation');
         if (nav) nav.style.bottom = h && window.matchMedia('(max-width:640px)').matches ? (h + 70) + 'px' : '';
     }
+    // ───────── ด่านเส้นเต็มตอนสร้างใบ (03/12/2569) ─────────
+    // ใบใหม่ + ใบที่รอตัด (ยังไม่กดเริ่มตัด) ต้องใช้เส้นเต็มไม่เกินที่โรงงานมี — ไม่งั้นสร้างใบได้แต่กด ▶️ เริ่มตัดไม่ได้
+    // ล็อตเริ่มไม่พอ แต่ล็อตอื่นของเส้นเดียวกันพอ = ผ่าน (จำล็อตนั้นให้ใบใหม่ในเครื่องนี้)
+    // ยังไม่เริ่มใช้ยอดเส้นเต็มใน ERP / โหลดค่าเส้นหรือตัวจัดเส้นไม่ได้ = ไม่ตรวจ (แบบเดิม) · ด่านจริงอยู่ที่ฐานข้อมูลตอนกดเริ่มตัด
+    function barCheckNew(list) {
+        if (!barLive() || !window.AluCutPlan || !cut.ready) return { ok: true, skip: true, short: [], lots: {} };
+        const used = new Map(), usedBy = new Map();
+        orders.filter(o => o.status === 'open' && !o.cut_status).forEach(o => {
+            planOrder(o).groups.forEach(g => {
+                if (!g.res.ok || !(g.res.bars > 0)) return;
+                used.set(g.prof.code, (used.get(g.prof.code) || 0) + g.res.bars);
+                if (!usedBy.has(g.prof.code)) usedBy.set(g.prof.code, []);
+                usedBy.get(g.prof.code).push(o.order_no + ' ' + num(g.res.bars));
+            });
+        });
+        const free = code => barHave(code) - (used.get(code) || 0);
+        const tmpId = '__new__';
+        delete planLot[tmpId]; planCache.delete(tmpId);
+        const r = planOrder({ id: tmpId, alu_order_lines: list.map((x, i) => ({ line_no: i + 1, product_code: x.code, qty: x.qty, received_qty: 0 })) });
+        planCache.delete(tmpId);
+        const short = [], lots = {};
+        r.groups.forEach(g => {
+            const pcs = g.items.reduce((a, it) => a + it.l.qty, 0);
+            if (!g.res.ok) { short.push({ g, pcs, err: g.res.errors.join(' · ') }); return; }
+            if (g.res.bars <= free(g.prof.code)) return;
+            const dem = new Map();
+            g.items.forEach(it => dem.set(it.mm, (dem.get(it.mm) || 0) + it.l.qty));
+            const demand = [...dem].map(([len, qty]) => ({ len, qty }));
+            const alt = lotsOf(g.prof).find(x => {
+                if (x.code === g.prof.code) return false;
+                const R = window.AluCutPlan.plan({ barLen: Number(x.bar_mm), trim: PLAN_TRIM, kerf: PLAN_KERF, fill: false, demand, fillers: [] });
+                return R.ok && R.bars <= free(x.code);
+            });
+            if (alt) { lots[profFam(g.prof)] = alt.code; return; }
+            short.push({ g, pcs, need: g.res.bars, have: barHave(g.prof.code), used: used.get(g.prof.code) || 0, by: usedBy.get(g.prof.code) || [] });
+        });
+        return { ok: !short.length, skip: false, short, lots };
+    }
+    function barShortText(s) {
+        const g = s.g, head = g.prof.code + ' ' + g.prof.name + ' (' + g.parts.join(' · ') + ')';
+        if (s.err) return '• ' + head + ': จัดเส้นไม่ได้ — ' + s.err;
+        const left = Math.max(s.have - s.used, 0), miss = s.need - left;
+        const less = Math.min(s.pcs, Math.ceil(miss * s.pcs / s.need));
+        return '• ' + head + ': ใบนี้ใช้ ' + num(s.need) + ' เส้น · โรงงานมี ' + num(s.have)
+            + (s.used ? ' · ใบที่รอตัดจองไว้ ' + num(s.used) + ' (' + s.by.join(', ') + ')' : '')
+            + ' → เหลือให้ใบนี้ ' + num(left) + ' · ขาด ' + num(miss) + ' เส้น'
+            + (left > 0 ? ' (ลดชิ้นของเส้นนี้ลงประมาณ ' + num(less) + ' ท่อน)' : ' (เอาชิ้นของเส้นนี้ออกก่อน)');
+    }
     async function createOrder() {
         if (busy) return;
         if (!canOrder) { toast('ต้องมีสิทธิ์ "🪚 สั่งตัดอลูมิเนียม" (ให้ CEO เปิดในหน้าจัดการสมาชิก)', 5000); return; }
@@ -650,9 +698,32 @@
         if (!list.length) { toast('ยังไม่ได้เลือกรายการ หรือยังไม่ได้ใส่จำนวน'); return; }
         if (list.length > 400) { toast('ใบหนึ่งได้ไม่เกิน 400 รายการ'); return; }
         const pcs = list.reduce((a, x) => a + x.qty, 0);
-        if (!confirm('สร้างใบสั่งตัด ' + num(list.length) + ' รายการ รวม ' + num(pcs) + ' ท่อน ?\n\nยอดสต็อกยังไม่เปลี่ยน — เพิ่มเมื่อของมาถึงแล้วกด "📥 รับของ"')) return;
-        busy = true; updateBar();
         const btn = document.getElementById('btnCreate');
+        // เช็คเส้นเต็ม: โหลดยอดเส้น + ใบอื่นล่าสุดก่อน (คนอื่นอาจเพิ่งสร้างใบ/เริ่มตัด)
+        busy = true; updateBar();
+        btn.textContent = '⏳ กำลังเช็คเส้นเต็ม...';
+        let chk;
+        try {
+            await Promise.all([loadOrders(), loadBars()]);
+            await new Promise(r => setTimeout(r, 30));   // ให้เห็นว่ากำลังคิด
+            chk = barCheckNew(list);
+        } catch (e) {
+            toast('❌ เช็คเส้นเต็มไม่ได้: ' + errText(e) + '\nลองกดใหม่อีกครั้ง', 6000);
+            return;
+        } finally {
+            busy = false; btn.textContent = '🧾 สร้างใบสั่งตัด'; updateBar();
+        }
+        if (!chk.ok) {
+            const msg = '❌ เส้นเต็มที่โรงงานไม่พอ ' + num(chk.short.length) + ' รหัส — ยังไม่ได้สร้างใบ\n\n' + chk.short.map(barShortText).join('\n')
+                + '\n\nลดจำนวนท่อนแล้วกดสร้างใหม่ · หรือรับเส้นเต็มเข้าที่แท็บ 🧱 ก่อน (ถ้านับแล้วมีจริง)';
+            alert(msg);
+            return;
+        }
+        const lotNote = Object.values(chk.lots).map(code => { const p = profByCode(code); return '• ' + code + (p ? ' ' + p.name : ''); });
+        if (!confirm('สร้างใบสั่งตัด ' + num(list.length) + ' รายการ รวม ' + num(pcs) + ' ท่อน ?\n\nยอดสต็อกยังไม่เปลี่ยน — เพิ่มเมื่อของมาถึงแล้วกด "📥 รับของ"'
+            + (chk.skip ? '' : '\n🧱 เส้นเต็มที่โรงงานพอ (รวมใบที่รอตัดแล้ว)')
+            + (lotNote.length ? '\n\nล็อตเริ่มไม่พอ ใช้ล็อตอื่นของเส้นเดียวกันแทน (ตอนจัดเส้นเลือกให้แล้ว):\n' + lotNote.join('\n') : ''))) return;
+        busy = true; updateBar();
         btn.textContent = '⏳ กำลังสร้าง...';
         if (!createKey) createKey = newKey();
         try {
@@ -666,6 +737,10 @@
             pick.clear();
             document.getElementById('barNote').value = '';
             newOrderId = Number(data.id);
+            if (Object.keys(chk.lots).length) {   // ล็อตที่ด่านเส้นเต็มเลือกให้ → จัดเส้นใบนี้ใช้ล็อตนั้น (จำในเครื่องนี้)
+                planLot[newOrderId] = Object.assign({}, chk.lots);
+                try { localStorage.setItem('ccga_alu_plan_lot', JSON.stringify(planLot)); } catch (x) {}
+            }
             toast('✅ สร้างใบ ' + data.order_no + ' แล้ว (' + num(data.items) + ' รายการ ' + num(data.pieces) + ' ท่อน)\nคัดลอกรายการ/พิมพ์ใบ ส่งโรงงานได้เลย', 5000);
             await Promise.all([loadStats(), loadOrders()]);
             compute(); renderNeed();
