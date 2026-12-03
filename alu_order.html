@@ -181,10 +181,10 @@
 <body>
     <div class="shell">
         <a href="stock_management.html" class="back">← กลับหน้าจัดการสต็อก</a>
-        <h1>🪚 สั่งตัดอลูมิเนียม (บานเลื่อน)</h1>
-        <p class="sub" id="sub">ประตูบานเลื่อน (SLD) และหน้าต่างบานเลื่อน (SLWD) ที่สั่งโรงงานรับตัด · ระบบดูว่าท่อนไหนใกล้หมด แล้วคิดให้ว่าควรสั่งกี่ท่อน
+        <h1>🪚 สั่งตัดอลูมิเนียม <span id="hKind">(บานเลื่อน)</span></h1>
+        <p class="sub" id="sub">ประตูบานเลื่อน (SLD) และหน้าต่างบานเลื่อน (SLWD)<span id="subUnion" style="display:none;"> + ชุดยูเนี่ยน (บานกระทุ้ง/บานเปิด)</span> ที่สั่งโรงงานรับตัด · ระบบดูว่าท่อนไหนใกล้หมด แล้วคิดให้ว่าควรสั่งกี่ท่อน
             จากยอดในสต็อก + ที่สั่งไปแล้วรอของ + ออเดอร์ที่ขายจริง<br>
-            ยอดสต็อกเพิ่มเมื่อกด <b>📥 รับของ</b> ในใบสั่งตัดเท่านั้น (ชุดยูเนี่ยนตัดเองในแอป AluCut ไม่อยู่ในหน้านี้)</p>
+            ยอดสต็อกเพิ่มเมื่อกด <b>📥 รับของ</b> ในใบสั่งตัดเท่านั้น<span id="subNoUnion"> (ชุดยูเนี่ยนตัดเองในแอป AluCut ไม่อยู่ในหน้านี้)</span></p>
 
         <div id="user-display-area"></div>
 
@@ -228,9 +228,10 @@
                         <option value="all">ทุกรายการ (เพิ่มเองได้)</option>
                     </select>
                     <select id="fModel">
-                        <option value="">ประตู + หน้าต่าง</option>
+                        <option value="">ทุกรุ่น</option>
                         <option value="SLD">🚪 ประตู (SLD)</option>
                         <option value="SLWD">🪟 หน้าต่าง (SLWD)</option>
+                        <option value="UNION" hidden>🔲 ยูเนี่ยน (บานกระทุ้ง/บานเปิด)</option>
                     </select>
                     <select id="fColor"><option value="">ทุกสี</option></select>
                     <select id="fSort">
@@ -277,12 +278,13 @@
 
         <!-- ───────── แท็บเส้นโรงงาน (ใช้จัดเส้น) ───────── -->
         <div id="tabLines" style="display:none;">
+            <div class="card" id="unionCard" style="display:none;"></div>
             <div class="card">
                 <h2>🧩 ชิ้นใน ERP ตัดจากเส้นไหน</h2>
                 <div class="meta">ใช้ตอนกด <b>🧮 จัดเส้น</b> ในใบสั่งตัด · ชิ้นที่ใช้เส้นเดียวกันจะถูกจัดรวมกัน (เช่น ขวางบนประตู + หน้าต่าง)
                     <br>⚠️ = ระบบเดาจากชื่อ ยังไม่มีคนยืนยัน · ตรวจแล้วกด <b>💾 บันทึก</b> ด้านล่าง = ยืนยันทุกแถว</div>
                 <div class="toolbar" style="margin-top:8px;">
-                    <select id="lModel"><option value="">ประตู + หน้าต่าง</option><option value="SLD">🚪 ประตู (SLD)</option><option value="SLWD">🪟 หน้าต่าง (SLWD)</option></select>
+                    <select id="lModel"><option value="">ทุกรุ่น</option><option value="SLD">🚪 ประตู (SLD)</option><option value="SLWD">🪟 หน้าต่าง (SLWD)</option><option value="UNION">🔲 ยูเนี่ยน</option></select>
                     <select id="lState"><option value="">ทุกแถว</option><option value="guess">⚠️ ยังไม่ยืนยัน</option><option value="none">❓ ยังไม่รู้ว่าตัดจากเส้นไหน</option></select>
                 </div>
                 <div class="tbl lt" id="mapList"><div class="empty">กำลังโหลด...</div></div>
@@ -347,8 +349,13 @@
 
 <script>
     const SLIDE_RE = /^(SLD|SLWD)-([^-]+)-([^-]+)-([0-9]+(?:\.[0-9]+)?)$/;
-    const KIND = { SLD: 'ประตู', SLWD: 'หน้าต่าง' };
-    const KIND_ICON = { SLD: '🚪', SLWD: '🪟' };
+    // ยูเนี่ยน (บานกระทุ้ง/บานเปิด ANWD/CMWD): ALU-UNION-ชิ้น-ด้าน-สี-ยาว(ซม.) · union-alu-order-20261203.sql
+    //   ชื่อชิ้นต้องตรงกับตารางชิ้น→เส้นในฐาน (model 'UNION')
+    const UNION_RE = /^ALU-UNION-(?:(BOX|SASH|BEAD)-(SIDE|TOP)|(NET))-([BW])-([0-9]+(?:\.[0-9]+)?)$/;
+    const UNION_PART = { BOX: 'กล่องก้าน', SASH: 'กรอบบาน', BEAD: 'คิ้ว', SIDE: 'แนวตั้ง', TOP: 'แนวนอน', NET: 'กรอบมุ้ง' };
+    const UNION_COLOR = { B: 'ดำ', W: 'ขาว' };
+    const KIND = { SLD: 'ประตู', SLWD: 'หน้าต่าง', UNION: 'ยูเนี่ยน' };
+    const KIND_ICON = { SLD: '🚪', SLWD: '🪟', UNION: '🔲' };
     const STATUS = {
         open:      ['🕒 รอของ', 'amb'],
         partial:   ['🚚 ได้ของบางส่วน', ''],
@@ -359,6 +366,7 @@
     let db = null, canOrder = false, canReceive = false;
     let stats = [], rows = [], byCode = {}, orders = [];
     let set = { hist_days: 90, alert_days: 21, target_days: 45 }, setBy = null, setAt = null;
+    let unionAt = null, unionBy = null;   // เริ่มสั่งตัดยูเนี่ยนในหน้านี้เมื่อไหร่ (ว่าง = ยังไม่เริ่ม → ยูเนี่ยนยังไม่โผล่)
     const pick = new Map();          // รหัส → { on, qty }
     let pickInit = false;            // เลือกที่ใกล้หมดให้อัตโนมัติครั้งแรกที่โหลด
     let createKey = null;            // กันกดสร้างใบซ้ำ (ใช้รหัสเดิมจนกว่าจะสร้างสำเร็จ)
@@ -406,13 +414,40 @@
     }
     function parse(code) {
         const m = SLIDE_RE.exec(code || '');
-        if (!m) return null;
-        return { model: m[1], kind: KIND[m[1]], part: m[2], color: m[3], len: Number(m[4]) };
+        if (m) return { model: m[1], kind: KIND[m[1]], part: m[2], color: m[3], len: Number(m[4]) };
+        const u = UNION_RE.exec(code || '');
+        if (!u) return null;
+        return { model: 'UNION', kind: KIND.UNION, part: u[3] ? UNION_PART.NET : UNION_PART[u[1]] + ' ' + UNION_PART[u[2]],
+                 color: UNION_COLOR[u[4]], len: Number(u[5]) };
     }
     function lenText(n) { return String(Math.round(Number(n) * 100) / 100); }
     // ความยาวเป็น มม. แบบที่โรงงานใช้: ตัดทศนิยมทิ้ง (41.475 ซม. → 414 มม.) ตามใบ CO-189
     function mmOf(n) { return Math.floor(Number(n) * 10 + 1e-6); }
-    function sizeText(p) { return p.color + ' ' + mmOf(p.len) + ' มม. (' + lenText(p.len) + ' ซม.)'; }
+    // ยูเนี่ยน: ขนาดตั้งเลื่อยไม่เท่าขนาดป้าย — กรอบบาน +10 (ตัด 45°) · กล่องก้านนอน −50 (ป้ายคือความกว้างบาน)
+    //   ค่าอยู่ในตารางชิ้น→เส้น (adj_mm / angle) · ยังโหลดค่าเส้นไม่ได้ = ไม่รู้ขนาดตั้งเลื่อย (null) ห้ามเดา
+    function unionMap(p) { return p && p.model === 'UNION' && cut.ready ? mapRow(p.model, p.part, p.color) : null; }
+    function cutMm(p) {
+        if (!p || !(p.len > 0)) return null;
+        if (p.model !== 'UNION') return mmOf(p.len);
+        const m = unionMap(p);
+        return m ? mmOf(p.len) + (Number(m.adj_mm) || 0) : null;
+    }
+    function angleOf(p) { const m = unionMap(p); return m ? Number(m.angle) || 90 : 90; }
+    // หมายเหตุให้ช่าง เช่น " (ตัด 45° · ตั้งเลื่อย = ป้าย +10 มม.)" · บานเลื่อนไม่มี
+    function partNote(p) {
+        const m = unionMap(p);
+        if (!m) return '';
+        const a = Number(m.adj_mm) || 0, t = [];
+        if (Number(m.angle) === 45) t.push('ตัด 45°');
+        if (a) t.push('ตั้งเลื่อย = ป้าย ' + (a > 0 ? '+' : '−') + Math.abs(a) + ' มม.');
+        return t.length ? ' (' + t.join(' · ') + ')' : '';
+    }
+    function sizeText(p) {
+        if (p.model !== 'UNION') return p.color + ' ' + mmOf(p.len) + ' มม. (' + lenText(p.len) + ' ซม.)';
+        const c = cutMm(p);
+        return p.color + ' ' + (c !== null ? c : '?') + ' มม.' + (angleOf(p) === 45 ? ' ตัด 45°' : '') + ' (ป้าย ' + lenText(p.len) + ' ซม.)';
+    }
+    function unionLive() { return !!unionAt; }
     // ชื่อสั้น: "หน้าต่าง เสาตาย ขาว 55.5 ซม."
     function label(code) {
         const p = parse(code);
@@ -422,6 +457,7 @@
         const m = String((e && (e.message || e.details)) || e || '');
         if (/alu_bar|bar_qty|bar_min/i.test(m) && /schema cache|Could not find|does not exist/i.test(m)) return 'ฐานข้อมูลยังไม่ได้ติดตั้งส่วนเส้นเต็ม (alu-bars-step1.sql)';
         if (/alu_cutrun|cut_status|cut_plan/i.test(m) && /schema cache|Could not find|does not exist/i.test(m)) return 'ฐานข้อมูลยังไม่ได้ติดตั้งส่วนงานตัด (alu-cut-run.sql)';
+        if (/rpc_alu_union|union_live/i.test(m) && /schema cache|Could not find|does not exist/i.test(m)) return 'ฐานข้อมูลยังไม่ได้ติดตั้งส่วนยูเนี่ยน (union-alu-order-20261203.sql)';
         if (/rpc_alu_cut|alu_cut_/i.test(m)) return 'ฐานข้อมูลยังไม่ได้ติดตั้งส่วนจัดเส้น (alu-order-step2.sql)';
         if (/rpc_alu|alu_order|schema cache|Could not find/i.test(m)) return 'ฐานข้อมูลยังไม่ได้ติดตั้งระบบสั่งตัดอลูมิเนียม (alu-order-step1.sql)';
         if (/Failed to fetch|NetworkError|timeout|aborted/i.test(m)) return 'เน็ตหลุดหรือช้า — ลองใหม่อีกครั้ง (กดซ้ำได้ ระบบไม่บันทึกซ้ำ)';
@@ -444,6 +480,7 @@
         if (error) throw error;
         set = { hist_days: Number(data.hist_days) || 90, alert_days: Number(data.alert_days) || 21, target_days: Number(data.target_days) || 45 };
         setBy = data.updated_by || null; setAt = data.updated_at || null;
+        unionAt = data.union_live_at || null; unionBy = data.union_live_by || null;   // ยังไม่รัน union SQL = ไม่มีช่องนี้ = ยังไม่เริ่ม
     }
     async function loadStats() {
         stats = await fetchAll(() => db.rpc('rpc_alu_order_stats', { p_days: null }).order('product_code'));
@@ -595,7 +632,7 @@
     function renderNeed() {
         const box = document.getElementById('needList');
         const list = shownRows(), mode = document.getElementById('fSort').value;
-        if (!rows.length) { box.innerHTML = '<div class="empty">ไม่พบอลูมิเนียมบานเลื่อนในสต็อก</div>'; updateBar(); return; }
+        if (!rows.length) { box.innerHTML = '<div class="empty">ไม่พบอลูมิเนียม' + (unionLive() ? 'บานเลื่อน / ยูเนี่ยน' : 'บานเลื่อน') + 'ในสต็อก</div>'; updateBar(); return; }
         if (!list.length) {
             box.innerHTML = '<div class="empty">' + (document.getElementById('fShow').value === 'need'
                 ? '✅ ไม่มีรายการใกล้หมดหรือควรเติม — ทุกท่อนพอใช้เกิน ' + set.target_days + ' วัน<br><span class="meta">เลือก "ทุกรายการ" ถ้าอยากสั่งเพิ่มเอง</span>'
@@ -929,7 +966,7 @@
         const ci = card.querySelector('[data-xcode]'), qi = card.querySelector('[data-xqty]');
         const t = String(ci.value || '').trim(), q = Number(String(qi.value).trim());
         const r = byCode[t] || rows.find(x => label(x.code) === t);
-        if (!r) { toast('ไม่พบรหัสนี้ — เลือกจากรายการที่ขึ้นตอนพิมพ์ (อลูมิเนียมบานเลื่อนเท่านั้น)', 5000); ci.focus(); return; }
+        if (!r) { toast('ไม่พบรหัสนี้ — เลือกจากรายการที่ขึ้นตอนพิมพ์ (อลูมิเนียมบานเลื่อน' + (unionLive() ? ' / ยูเนี่ยน' : '') + 'เท่านั้น)', 5000); ci.focus(); return; }
         if (!Number.isInteger(q) || q < 1 || q > 100000) { toast('ใส่จำนวนที่ได้ (เลขเต็ม 1 ขึ้นไป)'); qi.focus(); return; }
         const had = card.querySelector('[data-rcode="' + CSS.escape(r.code) + '"]');
         if (had) had.value = (parseInt(had.value, 10) || 0) + q;
@@ -1029,7 +1066,10 @@
         groupedLines(o).forEach(g => {
             const its = g.items.filter(l => l.qty > 0);   // รายการ "ได้เพิ่ม" ไม่ใช่ของที่สั่ง
             if (!its.length) return;
-            if (g.p.model !== model) { model = g.p.model; out.push(''); out.push('[' + (g.p.kind || '-') + (model ? ' ' + model : '') + ']'); }
+            if (g.p.model !== model) {
+                model = g.p.model; out.push(''); out.push('[' + (g.p.kind || '-') + (model ? ' ' + model : '') + ']');
+                if (model === 'UNION') out.push('(มม. = ขนาดตั้งเลื่อย · ป้าย = ขนาดในระบบ)');
+            }
             its.forEach(l => out.push('• ' + g.p.part + ' ' + (l.p.color ? sizeText(l.p) : l.product_name) + ' × ' + num(l.qty) + ' ท่อน'));
         });
         out.push(''); out.push('รวม ' + num(s.n) + ' รายการ ' + num(s.tot) + ' ท่อน');
@@ -1049,12 +1089,13 @@
         let i = 0;
         document.getElementById('printArea').innerHTML = '<h1>ใบสั่งตัดอลูมิเนียม ' + esc(o.order_no) + '</h1>'
             + '<div class="pm">CG Alu Tech · วันที่สั่ง ' + fmtDate(o.created_at) + (o.factory_ref ? ' · เลขใบโรงงาน ' + esc(o.factory_ref) : '')
-            + (o.note ? '<br>หมายเหตุ: ' + esc(o.note) : '') + '<br>รวม ' + num(s.n) + ' รายการ · ' + num(s.tot) + ' ท่อน (มม. = ตัดทศนิยมทิ้ง)</div>'
+            + (o.note ? '<br>หมายเหตุ: ' + esc(o.note) : '') + '<br>รวม ' + num(s.n) + ' รายการ · ' + num(s.tot) + ' ท่อน (มม. = ตัดทศนิยมทิ้ง'
+            + (linesOf(o).some(l => /^ALU-UNION-/.test(l.product_code)) ? ' · ยูเนี่ยน: มม. = ขนาดตั้งเลื่อย ซม. = ขนาดป้าย' : '') + ')</div>'
             + '<table><tr><th class="n">#</th><th>สี</th><th class="n">ยาว (มม.)</th><th class="n">ซม.</th><th class="n">จำนวน (ท่อน)</th><th>รหัส</th><th>✓ ได้รับ</th></tr>'
             + groupedLines(o).map(g => {
                 const its = g.items.filter(l => l.qty > 0);
-                return its.length ? '<tr class="gh"><td colspan="7">' + esc((g.p.kind ? g.p.kind + ' (' + g.p.model + ') · ' : '') + g.p.part) + '</td></tr>'
-                    + its.map(l => '<tr><td class="n">' + (++i) + '</td><td>' + esc(l.p.color || '-') + '</td><td class="n"><b>' + (l.p.len ? mmOf(l.p.len) : '-') + '</b></td>'
+                return its.length ? '<tr class="gh"><td colspan="7">' + esc((g.p.kind ? g.p.kind + ' (' + g.p.model + ') · ' : '') + g.p.part + partNote(g.p)) + '</td></tr>'
+                    + its.map(l => '<tr><td class="n">' + (++i) + '</td><td>' + esc(l.p.color || '-') + '</td><td class="n"><b>' + (l.p.len ? (cutMm(l.p) ?? '?') : '-') + '</b></td>'
                         + '<td class="n">' + (l.p.len ? lenText(l.p.len) : '-') + '</td>'
                         + '<td class="n"><b>' + num(l.qty) + '</b></td><td>' + esc(l.product_code) + '</td><td></td></tr>').join('') : '';
             }).join('')
@@ -1066,7 +1107,7 @@
         const rowsOut = [['ลำดับ', 'รหัส', 'ประเภท', 'ชิ้น', 'สี', 'ยาว (มม.)', 'ยาว (ซม.)', 'สั่ง (ท่อน)', 'ได้แล้ว', 'ค้าง', 'ได้เกิน'].map(q).join(',')];
         let i = 0;
         groupedLines(o).forEach(g => g.items.forEach(l => {
-            rowsOut.push([++i, l.product_code, g.p.kind, g.p.part, l.p.color, l.p.len ? mmOf(l.p.len) : '', l.p.len || '', l.qty, l.received_qty,
+            rowsOut.push([++i, l.product_code, g.p.kind, g.p.part + partNote(g.p), l.p.color, l.p.len ? (cutMm(l.p) ?? '') : '', l.p.len || '', l.qty, l.received_qty,
                 Math.max(l.qty - l.received_qty, 0), Math.max(l.received_qty - l.qty, 0)].map(q).join(','));
         }));
         const blob = new Blob(['﻿' + rowsOut.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -1131,7 +1172,7 @@
             if (!mp || !(mp.code === prof.code || (fam && profFam(mp) === fam))) return;
             const tr = transit.get(r.code) || 0;
             const k2 = Math.max(0, c2 - tr), k1 = Math.max(0, c1 - tr), max = Math.max(0, c0 - tr);
-            if (max > 0) out.push({ code: r.code, mm: mmOf(r.len), max, t: [max - k1, k1 - k2, k2], days: r.days, confirmed: !!m.confirmed });
+            if (max > 0) out.push({ code: r.code, mm: cutMm(r), max, t: [max - k1, k1 - k2, k2], days: r.days, confirmed: !!m.confirmed });
         });
         return out.sort((a, b) => a.days - b.days || natCmp(a.code, b.code));
     }
@@ -1158,8 +1199,8 @@
             let g = groups.get(prof.code);
             if (!g) { g = { prof, items: [], guess: false, parts: [], mapped: new Set() }; groups.set(prof.code, g); }
             g.mapped.add(mapped);
-            g.items.push({ l, p, mm: mmOf(p.len) });
-            const pn = (KIND[p.model] || p.model) + ' ' + p.part;
+            g.items.push({ l, p, mm: cutMm(p) });
+            const pn = (KIND[p.model] || p.model) + ' ' + p.part + partNote(p);   // ยูเนี่ยนมีหมายเหตุมุม/ตั้งเลื่อย (จำไว้ในแบบตัดตอนเริ่มตัดด้วย)
             if (!g.parts.includes(pn)) g.parts.push(pn);
             if (!m.confirmed) g.guess = true;
         });
@@ -1432,6 +1473,71 @@
         await reloadCut();
     }
 
+    // ───────── ยูเนี่ยน: เริ่มสั่งตัดในหน้านี้ (union-alu-order-20261203.sql) ─────────
+    // ก่อนกดเริ่ม ฐานข้อมูลไม่ส่งยูเนี่ยนมาในยอด/ไม่ให้สร้างใบ · เส้นยูเนี่ยนขึ้นในแท็บ 🧱 ตั้งแต่แรก ให้โมดูลาร่านับลงยอดก่อน
+    function unionProfs() {
+        const codes = new Set(cut.map.filter(m => m.model === 'UNION' && m.profile_code).map(m => m.profile_code));
+        return cut.profiles.filter(p => codes.has(p.code)).sort((a, b) => natCmp(a.code, b.code));
+    }
+    function renderUnionHead() {
+        const live = unionLive(), fm = document.getElementById('fModel');
+        document.getElementById('hKind').textContent = live ? '(บานเลื่อน + ยูเนี่ยน)' : '(บานเลื่อน)';
+        document.getElementById('subUnion').style.display = live ? '' : 'none';
+        document.getElementById('subNoUnion').style.display = live ? 'none' : '';
+        const o = fm.querySelector('option[value="UNION"]');
+        if (o) o.hidden = !live;
+        if (!live && fm.value === 'UNION') fm.value = '';
+    }
+    function renderUnionCard() {
+        renderUnionHead();
+        const box = document.getElementById('unionCard');
+        if (!cut.ready || !cut.map.some(m => m.model === 'UNION')) { box.style.display = 'none'; return; }   // ยังไม่รัน union SQL
+        box.style.display = '';
+        const ps = unionProfs(), zero = ps.filter(p => !(barHave(p.code) > 0)), tot = ps.reduce((a, p) => a + barHave(p.code), 0);
+        const barTxt = 'เส้นเต็มยูเนี่ยนที่โรงงาน ' + num(tot) + ' เส้น' + (zero.length ? ' · ยังเป็น 0: ' + zero.map(p => p.code).join(', ') : '');
+        if (unionLive()) {
+            box.innerHTML = '<span class="pill grn">✅ สั่งตัดยูเนี่ยนในหน้านี้แล้ว</span> <span class="meta">ตั้งแต่ ' + esc(fmtDate(unionAt, true)) + ' · ' + esc(byName(unionBy)) + '</span>'
+                + '<div class="meta" style="margin-top:4px;">🔲 ' + esc(barTxt) + ' (ลงยอดที่แท็บ 🧱)</div>';
+            return;
+        }
+        box.innerHTML = '<h2>🔲 ยูเนี่ยน (บานกระทุ้ง/บานเปิด) — ย้ายมาสั่งโมดูลาร่าตัด</h2>'
+            + '<div class="meta">ตอนนี้ยูเนี่ยนยังตัดในแอปตัดอลู · ตั้งเส้น/ชิ้นไว้ให้แล้ว (ตารางด้านล่าง เลือก "🔲 ยูเนี่ยน")'
+            + ' — กดเริ่มแล้วยูเนี่ยนขึ้นในแท็บ 💡 ต้องสั่ง + ป้ายเตือนใกล้หมด · สร้างใบ / จัดเส้น / รับของ เหมือนบานเลื่อน'
+            + '<br>ขนาดในใบตัดเป็น <b>ขนาดตั้งเลื่อย</b>: กรอบบาน = ป้าย +10 มม. (ตัด 45°) · กล่องก้านแนวนอน = ป้าย −50 มม. · กรอบมุ้งตัด 45° · ที่เหลือ = ขนาดป้าย</div>'
+            + '<div class="meta" style="margin-top:8px;"><b>ก่อนกดเริ่ม</b>'
+            + '<br>' + (zero.length ? '⬜' : '✅') + ' 1. โมดูลาร่านับเส้นเต็มยูเนี่ยน ลงที่แท็บ 🧱 (' + esc(barTxt) + ')'
+            + '<br>⬜ 2. งานตัดยูเนี่ยนที่ค้างในแอปตัดอลูเสร็จหมดแล้ว (กันตัดซ้ำสองที่)'
+            + '<br>⬜ 3. นับสต็อกยูเนี่ยนใน ERP ใหม่แล้ว (ระบบใช้ยอดนี้คิดว่าต้องสั่งเท่าไหร่)</div>'
+            + '<div class="toolbar" style="margin:10px 0 0;">'
+            + '<label class="meta" style="display:flex;gap:6px;align-items:center;">👤 ชื่อคนกด <input id="uName" maxlength="60" placeholder="ชื่อคนทำ" style="width:130px;" value="' + esc(document.getElementById('bName').value) + '"></label>'
+            + '<button type="button" class="btn btn-main" id="btnUnionLive"' + (canOrder && barLive() && !busy ? '' : ' disabled') + '>▶️ เริ่มสั่งตัดยูเนี่ยนในหน้านี้</button>'
+            + '<span class="meta">' + (!canOrder ? '👁️ กดได้เฉพาะคนมีสิทธิ์ "🪚 สั่งตัดอลูมิเนียม"' : !barLive() ? 'ต้องเริ่มใช้ยอดเส้นเต็มใน ERP ก่อน (แท็บ 🧱)' : '') + '</span></div>';
+    }
+    async function unionGoLive(btn) {
+        if (busy || !canOrder || unionLive()) return;
+        const name = barNameVal('uName');
+        if (!name) return;
+        const ps = unionProfs(), zero = ps.filter(p => !(barHave(p.code) > 0));
+        if (!confirm('▶️ เริ่มสั่งตัดยูเนี่ยนในหน้านี้ (คนกด: ' + name + ')\n'
+            + '• อลูมิเนียมยูเนี่ยนจะขึ้นในแท็บ 💡 ต้องสั่ง + ป้ายเตือนใกล้หมด · สร้างใบสั่งตัดให้โมดูลาร่าได้\n'
+            + '• เส้นเต็มยูเนี่ยนที่โรงงานตอนนี้ ' + num(ps.reduce((a, p) => a + barHave(p.code), 0)) + ' เส้น'
+            + (zero.length ? '\n⚠️ ยังเป็น 0: ' + zero.map(p => p.code).join(', ') + ' — สร้างใบที่ใช้เส้นเหล่านี้ไม่ได้จนกว่าจะลงยอด' : '')
+            + '\n• งานตัดยูเนี่ยนในแอปตัดอลูต้องเสร็จหมดแล้ว (กันตัดซ้ำ)'
+            + '\n• กดแล้วปิดเองจากหน้าเว็บไม่ได้\n\nยืนยัน?')) return;
+        busy = true; btn.disabled = true; btn.textContent = '⏳ กำลังบันทึก...';
+        try {
+            const { data, error } = await db.rpc('rpc_alu_union_go_live', { p_entered_by: name });
+            if (error) throw error;
+            toast(data.status === 'already' ? '✅ มีคนกดเริ่มสั่งตัดยูเนี่ยนไปแล้ว' : '✅ เริ่มสั่งตัดยูเนี่ยนแล้ว · ' + num(data.items) + ' รหัสขึ้นในแท็บ 💡 ต้องสั่ง', 6000);
+        } catch (e) {
+            toast('❌ ไม่สำเร็จ: ' + errText(e), 8000);
+            busy = false; btn.disabled = false; btn.textContent = '▶️ เริ่มสั่งตัดยูเนี่ยนในหน้านี้';
+            return;
+        }
+        busy = false;
+        await loadAll();
+    }
+
     // ───────── แท็บเส้นโรงงาน ─────────
     // ชิ้นทั้งหมดที่เจอ (จากสต็อก + ที่ตั้งไว้แล้ว)
     function erpParts() {
@@ -1442,7 +1548,8 @@
             m.get(k).n++;
         });
         cut.map.forEach(x => { const k = mapKey(x.model, x.part, x.color); if (!m.has(k)) m.set(k, { model: x.model, part: x.part, color: x.color, n: 0 }); });
-        return [...m.values()].sort((a, b) => b.model.localeCompare(a.model) || a.part.localeCompare(b.part, 'th') || a.color.localeCompare(b.color, 'th'));
+        return [...m.values()].sort((a, b) => ((a.model === 'UNION') - (b.model === 'UNION')) || b.model.localeCompare(a.model)
+            || a.part.localeCompare(b.part, 'th') || a.color.localeCompare(b.color, 'th'));
     }
     function editState() {
         if (!lineEdit) lineEdit = { prof: new Map(), map: new Map(), added: [] };
@@ -1472,7 +1579,7 @@
         document.getElementById('linesNote').textContent = !canOrder ? '👁️ แก้ต้องมีสิทธิ์ "🪚 สั่งตัดอลูมิเนียม"'
             : dirty ? '✏️ มีที่แก้ยังไม่บันทึก' : guess ? 'ตรวจแล้วกดบันทึก = ยืนยันทุกแถวที่แสดงอยู่' : '';
     }
-    function renderLines() { renderLinesPart(true); }
+    function renderLines() { renderUnionCard(); renderLinesPart(true); }
     // withProf=false วาดแค่ตารางชิ้น→เส้น (ตอนแก้ชื่อ/สี/รหัสเส้น) ตารางเส้นไม่ถูกวาดใหม่ ช่องที่กำลังจะพิมพ์ต่อจะได้ไม่หลุด
     function renderLinesPart(withProf) {
         const mapBox = document.getElementById('mapList'), profBox = document.getElementById('profList');
@@ -1491,8 +1598,9 @@
                 const chg = !!(lineEdit && lineEdit.map.has(k));
                 const opts = profs.slice().sort((a, b) => ((profVal(b, 'color') === x.color) - (profVal(a, 'color') === x.color)) || natCmp(a.code, b.code));
                 if (v && !opts.some(p => p.code === v)) opts.unshift({ code: v, name: '(ปิดใช้อยู่)' });
+                const note = partNote(x);
                 return '<tr' + (chg ? ' class="chg"' : '') + '><td>' + (KIND_ICON[x.model] || '') + ' ' + esc((KIND[x.model] || x.model) + ' ' + x.part + ' ' + x.color)
-                    + (x.n ? ' <span class="meta">(' + num(x.n) + ' ขนาด)</span>' : '') + '</td>'
+                    + (x.n ? ' <span class="meta">(' + num(x.n) + ' ขนาด)</span>' : '') + (note ? '<div class="meta">' + esc(note.trim()) + '</div>' : '') + '</td>'
                     + '<td><select data-map="' + esc(k) + '"' + dis + '><option value="">— ยังไม่รู้ —</option>'
                     + opts.map(p => { const c = profVal(p, 'color'); return '<option value="' + esc(p.code) + '"' + (p.code === v ? ' selected' : '') + '>' + esc(p.code + ' ' + (profVal(p, 'name') || ''))
                         + (c && c !== x.color ? ' (สีไม่ตรง)' : '') + '</option>'; }).join('') + '</select></td>'
@@ -1611,7 +1719,7 @@
         if (!v) { toast('กรุณาใส่ชื่อคนทำก่อน (ช่อง 👤 ชื่อคนทำ)', 4000); el.focus(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return ''; }
         if (v.length > 60) { toast('ชื่อยาวเกินไป (ไม่เกิน 60 ตัว)'); el.focus(); return ''; }
         try { localStorage.setItem('ccga_alu_bar_name', v); } catch (e) {}
-        ['bName', 'oName'].forEach(x => { const e2 = document.getElementById(x); if (e2 && e2 !== el) e2.value = v; });
+        ['bName', 'oName', 'uName'].forEach(x => { const e2 = document.getElementById(x); if (e2 && e2 !== el) e2.value = v; });
         return v;
     }
     function barButtons() {
@@ -1933,6 +2041,7 @@
         document.getElementById('btnReload').addEventListener('click', async () => { formOpen = null; await loadAll(); });
         document.getElementById('btnSetSave').addEventListener('click', e => saveSettings(e.currentTarget));
         document.getElementById('btnCreate').addEventListener('click', createOrder);
+        document.getElementById('unionCard').addEventListener('click', e => { const b = e.target.closest('#btnUnionLive'); if (b) unionGoLive(b); });
         document.getElementById('btnPickLow').addEventListener('click', () => {
             rows.forEach(r => { if (r.st === 'low' && r.sug > 0) { const pk = pick.get(r.code); pick.set(r.code, { on: true, qty: pk && pk.qty > 0 ? pk.qty : r.sug }); } });
             renderNeed();
