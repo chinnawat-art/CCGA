@@ -1797,7 +1797,7 @@
             <span class="zone-filter-label">📍 จุดเบิกวัสดุ:</span>
             <button type="button" class="zone-btn" data-zone="all" onclick="setZoneFilter('all')">ทั้งหมด</button>
             <button type="button" class="zone-btn" data-zone="1" onclick="setZoneFilter('1')">จุดที่ 1</button>
-            <button type="button" class="zone-btn" data-zone="2" onclick="setZoneFilter('2')">จุดที่ 2 · บานกระทุ้ง/บานเปิด</button>
+            <button type="button" class="zone-btn" data-zone="2" onclick="setZoneFilter('2')">จุดที่ 2 · บานกระทุ้ง/บานเปิด/ช่องแสง</button>
         </div>
 
         <div class="order-search-bar" id="orderSearchBar">
@@ -1926,12 +1926,13 @@
         const DEDUCT_PREFIX = 'ตัดสต็อกอัตโนมัติ (เริ่มผลิต)';
 
         // ─── จุดผลิต + สิทธิ์ SKU (ใช้ชุดเดียวกับหน้าผลิต) ────────────────────
-        // จุดที่ 2 = บานกระทุ้ง/บานเปิด (ANWD, CMWD) วัสดุเก็บอีกที่ · ที่เหลือ = จุดที่ 1
+        // จุดที่ 2 = บานกระทุ้ง/บานเปิด/ช่องแสงปิดตาย (ANWD, CMWD, FXWD) วัสดุเก็บอีกที่ · ที่เหลือ = จุดที่ 1
+        // FXWD เพิ่ม 03/12/2569 · สูตรใช้วัสดุชุดเดียวกับ ANWD → หน้าสต็อก/ตรวจนับไม่ต้องแก้ (วัสดุอยู่จุดที่ 2 อยู่แล้ว)
         // คนที่ติ๊กสิทธิ์ "🏷️ SKU" ไว้ เห็นเฉพาะงานกลุ่มนั้น · ไม่ติ๊กเลย/CEO เห็นทั้งหมด + มีปุ่มกรองจุด
         const PRODUCTION_SKUS = ['ANWD', 'CMD', 'CMWD', 'D', 'FDD', 'FDWD', 'FXWD', 'LVWD', 'SAWD', 'SLD', 'SLWD'];
         const PRODUCTION_SKU_PERMISSION_PREFIX = 'data_view_production_sku_';
-        const SITE2_SKUS = ['ANWD', 'CMWD'];
-        const ZONE_LABELS = { '1': 'จุดที่ 1', '2': 'จุดที่ 2 · บานกระทุ้ง/บานเปิด' };
+        const SITE2_SKUS = ['ANWD', 'CMWD', 'FXWD'];
+        const ZONE_LABELS = { '1': 'จุดที่ 1', '2': 'จุดที่ 2 · บานกระทุ้ง/บานเปิด/ช่องแสง' };
         let zoneFilter = 'all';
 
         function skuZone(sku) {
