@@ -1447,7 +1447,8 @@
     const shOpen = {};
     let shSet = null, shItems = null, shFound = [];
     const SH_CAT = { alu: 'อลูมิเนียม', part: 'อะไหล่', glass: 'กระจก', other: 'อื่นๆ' };
-    const shopLink = () => new URL('shop.html', location.href).href;
+    // 03/12/2569 ลิงก์ส่งลูกค้า = โดเมนบริษัท (repo cga-shop-link พาไป shop.html) · เครื่องทดสอบยังใช้ลิงก์ตรง
+    const shopLink = () => /\.github\.io$/i.test(location.hostname) ? 'https://shop.cgaalutech.com' : new URL('shop.html', location.href).href;
     function shUser(e) { return String(e || '').replace(/@stock\.local$/i, ''); }
     function shWhen(d) { return d ? thDate(d) + ' ' + thTime(d) : ''; }
     function shHot(o) { return o.status === 'pending' || (o.status === 'accepted' && o.pay_status === 'slip' && !o.sale); }
