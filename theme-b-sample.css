@@ -1,0 +1,87 @@
+/* ธีม B · Trade Desk — ตัวอย่างเฉพาะหน้า sales.html (ทดลอง ยังไม่ใช้จริง)
+   แก้เฉพาะหน้าตาบนจอ · ไม่แตะใบพิมพ์ · ไม่แตะ HTML/JS · สีสถานะ (เขียว/ส้ม/แดง) คงความหมายเดิม */
+@media screen {
+  :root {
+    --tb-navy: #1e3a8a; --tb-blue: #1d4ed8; --tb-blue-soft: #e8effd;
+    --tb-yellow: #facc15; --tb-yellow-line: #eab308; --tb-yellow-soft: #fffbeb; --tb-on-yellow: #1e3a8a;
+    --tb-page: #eef2f7; --tb-card: #ffffff; --tb-line: #d5dce8; --tb-input: #b9c3d4;
+    --tb-text: #0f172a; --tb-muted: #5b6b82; --tb-head-sub: #c7d4f0;
+    --tb-ok: #15803d; --tb-warn: #b45309;
+  }
+  html.dark-theme {
+    --tb-navy: #0b1736; --tb-blue: #2552c9; --tb-blue-soft: rgba(59,130,246,.16);
+    --tb-yellow-soft: rgba(250,204,21,.07);
+    --tb-page: #07101f; --tb-card: #0f1a30; --tb-line: #24324d; --tb-input: #3a4d70;
+    --tb-text: #e2e8f0; --tb-muted: #9fb0c8; --tb-head-sub: #9fb3dd;
+    --tb-ok: #4ade80; --tb-warn: #fbbf24;
+  }
+
+  /* ตัวแปรกลางของหน้า → ชุดสี B (ทุกส่วนที่ใช้ตัวแปรเปลี่ยนตามเอง) */
+  body {
+    --bg-body: var(--tb-page); --surface: var(--tb-card); --border-strong: var(--tb-line);
+    --text-main: var(--tb-text); --muted-strong: var(--tb-muted);
+    background: var(--tb-page); color: var(--tb-text);
+  }
+
+  /* หัวหน้า: ชื่อหน้า + คำอธิบาย + แท็บ ต่อกันเป็นแถบเดียว */
+  .back { color: var(--tb-blue); font-weight: 500; }
+  html.dark-theme .back { color: #93b4ff; }
+  h1 { margin: 10px 0 0; padding: 12px 16px 4px; background: var(--tb-navy); color: #fff; border-radius: 8px 8px 0 0; font-size: 1.2rem; }
+  .sub { margin: 0; padding: 0 16px 10px; background: var(--tb-navy); color: var(--tb-head-sub); font-size: .82rem; }
+  .tabs { background: var(--tb-blue); border: 0; border-radius: 0 0 8px 8px; padding: 6px 8px; gap: 4px; margin-bottom: 14px;
+          scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.45) transparent; }
+  .tab { flex: 0 0 auto; padding: 8px 16px; border-radius: 6px; color: #fff; }
+  .tab:hover:not(.active) { background: rgba(255,255,255,.14); }
+  .tab.active { background: var(--tb-yellow); color: var(--tb-on-yellow); box-shadow: inset 0 0 0 2px var(--tb-yellow-line); }
+
+  /* การ์ด / ช่องกรอก / ปุ่ม: เหลี่ยมขึ้น กระชับขึ้น */
+  .card { border: 1px solid var(--tb-line); border-radius: 8px; padding: 12px 14px; box-shadow: 0 1px 2px rgba(15,23,42,.06); }
+  .card h2 { color: var(--tb-navy); font-size: 1rem; }
+  html.dark-theme .card h2 { color: #c7d4f0; }
+  input, select, textarea { border: 1px solid var(--tb-input); border-radius: 6px; padding: 8px 10px; }
+  input:focus, select:focus, textarea:focus { border-color: var(--tb-blue); box-shadow: 0 0 0 3px rgba(29,78,216,.16); }
+  .btn { border-radius: 6px; }
+  .btn-main, .btn-blue { background: var(--tb-blue); }
+  .btn-line { background: var(--tb-card); color: var(--tb-navy); border: 1px solid var(--tb-input); }
+  html.dark-theme .btn-line { color: var(--tb-text); }
+  .pill.violet { background: var(--tb-blue-soft); color: var(--tb-blue); }
+  html.dark-theme .pill.violet { color: #93b4ff; }
+  .dd-list { border-radius: 6px; border-color: var(--tb-input); }
+  .dd-item:hover, .dd-item.hi, .res-item:hover { background: var(--tb-blue-soft); }
+  .sh-msg.info { background: var(--tb-blue-soft); }
+  .kpi { border-radius: 8px; }
+  .modal-box { border-radius: 10px; }
+
+  /* หน้าขาย: คอม = ซ้ายเลือกลูกค้า/สินค้า · ขวารายการขาย (มือถือเรียงลงตามเดิม — ใช้ผังเดิมของหน้า) */
+  /* หัวการ์ดรายการขาย = แถบน้ำเงินเข้ม */
+  #v-pos .grid2 > div:last-child > .card { padding-top: 0; overflow: hidden; }
+  #v-pos .grid2 > div:last-child > .card > .row:first-child { margin: 0 -14px; padding: 8px 14px; background: var(--tb-navy); }
+  #v-pos .grid2 > div:last-child > .card > .row:first-child h2 { color: #fff; }
+  #v-pos .grid2 > div:last-child > .card > .row:first-child .btn-line { background: transparent; color: #fff; border-color: rgba(255,255,255,.45); }
+  /* กระจกตัดตามขนาด = กล่องกรอบเหลือง */
+  #v-pos .card > div:has(#gColor) { border: 1.5px solid var(--tb-yellow-line) !important; border-radius: 8px; background: var(--tb-yellow-soft); padding: 10px 12px !important; }
+
+  /* รายการในตะกร้า: แถวต่อกันแบบตาราง มีเลขลำดับ */
+  #cart { counter-reset: ln; border: 1px solid var(--tb-line); border-radius: 6px; overflow: hidden; }
+  #cart:has(> .empty) { border: 0; }
+  .cart-line { counter-increment: ln; position: relative; margin: 0; border: 0; border-bottom: 1px solid var(--tb-line); border-radius: 0; padding: 9px 10px 9px 38px; }
+  .cart-line:last-child { border-bottom: 0; }
+  .cart-line:nth-child(even) { background: rgba(29,78,216,.035); }
+  .cart-line::before { content: counter(ln); position: absolute; left: 9px; top: 10px; width: 20px; text-align: center; font-weight: 700; font-size: .85rem; color: var(--tb-muted); }
+  .qty { border: 1px solid var(--tb-input); border-radius: 6px; }
+  .qty button { background: var(--tb-blue-soft); color: var(--tb-navy); }
+  html.dark-theme .qty button { color: var(--tb-text); }
+
+  /* ยอดรวม: กรอบเหลือง + แถบยอดสุทธิสีเหลือง */
+  .totals { border: 1.5px solid var(--tb-yellow-line); border-radius: 8px; padding: 8px 12px 0; margin-top: 12px; overflow: hidden; }
+  .totals .tr { padding: 3px 0; }
+  .totals .grand { margin: 6px -12px 0; padding: 10px 12px; background: var(--tb-yellow); color: var(--tb-on-yellow); font-size: 1.5rem; }
+
+  /* ปุ่มรับเงิน: พื้นขาวกรอบหนา แต่คงสีเดิม (เขียว=เงินสด · น้ำเงิน=โอน · ส้ม=ขายเชื่อ) */
+  .pay-btns .btn { background: var(--tb-card); border: 2px solid currentColor; border-radius: 8px; padding: 12px 6px; font-weight: 700; }
+  .pay-btns .btn-ok { color: var(--tb-ok); }
+  .pay-btns .btn-blue { color: var(--tb-blue); }
+  html.dark-theme .pay-btns .btn-blue { color: #93b4ff; }
+  .pay-btns .btn-amber { color: var(--tb-warn); }
+  .pay-btns .btn:not(:disabled):hover { background: var(--tb-blue-soft); }
+}
