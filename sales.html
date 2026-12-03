@@ -146,6 +146,12 @@
         .list-row .main b { font-weight:700; }
         .list-row .main small { display:block; color: var(--muted-strong,#64748b); font-size:.78rem; }
         .list-row .amt { font-weight:800; white-space:nowrap; }
+        .tp-grid { flex:3 1 300px; display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:6px; }
+        .tp-grid label { display:flex; flex-direction:column; gap:2px; font-size:.76rem; color: var(--muted-strong,#64748b); min-width:0; }
+        .tp-grid input { width:100%; text-align:right; color: var(--text-main,#0f172a); }
+        .tp-grid input::placeholder { font-size:.78rem; }
+        .tp-msg { flex-basis:100%; font-size:.8rem; }
+        .tp-msg:empty { display:none; }
         .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:12px; }
         .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:11px 8px; text-align:center; }
         .kpi b { display:block; font-size:1.3rem; line-height:1.25; }
@@ -370,6 +376,16 @@
             <button class="btn btn-line btn-sm" id="btnTierAdd" type="button">➕ เพิ่มระดับ</button>
         </div>
         <div class="card">
+            <h2>💲 ราคาเป็นบาทตามระดับ <span class="muted small" id="tpCount"></span></h2>
+            <div class="hint" style="margin-top:-4px; margin-bottom:8px">ตั้งราคาขายเป็นบาทให้แต่ละระดับ (ไม่รวม VAT) · <b>ช่องที่เว้นว่าง = ลด % ตามระดับเหมือนเดิม</b> (ตัวเลขจาง ๆ ในช่องคือราคาหลังลด %)
+                · ราคาระดับต้องไม่สูงกว่าราคาหน้าร้าน · ใช้ทั้งหน้าขายและแอปสั่งของ · กระจกตัดตามขนาดยังลด % อย่างเดียว · แต่ละแถวกด 💾 บันทึกของตัวเอง</div>
+            <input id="tpQ" type="text" placeholder="🔍 ค้นชื่อ / รหัสสินค้า เพื่อตั้งราคา" style="width:100%" autocomplete="off" inputmode="search">
+            <div id="tpRes" style="margin-top:6px"></div>
+            <h3 style="margin:14px 0 6px; font-size:.95rem">📋 สินค้าที่ตั้งราคาระดับแล้ว</h3>
+            <input id="tpFilter" type="text" placeholder="กรองชื่อ / รหัส" style="width:100%; margin-bottom:6px" autocomplete="off">
+            <div id="tpList"></div>
+        </div>
+        <div class="card">
             <h2>🪟 ราคากระจกตัดตามขนาด (บาท / ตร.ฟุต · ยังไม่รวม VAT)</h2>
             <div class="form-grid" id="glassPriceEdit"></div>
         </div>
@@ -385,7 +401,8 @@
             </div>
         </div>
         <button class="btn btn-main" id="btnSaveSettings" type="button">💾 บันทึกการตั้งค่า</button>
-        <div class="hint">ราคาหน้าร้านของแต่ละสินค้า: ใส่ตอนขายครั้งแรก ระบบจำไว้ให้ · คนที่มีสิทธิ์ "แก้ราคา" เปลี่ยนราคาในช่องราคาตอนขายได้ ระบบจำราคาใหม่</div>
+        <div class="hint">ราคาหน้าร้านของแต่ละสินค้า: ใส่ตอนขายครั้งแรก ระบบจำไว้ให้ · คนที่มีสิทธิ์ "แก้ราคา" เปลี่ยนราคาในช่องราคาตอนขาย หรือในการ์ด 💲 ด้านบนได้ ระบบจำราคาใหม่
+            · ปุ่ม 💾 บันทึกการตั้งค่า ไม่รวมราคาในการ์ด 💲 (การ์ดนั้นบันทึกทีละแถว)</div>
     </div>
 </div>
 
@@ -502,15 +519,20 @@
     function defaultTier() { return tiers.find(t => t.is_default) || tiers[0] || { id: null, name: 'หน้าร้าน', discount_pct: 0 }; }
     function curTier() { return (cust && tiers.find(t => t.id === cust.tier_id)) || defaultTier(); }
     function sqftEach(l) { return r2(l.w * l.h / SQFT_CM2); }
+    // ราคาระดับ (บาท) ที่ตั้งไว้ของสินค้านี้ = ใช้ก่อน (ไม่เกินราคาหน้าร้าน) · ไม่มี = ลด % ของระดับ (เหมือน sales_tier_unit ในฐาน)
+    function tierFixed(l, t) { return l.kind === 'stock' && l.tp && t.id != null && l.tp[t.id] != null ? Number(l.tp[t.id]) : null; }
     function lineCalc(l) {
-        const pct = Number(curTier().discount_pct) || 0;
+        const t = curTier(), tpct = Number(t.discount_pct) || 0;
         const list = Number(l.list_price) || 0;
-        const unit = r2(list * (100 - pct) / 100);
+        const pctUnit = r2(list * (100 - tpct) / 100), fx = tierFixed(l, t);
+        const unit = fx != null ? Math.min(fx, r2(list)) : pctUnit;
+        const fixed = fx != null && unit !== pctUnit;
+        const pct = fixed ? (list ? r2((list - unit) / list * 100) : 0) : tpct;
         const units = l.kind === 'glass' ? r2(sqftEach(l) * l.qty) : l.qty;
-        return { pct, list, unit, units, gross: r2(list * units), amount: r2(unit * units) };
+        return { pct, list, unit, units, fixed, gross: r2(list * units), amount: r2(unit * units) };
     }
     function costKey(l) { return l.kind === 'glass' ? 'g:' + l.color : 's:' + l.item_id; }
-    function cartSig() { return JSON.stringify([curTier().id, cart.map(l => [l.kind, l.item_id || l.color, Number(l.list_price)])]); }
+    function cartSig() { const t = curTier(); return JSON.stringify([t.id, cart.map(l => [l.kind, l.item_id || l.color, Number(l.list_price), tierFixed(l, t)])]); }
     function pct1(n) { return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('th-TH', { maximumFractionDigits: 1 }); }
     function costHtml(l, c, i) {
         if (P.ceo && showCost) {
@@ -598,7 +620,8 @@
         const ex = cart.find(l => l.kind === 'stock' && l.item_id === r.id);
         if (ex) ex.qty += 1;
         else cart.push({ key: 's' + r.id, kind: 'stock', item_id: r.id, code: r.product_code, name: r.product_name, unit: r.unit || 'ชิ้น',
-                         stock: Number(r.quantity) || 0, qty: 1, list_price: r.price != null ? Number(r.price) : '', has_price: r.price != null, orig_price: r.price });
+                         stock: Number(r.quantity) || 0, qty: 1, list_price: r.price != null ? Number(r.price) : '', has_price: r.price != null, orig_price: r.price,
+                         tp: r.tier_prices || {} });
         renderCart();
         toast('➕ ' + r.product_name);
     }
@@ -643,7 +666,7 @@
                     +   '<span class="muted small">' + (l.kind === 'glass' ? 'แผ่น' : esc(l.unit)) + ' × ฿</span>'
                     +   '<input class="price-in" data-act="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (l.list_price === '' ? '' : l.list_price) + '"'
                     +     (canEditPrice ? '' : ' readonly title="ต้องมีสิทธิ์แก้ราคา"') + ' placeholder="ราคา">'
-                    +   '<span class="muted small">/' + (l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit)) + (c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</span>'
+                    +   '<span class="muted small">/' + (l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit)) + (c.fixed ? ' · <b>ราคา' + esc(t.name) + ' ฿' + baht(c.unit) + '</b>' : c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</span>'
                     +   '<span class="cl-amt">฿' + baht(c.amount) + '</span>'
                     + '</div>'
                     + (!l.has_price && l.kind === 'stock' ? '<div class="hint warn-txt">ยังไม่มีราคา — ใส่ราคาหน้าร้าน (ไม่รวม VAT) ระบบจะจำไว้ใช้ครั้งต่อไป</div>' : '')
@@ -655,7 +678,7 @@
         const T = totals();
         $('totals').innerHTML =
               '<div class="tr"><span>รวมราคาหน้าร้าน</span><span>฿' + baht(T.gross) + '</span></div>'
-            + (T.discount ? '<div class="tr"><span>ส่วนลด ' + esc(t.name) + ' ' + num(t.discount_pct) + '%</span><span>−฿' + baht(T.discount) + '</span></div>' : '')
+            + (T.discount ? '<div class="tr"><span>ส่วนลด ' + esc(t.name) + (cart.some(l => lineCalc(l).fixed) ? ' (ราคาตามระดับ)' : ' ' + num(t.discount_pct) + '%') + '</span><span>−฿' + baht(T.discount) + '</span></div>' : '')
             + '<div class="tr"><span>ยอดก่อน VAT</span><span>฿' + baht(T.net) + '</span></div>'
             + '<div class="tr"><span>VAT ' + num(S.vat_rate) + '%</span><span>฿' + baht(T.vat) + '</span></div>'
             + '<div class="tr grand"><span>ยอดสุทธิ</span><span>฿' + baht(T.total) + '</span></div>'
@@ -1255,9 +1278,115 @@
         const p = { tiers: tt, glass_sqft_price: gp, slip_note: $('sNote').value.trim(),
                     seller: { name: $('sName').value.trim(), tax_id: tax, branch: $('sBranch').value.trim(), phone: $('sPhone').value.trim(), address: $('sAddr').value.trim() } };
         $('btnSaveSettings').disabled = true;
-        try { await rpc('rpc_sales_settings_save', { p }); toast('💾 บันทึกการตั้งค่าแล้ว'); await loadBoot(); renderSettings(); }
+        try { await rpc('rpc_sales_settings_save', { p }); toast('💾 บันทึกการตั้งค่าแล้ว'); await loadBoot(); renderSettings(); renderTpAll(); renderCart(); }
         catch (e) { toast('❌ ' + errMsg(e), 6000); }
         finally { $('btnSaveSettings').disabled = false; }
+    }
+
+    // ---------- 💲 ราคาเป็นบาทตามระดับ (เจ้าของสั่ง 03/12/2569) ----------
+    // ต่อสินค้า × ระดับ · เว้นว่าง = ลด % ของระดับ · ไม่เกินราคาหน้าร้าน · ฐานตรวจซ้ำทุกข้อ (rpc_sales_tier_price_save)
+    let tpRows = [], tpFound = [], tpSeq = 0, tpTimer = null, tpLoaded = false;
+    function tpTiers() { return tiers.filter(t => t.id && !t.is_default); }
+    function tpPct(list, t) { return r2(list * (100 - (Number(t.discount_pct) || 0)) / 100); }
+    function tpRowHtml(r) {
+        const tp = r.tier_prices || {};
+        return '<div class="list-row tp-row" data-tp="' + esc(r.id) + '">'
+            + '<div class="main"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code || '')
+            + (r.quantity != null ? ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') : '') + (r.unit ? ' · ราคาต่อ ' + esc(r.unit) : '') + '</small></div>'
+            + '<div class="tp-grid">'
+            +   '<label>' + esc(defaultTier().name) + '<input data-tf="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (r.price != null ? Number(r.price) : '') + '" placeholder="ราคาหน้าร้าน"></label>'
+            +   tpTiers().map(t => '<label>' + esc(t.name) + '<input data-tf="tier" data-tid="' + t.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + (tp[t.id] != null ? Number(tp[t.id]) : '') + '"></label>').join('')
+            + '</div>'
+            + '<button class="btn btn-ok btn-sm" data-tf="save" type="button">💾 บันทึก</button>'
+            + '<div class="tp-msg" data-tf="msg"></div></div>';
+    }
+    // อัปเดตตัวเลขจาง (ราคาหลังลด %) + เตือน แพงกว่าหน้าร้าน / ต่ำกว่าทุน (ทุนเห็นเฉพาะ CEO)
+    function tpCheck(row) {
+        const pv = row.querySelector('[data-tf="price"]').value, list = Number(pv) > 0 ? r2(Number(pv)) : 0;
+        const cost = P.ceo ? costMap['s:' + row.dataset.tp] : null, msg = [];
+        if (cost != null && list && list < cost) msg.push('<span class="bad-txt">⛔ ราคาหน้าร้านต่ำกว่าทุน</span>');
+        row.querySelectorAll('[data-tf="tier"]').forEach(i => {
+            const t = tiers.find(x => String(x.id) === i.dataset.tid); if (!t) return;
+            i.placeholder = list ? (Number(t.discount_pct) ? '−' + num(t.discount_pct) + '% ' : '') + baht(tpPct(list, t)) : 'ลด ' + num(t.discount_pct) + '%';
+            const v = i.value.trim(), eff = v !== '' && Number(v) > 0 ? r2(Number(v)) : (list ? tpPct(list, t) : null);
+            if (v !== '' && list && Number(v) > list) msg.push('<span class="bad-txt">⛔ ' + esc(t.name) + ' แพงกว่าราคาหน้าร้าน</span>');
+            else if (cost != null && eff != null && eff < cost) msg.push('<span class="warn-txt">⚠️ ' + esc(t.name) + ' ฿' + baht(eff) + ' ต่ำกว่าทุน (พนักงานขายไม่ได้)</span>');
+        });
+        row.querySelector('[data-tf="msg"]').innerHTML = msg.join(' · ');
+    }
+    function tpPaint(box, html) { box.innerHTML = html; box.querySelectorAll('.tp-row').forEach(tpCheck); }
+    function renderTpList() {
+        if (!tpLoaded) return;
+        const q = ($('tpFilter').value || '').trim().toLowerCase();
+        const rows = tpRows.filter(x => !q || ((x.product_code || '') + ' ' + x.product_name).toLowerCase().includes(q));
+        $('tpCount').textContent = '(' + tpRows.length + ' รายการ)';
+        tpPaint($('tpList'), !tpTiers().length ? '<div class="empty small">มีแค่ระดับค่าเริ่มต้น — เพิ่มระดับในการ์ดด้านบนก่อน</div>'
+            : rows.length ? rows.slice(0, 200).map(tpRowHtml).join('') + (rows.length > 200 ? '<div class="hint">แสดง 200 รายการแรก — พิมพ์กรองเพิ่ม</div>' : '')
+            : '<div class="empty small">' + (tpRows.length ? 'ไม่พบ' : 'ยังไม่ได้ตั้งราคาระดับ — ค้นสินค้าด้านบนแล้วใส่ราคา') + '</div>');
+    }
+    function renderTpRes() {
+        if (($('tpQ').value || '').trim().length < 2) { $('tpRes').innerHTML = ''; return; }
+        tpPaint($('tpRes'), tpFound.length ? tpFound.map(tpRowHtml).join('') : '<div class="empty small">ไม่พบสินค้า</div>');
+    }
+    function renderTpAll() { renderTpList(); renderTpRes(); }
+    async function loadTierPrices() {
+        if (!tpLoaded) $('tpList').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
+        try { tpRows = await rpc('rpc_sales_tier_prices', {}); tpLoaded = true; renderTpList(); }
+        catch (e) { $('tpList').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    async function tpSearch(q) {
+        const seq = ++tpSeq; q = q.trim();
+        if (q.length < 2) { tpFound = []; $('tpRes').innerHTML = ''; return; }
+        $('tpRes').innerHTML = '<div class="empty small">กำลังค้น...</div>';
+        try { const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 }); if (seq !== tpSeq) return; tpFound = rows; renderTpRes(); }
+        catch (e) { $('tpRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
+    }
+    async function tpSave(row) {
+        const id = row.dataset.tp, r = tpFound.find(x => x.id === id) || tpRows.find(x => x.id === id); if (!r) return;
+        const pv = row.querySelector('[data-tf="price"]').value.trim(), p = { item_id: id, tiers: {} };
+        if (pv === '') { if (r.price != null) { toast('ราคาหน้าร้านลบไม่ได้ — ใส่ราคาใหม่แทน'); return; } }
+        else if (!(Number(pv) > 0)) { toast('ราคาหน้าร้านต้องมากกว่า 0'); return; }
+        else if (r.price == null || r2(Number(pv)) !== Number(r.price)) p.price = r2(Number(pv));
+        const list = p.price != null ? p.price : (r.price != null ? Number(r.price) : null);
+        for (const i of row.querySelectorAll('[data-tf="tier"]')) {
+            const v = i.value.trim(), t = tiers.find(x => String(x.id) === i.dataset.tid) || { name: '' };
+            if (v !== '' && !(Number(v) > 0)) { toast('ราคา' + t.name + ' ต้องมากกว่า 0 (เว้นว่าง = ลด % ตามระดับ)'); i.focus(); return; }
+            if (v !== '' && list == null) { toast('ใส่ราคาหน้าร้านก่อน'); return; }
+            if (v !== '' && r2(Number(v)) > list) { toast('ราคา' + t.name + ' ต้องไม่สูงกว่าราคาหน้าร้าน ฿' + baht(list)); i.focus(); return; }
+            p.tiers[i.dataset.tid] = v === '' ? null : r2(Number(v));
+        }
+        const b = row.querySelector('[data-tf="save"]'); b.disabled = true;
+        try {
+            const res = await rpc('rpc_sales_tier_price_save', { p });
+            toast(res.changed ? '💾 บันทึกราคา ' + r.product_name + ' แล้ว' : 'ราคาเหมือนเดิม ไม่มีอะไรเปลี่ยน');
+            const upd = x => { if (x.id === id) { x.price = res.price; x.tier_prices = res.tier_prices || {}; } };
+            tpFound.forEach(upd); tpRows.forEach(upd);
+            const has = Object.keys(res.tier_prices || {}).length, inList = tpRows.some(x => x.id === id);
+            if (has && !inList) { tpRows.push(Object.assign({}, r)); tpRows.sort((a, c) => String(a.product_name).localeCompare(String(c.product_name), 'th')); }
+            if (!has && inList) tpRows = tpRows.filter(x => x.id !== id);
+            // แถวของสินค้านี้ (ทั้งผลค้นและรายการ) วาดใหม่ · แถวอื่นที่พิมพ์ค้างไว้ไม่หาย
+            document.querySelectorAll('#v-settings .tp-row[data-tp="' + id + '"]').forEach(el => {
+                const src = tpFound.find(x => x.id === id) || tpRows.find(x => x.id === id) || r;
+                const tmp = document.createElement('div'); tmp.innerHTML = tpRowHtml(src); const nr = tmp.firstChild; el.replaceWith(nr); tpCheck(nr);
+            });
+            if (has !== inList) renderTpList();
+            $('tpCount').textContent = '(' + tpRows.length + ' รายการ)';
+            // ตะกร้าที่มีสินค้านี้ → ใช้ราคาใหม่ทันที (ไม่งั้นกดขายแล้วราคาเก่าจะทับราคาที่เพิ่งตั้ง)
+            cart.forEach(l => { if (l.kind === 'stock' && l.item_id === id) { l.tp = res.tier_prices || {}; if (res.price != null) { l.list_price = Number(res.price); l.has_price = true; l.orig_price = res.price; } } });
+            renderCart();
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        finally { b.disabled = false; }
+    }
+    function tpEvents() {
+        const v = $('v-settings');
+        v.addEventListener('input', e => { const row = e.target.closest('.tp-row'); if (row && e.target.dataset.tf) tpCheck(row); });
+        v.addEventListener('click', e => { const b = e.target.closest('[data-tf="save"]'); if (b) tpSave(b.closest('.tp-row')); });
+        v.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || !e.target.closest('.tp-row') || !e.target.dataset.tf) return;
+            e.preventDefault(); const b = e.target.closest('.tp-row').querySelector('[data-tf="save"]'); if (b && !b.disabled) b.click();
+        });
+        $('tpQ').addEventListener('input', () => { clearTimeout(tpTimer); tpTimer = setTimeout(() => tpSearch($('tpQ').value), 350); });
+        $('tpFilter').addEventListener('input', renderTpList);
     }
 
     // ---------- 🛍️ ออเดอร์ออนไลน์ (ลูกค้าสั่งเองในแอป shop.html) ----------
@@ -1684,7 +1813,7 @@
         else if (v === 'cust') loadCustTable();
         else if (v === 'ar') loadAR();
         else if (v === 'report') { if (!$('rFrom').value) setRange('today'); else loadReport(); }
-        else if (v === 'settings') renderSettings();
+        else if (v === 'settings') { renderSettings(); loadTierPrices(); }
         else if (v === 'cost') loadCostTab();
     }
 
@@ -1742,6 +1871,7 @@
         $('btnReport').onclick = loadReport;
         $('btnTierAdd').onclick = () => { readTierRows(); tiers.push({ id: null, name: '', discount_pct: 0, is_default: false, sort: tiers.length + 1 }); renderSettings(); };
         $('btnSaveSettings').onclick = saveSettings;
+        if (P.price) tpEvents();
         // 🛍️ ออเดอร์ออนไลน์
         $('shopList').addEventListener('click', shopEvent);
         $('shopBox').addEventListener('click', e => { if (e.target.closest('[data-sh]')) shopEvent(e); });

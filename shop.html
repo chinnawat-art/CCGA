@@ -415,7 +415,7 @@ function cats() {
   return out;
 }
 function itemRow(it) {
-  const i = S.cart.findIndex(l => l.k === 'stock' && l.id === it.id), pct = Number(S.boot.customer.tier_pct) > 0;
+  const i = S.cart.findIndex(l => l.k === 'stock' && l.id === it.id), pct = sat(it.unit_price) < sat(it.list_price);   // ลด % หรือราคาระดับ (บาท)
   return '<article class="it"><div class="it-ic">' + (IC[it.cat] || IC.other) + '</div>'
     + '<div class="it-m"><b>' + esc(it.name) + '</b><span class="sub">' + esc(it.code || '') + (it.detail ? ' · ' + esc(it.detail) : '') + '</span>'
     + (it.ready ? '<span class="pill ok">พร้อมส่ง</span>' : '<span class="pill wa" title="CGA จะแจ้งวันได้ของตอนยืนยันออเดอร์">รอของ</span>') + '</div>'
