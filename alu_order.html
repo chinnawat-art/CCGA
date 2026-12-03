@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261202-2"></script>
-    <script src="alu-cut-plan.js?v=20261127-1"></script>
+    <script src="alu-cut-plan.js?v=20261203-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -370,6 +370,8 @@
     const planCache = new Map();     // id ใบ → { ver, fill, lot, res }
     let planFill = true;             // เติมเศษเป็นท่อน (ไม่เพิ่มเส้น) · จำต่อเครื่อง
     try { planFill = localStorage.getItem('ccga_alu_plan_fill') !== '0'; } catch (e) {}
+    // เศษที่ยังเหลือหลังเติมขนาดใกล้หมด → ตัดเป็นขนาดอื่นที่ยังขายอยู่ได้ จนมีพอใช้กี่วัน (กันตัดขนาดขายช้าเก็บไว้เป็นปี)
+    const FILL_DAYS = 180;
     // ล็อตเส้นที่เลือกทีละใบ (เส้นเดียวกันแต่ละล็อตยาวไม่เท่ากัน เช่น P022 6.1 m ↔ P-034 5.9 m) · id ใบ → { ตระกูลเส้น: รหัส } · จำต่อเครื่อง
     let planLot = {};
     try { planLot = JSON.parse(localStorage.getItem('ccga_alu_plan_lot') || '{}') || {}; } catch (e) { planLot = {}; }
@@ -1114,15 +1116,20 @@
         });
         return m;
     }
-    // รหัสอื่นที่ตัดจากเส้นนี้ได้ (เส้นเดียวกันหรือล็อตอื่นของเส้นเดียวกัน) + ระบบแนะนำให้เติม · เรียงใกล้หมดก่อน
+    // รหัสอื่นที่ตัดจากเส้นนี้ได้ (เส้นเดียวกันหรือล็อตอื่นของเส้นเดียวกัน) · เรียงใกล้หมดก่อน
+    //   first = ยอดที่ระบบแนะนำ (ใกล้หมด → ได้เศษก่อนเสมอ) · max = ไม่เกินพอใช้ FILL_DAYS วัน (ขนาดที่ยังขายอยู่)
+    //   หักที่ตัดเพิ่มในใบอื่นที่ยังไม่ได้รับ (transit) ออกจากทั้งสองชั้น
     function fillCands(prof, inOrder, transit) {
         const fam = profFam(prof), out = [];
         rows.forEach(r => {
-            if (!(r.sug > 0) || inOrder.has(r.code) || !(r.len > 0)) return;
+            if (inOrder.has(r.code) || !(r.len > 0)) return;
+            const capD = r.daily > 0 ? Math.max(0, Math.ceil(r.daily * FILL_DAYS - r.have - 1e-9)) : 0;
+            if (!(r.sug > 0) && !(capD > 0)) return;
             const m = mapRow(r.model, r.part, r.color), mp = m && m.profile_code ? profByCode(m.profile_code) : null;
             if (!mp || !(mp.code === prof.code || (fam && profFam(mp) === fam))) return;
-            const max = r.sug - (transit.get(r.code) || 0);
-            if (max > 0) out.push({ code: r.code, mm: mmOf(r.len), max, days: r.days, confirmed: !!m.confirmed });
+            const tr = transit.get(r.code) || 0;
+            const max = Math.max(r.sug, capD) - tr, first = Math.max(0, r.sug - tr);
+            if (max > 0) out.push({ code: r.code, mm: mmOf(r.len), max, first, days: r.days, confirmed: !!m.confirmed });
         });
         return out.sort((a, b) => a.days - b.days || natCmp(a.code, b.code));
     }
@@ -1158,19 +1165,24 @@
         const out = [...groups.values()].sort((a, b) => natCmp(a.prof.code, b.prof.code)).map(g => {
             const dem = new Map();
             g.items.forEach(it => dem.set(it.mm, (dem.get(it.mm) || 0) + it.l.qty));
-            // ขนาดอื่นของเส้นเดียวกันที่ใกล้หมด (ระบบแนะนำให้เติม) → ให้ตัดจากเศษได้ ไม่เกินยอดแนะนำ (หักที่ตัดเพิ่มในใบอื่นที่ยังไม่ได้รับ)
+            // ขนาดอื่นของเส้นเดียวกัน → ให้ตัดจากเศษได้: ที่ใกล้หมด (ยอดแนะนำ) ได้ก่อน แล้วขนาดที่ยังขายอยู่ ไม่เกินพอใช้ FILL_DAYS วัน
             const cand = planFill ? fillCands(g.prof, inOrder, transit).filter(c => !dem.has(c.mm)) : [];
             const fmax = new Map();
-            cand.forEach(c => fmax.set(c.mm, (fmax.get(c.mm) || 0) + c.max));
+            cand.forEach(c => { const x = fmax.get(c.mm) || { max: 0, first: 0 }; x.max += c.max; x.first += c.first; fmax.set(c.mm, x); });
             g.res = window.AluCutPlan.plan({ barLen: Number(g.prof.bar_mm), trim: PLAN_TRIM, kerf: PLAN_KERF, fill: planFill,
-                demand: [...dem].map(([len, qty]) => ({ len, qty })), fillers: [...fmax].map(([len, max]) => ({ len, max })) });
+                demand: [...dem].map(([len, qty]) => ({ len, qty })), fillers: [...fmax].map(([len, x]) => ({ len, max: x.max, first: x.first })) });
             g.fillPcs = [];
             if (g.res.ok && cand.length) {
-                // ท่อนที่ได้จากเศษ → แจกให้รหัสที่ใกล้หมดที่สุดก่อน
+                // ท่อนที่ได้จากเศษ → แจกยอดใกล้หมดก่อน (รหัสที่ใกล้หมดที่สุดก่อน) แล้วค่อยแจกส่วนที่เหลือถึงพอใช้ FILL_DAYS วัน
                 g.res.extra = g.res.extra.filter(e => {
                     if (!fmax.has(e.len)) return true;
                     let n = e.count;
-                    cand.filter(c => c.mm === e.len).forEach(c => { const k = Math.min(n, c.max); if (k > 0) { g.fillPcs.push({ code: c.code, len: e.len, count: k }); n -= k; } });
+                    const cs = cand.filter(c => c.mm === e.len), got = new Map();
+                    [c => c.first, c => c.max].forEach(lim => cs.forEach(c => {
+                        const k = Math.min(n, lim(c) - (got.get(c.code) || 0));
+                        if (k > 0) { got.set(c.code, (got.get(c.code) || 0) + k); n -= k; }
+                    }));
+                    cs.forEach(c => { if (got.get(c.code)) g.fillPcs.push({ code: c.code, len: e.len, count: got.get(c.code) }); });
                     return false;
                 });
                 if (g.fillPcs.some(f => !(cand.find(c => c.code === f.code) || {}).confirmed)) g.guess = true;
@@ -1226,7 +1238,7 @@
             + (snap ? '<div class="meta"><b>เริ่มตัด ' + fmtDate(o.cut_started_at, true) + ' · ' + esc(o.cut_started_by || '-') + '</b> · หักเส้นเต็มไปแล้ว — แบบตัดนี้ไม่เปลี่ยนตามค่าเส้นที่แก้ทีหลัง</div>' : '')
             + '<div class="meta">หัวเส้น ' + PLAN_TRIM + ' มม. + ใบตัด ' + PLAN_KERF + ' มม./ท่อน (เหมือนแอปโรงงาน) · ขนาดเป็น มม. ตัดทศนิยมทิ้ง'
             + '<br>อ่านว่า "12 เส้น : 812×4 + 912×3" = ตัด 12 เส้น แต่ละเส้นได้ 812 มม. 4 ท่อน และ 912 มม. 3 ท่อน</div>'
-            + (snap ? '' : '<label class="meta" style="display:flex;gap:6px;align-items:center;margin-top:4px;cursor:pointer;"><input type="checkbox" data-planfill' + (planFill ? ' checked' : '') + '> ♻️ เศษที่ยังยาวพอ ตัดเป็นท่อนเพิ่ม — ขนาดในใบก่อน แล้วขนาดอื่นของเส้นเดียวกันที่ใกล้หมด (ไม่เพิ่มเส้น · ไม่เกินยอดที่ระบบแนะนำ)</label>');
+            + (snap ? '' : '<label class="meta" style="display:flex;gap:6px;align-items:center;margin-top:4px;cursor:pointer;"><input type="checkbox" data-planfill' + (planFill ? ' checked' : '') + '> ♻️ เศษที่ยังยาวพอ ตัดเป็นท่อนเพิ่ม — ขนาดในใบก่อน · แล้วขนาดอื่นของเส้นเดียวกันที่ใกล้หมด · ยังเหลือ → ขนาดที่ยังขายอยู่ ไม่เกินพอใช้ ' + (FILL_DAYS / 30) + ' เดือน (ไม่เพิ่มเส้น)</label>');
         if (r.guess) h += '<div class="meta" style="color:#d97706;font-weight:600;">⚠️ บางชิ้นระบบเดาให้ว่าตัดจากเส้นไหน (ยังไม่มีคนยืนยัน) — ตรวจที่แท็บ 📏 เส้นโรงงาน</div>';
         // ยังไม่เริ่มตัด + เริ่มใช้ยอดเส้นเต็มแล้ว → บอกว่าโรงงานมีกี่เส้น + เตือนเส้นไม่พอ
         const live = !snap && barLive();
@@ -1252,7 +1264,7 @@
                     + '<span class="w">เศษ ' + num(pt.wasteMm) + ' มม./เส้น</span></div>' + patBar(pt, Number(g.prof.bar_mm));
             });
             if (R.extra.length) h += '<div class="meta over">ได้เกินที่สั่ง (ใช้เศษให้เป็นท่อน ไม่เพิ่มเส้น): ' + R.extra.map(e => e.len + ' มม. +' + num(e.count)).join(' · ') + '</div>';
-            if ((g.fillPcs || []).length) h += '<div class="meta over">♻️ ตัดเพิ่มจากเศษ (ขนาดที่ใกล้หมด · ไม่ได้อยู่ในใบ): ' + esc(g.fillPcs.map(fillText).join(' · ')) + '</div>';
+            if ((g.fillPcs || []).length) h += '<div class="meta over">♻️ ตัดเพิ่มจากเศษ (ไม่ได้อยู่ในใบ · ใกล้หมดก่อน แล้วขนาดที่ยังขายอยู่): ' + esc(g.fillPcs.map(fillText).join(' · ')) + '</div>';
             h += '</div>';
         });
         if (r.unmapped.length) h += '<div class="pgrp"><div class="warn">❓ จัดเส้นไม่ได้ ' + num(r.unmapped.length) + ' รายการ (ไม่รวมในยอดเส้น)</div>'
@@ -1370,7 +1382,7 @@
         const lines = r.groups.map(g => '• ' + g.prof.code + ' ' + g.prof.name + ': ' + bundleText(g.res.bars, g.prof.bundle) + ' (เหลือ ' + num(barHave(g.prof.code) - g.res.bars) + ')');
         if (!confirm('▶️ เริ่มตัดใบ ' + o.order_no + ' (คนกด: ' + name + ')\n' + lines.slice(0, 20).join('\n') + (lines.length > 20 ? '\n• ... อีก ' + (lines.length - 20) + ' เส้น' : '')
             + '\nรวม ' + num(r.bars) + ' เส้น — หักจากเส้นเต็มที่โรงงานทันที'
-            + (fillN(r) ? '\n♻️ ตัดเพิ่มจากเศษ (ขนาดที่ใกล้หมด) ' + num(fillN(r)) + ' ท่อน — ไม่เพิ่มเส้น · รับเข้าตอนรับของ' : '')
+            + (fillN(r) ? '\n♻️ ตัดเพิ่มจากเศษ (ขนาดอื่นของเส้นเดียวกัน) ' + num(fillN(r)) + ' ท่อน — ไม่เพิ่มเส้น · รับเข้าตอนรับของ' : '')
             + (r.guess ? '\n\n⚠️ บางชิ้นยังไม่มีคนยืนยันว่าตัดจากเส้นไหน (ระบบเดา)' : '')
             + (r.unmapped.length ? '\n\n⚠️ จัดเส้นไม่ได้ ' + r.unmapped.length + ' รายการ — ไม่อยู่ในใบตัด ไม่หักเส้น' : '')
             + '\n\nยืนยัน?')) return;
