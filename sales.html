@@ -122,17 +122,40 @@
         .res-item .pr small { display:block; font-weight:400; font-size:.74rem; color: var(--muted-strong,#64748b); }
 
         /* ตะกร้า */
-        .cart-line { border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:9px 10px; margin-bottom:7px; }
-        .cl-top { display:flex; gap:8px; justify-content:space-between; align-items:flex-start; }
-        .cl-name { font-weight:600; line-height:1.3; }
+        /* แต่ละแถว: มือถือ = ชื่อ / จำนวน+ราคา / ยอด เรียงลง · กล่องกว้าง ≥500px = แถวเดียวแบบตารางมีหัวคอลัมน์ */
+        #cart { container-type: inline-size; }
+        .cart-head { display:none; }
+        .cart-line { border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:9px 10px; margin-bottom:7px;
+                     display:grid; grid-template-columns: 22px minmax(0,1fr) auto 26px; gap:7px 8px; align-items:start;
+                     grid-template-areas: "no name name x" "no qty price price" "no amt amt amt"; }
+        .cart-line > .hint, .cart-line > .cost-line { grid-column: 2 / -1; margin-top:0; }
+        .cl-no { grid-area:no; text-align:center; font-weight:700; font-size:.85rem; color: var(--muted-strong,#64748b); padding-top:1px; }
+        .cl-name { grid-area:name; font-weight:600; line-height:1.3; min-width:0; }
         .cl-name small { display:block; font-weight:400; font-size:.76rem; color: var(--muted-strong,#64748b); }
-        .cl-x { background:transparent; border:0; color:#dc2626; font-size:1.15rem; cursor:pointer; padding:0 4px; }
-        .cl-bot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:7px; }
+        .cl-qty { grid-area:qty; display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
+        .cl-price { grid-area:price; display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; }
+        .cl-qty small, .cl-price small { font-size:.74rem; line-height:1.3; }
+        .cl-x { grid-area:x; justify-self:end; background:transparent; border:0; color:#dc2626; font-size:1.15rem; cursor:pointer; padding:0 4px; }
+        @container (min-width: 500px) {
+            .cart-head, .cart-line { grid-template-columns: 22px minmax(0,1fr) 108px 112px 86px 22px; }
+            .cart-head { display:grid; gap:8px; padding:0 11px 6px; font-size:.76rem; font-weight:700; color: var(--muted-strong,#64748b); }
+            .cart-head .r { text-align:right; }
+            .cart-line { grid-template-areas: "no name qty price amt x"; }
+            .cart-line .qty button { width:30px; }
+            .cart-line .qty input { width:44px; }
+            .cart-line .price-in { width:100%; }
+            .cart-line .cl-amt { padding-top:7px; text-align:right; }
+            .cart-line .cl-x { padding-top:4px; }
+        }
         .qty { display:flex; align-items:center; border:1.5px solid var(--border-strong,#cbd5e1); border-radius:10px; overflow:hidden; }
         .qty button { width:34px; height:36px; border:0; background: rgba(99,102,241,.08); font-size:1.1rem; cursor:pointer; color: var(--text-main,#0f172a); }
         .qty input { width:58px; border:0; border-radius:0; text-align:center; padding:6px 2px; }
         .price-in { width:104px; text-align:right; padding:7px 8px; }
-        .cl-amt { margin-left:auto; font-weight:800; font-size:1.05rem; }
+        .cl-amt { grid-area:amt; justify-self:end; font-weight:800; font-size:1.05rem; white-space:nowrap; }
+        /* กระจกตัดตามขนาด (การ์ดแยก) */
+        .g-form { display:grid; grid-template-columns: 64px minmax(0, 220px) auto; gap:8px 10px; align-items:center; }
+        .g-form label { font-size:.88rem; color: var(--muted-strong,#64748b); }
+        .g-form input, .g-form select, .g-form .btn { width:100%; }
         .totals { margin-top:10px; border-top:2px dashed var(--border-strong,#cbd5e1); padding-top:10px; }
         .totals .tr { display:flex; justify-content:space-between; padding:2px 0; }
         .totals .grand { font-size:1.45rem; font-weight:800; color:#4f46e5; margin-top:4px; }
@@ -233,19 +256,17 @@
                         <button class="btn btn-line" id="btnScan" type="button">📷 สแกน</button>
                     </div>
                     <div class="res" id="itemRes"><div class="empty small">พิมพ์อย่างน้อย 2 ตัวอักษร</div></div>
-                    <div style="margin-top:12px; border-top:1px dashed var(--border-strong,#cbd5e1); padding-top:12px">
-                        <b>🪟 กระจกตัดตามขนาด</b> <span class="muted small">(คิดราคาเป็น ตร.ฟุต)</span>
-                        <div class="row" style="margin-top:8px">
-                            <select id="gColor"></select>
-                            <input id="gW" type="number" min="1" step="0.1" inputmode="decimal" placeholder="กว้าง ซม." style="width:110px">
-                            <span>×</span>
-                            <input id="gH" type="number" min="1" step="0.1" inputmode="decimal" placeholder="สูง ซม." style="width:110px">
-                            <span>×</span>
-                            <input id="gQ" type="number" min="1" step="1" inputmode="numeric" value="1" style="width:70px" title="จำนวนแผ่น">
-                            <button class="btn btn-blue" id="btnAddGlass" type="button">➕ ใส่</button>
-                        </div>
-                        <div class="hint" id="gHint">ใส่ขนาดเป็นเซนติเมตร</div>
+                </div>
+                <div class="card glass-card" id="glassCard">
+                    <h2>🪟 กระจกตัดตามขนาด <span class="muted small">(คิดราคาเป็น ตร.ฟุต)</span></h2>
+                    <div class="g-form">
+                        <label for="gColor">สีกระจก</label><select id="gColor"></select><span></span>
+                        <label for="gW">กว้าง</label><input id="gW" type="number" min="1" step="0.1" inputmode="decimal"><span class="muted">ซม.</span>
+                        <label for="gH">สูง</label><input id="gH" type="number" min="1" step="0.1" inputmode="decimal"><span class="muted">ซม.</span>
+                        <label for="gQ">จำนวน</label><input id="gQ" type="number" min="1" step="1" inputmode="numeric" value="1"><span class="muted">แผ่น</span>
+                        <span></span><button class="btn btn-blue" id="btnAddGlass" type="button">➕ ใส่</button><span></span>
                     </div>
+                    <div class="hint" id="gHint">ใส่ขนาดเป็นเซนติเมตร</div>
                 </div>
             </div>
 
@@ -662,7 +683,9 @@
         if (!cart.length) {
             $('cart').innerHTML = '<div class="empty">ยังไม่มีรายการ · ค้นสินค้าหรือใส่กระจกทางซ้าย</div>';
         } else {
-            $('cart').innerHTML = cart.map((l, i) => {
+            // หัวคอลัมน์ (โชว์เมื่อกล่องรายการกว้างพอ · มือถือซ่อน แต่ละแถวเรียงลงแทน)
+            $('cart').innerHTML = '<div class="cart-head"><span>#</span><span>รายการ</span><span>จำนวน</span><span>หน่วยละ (฿)</span><span class="r">จำนวนเงิน</span><span></span></div>'
+              + cart.map((l, i) => {
                 const c = lineCalc(l);
                 const canEditPrice = !l.has_price || P.price;
                 const over = l.kind === 'stock' && l.qty > l.stock;
@@ -670,16 +693,15 @@
                     ? 'แผ่นละ ' + num(sqftEach(l)) + ' ตร.ฟุต · รวม ' + num(c.units) + ' ตร.ฟุต'
                     : esc(l.code) + ' · ในระบบมี ' + num(l.stock) + ' ' + esc(l.unit) + (over ? ' <span class="bad-txt">· เกินยอดในระบบ</span>' : '');
                 return '<div class="cart-line" data-i="' + i + '">'
-                    + '<div class="cl-top"><div class="cl-name">' + esc(l.name) + '<small>' + sub + '</small></div>'
-                    + '<button class="cl-x" data-act="del" title="ลบ">✕</button></div>'
-                    + '<div class="cl-bot">'
-                    +   '<div class="qty"><button data-act="minus" type="button">−</button><input data-act="qty" type="number" min="1" step="1" inputmode="numeric" value="' + l.qty + '"><button data-act="plus" type="button">+</button></div>'
-                    +   '<span class="muted small">' + (l.kind === 'glass' ? 'แผ่น' : esc(l.unit)) + ' × ฿</span>'
-                    +   '<input class="price-in" data-act="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (l.list_price === '' ? '' : l.list_price) + '"'
+                    + '<span class="cl-no">' + (i + 1) + '</span>'
+                    + '<div class="cl-name">' + esc(l.name) + '<small>' + sub + '</small></div>'
+                    + '<div class="cl-qty"><div class="qty"><button data-act="minus" type="button">−</button><input data-act="qty" type="number" min="1" step="1" inputmode="numeric" value="' + l.qty + '"><button data-act="plus" type="button">+</button></div>'
+                    +   '<small class="muted">' + (l.kind === 'glass' ? 'แผ่น' : esc(l.unit)) + '</small></div>'
+                    + '<div class="cl-price"><input class="price-in" data-act="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (l.list_price === '' ? '' : l.list_price) + '"'
                     +     (canEditPrice ? '' : ' readonly title="ต้องมีสิทธิ์แก้ราคา"') + ' placeholder="ราคา">'
-                    +   '<span class="muted small">/' + (l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit)) + (c.fixed ? ' · <b>ราคา' + esc(t.name) + ' ฿' + baht(c.unit) + '</b>' : c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</span>'
-                    +   '<span class="cl-amt">฿' + baht(c.amount) + '</span>'
-                    + '</div>'
+                    +   '<small class="muted">/' + (l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit)) + (c.fixed ? ' · <b>ราคา' + esc(t.name) + ' ฿' + baht(c.unit) + '</b>' : c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</small></div>'
+                    + '<span class="cl-amt">฿' + baht(c.amount) + '</span>'
+                    + '<button class="cl-x" data-act="del" title="ลบ">✕</button>'
                     + (!l.has_price && l.kind === 'stock' ? '<div class="hint warn-txt">ยังไม่มีราคา — ใส่ราคาหน้าร้าน (ไม่รวม VAT) ระบบจะจำไว้ใช้ครั้งต่อไป</div>' : '')
                     + (!l.has_price && l.kind === 'glass' ? '<div class="hint warn-txt">ยังไม่ได้ตั้งราคากระจกสีนี้ — ใส่ราคาต่อ ตร.ฟุต</div>' : '')
                     + costHtml(l, c, i)
