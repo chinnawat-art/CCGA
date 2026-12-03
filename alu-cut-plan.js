@@ -322,9 +322,10 @@
   }
 
   /* ---------- ทางเข้าหลัก ----------
-     plan({ barLen, trim?, kerf?, fill?, fillers?:[{len, max, first?}], demand:[{len, qty}] })   fill = เติมเศษเป็นท่อนเพิ่ม (ไม่เพิ่มเส้น)
+     plan({ barLen, trim?, kerf?, fill?, fillers?:[{len, max, pri?, first?}], demand:[{len, qty}] })   fill = เติมเศษเป็นท่อนเพิ่ม (ไม่เพิ่มเส้น)
        fillers = ขนาดอื่นที่ยอมให้ตัดจากเศษได้ (ใช้เมื่อ fill เปิด · ไม่เกิน max ท่อน · ไม่นับเป็นของที่ต้องได้)
-                 first = ใน max นั้น กี่ท่อนที่ได้ก่อนเสมอ (ขนาดใกล้หมด) · ไม่ใส่ = 0 = ทุกท่อนเท่ากัน (แบบเดิม)
+                 pri   = ชั้น 0–2 (สูงได้ที่ก่อนเสมอ) · ไม่ใส่ = 0 · ขนาดเดียวกันใส่หลายรายการต่างชั้นได้
+                 first = ใน max นั้น กี่ท่อนอยู่ชั้นสูงขึ้น 1 (แบบเก่า) · ไม่ใส่ = 0 = ทุกท่อนเท่ากัน (แบบเดิม)
      → { ok, bars, lowerBound, patternCount, patterns:[{bars, cuts:[{len,count}], pieces, wasteMm}], wastePct, extra, method, errors } */
   function plan(input) {
     const opt = Object.assign({}, DEFAULTS, input || {});
@@ -352,28 +353,32 @@
     let best = okc[0];
     // เติมเศษ: เศษที่ยังยาวพอ → ตัดเป็นท่อนเพิ่ม (ไม่เพิ่มเส้น · ได้ของเกินที่สั่ง)
     //   ขั้น 1 ขนาดในใบเดียวกัน (ไม่จำกัดจำนวน · เหมือนเดิม)
-    //   ขั้น 2 ที่ยังเหลือ → ขนาดอื่นของเส้นเดียวกัน (fillers: [{len, max, first}]) ไม่เกิน max ท่อนรวมทั้งใบ
-    //     โควต้า 2 ชั้น: ชั้นก่อน (first ท่อน = ใกล้หมด) ได้ที่ก่อนเสมอ · ชั้นหลัง (ที่เหลือถึง max) เติมที่ว่างที่ยังเหลือ
+    //   ขั้น 2 ที่ยังเหลือ → ขนาดอื่นของเส้นเดียวกัน (fillers: [{len, max, pri}]) ไม่เกิน max ท่อนรวมทั้งใบ
+    //     โควต้าแยกชั้น: ชั้นสูง (เช่น ใกล้หมด) ได้ที่ก่อนเสมอ · ชั้นต่ำลงมาเติมที่ว่างที่ยังเหลือ
     //   เศษยาวสุดได้เลือกก่อน · ถ้าขนาดอื่นหมดโควต้ากลางแบบ → แยกแบบนั้นเป็น 2 แบบ (ส่วนที่ได้เติม / ส่วนที่ไม่ได้)
     if (opt.fill) {
-      const inOrder = new Set(sizes.map(s => s.len)), fm = new Map();
+      const PMAX = 2;
+      const inOrder = new Set(sizes.map(s => s.len)), fm = new Map();   // ยาว → Map(ชั้น → ท่อน)
+      const addQ = (len, pri, n) => { if (!fm.has(len)) fm.set(len, new Map()); const t = fm.get(len); t.set(pri, (t.get(pri) || 0) + n); };
       for (const f of opt.fillers || []) {
         const len = Math.round(Number(f && f.len)), mx = Math.round(Number(f && f.max));
         if (!(len > 0) || !(mx > 0) || inOrder.has(len) || len + opt.kerf > cap) continue;
+        const pri = Math.min(PMAX, Math.max(0, Math.round(Number(f && f.pri) || 0)));
         const fst = Math.min(mx, Math.max(0, Math.round(Number(f && f.first) || 0)));
-        const o = fm.get(len) || { max: 0, first: 0 };
-        o.max += mx; o.first += fst;
-        fm.set(len, o);
+        if (fst > 0) addQ(len, Math.min(PMAX, pri + 1), fst);
+        if (mx - fst > 0) addQ(len, pri, mx - fst);
       }
-      const fl = [...fm.entries()].sort((a, b) => b[0] - a[0]);
-      const all = sizes.concat(fl.map(([len]) => ({ len, w: len + opt.kerf })));
-      const n0 = sizes.length, nf = fl.length, need2 = need.concat(fl.map(() => 0));
-      const leftA = fl.map(x => x[1].first), leftB = fl.map(x => x[1].max - x[1].first);
+      const fl = [...fm.keys()].sort((a, b) => b - a);
+      const all = sizes.concat(fl.map(len => ({ len, w: len + opt.kerf })));
+      const n0 = sizes.length, need2 = need.concat(fl.map(() => 0));
       const W = all.map(s => s.w), raw = [];
-      // กระเป๋าขั้น 2: ของ [ชั้นก่อน 0..nf-1 | ชั้นหลัง nf..2nf-1] · ค่าชั้นก่อนคูณ (ที่ว่างเต็มเส้น+1) → ได้ที่ก่อนเสมอ แล้วค่อยดูยาวรวม
-      const FW = W.slice(n0).concat(W.slice(n0)), FV = W.slice(n0).map(w => w * (cap + 2)).concat(W.slice(n0));
-      const fminW = nf ? Math.min(...W.slice(n0)) : Infinity;
-      const leftOf = j => j < nf ? leftA[j] : leftB[j - nf];
+      // กระเป๋าขั้น 2: ของ = ขนาด × ชั้น (ชั้นสูงก่อน แล้วยาวก่อน) · ค่า = ยาว × M^ชั้น (M > ที่ว่างเต็มเส้น)
+      //   → เลือกให้ชั้นสูงได้ยาวรวมมากสุดก่อนเสมอ แล้วค่อยชั้นถัดไป · ตัวเลขไม่เกิน ~1e13 ยังแม่นใน Float64
+      const M = cap + 2, items = [];
+      fl.forEach((len, k) => fm.get(len).forEach((n, pri) => items.push({ slot: n0 + k, pri, len, w: W[n0 + k], left: n })));
+      items.sort((a, b) => b.pri - a.pri || b.len - a.len);
+      const FW = items.map(x => x.w), FV = items.map(x => x.w * Math.pow(M, x.pri));
+      const fminW = items.length ? Math.min(...FW) : Infinity;
       const pats = best.patterns.slice().sort((a, b) => b.wasteMm - a.wasteMm || b.bars - a.bars);
       for (const p of pats) {
         const base = all.map(s => { const c = p.cuts.find(x => x.len === s.len); return c ? c.count : 0; });
@@ -387,10 +392,10 @@
         while (T > 0) {
           const a = base.slice();
           let q = T;
-          if (nf && room >= fminW) {
-            const kn = knapsack(FW, FV, FW.map((w, j) => Math.min(Math.floor(room / w), leftOf(j))), room);
-            kn.a.forEach((c, j) => { if (c > 0) { a[n0 + (j % nf)] += c; q = Math.min(q, Math.floor(leftOf(j) / c)); } });
-            kn.a.forEach((c, j) => { if (c > 0) { if (j < nf) leftA[j] -= c * q; else leftB[j - nf] -= c * q; } });
+          if (items.length && room >= fminW) {
+            const kn = knapsack(FW, FV, items.map(x => Math.min(Math.floor(room / x.w), x.left)), room);
+            kn.a.forEach((c, j) => { if (c > 0) { a[items[j].slot] += c; q = Math.min(q, Math.floor(items[j].left / c)); } });
+            kn.a.forEach((c, j) => { if (c > 0) items[j].left -= c * q; });
           }
           raw.push({ a, times: q });
           T -= q;
