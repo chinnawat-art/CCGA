@@ -150,6 +150,7 @@
         .tp-grid label { display:flex; flex-direction:column; gap:2px; font-size:.76rem; color: var(--muted-strong,#64748b); min-width:0; }
         .tp-grid input { width:100%; text-align:right; color: var(--text-main,#0f172a); }
         .tp-grid input::placeholder { font-size:.78rem; }
+        .tp-grid input[readonly] { background: transparent; border-style: dashed; cursor: default; }
         .tp-msg { flex-basis:100%; font-size:.8rem; }
         .tp-msg:empty { display:none; }
         .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:12px; }
@@ -378,7 +379,11 @@
         <div class="card">
             <h2>💲 ราคาเป็นบาทตามระดับ <span class="muted small" id="tpCount"></span></h2>
             <div class="hint" style="margin-top:-4px; margin-bottom:8px">ตั้งราคาขายเป็นบาทให้แต่ละระดับ (ไม่รวม VAT) · <b>ช่องที่เว้นว่าง = ลด % ตามระดับเหมือนเดิม</b> (ตัวเลขจาง ๆ ในช่องคือราคาหลังลด %)
-                · ราคาระดับต้องไม่สูงกว่าราคาหน้าร้าน · ใช้ทั้งหน้าขายและแอปสั่งของ · กระจกตัดตามขนาดยังลด % อย่างเดียว · แต่ละแถวกด 💾 บันทึกของตัวเอง</div>
+                · ราคาระดับต้องไม่สูงกว่าราคาหน้าร้าน · ใช้ทั้งหน้าขายและแอปสั่งของ · แต่ละแถวกด 💾 บันทึกของตัวเอง</div>
+            <h3 style="margin:4px 0 6px; font-size:.95rem">🪟 กระจกตัดตามขนาด (บาท / ตร.ฟุต)</h3>
+            <div class="hint" style="margin-top:-2px; margin-bottom:6px">ราคาหน้าร้านของกระจกแก้ในการ์ด 🪟 ด้านล่าง แล้วกด 💾 บันทึกการตั้งค่า</div>
+            <div id="tpGlass"></div>
+            <h3 style="margin:14px 0 6px; font-size:.95rem">📦 สินค้าในสต็อก</h3>
             <input id="tpQ" type="text" placeholder="🔍 ค้นชื่อ / รหัสสินค้า เพื่อตั้งราคา" style="width:100%" autocomplete="off" inputmode="search">
             <div id="tpRes" style="margin-top:6px"></div>
             <h3 style="margin:14px 0 6px; font-size:.95rem">📋 สินค้าที่ตั้งราคาระดับแล้ว</h3>
@@ -478,7 +483,8 @@
     let db = null;
     let S = { vat_rate: 7, seller: {}, glass_sqft_price: {}, slip_note: '' };
     let tiers = [];
-    let cust = null;          // ลูกค้าที่เลือก (null = หน้าร้านไม่ระบุชื่อ)
+    let GTP = {};             // ราคาระดับกระจกตัด {สี: {id ระดับ: บาท/ตร.ฟุต}} (จาก rpc_sales_bootstrap)
+    let cust = null;         // ลูกค้าที่เลือก (null = หน้าร้านไม่ระบุชื่อ)
     let cart = [];            // [{key, kind:'stock'|'glass', item_id, code, name, unit, stock, qty, list_price, has_price, color, w, h}]
     let payMode = 'cash';
     let payKey = '';
@@ -519,8 +525,13 @@
     function defaultTier() { return tiers.find(t => t.is_default) || tiers[0] || { id: null, name: 'หน้าร้าน', discount_pct: 0 }; }
     function curTier() { return (cust && tiers.find(t => t.id === cust.tier_id)) || defaultTier(); }
     function sqftEach(l) { return r2(l.w * l.h / SQFT_CM2); }
-    // ราคาระดับ (บาท) ที่ตั้งไว้ของสินค้านี้ = ใช้ก่อน (ไม่เกินราคาหน้าร้าน) · ไม่มี = ลด % ของระดับ (เหมือน sales_tier_unit ในฐาน)
-    function tierFixed(l, t) { return l.kind === 'stock' && l.tp && t.id != null && l.tp[t.id] != null ? Number(l.tp[t.id]) : null; }
+    // ราคาระดับ (บาท) ที่ตั้งไว้ของสินค้า/สีกระจกนี้ = ใช้ก่อน (ไม่เกินราคาหน้าร้าน) · ไม่มี = ลด % ของระดับ
+    // (เหมือน sales_tier_unit / sales_glass_tier_unit ในฐาน)
+    function tierFixed(l, t) {
+        if (t.id == null) return null;
+        const m = l.kind === 'glass' ? GTP[l.color] : l.kind === 'stock' ? l.tp : null;
+        return m && m[t.id] != null ? Number(m[t.id]) : null;
+    }
     function lineCalc(l) {
         const t = curTier(), tpct = Number(t.discount_pct) || 0;
         const list = Number(l.list_price) || 0;
@@ -1288,22 +1299,41 @@
     let tpRows = [], tpFound = [], tpSeq = 0, tpTimer = null, tpLoaded = false;
     function tpTiers() { return tiers.filter(t => t.id && !t.is_default); }
     function tpPct(list, t) { return r2(list * (100 - (Number(t.discount_pct) || 0)) / 100); }
+    function tpTierInputs(tp) {
+        return tpTiers().map(t => '<label>' + esc(t.name) + '<input data-tf="tier" data-tid="' + t.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + (tp[t.id] != null ? Number(tp[t.id]) : '') + '"></label>').join('');
+    }
     function tpRowHtml(r) {
         const tp = r.tier_prices || {};
-        return '<div class="list-row tp-row" data-tp="' + esc(r.id) + '">'
+        return '<div class="list-row tp-row" data-tp="' + esc(r.id) + '" data-ck="s:' + esc(r.id) + '">'
             + '<div class="main"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code || '')
             + (r.quantity != null ? ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') : '') + (r.unit ? ' · ราคาต่อ ' + esc(r.unit) : '') + '</small></div>'
             + '<div class="tp-grid">'
             +   '<label>' + esc(defaultTier().name) + '<input data-tf="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (r.price != null ? Number(r.price) : '') + '" placeholder="ราคาหน้าร้าน"></label>'
-            +   tpTiers().map(t => '<label>' + esc(t.name) + '<input data-tf="tier" data-tid="' + t.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + (tp[t.id] != null ? Number(tp[t.id]) : '') + '"></label>').join('')
+            +   tpTierInputs(tp)
             + '</div>'
             + '<button class="btn btn-ok btn-sm" data-tf="save" type="button">💾 บันทึก</button>'
             + '<div class="tp-msg" data-tf="msg"></div></div>';
     }
+    // กระจกตัด 1 สี · ราคาหน้าร้านอ่านอย่างเดียว (แก้ในการ์ด 🪟)
+    function tpGlassRowHtml(c) {
+        const list = Number((S.glass_sqft_price || {})[c]) || 0;
+        return '<div class="list-row tp-row" data-tp="g:' + esc(c) + '" data-color="' + esc(c) + '" data-ck="g:' + esc(c) + '">'
+            + '<div class="main"><b>กระจก' + esc(c) + '</b><small>ราคาต่อ ตร.ฟุต'
+            + (list ? '' : ' · <span class="warn-txt">ยังไม่มีราคาหน้าร้าน</span>') + '</small></div>'
+            + '<div class="tp-grid">'
+            +   '<label>' + esc(defaultTier().name) + '<input data-tf="price" type="number" readonly tabindex="-1" title="แก้ในการ์ด 🪟 ราคากระจกตัดตามขนาด" value="' + (list || '') + '" placeholder="ยังไม่มี"></label>'
+            +   tpTierInputs(GTP[c] || {})
+            + '</div>'
+            + '<button class="btn btn-ok btn-sm" data-tf="save" type="button">💾 บันทึก</button>'
+            + '<div class="tp-msg" data-tf="msg"></div></div>';
+    }
+    function renderTpGlass() {
+        tpPaint($('tpGlass'), tpTiers().length ? GLASS_COLORS.map(tpGlassRowHtml).join('') : '');
+    }
     // อัปเดตตัวเลขจาง (ราคาหลังลด %) + เตือน แพงกว่าหน้าร้าน / ต่ำกว่าทุน (ทุนเห็นเฉพาะ CEO)
     function tpCheck(row) {
         const pv = row.querySelector('[data-tf="price"]').value, list = Number(pv) > 0 ? r2(Number(pv)) : 0;
-        const cost = P.ceo ? costMap['s:' + row.dataset.tp] : null, msg = [];
+        const cost = P.ceo ? costMap[row.dataset.ck] : null, msg = [];
         if (cost != null && list && list < cost) msg.push('<span class="bad-txt">⛔ ราคาหน้าร้านต่ำกว่าทุน</span>');
         row.querySelectorAll('[data-tf="tier"]').forEach(i => {
             const t = tiers.find(x => String(x.id) === i.dataset.tid); if (!t) return;
@@ -1328,7 +1358,7 @@
         if (($('tpQ').value || '').trim().length < 2) { $('tpRes').innerHTML = ''; return; }
         tpPaint($('tpRes'), tpFound.length ? tpFound.map(tpRowHtml).join('') : '<div class="empty small">ไม่พบสินค้า</div>');
     }
-    function renderTpAll() { renderTpList(); renderTpRes(); }
+    function renderTpAll() { renderTpGlass(); renderTpList(); renderTpRes(); }
     async function loadTierPrices() {
         if (!tpLoaded) $('tpList').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
         try { tpRows = await rpc('rpc_sales_tier_prices', {}); tpLoaded = true; renderTpList(); }
@@ -1341,20 +1371,40 @@
         try { const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 }); if (seq !== tpSeq) return; tpFound = rows; renderTpRes(); }
         catch (e) { $('tpRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
     }
+    // อ่านช่องราคาระดับในแถว → {id ระดับ: ราคา | null} · ผิด = เตือนแล้วคืน null
+    function tpCollect(row, list, noListMsg) {
+        const out = {};
+        for (const i of row.querySelectorAll('[data-tf="tier"]')) {
+            const v = i.value.trim(), t = tiers.find(x => String(x.id) === i.dataset.tid) || { name: '' };
+            if (v !== '' && !(Number(v) > 0)) { toast('ราคา' + t.name + ' ต้องมากกว่า 0 (เว้นว่าง = ลด % ตามระดับ)'); i.focus(); return null; }
+            if (v !== '' && list == null) { toast(noListMsg); return null; }
+            if (v !== '' && r2(Number(v)) > list) { toast('ราคา' + t.name + ' ต้องไม่สูงกว่าราคาหน้าร้าน ฿' + baht(list)); i.focus(); return null; }
+            out[i.dataset.tid] = v === '' ? null : r2(Number(v));
+        }
+        return out;
+    }
+    async function tpSaveGlass(row) {
+        const c = row.dataset.color, gl = Number((S.glass_sqft_price || {})[c]);
+        const tl = tpCollect(row, gl > 0 ? gl : null, 'ใส่ราคาหน้าร้านกระจก' + c + ' ในการ์ด 🪟 ด้านล่าง แล้วกด 💾 บันทึกการตั้งค่าก่อน'); if (!tl) return;
+        const b = row.querySelector('[data-tf="save"]'); b.disabled = true;
+        try {
+            const res = await rpc('rpc_sales_tier_price_save', { p: { color: c, tiers: tl } });
+            toast(res.changed ? '💾 บันทึกราคากระจก' + c + ' แล้ว' : 'ราคาเหมือนเดิม ไม่มีอะไรเปลี่ยน');
+            GTP[c] = res.tier_prices || {};
+            const tmp = document.createElement('div'); tmp.innerHTML = tpGlassRowHtml(c); const nr = tmp.firstChild; row.replaceWith(nr); tpCheck(nr);
+            renderCart();   // กระจกสีนี้ในตะกร้า → ใช้ราคาใหม่ทันที
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); b.disabled = false; }
+    }
     async function tpSave(row) {
+        if (row.dataset.color) return tpSaveGlass(row);
         const id = row.dataset.tp, r = tpFound.find(x => x.id === id) || tpRows.find(x => x.id === id); if (!r) return;
         const pv = row.querySelector('[data-tf="price"]').value.trim(), p = { item_id: id, tiers: {} };
         if (pv === '') { if (r.price != null) { toast('ราคาหน้าร้านลบไม่ได้ — ใส่ราคาใหม่แทน'); return; } }
         else if (!(Number(pv) > 0)) { toast('ราคาหน้าร้านต้องมากกว่า 0'); return; }
         else if (r.price == null || r2(Number(pv)) !== Number(r.price)) p.price = r2(Number(pv));
         const list = p.price != null ? p.price : (r.price != null ? Number(r.price) : null);
-        for (const i of row.querySelectorAll('[data-tf="tier"]')) {
-            const v = i.value.trim(), t = tiers.find(x => String(x.id) === i.dataset.tid) || { name: '' };
-            if (v !== '' && !(Number(v) > 0)) { toast('ราคา' + t.name + ' ต้องมากกว่า 0 (เว้นว่าง = ลด % ตามระดับ)'); i.focus(); return; }
-            if (v !== '' && list == null) { toast('ใส่ราคาหน้าร้านก่อน'); return; }
-            if (v !== '' && r2(Number(v)) > list) { toast('ราคา' + t.name + ' ต้องไม่สูงกว่าราคาหน้าร้าน ฿' + baht(list)); i.focus(); return; }
-            p.tiers[i.dataset.tid] = v === '' ? null : r2(Number(v));
-        }
+        const tl = tpCollect(row, list, 'ใส่ราคาหน้าร้านก่อน'); if (!tl) return;
+        p.tiers = tl;
         const b = row.querySelector('[data-tf="save"]'); b.disabled = true;
         try {
             const res = await rpc('rpc_sales_tier_price_save', { p });
@@ -1801,6 +1851,7 @@
         const b = await rpc('rpc_sales_bootstrap', {});
         S = Object.assign({ vat_rate: 7, seller: {}, glass_sqft_price: {}, slip_note: '' }, b.settings || {});
         tiers = (b.tiers || []).slice().sort((a, c) => (a.sort || 0) - (c.sort || 0));
+        GTP = b.glass_tier_prices || {};
         fillTierSelects();
         $('gColor').innerHTML = GLASS_COLORS.map(c => '<option value="' + c + '">กระจก' + c + '</option>').join('');
         glassHint();
@@ -1813,7 +1864,7 @@
         else if (v === 'cust') loadCustTable();
         else if (v === 'ar') loadAR();
         else if (v === 'report') { if (!$('rFrom').value) setRange('today'); else loadReport(); }
-        else if (v === 'settings') { renderSettings(); loadTierPrices(); }
+        else if (v === 'settings') { renderSettings(); renderTpGlass(); loadTierPrices(); }
         else if (v === 'cost') loadCostTab();
     }
 
