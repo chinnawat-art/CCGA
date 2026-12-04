@@ -27,11 +27,12 @@
         h1 { font-size:1.35rem; margin:10px 0 2px; }
         h2 { font-size:1.05rem; margin:0; }
         .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.6; }
-        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:9px; margin-bottom:14px; }
+        .kpis { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:9px; margin-bottom:14px; }
+        @media (max-width:520px) { .kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
         .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
                border-radius:14px; padding:11px 8px; text-align:center; }
         .kpi b { display:block; font-size:1.15rem; line-height:1.35; }
-        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .kpi > span { font-size:.76rem; color: var(--muted-strong,#64748b); }
         .ok { color:#16a34a; } .bad { color:#dc2626; } .warn { color:#d97706; }
         .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
                 border-radius:15px; padding:14px; margin-bottom:12px; }
@@ -84,16 +85,18 @@
         <a href="user_management.html" class="back">← จัดการสมาชิก</a>
         <h1>🤖 บอทไลน์แจ้งเตือนงานค้าง</h1>
         <p class="sub">ทุกวัน <b>16:00</b> ระบบเช็คงานค้าง 6 เรื่อง แล้วส่งไลน์หาคนในรายชื่อด้านล่าง
+            + กลุ่มที่เปิด "ส่งอัตโนมัติ" (แบบไม่มีชื่อคน)
             (วันอาทิตย์ส่งเฉพาะวันที่โรงงานเปิด = มีอัปโหลดออเดอร์หรือกดเริ่มผลิต · วันไหนไม่มีงานค้างจะไม่ส่ง)
-            · ในกลุ่มไลน์ที่เปิดใช้ พิมพ์ <b>"งานค้าง"</b> บอทจะตอบรายการล่าสุด (แบบไม่มีชื่อคน · ไม่เสียโควตา)</p>
+            · ในกลุ่มที่ผูกแล้ว พิมพ์ <b>"งานค้าง"</b> บอทจะตอบรายการล่าสุด (ไม่เสียโควตา)</p>
         <div id="user-display-area"></div>
 
         <div class="kpis">
             <div class="kpi"><b id="kOn">-</b><span>สถานะบอท</span></div>
             <div class="kpi"><b id="kKeys">-</b><span>รหัสบอทไลน์</span></div>
             <div class="kpi"><b id="kPeople">-</b><span>คนรับที่ผูกไลน์แล้ว</span></div>
-            <div class="kpi"><b id="kGroups">-</b><span>กลุ่มที่ตอบ "งานค้าง" ได้</span></div>
+            <div class="kpi"><b id="kGroups">-</b><span>กลุ่มไลน์ (ส่งอัตโนมัติ)</span></div>
             <div class="kpi"><b id="kToday">-</b><span>วันนี้ 16:00</span></div>
+            <div class="kpi"><b id="kQuota">-</b><span>โควตาไลน์เดือนนี้</span></div>
         </div>
 
         <div class="card setup" id="setupCard" style="display:none">
@@ -116,6 +119,14 @@
             <p class="meta" style="margin:8px 0 0">แนะนำ: ผู้จัดการ 1 คน + คนสำรอง 1 คน (ส่งหาคน = ฟรี · ผู้จัดการกดแชร์ต่อเข้ากลุ่มได้)</p>
         </div>
 
+        <div class="card">
+            <div class="card-head">
+                <h2>💬 กลุ่มไลน์</h2>
+            </div>
+            <div id="groups"><div class="empty">กำลังโหลด…</div></div>
+            <p class="meta" id="quotaPlan" style="margin:8px 0 0"></p>
+        </div>
+
         <div class="card" id="codeBox">
             <h2>🔑 รหัสผูกไลน์ของ <span id="codeName"></span></h2>
             <div class="code" id="codeVal">------</div>
@@ -131,7 +142,7 @@
                 <h2>👀 ข้อความถ้าส่งตอนนี้</h2>
                 <div class="tabs">
                     <button class="btn on" data-view="private">ส่งหาผู้จัดการ</button>
-                    <button class="btn" data-view="group">ตอบในกลุ่ม</button>
+                    <button class="btn" data-view="group">ส่ง/ตอบในกลุ่ม</button>
                 </div>
             </div>
             <pre class="msg" id="preview">กำลังโหลด…</pre>
@@ -157,8 +168,10 @@
             <h2>📖 คำสั่งในไลน์</h2>
             <ul class="steps">
                 <li><b>แชทส่วนตัวกับบอท:</b> พิมพ์รหัส 6 ตัว = ผูกบัญชี · พิมพ์ <b>งานค้าง</b> = ดูรายการตอนนี้ (มีชื่อคน)</li>
-                <li><b>ในกลุ่ม:</b> เชิญบอทเข้ากลุ่ม → คนที่ผูกบัญชีแล้วพิมพ์ <b>ผูกกลุ่ม</b> → ใครในกลุ่มพิมพ์ <b>งานค้าง</b> ก็ได้รายการ (ไม่มีชื่อคน)</li>
-                <li>ปิดในกลุ่ม: คนที่ผูกบัญชีแล้วพิมพ์ <b>ยกเลิกกลุ่ม</b> · บอทไม่คุยเล่นในกลุ่ม ตอบเฉพาะคำสั่ง</li>
+                <li><b>ในกลุ่ม:</b> เชิญบอทเข้ากลุ่ม → คนที่ผูกบัญชีแล้วพิมพ์ <b>ผูกกลุ่ม</b> → ใครในกลุ่มพิมพ์ <b>งานค้าง</b> ก็ได้รายการ (ไม่มีชื่อคน · ไม่เสียโควตา)</li>
+                <li><b>ให้บอทส่งเข้ากลุ่มเอง 16:00:</b> ผูกกลุ่มแล้ว กด <b>▶️ ส่งอัตโนมัติ 16:00</b> ในการ์ด 💬 กลุ่มไลน์ด้านบน
+                    (ไลน์นับ 1 ข้อความต่อสมาชิก 1 คน · โควตาฟรี 300/เดือน · เกินแล้วไลน์แค่หยุดส่ง ไม่เก็บเงินเอง)</li>
+                <li>ปิดในกลุ่ม: คนที่ผูกบัญชีแล้วพิมพ์ <b>ยกเลิกกลุ่ม</b> หรือเตะบอทออก · บอทไม่คุยเล่นในกลุ่ม ตอบเฉพาะคำสั่ง</li>
             </ul>
         </div>
     </div>
@@ -194,6 +207,59 @@
         const pending = (d.recipients || []).some(r => r.code && !r.linked);
         clearTimeout(pollTimer);
         if (pending) pollTimer = setTimeout(() => load(true), 6000);
+        // เพิ่งถามไลน์เรื่องโควตา/ชื่อกลุ่ม → รอคำตอบแล้วโหลดซ้ำ 1 ครั้ง
+        else if (!silent && (d.quota?.pending || (d.group_list || []).some(g => g.members == null))) pollTimer = setTimeout(() => load(true), 4000);
+    }
+
+    const DAYS = 26; // วันส่งต่อเดือนโดยประมาณ (ส่งเฉพาะวันที่มีงานค้าง)
+    function groupLabel(g) {
+        return g.name ? esc(g.name) : `<span class="meta">กลุ่มที่ผูกโดย ${esc(g.by || '-')}</span>`;
+    }
+    function renderGroups() {
+        const d = data, gl = d.group_list || [];
+        const autoG = gl.filter(g => g.auto);
+        $('kGroups').innerHTML = gl.length ? `${gl.length} กลุ่ม <span class="meta" style="font-size:.8rem">(ส่งเอง ${autoG.length})</span>` : '0 กลุ่ม';
+
+        const q = d.quota || {};
+        if (q.usage != null) {
+            const ql = q.type === 'none' ? null : q.limit;
+            const cls = ql && q.usage >= ql * 0.9 ? 'bad' : (ql && q.usage >= ql * 0.7 ? 'warn' : 'ok');
+            $('kQuota').innerHTML = `<span class="${cls}">${q.usage}</span> / ${ql ?? '∞'}`
+                + `<div class="meta" style="font-size:.72rem;font-weight:400">อัปเดต ${esc(fmt(q.at))}</div>`;
+        } else {
+            $('kQuota').innerHTML = (d.token_ready ? '<span class="meta" style="font-size:.85rem">กำลังถามไลน์…</span>' : '<span class="meta">-</span>');
+        }
+
+        $('groups').innerHTML = gl.length ? gl.map(g => {
+            const mem = g.members != null ? `${g.members} คน` : 'กำลังนับคน…';
+            const st = g.auto ? '<span class="tag t-ok">📤 ส่งเอง 16:00</span>' : '<span class="tag t-no">ตอบเมื่อพิมพ์ "งานค้าง" เท่านั้น</span>';
+            return `<div class="row">
+                <div><span class="who">${groupLabel(g)}</span> <span class="meta">· ${esc(mem)}</span> ${st}</div>
+                <div class="acts">
+                    <button class="btn" data-act="gauto" data-id="${esc(g.id)}" data-on="${g.auto ? '0' : '1'}" data-mem="${g.members ?? ''}">${g.auto ? '⏸ หยุดส่งเอง' : '▶️ ส่งอัตโนมัติ 16:00'}</button>
+                    <button class="btn btn-x" data-act="gclose" data-id="${esc(g.id)}">🚫 ปิดกลุ่มนี้</button>
+                </div></div>`;
+        }).join('') : '<div class="empty">ยังไม่มีกลุ่ม — เชิญบอทเข้ากลุ่มไลน์ แล้วให้คนที่ผูกไลน์แล้วพิมพ์ <b>ผูกกลุ่ม</b> ในกลุ่มนั้น</div>';
+
+        // ประมาณการโควตาต่อเดือน: คนรับ 1 ข้อความ/วัน + กลุ่มส่งเอง = สมาชิกในกลุ่ม/วัน
+        const people = (d.recipients || []).filter(r => r.linked && r.active).length;
+        const gMem = autoG.reduce((s, g) => s + (g.members || 0), 0);
+        const perDay = people + gMem, perMonth = perDay * DAYS;
+        const lim = q.type === 'none' ? null : (q.limit || 300);
+        if (!perDay) { $('quotaPlan').innerHTML = ''; return; }
+        const over = lim && perMonth > lim;
+        $('quotaPlan').innerHTML = `ประมาณการ: วันละ ${perDay} ข้อความ (คน ${people}${autoG.length ? ` + สมาชิกกลุ่ม ${gMem}` : ''})`
+            + ` × ~${DAYS} วัน ≈ <b class="${over ? 'bad' : 'ok'}">${perMonth}</b> / เดือน${lim ? ` จากโควตา ${lim}` : ''}`
+            + (over ? ' — <b class="bad">เกินโควตา ปลายเดือนไลน์จะหยุดส่ง</b> (ไม่เก็บเงินเอง) · ลดคนรับหรือหยุดส่งเองบางกลุ่ม' : ' · ฟรี');
+    }
+
+    async function setGroup(btn, id, auto, active) {
+        btn.disabled = true;
+        const { error } = await db.rpc('rpc_line_bot_set_group', { p_group_id: id, p_auto: auto, p_active: active });
+        btn.disabled = false;
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast(active === false ? '🚫 ปิดกลุ่มแล้ว บอทจะไม่ตอบในกลุ่มนั้น' : (auto ? '▶️ เปิดส่งเข้ากลุ่ม 16:00 แล้ว' : '⏸ หยุดส่งเข้ากลุ่มแล้ว'), 4500);
+        load();
     }
 
     function render() {
@@ -203,7 +269,7 @@
         $('kOn').innerHTML = d.enabled ? '<span class="ok">🟢 เปิด</span>' : '<span class="bad">⏸ ปิดอยู่</span>';
         $('kKeys').innerHTML = (d.token_ready && d.secret_ready) ? '<span class="ok">✅ พร้อม</span>' : '<span class="bad">❌ ยังไม่วาง</span>';
         $('kPeople').innerHTML = `<span class="${linked ? 'ok' : 'warn'}">${linked}</span> / ${rec.length} คน`;
-        $('kGroups').textContent = d.groups + ' กลุ่ม';
+        renderGroups();
         $('kToday').innerHTML = d.skip_today ? `<span class="warn" style="font-size:.85rem">ไม่ส่ง · ${esc(d.skip_today)}</span>`
             : (d.preview ? '<span class="ok">จะส่ง</span>' : '<span class="meta">ไม่มีงานค้าง (ไม่ส่ง)</span>');
         $('setupCard').style.display = (d.token_ready && d.secret_ready) ? 'none' : 'block';
@@ -252,13 +318,14 @@
         const rows = [];
         for (const l of d.log || []) {
             const prev = rows[rows.length - 1];
-            if (l.kind === 'push' && prev && prev.kind === 'push' && prev.detail === l.detail
+            if ((l.kind === 'push' || l.kind === 'push_group') && prev && prev.kind === l.kind && prev.detail === l.detail
                 && Math.abs(new Date(prev.at) - new Date(l.at)) < 120000) { prev.n++; continue; }
             rows.push({ ...l, n: 1 });
         }
         const label = l => {
             const first = String(l.detail || '').split('\n')[0];
             if (l.kind === 'push') return `📤 ส่งแล้ว ${l.n} คน · ${esc(first)}`;
+            if (l.kind === 'push_group') return `💬 ส่งเข้ากลุ่ม ${l.n} กลุ่ม · ${esc(first)}`;
             if (l.kind === 'push_skip') return `⏭ ไม่ส่ง · ${esc(first)}`;
             if (l.kind === 'link_ok') return `🔗 ผูกไลน์ · ${esc(names[l.detail] || 'บัญชีหนึ่ง')}`;
             if (l.kind === 'error') return `<span class="bad">⚠️ ${esc(first)}</span>`;
@@ -312,13 +379,17 @@
         $('btnSend').addEventListener('click', async e => {
             const btn = e.currentTarget;
             const n = (data?.recipients || []).filter(r => r.linked && r.active).length;
-            if (!n) { toast('ยังไม่มีใครผูกไลน์ — สร้างรหัสให้ผู้จัดการก่อน', 4500); return; }
-            if (!confirm(`ส่งข้อความตัวอย่างด้านบน (แบบส่งหาผู้จัดการ) ไปหา ${n} คน ตอนนี้เลยไหม?\n(ใช้โควตา ${n} ข้อความ จาก 300/เดือน)`)) return;
+            const ag = (data?.group_list || []).filter(g => g.auto);
+            const gm = ag.reduce((s, g) => s + (g.members || 0), 0);
+            if (!n && !ag.length) { toast('ยังไม่มีใครผูกไลน์ — สร้างรหัสให้ผู้จัดการก่อน', 4500); return; }
+            const to = [n ? `${n} คน (แบบมีชื่อ)` : '', ag.length ? `${ag.length} กลุ่ม (แบบไม่มีชื่อ)` : ''].filter(Boolean).join(' + ');
+            const lim = data?.quota?.limit || 300;
+            if (!confirm(`ส่งข้อความตัวอย่างไปหา ${to} ตอนนี้เลยไหม?\n(ใช้โควตาประมาณ ${n + gm} ข้อความ จาก ${lim}/เดือน)`)) return;
             btn.disabled = true;
             const { data: r, error } = await db.rpc('rpc_line_bot_send_now');
             btn.disabled = false;
             if (error) { toast('❌ ' + error.message, 6000); return; }
-            toast(r.token_ready ? `📤 ส่งแล้ว ${r.sent} คน — เช็คในไลน์ได้เลย` : '❌ ยังไม่ได้วางรหัสบอท ส่งไม่ได้', 5000);
+            toast(r.token_ready ? `📤 ส่งแล้ว ${r.sent} คน${r.groups ? ` + ${r.groups} กลุ่ม` : ''} — เช็คในไลน์ได้เลย` : '❌ ยังไม่ได้วางรหัสบอท ส่งไม่ได้', 5000);
             setTimeout(() => load(), 1500);
         });
         $('btnToggle').addEventListener('click', async e => {
@@ -348,6 +419,12 @@
             if (b.dataset.act === 'code') makeCode(b.dataset.user, b.dataset.name, b);
             if (b.dataset.act === 'active') setRecipient(b.dataset.id, b.dataset.on === '1', false);
             if (b.dataset.act === 'remove' && confirm('เอา ' + b.dataset.name + ' ออกจากคนรับแจ้งเตือน?')) setRecipient(b.dataset.id, null, true);
+            if (b.dataset.act === 'gauto') {
+                const on = b.dataset.on === '1', m = Number(b.dataset.mem) || 0;
+                if (on && !confirm(`ให้บอทส่งรายการงานค้างเข้ากลุ่มนี้เองทุกวัน 16:00?\n\nไลน์นับ 1 ข้อความต่อสมาชิก 1 คน${m ? `\nกลุ่มนี้ ${m} คน ≈ ${m * DAYS} ข้อความ/เดือน` : ''} (โควตาฟรี ${data?.quota?.limit || 300}/เดือน)\nข้อความในกลุ่มไม่มีชื่อคน`)) return;
+                setGroup(b, b.dataset.id, on, null);
+            }
+            if (b.dataset.act === 'gclose' && confirm('ปิดกลุ่มนี้?\nบอทจะไม่ส่งและไม่ตอบ "งานค้าง" ในกลุ่มนี้ (เปิดใหม่ได้โดยพิมพ์ ผูกกลุ่ม ในกลุ่ม)')) setGroup(b, b.dataset.id, false, false);
         });
     });
 </script>
