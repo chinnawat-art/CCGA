@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>บอทไลน์แจ้งเตือน | LINE Bot</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261203-1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:900px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.6; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:9px; margin-bottom:14px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+               border-radius:14px; padding:11px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.15rem; line-height:1.35; }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .ok { color:#16a34a; } .bad { color:#dc2626; } .warn { color:#d97706; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+                border-radius:15px; padding:14px; margin-bottom:12px; }
+        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .btn { padding:7px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer;
+               font:600 .85rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background: linear-gradient(135deg,#22c55e,#16a34a); color:#fff; border:0; padding:10px 14px; font-size:.92rem; }
+        .btn-x { color:#dc2626; border-color:#fecaca; }
+        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .row { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+               border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+        .row.off { opacity:.6; }
+        .who { font-weight:700; }
+        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.76rem; font-weight:700; margin-left:4px; }
+        .t-ok { background:#dcfce7; color:#15803d; }
+        .t-wait { background:#fef3c7; color:#b45309; }
+        .t-no { background:#e2e8f0; color:#475569; }
+        .t-off { background:#fee2e2; color:#b91c1c; }
+        .acts { display:flex; gap:5px; flex-wrap:wrap; }
+        .acts .btn { padding:5px 9px; font-size:.8rem; }
+        .add { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:6px; }
+        .add select { font-family:inherit; font-size:.95rem; padding:9px 11px; flex:1 1 220px; min-width:0;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        #codeBox { display:none; border:2px solid #16a34a; background: rgba(22,163,74,.06); }
+        .code { font:800 2.4rem ui-monospace,monospace; letter-spacing:.35rem; color:#15803d; text-align:center; margin:6px 0; }
+        .steps { margin:6px 0 0; padding-left:20px; font-size:.9rem; line-height:1.7; }
+        .tabs { display:flex; gap:6px; }
+        .tabs .btn.on { background: rgba(37,99,235,.12); border-color:#2563eb; color:#1d4ed8; }
+        pre.msg { white-space:pre-wrap; word-break:break-word; font-family:'Kanit',sans-serif; font-size:.9rem; line-height:1.55;
+                  background: rgba(6,199,85,.07); border:1px solid rgba(6,199,85,.35); border-radius:12px; padding:12px; margin:0; max-height:460px; overflow:auto; }
+        .log-row { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid var(--border-strong,#e2e8f0);
+                   padding:7px 2px; font-size:.85rem; }
+        .log-row:last-child { border-bottom:0; }
+        .log-row .d { color: var(--muted-strong,#64748b); white-space:nowrap; }
+        .empty { text-align:center; padding:18px 12px; color: var(--muted-strong,#64748b); }
+        .setup { border:2px dashed #d97706; background: rgba(217,119,6,.06); }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+                background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
+                max-width:calc(100vw - 32px); text-align:center; }
+        code { background: rgba(100,116,139,.15); padding:1px 6px; border-radius:6px; }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="user_management.html" class="back">← จัดการสมาชิก</a>
+        <h1>🤖 บอทไลน์แจ้งเตือนงานค้าง</h1>
+        <p class="sub">ทุกวัน <b>16:00</b> ระบบเช็คงานค้าง 6 เรื่อง แล้วส่งไลน์หาคนในรายชื่อด้านล่าง
+            (วันอาทิตย์ส่งเฉพาะวันที่โรงงานเปิด = มีอัปโหลดออเดอร์หรือกดเริ่มผลิต · วันไหนไม่มีงานค้างจะไม่ส่ง)
+            · ในกลุ่มไลน์ที่เปิดใช้ พิมพ์ <b>"งานค้าง"</b> บอทจะตอบรายการล่าสุด (แบบไม่มีชื่อคน · ไม่เสียโควตา)</p>
+        <div id="user-display-area"></div>
+
+        <div class="kpis">
+            <div class="kpi"><b id="kOn">-</b><span>สถานะบอท</span></div>
+            <div class="kpi"><b id="kKeys">-</b><span>รหัสบอทไลน์</span></div>
+            <div class="kpi"><b id="kPeople">-</b><span>คนรับที่ผูกไลน์แล้ว</span></div>
+            <div class="kpi"><b id="kGroups">-</b><span>กลุ่มที่ตอบ "งานค้าง" ได้</span></div>
+            <div class="kpi"><b id="kToday">-</b><span>วันนี้ 16:00</span></div>
+        </div>
+
+        <div class="card setup" id="setupCard" style="display:none">
+            <h2>⚙️ ยังไม่ได้วางรหัสบอท</h2>
+            <p class="meta" style="margin:6px 0 0">เปิด Supabase → SQL Editor → วางไฟล์ <code>line-bot-secrets.sql</code>
+                แล้วแทนคำว่า <code>วาง_...</code> ด้วย Channel secret และ Channel access token จาก LINE Developers → กด Run
+                <br>⚠️ ห้ามส่งรหัสสองตัวนี้ในแชทหรือไลน์ · วางเสร็จกด 🔄 หน้านี้จะขึ้น ✅</p>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>👥 คนรับแจ้งเตือน</h2>
+                <button class="btn" id="btnReload">🔄 รีเฟรช</button>
+            </div>
+            <div id="people"><div class="empty">กำลังโหลด…</div></div>
+            <div class="add">
+                <select id="selUser"><option value="">— เลือกบัญชี ERP ที่จะรับแจ้งเตือน —</option></select>
+                <button class="btn btn-main" id="btnCode">🔑 สร้างรหัสผูกไลน์</button>
+            </div>
+            <p class="meta" style="margin:8px 0 0">แนะนำ: ผู้จัดการ 1 คน + คนสำรอง 1 คน (ส่งหาคน = ฟรี · ผู้จัดการกดแชร์ต่อเข้ากลุ่มได้)</p>
+        </div>
+
+        <div class="card" id="codeBox">
+            <h2>🔑 รหัสผูกไลน์ของ <span id="codeName"></span></h2>
+            <div class="code" id="codeVal">------</div>
+            <ol class="steps">
+                <li>คนนั้นเปิดไลน์ → เพิ่มเพื่อนบอท (ค้นหาไอดีบอท หรือสแกน QR จาก LINE Official Account Manager)</li>
+                <li>พิมพ์รหัส 6 ตัวด้านบนส่งในแชทกับบอท → บอทตอบ "ผูกบัญชีเรียบร้อย ✅"</li>
+                <li>รหัสใช้ได้ถึง <b id="codeExp"></b> (30 นาที) · หน้านี้จะขึ้น ✅ เองเมื่อผูกสำเร็จ</li>
+            </ol>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>👀 ข้อความถ้าส่งตอนนี้</h2>
+                <div class="tabs">
+                    <button class="btn on" data-view="private">ส่งหาผู้จัดการ</button>
+                    <button class="btn" data-view="group">ตอบในกลุ่ม</button>
+                </div>
+            </div>
+            <pre class="msg" id="preview">กำลังโหลด…</pre>
+            <div class="acts" style="margin-top:10px">
+                <button class="btn" id="btnSend">📤 ส่งทดสอบหาทุกคนตอนนี้</button>
+                <button class="btn" id="btnToggle">⏸ ปิดบอทชั่วคราว</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 style="margin-bottom:8px">🧾 ประวัติล่าสุด</h2>
+            <div id="log"><div class="empty">-</div></div>
+        </div>
+
+        <div class="card">
+            <h2>📖 คำสั่งในไลน์</h2>
+            <ul class="steps">
+                <li><b>แชทส่วนตัวกับบอท:</b> พิมพ์รหัส 6 ตัว = ผูกบัญชี · พิมพ์ <b>งานค้าง</b> = ดูรายการตอนนี้ (มีชื่อคน)</li>
+                <li><b>ในกลุ่ม:</b> เชิญบอทเข้ากลุ่ม → คนที่ผูกบัญชีแล้วพิมพ์ <b>ผูกกลุ่ม</b> → ใครในกลุ่มพิมพ์ <b>งานค้าง</b> ก็ได้รายการ (ไม่มีชื่อคน)</li>
+                <li>ปิดในกลุ่ม: คนที่ผูกบัญชีแล้วพิมพ์ <b>ยกเลิกกลุ่ม</b> · บอทไม่คุยเล่นในกลุ่ม ตอบเฉพาะคำสั่ง</li>
+            </ul>
+        </div>
+    </div>
+
+<script>
+    let db = null, data = null, view = 'private', pollTimer = null;
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    }
+    function toast(msg, ms) {
+        const t = document.createElement('div');
+        t.className = 'toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), ms || 3200);
+    }
+    function fmt(v, withDate) {
+        if (!v) return '-';
+        const o = { hour12:false, hour:'2-digit', minute:'2-digit', timeZone:'Asia/Bangkok' };
+        if (withDate !== false) Object.assign(o, { day:'2-digit', month:'short' });
+        return new Date(v).toLocaleString('th-TH', o);
+    }
+    const $ = id => document.getElementById(id);
+
+    async function load(silent) {
+        const { data: d, error } = await db.rpc('rpc_line_bot_admin');
+        if (error) {
+            if (!silent) $('people').innerHTML = `<div class="empty bad">❌ ${esc(error.message)}</div>`;
+            return;
+        }
+        data = d;
+        render();
+        const pending = (d.recipients || []).some(r => r.code && !r.linked);
+        clearTimeout(pollTimer);
+        if (pending) pollTimer = setTimeout(() => load(true), 6000);
+    }
+
+    function render() {
+        const d = data;
+        const rec = d.recipients || [];
+        const linked = rec.filter(r => r.linked && r.active).length;
+        $('kOn').innerHTML = d.enabled ? '<span class="ok">🟢 เปิด</span>' : '<span class="bad">⏸ ปิดอยู่</span>';
+        $('kKeys').innerHTML = (d.token_ready && d.secret_ready) ? '<span class="ok">✅ พร้อม</span>' : '<span class="bad">❌ ยังไม่วาง</span>';
+        $('kPeople').innerHTML = `<span class="${linked ? 'ok' : 'warn'}">${linked}</span> / ${rec.length} คน`;
+        $('kGroups').textContent = d.groups + ' กลุ่ม';
+        $('kToday').innerHTML = d.skip_today ? `<span class="warn" style="font-size:.85rem">ไม่ส่ง · ${esc(d.skip_today)}</span>`
+            : (d.preview ? '<span class="ok">จะส่ง</span>' : '<span class="meta">ไม่มีงานค้าง (ไม่ส่ง)</span>');
+        $('setupCard').style.display = (d.token_ready && d.secret_ready) ? 'none' : 'block';
+        $('btnToggle').textContent = d.enabled ? '⏸ ปิดบอทชั่วคราว' : '▶️ เปิดบอท';
+
+        // คนรับ
+        $('people').innerHTML = rec.length ? rec.map(r => {
+            let st;
+            if (r.linked) st = `<span class="tag t-ok">✅ ผูกไลน์แล้ว ${esc(fmt(r.linked_at))}</span>`;
+            else if (r.code) st = `<span class="tag t-wait">⏳ รอพิมพ์รหัส ${esc(r.code)} (ถึง ${esc(fmt(r.code_expires, false))})</span>`;
+            else st = `<span class="tag t-no">ยังไม่ผูก · รหัสหมดอายุ</span>`;
+            const off = r.active ? '' : '<span class="tag t-off">หยุดรับ</span>';
+            return `<div class="row ${r.active ? '' : 'off'}">
+                <div><span class="who">${esc(r.name)}</span> ${st}${off}</div>
+                <div class="acts">
+                    <button class="btn" data-act="code" data-user="${esc(r.user_id)}" data-name="${esc(r.name)}">🔑 ${r.linked ? 'ผูกไลน์ใหม่' : 'รหัสใหม่'}</button>
+                    <button class="btn" data-act="active" data-id="${esc(r.id)}" data-on="${r.active ? '0' : '1'}">${r.active ? '⏸ หยุดรับ' : '▶️ รับต่อ'}</button>
+                    <button class="btn btn-x" data-act="remove" data-id="${esc(r.id)}" data-name="${esc(r.name)}">🗑 เอาออก</button>
+                </div></div>`;
+        }).join('') : '<div class="empty">ยังไม่มีคนรับ — เลือกบัญชีด้านล่างแล้วกด 🔑 สร้างรหัสผูกไลน์</div>';
+
+        // เลือกบัญชี (ไม่รวมคนที่อยู่ในรายชื่อแล้ว)
+        const have = new Set(rec.map(r => r.user_id));
+        const sel = $('selUser'), keep = sel.value;
+        sel.innerHTML = '<option value="">— เลือกบัญชี ERP ที่จะรับแจ้งเตือน —</option>' +
+            (d.users || []).filter(u => !have.has(u.id))
+                .map(u => `<option value="${esc(u.id)}">${esc(u.name)}${u.role === 'Ceo' ? ' (CEO)' : ''}</option>`).join('');
+        if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+
+        // กล่องรหัส: ซ่อนเมื่อผูกสำเร็จแล้ว
+        const box = $('codeBox');
+        if (box.dataset.user) {
+            const r = rec.find(x => x.user_id === box.dataset.user);
+            if (r && r.linked && !r.code) {
+                box.style.display = 'none'; delete box.dataset.user;
+                toast('✅ ' + r.name + ' ผูกไลน์เรียบร้อย', 4500);
+            }
+        }
+
+        renderPreview();
+
+        // ประวัติ: รวมการส่งรอบเดียวกัน
+        const names = Object.fromEntries((d.users || []).map(u => [u.id, u.name]));
+        const rows = [];
+        for (const l of d.log || []) {
+            const prev = rows[rows.length - 1];
+            if (l.kind === 'push' && prev && prev.kind === 'push' && prev.detail === l.detail
+                && Math.abs(new Date(prev.at) - new Date(l.at)) < 120000) { prev.n++; continue; }
+            rows.push({ ...l, n: 1 });
+        }
+        const label = l => {
+            const first = String(l.detail || '').split('\n')[0];
+            if (l.kind === 'push') return `📤 ส่งแล้ว ${l.n} คน · ${esc(first)}`;
+            if (l.kind === 'push_skip') return `⏭ ไม่ส่ง · ${esc(first)}`;
+            if (l.kind === 'link_ok') return `🔗 ผูกไลน์ · ${esc(names[l.detail] || 'บัญชีหนึ่ง')}`;
+            if (l.kind === 'error') return `<span class="bad">⚠️ ${esc(first)}</span>`;
+            return esc(l.kind + ' ' + first);
+        };
+        $('log').innerHTML = rows.length ? rows.map(l =>
+            `<div class="log-row"><span>${label(l)}</span><span class="d">${esc(fmt(l.at))}</span></div>`).join('')
+            : '<div class="empty">ยังไม่มีประวัติ</div>';
+    }
+
+    function renderPreview() {
+        if (!data) return;
+        const t = view === 'group' ? data.preview_group : data.preview;
+        $('preview').textContent = t || '✅ ตอนนี้ไม่มีงานค้าง (16:00 จะไม่ส่ง)';
+        document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+    }
+
+    async function makeCode(userId, name, btn) {
+        if (!userId) { toast('เลือกบัญชีก่อน'); return; }
+        if (btn) btn.disabled = true;
+        const { data: r, error } = await db.rpc('rpc_line_bot_make_code', { p_user_id: userId });
+        if (btn) btn.disabled = false;
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        const box = $('codeBox');
+        box.dataset.user = userId;
+        $('codeName').textContent = name;
+        $('codeVal').textContent = r.code;
+        $('codeExp').textContent = fmt(r.expires, false) + ' น.';
+        box.style.display = 'block';
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $('selUser').value = '';
+        load(true);
+    }
+
+    async function setRecipient(id, active, remove) {
+        const { error } = await db.rpc('rpc_line_bot_set_recipient', { p_id: id, p_active: active, p_remove: remove });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        load();
+    }
+
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('people').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        load();
+        $('btnReload').addEventListener('click', () => load());
+        $('btnCode').addEventListener('click', e => {
+            const sel = $('selUser');
+            makeCode(sel.value, sel.options[sel.selectedIndex]?.text.replace(/ \(CEO\)$/, '') || '', e.currentTarget);
+        });
+        document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; renderPreview(); }));
+        $('btnSend').addEventListener('click', async e => {
+            const btn = e.currentTarget;
+            const n = (data?.recipients || []).filter(r => r.linked && r.active).length;
+            if (!n) { toast('ยังไม่มีใครผูกไลน์ — สร้างรหัสให้ผู้จัดการก่อน', 4500); return; }
+            if (!confirm(`ส่งข้อความตัวอย่างด้านบน (แบบส่งหาผู้จัดการ) ไปหา ${n} คน ตอนนี้เลยไหม?\n(ใช้โควตา ${n} ข้อความ จาก 300/เดือน)`)) return;
+            btn.disabled = true;
+            const { data: r, error } = await db.rpc('rpc_line_bot_send_now');
+            btn.disabled = false;
+            if (error) { toast('❌ ' + error.message, 6000); return; }
+            toast(r.token_ready ? `📤 ส่งแล้ว ${r.sent} คน — เช็คในไลน์ได้เลย` : '❌ ยังไม่ได้วางรหัสบอท ส่งไม่ได้', 5000);
+            setTimeout(() => load(), 1500);
+        });
+        $('btnToggle').addEventListener('click', async e => {
+            const btn = e.currentTarget;
+            const on = !data?.enabled;
+            if (!on && !confirm('ปิดบอทชั่วคราว? (16:00 จะไม่ส่ง จนกว่าจะกดเปิด · ในกลุ่มพิมพ์ "งานค้าง" ยังตอบได้)')) return;
+            btn.disabled = true;
+            const { error } = await db.rpc('rpc_line_bot_set_enabled', { p_enabled: on });
+            btn.disabled = false;
+            if (error) { toast('❌ ' + error.message, 6000); return; }
+            toast(on ? '▶️ เปิดบอทแล้ว' : '⏸ ปิดบอทแล้ว');
+            load();
+        });
+        document.querySelector('.shell').addEventListener('click', e => {
+            const b = e.target.closest('[data-act]');
+            if (!b) return;
+            if (b.dataset.act === 'code') makeCode(b.dataset.user, b.dataset.name, b);
+            if (b.dataset.act === 'active') setRecipient(b.dataset.id, b.dataset.on === '1', false);
+            if (b.dataset.act === 'remove' && confirm('เอา ' + b.dataset.name + ' ออกจากคนรับแจ้งเตือน?')) setRecipient(b.dataset.id, null, true);
+        });
+    });
+</script>
+</body>
+</html>
