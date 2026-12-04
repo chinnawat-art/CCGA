@@ -54,6 +54,8 @@
         .acts { display:flex; gap:5px; flex-wrap:wrap; }
         .acts .btn { padding:5px 9px; font-size:.8rem; }
         .add { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:6px; }
+        .add input[type=date] { font-family:inherit; font-size:.95rem; padding:8px 10px; border:1px solid var(--border-strong,#cbd5e1);
+               border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .add select { font-family:inherit; font-size:.95rem; padding:9px 11px; flex:1 1 220px; min-width:0;
                border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         #codeBox { display:none; border:2px solid #16a34a; background: rgba(22,163,74,.06); }
@@ -137,6 +139,13 @@
                 <button class="btn" id="btnSend">📤 ส่งทดสอบหาทุกคนตอนนี้</button>
                 <button class="btn" id="btnToggle">⏸ ปิดบอทชั่วคราว</button>
             </div>
+            <div class="add" style="margin-top:12px">
+                <label class="meta" for="qcSince" style="font-weight:600">🚚 นับใบ "QC ผ่านไม่กดส่ง" ตั้งแต่วันที่</label>
+                <input type="date" id="qcSince" min="2026-11-03">
+                <button class="btn" id="btnQcSince">บันทึกวันที่</button>
+            </div>
+            <p class="meta" style="margin:6px 0 0">ใบที่ QC ก่อนวันนี้จะไม่ขึ้นในข้อความ (ก่อน 03/11 ยังไม่มีปุ่ม 🚚 · ใบเก่าค้างในระบบราว 1,500 ใบ)
+                · เคลียร์ใบเก่าแล้ว หรือไม่อยากให้ใบเก่าขึ้น ให้เลื่อนวันที่นี้</p>
         </div>
 
         <div class="card">
@@ -199,6 +208,8 @@
             : (d.preview ? '<span class="ok">จะส่ง</span>' : '<span class="meta">ไม่มีงานค้าง (ไม่ส่ง)</span>');
         $('setupCard').style.display = (d.token_ready && d.secret_ready) ? 'none' : 'block';
         $('btnToggle').textContent = d.enabled ? '⏸ ปิดบอทชั่วคราว' : '▶️ เปิดบอท';
+        if (document.activeElement !== $('qcSince')) $('qcSince').value = d.qc_since || '';
+        $('qcSince').max = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 
         // คนรับ
         $('people').innerHTML = rec.length ? rec.map(r => {
@@ -319,6 +330,16 @@
             btn.disabled = false;
             if (error) { toast('❌ ' + error.message, 6000); return; }
             toast(on ? '▶️ เปิดบอทแล้ว' : '⏸ ปิดบอทแล้ว');
+            load();
+        });
+        $('btnQcSince').addEventListener('click', async e => {
+            const btn = e.currentTarget, v = $('qcSince').value;
+            if (!v) { toast('เลือกวันที่ก่อน'); return; }
+            btn.disabled = true;
+            const { error } = await db.rpc('rpc_line_bot_set_qc_since', { p_date: v });
+            btn.disabled = false;
+            if (error) { toast('❌ ' + error.message, 6000); return; }
+            toast('✅ นับใบ QC ผ่านไม่กดส่ง ตั้งแต่ ' + new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { day:'2-digit', month:'short', year:'2-digit' }));
             load();
         });
         document.querySelector('.shell').addEventListener('click', e => {
