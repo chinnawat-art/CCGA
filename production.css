@@ -1642,3 +1642,30 @@ body::before {
 .cancel-req-banner small { display: block; font-weight: 500; font-size: 0.8rem; opacity: 0.95; margin-top: 3px; }
 .badge-cancel-req { background: #dc2626; color: #fff; border: 1px solid #b91c1c; }
 .ship-pick.ship-blocked { background: rgba(220, 38, 38, 0.12); color: #dc2626; border-color: rgba(220, 38, 38, 0.5); cursor: not-allowed; }
+
+/* หน้าต่างเริ่มผลิต: เอาติ๊กวัสดุออก / ไม่ใช้บานเก็บ ต้องมีเหตุผล (04/12/2569) */
+.component-skip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -2px 0 6px 38px; padding: 6px 10px;
+    border-radius: 8px; border: 1px dashed rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.1); font-size: 0.8rem; color: #f59e0b; font-weight: 600; }
+.component-skip[hidden], .components-skip-all[hidden], .components-gate[hidden], .panel-skip-fields[hidden], .panel-skip input[hidden] { display: none; }
+.component-skip select, .components-skip-all select, .components-skip-all input, .panel-skip select, .panel-skip input[type="text"] {
+    font: inherit; font-size: 0.85rem; padding: 6px 8px; border-radius: 8px; min-height: 34px; max-width: 100%;
+    border: 1px solid rgba(245, 158, 11, 0.55); background: var(--surface, #fff); color: var(--text, #0f172a); }
+.component-skip.is-missing select { border: 2px solid #dc2626; }
+.components-skip-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.08); font-size: 0.8rem; }
+.components-skip-all-head { font-weight: 700; color: #f59e0b; }
+.components-skip-all label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); }
+.components-skip-all label select, .components-skip-all label input { flex: 1 1 180px; }
+.components-gate { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(220, 38, 38, 0.4);
+    background: rgba(220, 38, 38, 0.1); color: #dc2626; font-size: 0.85rem; font-weight: 600; line-height: 1.5; }
+.panel-skip { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(22, 163, 74, 0.3); }
+.panel-skip-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; }
+.panel-skip-toggle input { width: 18px; height: 18px; }
+.panel-skip-fields { display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 220px; }
+.panel-skip-fields select, .panel-skip-fields input { flex: 1 1 160px; }
+.panel-use.is-unanswered { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+.panel-use input[data-pu]:disabled { opacity: 0.45; }
+.component-skip, .components-skip-all, .panel-skip, .components-gate { white-space: normal; font-family: inherit; min-width: 0; }
+.component-skip select, .components-skip-all select, .components-skip-all input, .panel-skip select, .panel-skip input[type="text"] { min-width: 0; }
+.components-skip-all label select, .components-skip-all label input { width: 100%; }
+@media (max-width: 600px) { .component-skip { margin-left: 0; } }

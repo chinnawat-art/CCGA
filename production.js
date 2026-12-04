@@ -773,6 +773,36 @@ async function rpcReturnBackupStockForOrder(order) {
     return data;
 }
 
+// ─── เริ่มผลิตแบบข้ามตัดวัสดุ / ไม่ใช้บานเก็บ ต้องมีเหตุผล (ห้องตรวจขอ · เจ้าของเคาะ 04/12/2569) ───
+// จดลงสมุด production_skip_log ก่อนตัดสต็อก → ฝ่ายสต๊อกตามลงยอดที่หน้า 🔎 แท็บ ✂️
+const SKIP_REASONS = [
+    ['cut_fresh', '✂️ ตัดสดวันนี้ ยังไม่ได้ลงรับ'],
+    ['stock_mismatch', '📦 มีของ แต่ยอดในระบบไม่ตรง'],
+    ['not_used', '🚫 งานนี้ไม่ใช้ชิ้นนี้']
+];
+const PANEL_SKIP_REASONS = [
+    ['panel_not_found', '🔍 หาบานไม่เจอ'],
+    ['panel_defect', '💥 บานมีตำหนิ/เสีย'],
+    ['panel_other', '📝 อื่น ๆ (พิมพ์หมายเหตุ)']
+];
+function skipReasonOptions(list, placeholder = '— เลือกเหตุผล —') {
+    return `<option value="">${esc(placeholder)}</option>`
+        + list.map(([value, text]) => `<option value="${value}">${esc(text)}</option>`).join('');
+}
+function newSkipBatchId() {
+    if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const b = new Uint8Array(16);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+async function cancelSkipBatch(batch) {
+    if (!batch) return;
+    try { await db.rpc('rpc_production_skip_cancel', { p_batch: batch }); }
+    catch (e) { console.error('cancel skip batch', e); }
+}
+
 function openComponentsModal(order, comps, backupOption = null, panelOption = null, prebuiltOption = null) {
     return new Promise((resolve) => {
         const modal = document.getElementById('componentsModal');
@@ -801,7 +831,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 ? `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(2,132,199,0.1);color:#0369a1;border:1px solid rgba(2,132,199,0.25);font-size:0.9rem;">
                     📦 วัสดุไม่เพียงพอ แต่มีสินค้าสำเร็จรูปในสต็อกสำรอง ${backupOption.availableQty} ชิ้น สามารถเลือกใช้สต็อกสำรองได้</div>`
                 : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
-                    ❌ พบรายการที่มีสต็อกไม่เพียงพอ ระบบไม่อนุญาตให้ยืนยันและตัดสต็อกได้ กรุณาเพิ่มสต็อกก่อน</div>`
+                    ❌ มีวัสดุไม่พอ — ลงรับของเข้าสต็อกก่อน หรือเอาติ๊กออกแล้ว<b>เลือกเหตุผล</b> (ระบบจดไว้ให้ฝ่ายสต๊อกตามลงยอด)</div>`
             : '';
 
         const headerInfo = `<div style="padding:10px; border-radius:8px; background:rgba(255,255,255,0.03); margin-bottom:15px; border:1px solid rgba(255,255,255,0.05);">
@@ -819,6 +849,13 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     <span>เลือกทั้งหมด</span>
                 </label>
                 <div class="components-selection-summary" id="componentsSelectionSummary">เลือก 0 รายการ</div>
+            </div>
+            <div class="components-skip-all" id="componentsSkipAll" hidden>
+                <div class="components-skip-all-head">⚠️ ชิ้นที่เอาติ๊กออก ต้องเลือกเหตุผล (ระบบจดไว้ให้ฝ่ายสต๊อกตามลงยอด)</div>
+                <label>ใช้เหตุผลเดียวกันทั้งหมด
+                    <select id="componentsSkipAllReason">${skipReasonOptions(SKIP_REASONS, 'เลือกให้ทุกชิ้นที่ข้าม')}</select></label>
+                <label>หมายเหตุ (ถ้ามี)
+                    <input type="text" id="componentsSkipNote" maxlength="200" placeholder="เช่น ตัดจากเส้นเต็มที่หน้างาน"></label>
             </div>
         `;
 
@@ -845,7 +882,11 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                                 มี ${c.have}
                             </span>
                         </div>
-                    </label>`;
+                    </label>
+                    <div class="component-skip" data-skip-key="${esc(c.row_key)}" hidden>
+                        <span>ข้ามชิ้นนี้เพราะ</span>
+                        <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(SKIP_REASONS)}</select>
+                    </div>`;
             list.innerHTML += short;
         });
 
@@ -901,6 +942,28 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         const getSelectedComponents = () => normalizedComps.filter(component =>
             componentCheckboxes.some(input => input.dataset.rowKey === component.row_key && input.checked)
         );
+        // ชิ้นที่เอาติ๊กออกแต่ยังต้องใช้ (need > 0) = ข้ามตัด → ต้องมีเหตุผล
+        const skipBoxes = [...list.querySelectorAll('.component-skip')];
+        const skipAllBox = list.querySelector('#componentsSkipAll');
+        const skipAllSelect = list.querySelector('#componentsSkipAllReason');
+        const skipNoteInput = list.querySelector('#componentsSkipNote');
+        const skipSelectOf = key => list.querySelector(`select[data-skip-reason="${CSS.escape(key)}"]`);
+        const skipReasonOf = c => skipSelectOf(c.row_key)?.value || '';
+        const getSkippedComponents = () => {
+            const skipped = normalizedComps.filter(c => (parseInt(c.need) || 0) > 0
+                && !componentCheckboxes.some(input => input.dataset.rowKey === c.row_key && input.checked));
+            // เลือก "ใช้เหตุผลเดียวกันทั้งหมด" ไว้แล้ว → ชิ้นที่เพิ่งเอาติ๊กออกได้เหตุผลนั้นด้วย
+            if (skipAllSelect && skipAllSelect.value) skipped.forEach(c => {
+                const s = skipSelectOf(c.row_key);
+                if (s && !s.value) s.value = skipAllSelect.value;
+            });
+            return skipped;
+        };
+        const gateEl = document.getElementById('componentsGate');
+        const panelSkipChk = list.querySelector('#panelSkip');
+        const panelSkipFields = list.querySelector('#panelSkipFields');
+        const panelSkipReason = list.querySelector('#panelSkipReason');
+        const panelSkipNote = list.querySelector('#panelSkipNote');
         const updateComponentSelectionState = () => {
             const selectedComponents = getSelectedComponents();
             const selectedCount = selectedComponents.length;
@@ -923,16 +986,56 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 selectAllCheckbox.indeterminate = checkedCount > 0 && checkedCount < componentCheckboxes.length;
             }
 
-            confirmBtn.disabled = selectedInsufficient;
-            confirmBtn.style.cursor = selectedInsufficient ? 'not-allowed' : '';
-            confirmBtn.title = selectedInsufficient ? 'ไม่สามารถยืนยันได้เมื่อรายการที่เลือกมีสต็อกไม่เพียงพอ' : '';
             const panelsN = getPanelsUsed().reduce((s, p) => s + p.qty, 0);
             const pb = getPrebuiltUsed();
             const pbN = pb.body + pb.net + pb.pattern;
             const reduced = panelsN || pb.body || pb.net;
+
+            // ชิ้นที่เอาติ๊กออก (ยังต้องใช้ > 0) → ต้องเลือกเหตุผลทีละชิ้น หรือ "ใช้เหตุผลเดียวกันทั้งหมด"
+            const skipped = getSkippedComponents();
+            const skippedKeys = new Set(skipped.map(c => c.row_key));
+            skipBoxes.forEach(box => { box.hidden = !skippedKeys.has(box.dataset.skipKey); });
+            if (skipAllBox) skipAllBox.hidden = skipped.length === 0;
+            const noReason = skipped.filter(c => !skipReasonOf(c));
+            skipBoxes.forEach(box => box.classList.toggle('is-missing', !box.hidden && !skipReasonOf({ row_key: box.dataset.skipKey })));
+
+            // 🪟 มีบานเก็บ → ต้องตอบ: ใส่จำนวนที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" + เหตุผล
+            const panelSkipOn = !!(panelSkipChk && panelSkipChk.checked);
+            if (panelSkipFields) panelSkipFields.hidden = !panelSkipOn;
+            if (panelSkipNote) panelSkipNote.hidden = !(panelSkipOn && panelSkipReason?.value === 'panel_other');
+            panelInputs.forEach(i => { i.disabled = panelSkipOn; });
+            const panelAnswered = !panelOption || panelsN > 0 || pb.body > 0 || pb.net > 0
+                || (panelSkipOn && !!panelSkipReason?.value
+                    && (panelSkipReason.value !== 'panel_other' || (panelSkipNote?.value || '').trim().length >= 3));
+            list.querySelector('.panel-use')?.classList.toggle('is-unanswered', !panelAnswered);
+
+            const problems = [];
+            if (selectedInsufficient) {
+                const shortList = selectedComponents.filter(c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0))
+                    .map(c => c.component_product_code);
+                problems.push(`❌ ชิ้นที่ติ๊กไว้มีของในระบบไม่พอ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — ลงรับของก่อน หรือเอาติ๊กออกแล้วเลือกเหตุผล`);
+            }
+            if (noReason.length) problems.push(`⚠️ ยังไม่ได้เลือกเหตุผลที่ข้าม ${noReason.length} รายการ`);
+            if (!panelAnswered) {
+                problems.push(!panelSkipOn
+                    ? '🪟 มีบานเก็บ — ใส่จำนวนบานที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" แล้วเลือกเหตุผล'
+                    : (panelSkipReason?.value === 'panel_other'
+                        ? '🪟 พิมพ์หมายเหตุว่าทำไมไม่ใช้บานเก็บ (อย่างน้อย 3 ตัวอักษร)'
+                        : '🪟 เลือกเหตุผลที่ไม่ใช้บานเก็บ'));
+            }
+            if (gateEl) {
+                gateEl.innerHTML = problems.map(p => `<div>${esc(p)}</div>`).join('');
+                gateEl.hidden = problems.length === 0;
+            }
+
+            const blocked = problems.length > 0;
+            confirmBtn.disabled = blocked;
+            confirmBtn.style.cursor = blocked ? 'not-allowed' : '';
+            confirmBtn.title = blocked ? problems.join('\n') : '';
+            const skipText = skipped.length ? ` · ข้าม ${skipped.length} รายการ` : '';
             confirmBtn.textContent = selectedCount > 0
-                ? `ยืนยันและตัด ${reduced ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ` · ใช้บานเก็บ ${panelsN} บาน` : ''}${pbN ? ` · หยิบของประกอบรอ ${pbN}` : ''}`
-                : (pbN ? `หยิบของประกอบรอ ${pbN} (ไม่ตัดวัสดุ)` : 'ยืนยันโดยไม่ตัดวัสดุ');
+                ? `ยืนยันและตัด ${reduced ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ` · ใช้บานเก็บ ${panelsN} บาน` : ''}${pbN ? ` · หยิบของประกอบรอ ${pbN}` : ''}${skipText}`
+                : (pbN ? `หยิบของประกอบรอ ${pbN} (ไม่ตัดวัสดุ)${skipText}` : `ยืนยันโดยไม่ตัดวัสดุ${skipText}`);
         };
 
         // 🪟 ใช้บานเก็บ: ลดจำนวนวัสดุที่ต้องตัดตามสูตรต่อบาน
@@ -977,6 +1080,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         panelInputs.forEach(i => i.addEventListener('input', applyPanelUse));
         const panelFillBtn = list.querySelector('#panelUseFill');
         if (panelFillBtn) panelFillBtn.addEventListener('click', () => {
+            if (panelSkipChk) panelSkipChk.checked = false;
             panelInputs.forEach(i => { i.value = i.max; });
             applyPanelUse();
         });
@@ -987,6 +1091,24 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             applyPanelUse();
         });
         componentCheckboxes.forEach(input => input.addEventListener('change', updateComponentSelectionState));
+        skipBoxes.forEach(box => box.querySelector('select')?.addEventListener('change', updateComponentSelectionState));
+        if (skipAllSelect) skipAllSelect.addEventListener('change', () => {
+            if (skipAllSelect.value) getSkippedComponents().forEach(c => {
+                const s = skipSelectOf(c.row_key);
+                if (s) s.value = skipAllSelect.value;
+            });
+            updateComponentSelectionState();
+        });
+        if (panelSkipChk) panelSkipChk.addEventListener('change', () => {
+            if (panelSkipChk.checked) panelInputs.forEach(i => { i.value = 0; });
+            applyPanelUse();
+            if (panelSkipChk.checked) panelSkipReason?.focus();
+        });
+        if (panelSkipReason) panelSkipReason.addEventListener('change', () => {
+            updateComponentSelectionState();
+            if (panelSkipReason.value === 'panel_other') panelSkipNote?.focus();
+        });
+        if (panelSkipNote) panelSkipNote.addEventListener('input', updateComponentSelectionState);
         if (selectAllCheckbox) {
             selectAllCheckbox.addEventListener('change', () => {
                 componentCheckboxes.forEach(input => {
@@ -1046,11 +1168,38 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 alert('ใช้บานเก็บ (สต๊อกบาน) กับของประกอบรอในใบเดียวกันไม่ได้ — เลือกอย่างใดอย่างหนึ่ง');
                 return;
             }
+            updateComponentSelectionState();
+            if (confirmBtn.disabled) return;   // กันกดผ่านตอนยังตอบไม่ครบ (ปุ่มถูกปิดอยู่แล้ว)
+
+            // รายการที่ข้าม → ส่งไปจดลงสมุดก่อนตัดสต็อก
+            const note = (skipNoteInput?.value || '').trim();
+            const skips = getSkippedComponents().map(c => ({
+                kind: 'component',
+                code: String(c.component_product_code || '').trim(),
+                name: c.component_product_name || '',
+                need: parseInt(c.need) || 0,
+                have: parseInt(c.have) || 0,
+                reason: skipReasonOf(c),
+                note
+            }));
+            if (panelOption && panelSkipChk && panelSkipChk.checked && !getPanelsUsed().length && !pb.body && !pb.net) {
+                skips.push({
+                    kind: 'panel',
+                    code: 'บานเก็บ',
+                    name: panelOption.types.map(t => `${PANEL_LABEL[t.type] || t.type} ${t.max}${t.loc ? ' 📍' + t.loc : ''}`).join(' · ')
+                        + (panelOption.fromTwin ? ` (มีของ ${panelOption.twin})` : ''),
+                    need: panelOption.types.reduce((s, t) => s + (t.max || 0), 0),
+                    have: panelOption.types.reduce((s, t) => s + (t.have || 0), 0),
+                    reason: panelSkipReason.value,
+                    note: (panelSkipNote?.value || '').trim()
+                });
+            }
             onDone({
                 mode: 'components',
                 selectedComponents: getSelectedComponents(),
                 panels: getPanelsUsed(),
-                prebuilt: pbN ? pb : null
+                prebuilt: pbN ? pb : null,
+                skips
             });
         };
         if (backupBtn) backupBtn.onclick = () => {
@@ -1212,6 +1361,21 @@ async function performDeduction(order) {
             ? deductionMode.selectedComponents
             : compsWithNeed;
 
+        // ✂️ ข้ามตัดวัสดุ / ไม่ใช้บานเก็บ → จดเหตุผลลงสมุดก่อน (จดไม่ได้ = ไม่เริ่มผลิต)
+        // ตัดสต็อก/เปลี่ยนสถานะไม่สำเร็จ → ลบชุดที่จดทิ้ง (ฐานข้อมูลไม่ยอมลบถ้าใบตัดสต็อกไปแล้ว)
+        const skips = Array.isArray(deductionMode?.skips) ? deductionMode.skips : [];
+        let skipBatch = null;
+        if (skips.length) {
+            skipBatch = newSkipBatchId();
+            const { error: skipErr } = await db.rpc('rpc_production_skip_log', {
+                p_order_id: order.id, p_batch: skipBatch, p_items: skips
+            });
+            if (skipErr) throw new Error(`จดเหตุผลที่ข้ามไม่สำเร็จ ยังไม่ได้เริ่มผลิต — ${skipErr.message}`);
+            log(`⚠️ จดรายการที่ข้าม ${skips.length} รายการ ให้ฝ่ายสต๊อกตามลงยอด`, 'warn');
+        }
+        let pathResult;
+        try {
+        pathResult = await (async () => {
         // 🧰 หยิบของประกอบรอ → หักสต็อกประกอบรอ + ตัดวัสดุเฉพาะส่วนที่ขาด (ทำในฐานข้อมูลทีเดียว)
         const prebuiltUse = deductionMode?.prebuilt || null;
         if (isBOM && prebuiltUse && (prebuiltUse.body || prebuiltUse.net || prebuiltUse.pattern)) {
@@ -1259,6 +1423,12 @@ async function performDeduction(order) {
             mode: 'components',
             stockDeducted: deductionResult?.stock_deducted === true
         };
+        })();
+        } catch (deductErr) {
+            await cancelSkipBatch(skipBatch);
+            throw deductErr;
+        }
+        return { ...pathResult, skipBatch };
     } catch (err) {
         log(`การตัดสต็อกล้มเหลว: ${err.message}`, 'error');
         throw err;
@@ -1713,7 +1883,7 @@ function renderPanelUseSection(opt) {
     return `<section class="panel-use">
         <div class="panel-use-head">🪟 มีบานเก็บในสต๊อกบาน — ใช้บานเก็บกี่บาน?
             <button type="button" class="btn btn-sm btn-outline" id="panelUseFill">ใช้ทั้งหมดที่มี</button></div>
-        <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุของบานที่ใช้จะลดลงจากรายการด้านล่างทันที · บานจะถูกหักออกจากสต๊อกบาน · ไม่ใช้ใส่ 0</div>
+        <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุของบานที่ใช้จะลดลงจากรายการด้านล่างทันที · บานจะถูกหักออกจากสต๊อกบาน · <b>ต้องตอบก่อนเริ่มผลิต</b>: ใส่จำนวนที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" ด้านล่าง</div>
         ${opt.fromTwin ? `<div class="panel-use-hint">${panelTwinNote(opt.twin, opt.sku)} · ระบบหักบานของ SKU งานนี้ก่อน ไม่พอค่อยหักจากคู่</div>` : ''}
         ${window.PanelPicker && PanelPicker.positions(opt.sku)
             // ชุด 4 บาน: ใส่จำนวนในภาพบาน 1-4 (เทียบกับรูปสินค้า) · บานที่ไม่มีในสต๊อกจะจาง
@@ -1727,6 +1897,13 @@ function renderPanelUseSection(opt) {
             <span>${PANEL_LABEL[t.type]} <small>งานนี้ใช้ ${t.need} · ในสต๊อก ${t.have}${t.locHtml ? ' (' + t.locHtml + ')' : ''}</small></span>
             <input type="number" min="0" max="${t.max}" value="0" data-pu="${t.type}" inputmode="numeric" aria-label="ใช้${PANEL_LABEL[t.type]}">
         </div>`).join('')}
+        <div class="panel-skip">
+            <label class="panel-skip-toggle"><input type="checkbox" id="panelSkip"> 🚫 ไม่ใช้บานเก็บ</label>
+            <div class="panel-skip-fields" id="panelSkipFields" hidden>
+                <select id="panelSkipReason" aria-label="เหตุผลที่ไม่ใช้บานเก็บ">${skipReasonOptions(PANEL_SKIP_REASONS)}</select>
+                <input type="text" id="panelSkipNote" maxlength="200" placeholder="พิมพ์หมายเหตุ (อย่างน้อย 3 ตัวอักษร)" hidden>
+            </div>
+        </div>
     </section>`;
 }
 
@@ -2435,6 +2612,7 @@ async function updateStatus(id, newStatus, btnEl) {
     log(`กำลังอัปเดต [${order?.order_number || id}] → ${newStatus}...`);
     const card = document.getElementById(`card_${id}`);
     if (card) card.style.opacity = '0.5';
+    let skipBatchToUndo = null;   // ✂️ จดข้ามตัดไว้แล้ว แต่เปลี่ยนสถานะไม่สำเร็จ → ลบทิ้ง
 
     try {
         const isRevertingFromDone = order?.tracking_status === STATUS_DONE && newStatus !== STATUS_DONE;
@@ -2628,6 +2806,7 @@ async function updateStatus(id, newStatus, btnEl) {
                 return;
             }
             updatePayload.stock_deducted = deductionMode?.stockDeducted === true;
+            skipBatchToUndo = deductionMode?.skipBatch || null;
         }
 
         // คืนสต็อกเฉพาะเมื่อย้อนกลับเป็น รอผลิต จาก กำลังผลิต ที่เคยตัดสต็อกไว้ (ไม่คืนสต็อกหากย้อนกลับจาก ผลิตสำเร็จแล้ว)
@@ -2752,6 +2931,7 @@ async function updateStatus(id, newStatus, btnEl) {
         }
     } catch (err) {
         log(`อัปเดตล้มเหลว: ${err.message}`, 'error');
+        if (skipBatchToUndo) await cancelSkipBatch(skipBatchToUndo);
         if (card) card.style.opacity = '1';
         if (btnEl) {
             btnEl.disabled = false;
