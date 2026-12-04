@@ -172,7 +172,10 @@
                 body += `<div class="cip-warn">⚠️ วัสดุ ${esc(missing.map(it => it.code).join(', '))} ไม่พบในสต็อกแล้ว — ยกเลิกไม่ได้ ให้แจ้งผู้ดูแลระบบ</div>`;
             }
             if (panels.length) {
-                const txt = panels.map(p => `${panelLabel(p.type)} × ${num(p.qty)}`).join(' · ');
+                // บานประเภทเดียวกันอาจมาจาก 2 SKU (ของตัวเอง + คู่ที่ต่างแค่มุ้ง) → รวมยอด · ระบบคืนเข้า SKU ที่หยิบมาเอง
+                const byType = {};
+                panels.forEach(p => { byType[p.type] = (byType[p.type] || 0) + Number(p.qty); });
+                const txt = Object.keys(byType).map(t => `${panelLabel(t)} × ${num(byType[t])}`).join(' · ');
                 body += `<label class="cip-check"><input type="checkbox" id="cipPanels"${st.panels === false ? '' : ' checked'}>
                     <span>คืนบานเก็บที่ใบนี้เบิกไป กลับเข้าสต๊อกบาน (${esc(txt)})<br><small class="cip-meta">ถ้าบานยังไม่ได้หยิบออกจากชั้น ให้ติ๊กไว้</small></span></label>`;
             }

@@ -1604,6 +1604,35 @@ const PANEL_LABEL = { fixed: 'บานตาย (กลาง)', slide: 'บา
 const PANEL_ORDER = ['slide_left', 'fixed', 'slide_right', 'fixed_left', 'slide_plain', 'slide_handle', 'fixed_right', 'slide', 'net'];
 let panelStockBySku = {};   // product_code → { panel_type: { qty, loc } }
 
+// สต๊อกบานที่ใช้กับงาน SKU นี้ได้ = ของ SKU ตัวเอง + บานกระจกจาก SKU คู่ที่ต่างแค่มุ้ง (N ↔ X)
+// บานมุ้งต้อง SKU ตรงกันเท่านั้น · ฐานข้อมูลหยิบของตัวเองก่อน ไม่พอค่อยหยิบจากคู่ (เจ้าของสั่ง 04/12/2569)
+function panelTwinOf(sku) { return window.PanelPicker && PanelPicker.glassTwin ? PanelPicker.glassTwin(sku) : null; }
+function panelStockFor(sku) {
+    const own = panelStockBySku[sku] || {};
+    const twin = panelTwinOf(sku);
+    const tw = (twin && panelStockBySku[twin]) || {};
+    const out = {};
+    new Set([...Object.keys(own), ...Object.keys(tw)]).forEach(t => {
+        const a = own[t] && own[t].qty > 0 ? own[t] : null;
+        const b = t !== 'net' && tw[t] && tw[t].qty > 0 ? tw[t] : null;
+        if (!a && !b) return;
+        out[t] = { qty: (a ? a.qty : 0) + (b ? b.qty : 0), loc: (a && a.loc) || (b && b.loc) || '',
+                   ownQty: a ? a.qty : 0, ownLoc: a ? a.loc || '' : '', twinQty: b ? b.qty : 0, twinLoc: b ? b.loc || '' : '' };
+    });
+    return Object.keys(out).length ? { types: out, twin, fromTwin: Object.values(out).some(s => s.twinQty > 0) } : null;
+}
+// ช่องเก็บบาน: บอกว่ามาจาก SKU คู่ด้วย (พนักงานต้องไปหยิบที่ชั้นของ SKU นั้น)
+function panelLocText(s, twin) {
+    const own = s.ownQty && s.ownLoc ? '📍' + esc(s.ownLoc) : '';
+    // มีทั้งของตัวเองและของคู่ → บอกว่าช่องไหนเป็นของคู่ · มีแต่ของคู่ → ป้าย 🔁 ใต้รายการบอก SKU แล้ว
+    const tw = s.twinQty ? (s.twinLoc ? '📍' + esc(s.twinLoc) : '') + (s.ownQty ? ' (ของ ' + esc(twin) + ')' : '') : '';
+    return [own, tw].filter(Boolean).join(' + ');
+}
+function panelTwinNote(twin, sku) {
+    return '🔁 ใช้บานกระจกจาก <b>' + esc(twin) + '</b> (รุ่น' + (/^(?:SLWD|SLD)\dP\d{4}[A-Z]{2}N/.test(sku) ? 'ไม่มีมุ้ง' : 'มีมุ้ง')
+        + ') ได้ — บานเหมือนกันทุกชิ้น ต่างแค่มุ้ง';
+}
+
 // 'SLWD-ขวางบน-ขาว-52.7' → 'ขวางบน' (ตรงกับ bom_part_name ในฐานข้อมูล)
 function bomPartName(code) {
     const s = String(code || '');
@@ -1616,7 +1645,8 @@ let panelRecipesByFamily = null;   // family → { panel_type: { part: qty } }
 async function getPanelUseOption(order) {
     const fam = panelFamilyOf(order.product_code);
     const layout = panelLayoutOf(order.product_code);
-    const stock = panelStockBySku[order.product_code];
+    const pool = panelStockFor(order.product_code);
+    const stock = pool && pool.types;
     if (!layout || !stock) return null;
     if (hasCustomSize(order)) return null;   // บานเก็บเป็นขนาด SKU ใช้กับงานขนาดพิเศษไม่ได้
     if (!panelRecipesByFamily) {
@@ -1630,9 +1660,11 @@ async function getPanelUseOption(order) {
     }
     const sets = Math.max(1, parseInt(order.quantity, 10) || 1);
     const types = PANEL_ORDER.filter(t => layout[t] && stock[t] && stock[t].qty > 0)
-        .map(t => ({ type: t, max: Math.min(layout[t] * sets, stock[t].qty), have: stock[t].qty, loc: stock[t].loc, need: layout[t] * sets }));
+        .map(t => ({ type: t, max: Math.min(layout[t] * sets, stock[t].qty), have: stock[t].qty, loc: stock[t].loc,
+                     locHtml: panelLocText(stock[t], pool.twin), need: layout[t] * sets }));
     if (!types.length) return null;
-    return { types, recipes: panelRecipesByFamily[fam] || {}, sku: order.product_code, layout, sets };
+    return { types, recipes: panelRecipesByFamily[fam] || {}, sku: order.product_code, layout, sets,
+             twin: pool.twin, fromTwin: types.some(t => stock[t.type].twinQty > 0) };
 }
 
 function renderPanelUseSection(opt) {
@@ -1641,16 +1673,17 @@ function renderPanelUseSection(opt) {
         <div class="panel-use-head">🪟 มีบานเก็บในสต๊อกบาน — ใช้บานเก็บกี่บาน?
             <button type="button" class="btn btn-sm btn-outline" id="panelUseFill">ใช้ทั้งหมดที่มี</button></div>
         <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุของบานที่ใช้จะลดลงจากรายการด้านล่างทันที · บานจะถูกหักออกจากสต๊อกบาน · ไม่ใช้ใส่ 0</div>
+        ${opt.fromTwin ? `<div class="panel-use-hint">${panelTwinNote(opt.twin, opt.sku)} · ระบบหักบานของ SKU งานนี้ก่อน ไม่พอค่อยหักจากคู่</div>` : ''}
         ${window.PanelPicker && PanelPicker.positions(opt.sku)
             // ชุด 4 บาน: ใส่จำนวนในภาพบาน 1-4 (เทียบกับรูปสินค้า) · บานที่ไม่มีในสต๊อกจะจาง
             ? PanelPicker.html(opt.sku, type => {
                 const t = opt.types.find(x => x.type === type);
                 if (!t) return null;
-                return `<div class="pp-extra">ในสต๊อก ${t.have}${t.loc ? '<br>📍' + esc(t.loc) : ''}</div>
+                return `<div class="pp-extra">ในสต๊อก ${t.have}${t.locHtml ? '<br>' + t.locHtml : ''}</div>
                     <input type="number" min="0" max="${t.max}" value="0" data-pu="${t.type}" inputmode="numeric" aria-label="ใช้${PANEL_LABEL[t.type]}">`;
             }, 'มองจากรูปสินค้า ซ้าย → ขวา · ใส่จำนวนบานเก็บที่จะใช้ตรงบานที่ตรงกัน')
             : opt.types.map(t => `<div class="panel-use-row">
-            <span>${PANEL_LABEL[t.type]} <small>งานนี้ใช้ ${t.need} · ในสต๊อก ${t.have}${t.loc ? ' (📍' + esc(t.loc) + ')' : ''}</small></span>
+            <span>${PANEL_LABEL[t.type]} <small>งานนี้ใช้ ${t.need} · ในสต๊อก ${t.have}${t.locHtml ? ' (' + t.locHtml + ')' : ''}</small></span>
             <input type="number" min="0" max="${t.max}" value="0" data-pu="${t.type}" inputmode="numeric" aria-label="ใช้${PANEL_LABEL[t.type]}">
         </div>`).join('')}
     </section>`;
@@ -1672,7 +1705,8 @@ async function loadPanelStockForHints() {
 // การ์ดงานรอผลิตที่มีบานเก็บพอใช้ → สีฟ้า แยกจากงานที่ต้องทำทั้งชุด (เจ้าของขอ 07/11/2569)
 function panelUsableNow(o) {
     if (o.tracking_status !== STATUS_PENDING || hasCustomSize(o)) return false;
-    const stock = panelStockBySku[o.product_code];
+    const pool = panelStockFor(o.product_code);
+    const stock = pool && pool.types;
     const layout = panelLayoutOf(o.product_code);
     return !!(stock && layout && Object.keys(layout).some(t => stock[t] && stock[t].qty > 0));
 }
@@ -1681,30 +1715,47 @@ function panelHintHtml(o) {
     // กำลังผลิต: บอกว่าใบนี้ใช้บานเก็บไปแล้ว (ตัดวัสดุตอนเริ่มผลิตไปแล้ว)
     if (o.tracking_status === STATUS_PRODUCING) {
         const used = Array.isArray(o.panels_used) ? o.panels_used : [];
+        // บานประเภทเดียวกันอาจมาจาก 2 SKU (ของตัวเอง + คู่ที่ต่างแค่มุ้ง) → รวมยอดต่อประเภท
+        const byType = {};
+        used.forEach(p => { if (p && p.type) byType[p.type] = (byType[p.type] || 0) + (Number(p.qty) || 0); });
+        const twinSkus = [...new Set(used.map(p => p && p.sku).filter(Boolean))];
         return used.length
-            ? '<div class="card-panels"><div class="card-panels-label">🪟 งานนี้ใช้บานเก็บแล้ว</div><div><b>' + used.map(p => (PANEL_LABEL[p.type] || p.type) + ' ' + p.qty).join(' · ') + '</b> · ทำกรอบ + บานที่เหลือ</div></div>'
+            ? '<div class="card-panels"><div class="card-panels-label">🪟 งานนี้ใช้บานเก็บแล้ว</div><div><b>'
+                + PANEL_ORDER.filter(t => byType[t]).concat(Object.keys(byType).filter(t => !PANEL_ORDER.includes(t)))
+                    .map(t => (PANEL_LABEL[t] || t) + ' ' + byType[t]).join(' · ')
+                + '</b> · ทำกรอบ + บานที่เหลือ</div>'
+                + (twinSkus.length ? '<div class="card-panels-note">🔁 บานกระจกจาก ' + twinSkus.map(esc).join(', ') + ' (ต่างแค่มุ้ง)</div>' : '')
+                + '</div>'
             : '';
     }
     if (o.tracking_status !== STATUS_PENDING || hasCustomSize(o)) return '';
-    const stock = panelStockBySku[o.product_code];
+    const pool = panelStockFor(o.product_code);
+    const stock = pool && pool.types;
     const layout = panelLayoutOf(o.product_code);
     if (!stock || !layout) return '';
     const sets = Math.max(1, parseInt(o.quantity, 10) || 1);
     const use = [], make = [];
+    let fromTwin = false;
     PANEL_ORDER.filter(t => layout[t]).forEach(t => {
         const need = layout[t] * sets;
         const have = Math.min(need, (stock[t] && stock[t].qty) || 0);
-        if (have) use.push(PANEL_LABEL[t] + ' ' + have + (stock[t].loc ? ' (📍' + esc(stock[t].loc) + ')' : ''));
+        if (have) {
+            const loc = panelLocText(stock[t], pool.twin);
+            use.push(PANEL_LABEL[t] + ' ' + have + (loc ? ' (' + loc + ')' : ''));
+            if (stock[t].ownQty < have) fromTwin = true;
+        }
         if (need - have) make.push(PANEL_LABEL[t] + ' ' + (need - have));
     });
     if (!use.length) return '';
-    const sameSku = allOrders.filter(x => x.product_code === o.product_code
+    // งานรอผลิตที่ใช้บานกองเดียวกัน (SKU เดียวกัน หรือ SKU คู่ที่ต่างแค่มุ้ง)
+    const sameSku = allOrders.filter(x => (x.product_code === o.product_code || (pool.twin && x.product_code === pool.twin))
         && x.tracking_status === STATUS_PENDING).length;
     return `<div class="card-panels">
         <div class="card-panels-label">🪟 มีบานเก็บในสต๊อกบาน ใช้กับงานนี้ได้</div>
         <div>✅ ใช้ได้: <b>${use.join(' · ')}</b></div>
+        ${fromTwin ? `<div class="card-panels-note">${panelTwinNote(pool.twin, o.product_code)}</div>` : ''}
         <div>🔨 ต้องทำ: <b>${Object.keys(layout).every(t => t === 'net') ? 'ตัวบาน + กรอบ (ยกเว้นมุ้ง)' : 'กรอบ' + (make.length ? ' + ' + make.join(' + ') : 'อย่างเดียว')}</b></div>
-        ${sameSku > 1 ? `<div class="card-panels-warn">⚠️ มีงาน SKU นี้รออยู่ ${sameSku} ใบ ใช้บานชุดเดียวกัน</div>` : ''}
+        ${sameSku > 1 ? `<div class="card-panels-warn">⚠️ มีงานที่ใช้บานกองนี้รออยู่ ${sameSku} ใบ ใช้บานชุดเดียวกัน</div>` : ''}
         <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวนบานเก็บที่จะใช้ · ระบบตัดวัสดุน้อยลงและหักบานจากสต๊อกบานให้เอง</div>
     </div>`;
 }

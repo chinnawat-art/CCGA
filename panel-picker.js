@@ -46,6 +46,13 @@
         return /^(?:(?:SLWD|SLD)\dP|(?:ANWD|CMWDL|CMWDR)1P)\d{4}[A-Z]{2}N/.test(String(sku || ''));
     }
 
+    // SKU คู่ที่ต่างแค่มุ้ง (N ↔ X) เฉพาะ SLWD/SLD · บานกระจกเหมือนกันทุกชิ้น ใช้สต๊อกบานร่วมกันได้
+    // (บานมุ้งต้อง SKU ตรงกัน) · ตรงกับ panel_glass_twin ในฐานข้อมูล (เจ้าของสั่ง 04/12/2569)
+    function glassTwin(sku) {
+        var m = String(sku || '').match(/^((?:SLWD|SLD)\dP\d{4}[A-Z]{2})([NX])(.*)$/);
+        return m ? m[1] + (m[2] === 'N' ? 'X' : 'N') + m[3] : null;
+    }
+
     // จำนวนบานแต่ละประเภทต่อ 1 ชุด · null = สินค้านี้เก็บบานไม่ได้
     function layout(sku) {
         var f = family(sku), base = LAYOUT[f];
@@ -149,5 +156,5 @@
     }
 
     window.PanelPicker = { positions: positions, html: html, loadPhotos: loadPhotos, TILE: TILE,
-        family: family, hasNet: hasNet, layout: layout };
+        family: family, hasNet: hasNet, layout: layout, glassTwin: glassTwin };
 })();
