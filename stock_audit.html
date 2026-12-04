@@ -195,7 +195,8 @@
         <div id="tabSkip" class="card" style="display:none;">
             <div class="note">ตอนกด 🔨 เริ่มผลิต ฝ่ายผลิต<b>เอาติ๊กวัสดุออก</b> (ไม่ตัดสต็อก) หรือ<b>ไม่ใช้บานเก็บ</b> แล้วเลือกเหตุผลไว้ ·
                 ยอดในระบบจึงอาจไม่ตรงของจริง → ฝ่ายสต๊อกไล่ทีละรายการ แก้ยอดให้ตรง แล้วกด <b>✔ ลงยอดแล้ว</b> ·
-                รายการที่ยังค้างขึ้นทุกวัน (ไม่ขึ้นกับช่วงวันที่) · ที่ลงยอดแล้วขึ้นตามช่วงวันที่ที่เลือก</div>
+                รายการที่ยังค้างขึ้นทุกวัน (ไม่ขึ้นกับช่วงวันที่) · ที่ลงยอดแล้วขึ้นตามช่วงวันที่ที่เลือก ·
+                วัสดุที่<b>ไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง 23/10) ระบบปิดให้เอง ไม่ขึ้นค้าง — ดูได้ที่ ✔ ลงยอดแล้ว</div>
             <div class="toolbar">
                 <select id="sShow">
                     <option value="open">⏳ ยังไม่ลงยอด</option>
@@ -207,6 +208,7 @@
                     <option value="cut_fresh">✂️ ตัดสด ยังไม่ลงรับ</option>
                     <option value="stock_mismatch">📦 ยอดในระบบไม่ตรง</option>
                     <option value="not_used">🚫 งานนี้ไม่ใช้ชิ้นนี้</option>
+                    <option value="never_stocked">✂️ ตัดสด · ไม่เคยมีในสต็อก (ระบบปิดเอง)</option>
                     <option value="panel">🪟 ไม่ใช้บานเก็บ</option>
                 </select>
                 <input type="search" id="sSearch" placeholder="🔍 ค้นรหัส / ชื่อ / เลขออเดอร์ / เลขที่ผลิต / คน">
@@ -308,6 +310,7 @@
         cut_fresh:       ['✂️ ตัดสด ยังไม่ลงรับ', 'amb', 'ตัดชิ้นใหม่ใช้เลย — ลงรับชิ้นที่ตัด/ตัดเส้นเต็มที่ใช้ ให้ยอดตรงของจริง'],
         stock_mismatch:  ['📦 ยอดในระบบไม่ตรง', 'red', 'ของมีจริงแต่ระบบบอกไม่พอ — นับของจริงแล้วปรับยอด'],
         not_used:        ['🚫 งานนี้ไม่ใช้ชิ้นนี้', 'gry', 'ถ้างานนี้ไม่ใช้จริง สูตรอาจผิด — แจ้งแก้สูตร'],
+        never_stocked:   ['✂️ ตัดสด · ไม่เคยมีในสต็อก', 'gry', 'ไม่เคยรับของเข้าสต็อก (ตกลงไว้ 23/10 ให้ตัดสด) — ไม่ต้องทำอะไร'],
         panel_not_found: ['🪟 หาบานเก็บไม่เจอ', 'org', 'ระบบมีบานเก็บแต่หาไม่เจอ — ตามหา/นับบานจริงในสต๊อกบาน'],
         panel_defect:    ['🪟 บานเก็บมีตำหนิ/เสีย', 'org', 'บานเก็บใช้ไม่ได้ — ตรวจแล้วตัดออกจากสต๊อกบาน'],
         panel_other:     ['🪟 ไม่ใช้บานเก็บ (อื่น ๆ)', 'org', 'อ่านหมายเหตุ แล้วเช็คสต๊อกบาน']
@@ -452,6 +455,7 @@
         const t = SKIP_TH[s.reason] || [s.reason, 'gry', ''];
         const done = !!s.resolved_at;
         const panel = s.kind === 'panel';
+        const auto = s.reason === 'never_stocked';   // ระบบปิดให้เอง ย้อนไม่ได้
         return '<div class="ent' + (done ? ' done' : '') + '">'
             + '<div class="d minus">' + (panel ? '🪟' : '−' + num(s.need)) + '</div>'
             + '<div class="info"><div class="nm">' + esc(panel ? 'ไม่ใช้บานเก็บ (มีที่ใช้กับงานนี้ได้ ' + num(s.need) + ' บาน)' : (s.item_name || s.item_code)) + '</div>'
@@ -461,10 +465,11 @@
                 + '<span class="pill">ตอนนี้มี ' + (s.stock_now == null ? '-' : num(s.stock_now)) + '</span>')
             + '</div>'
             + '<div class="rs meta">👉 ' + esc(t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
-            + (done ? '<div class="rs">✔ ลงยอดแล้ว โดย <b>' + esc(s.resolved_by || '-') + '</b> ' + fmt(s.resolved_at)
+            + (auto ? '<div class="rs">🤖 ระบบปิดให้เอง — ' + esc(s.resolved_note || 'ตัดสด ไม่ตัดสต็อก') + '</div>'
+               : done ? '<div class="rs">✔ ลงยอดแล้ว โดย <b>' + esc(s.resolved_by || '-') + '</b> ' + fmt(s.resolved_at)
                 + (s.resolved_note ? ' · ' + esc(s.resolved_note) : '') + '</div>' : '')
             + '</div><div class="act">'
-            + (done ? '<button type="button" class="btn sm" data-act="sundo" data-ids="' + esc(s.id) + '">↩ ยกเลิกติ๊ก</button>'
+            + (auto ? '' : done ? '<button type="button" class="btn sm" data-act="sundo" data-ids="' + esc(s.id) + '">↩ ยกเลิกติ๊ก</button>'
                     : '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + esc(s.id) + '">✔ ลงยอดแล้ว</button>')
             + '</div></div>';
     }

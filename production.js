@@ -714,6 +714,21 @@ async function fetchStockLevels(codes) {
     }
 }
 
+// วัสดุที่ไม่เคยมีของในสต็อก (ปรับเป็น 0 เมื่อ 23/10 แล้วไม่เคยรับเข้า ฯลฯ) = ตัดสดเสมอ → เอาติ๊กออกไม่ต้องเลือกเหตุผล
+// ถามไม่สำเร็จ = ถือว่าเคยมีทั้งหมด (ถามเหตุผลตามปกติ ปลอดภัยกว่า)
+async function fetchNeverStocked(codes) {
+    const list = [...new Set((codes || []).map(c => String(c || '').trim()).filter(Boolean))];
+    if (!list.length) return new Set();
+    try {
+        const { data, error } = await db.rpc('rpc_production_never_stocked', { p_codes: list });
+        if (error) throw error;
+        return new Set((data || []).map(c => String(c).trim()));
+    } catch (err) {
+        console.warn('fetchNeverStocked', err);
+        return new Set();
+    }
+}
+
 async function fetchBackupStockOption(order) {
     const productCode = String(order?.product_code || '').trim();
     const requiredQty = Math.max(1, parseInt(order?.quantity) || 1);
@@ -823,15 +838,27 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             part: bomPartName(component.component_product_code),
             row_key: `${String(component.component_product_code || 'component').trim()}__${index}`
         }));
-        const hasInsufficientStock = normalizedComps.some(c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0));
+        const isShort = c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0);
+        // ตัดสดไม่ต้องถาม = ไม่เคยมีของในสต็อก และยอดไม่พอ (ของที่ได้คืนจากใบที่ย้อน มีของจริง → ถามเหตุผลตามปกติ)
+        const autoOf = c => !!c.never_stocked && isShort(c);
+        const byKey = new Map(normalizedComps.map(c => [c.row_key, c]));
+        const neverShort = normalizedComps.filter(autoOf);
+        const hasInsufficientStock = normalizedComps.some(isShort);
+        const askShort = normalizedComps.some(c => isShort(c) && !c.never_stocked);
         const canUseBackup = backupOption?.canUse === true;
         const backupLots = Array.isArray(backupOption?.lots) ? backupOption.lots : [];
         const warningHtml = hasInsufficientStock
             ? canUseBackup
                 ? `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(2,132,199,0.1);color:#0369a1;border:1px solid rgba(2,132,199,0.25);font-size:0.9rem;">
                     📦 วัสดุไม่เพียงพอ แต่มีสินค้าสำเร็จรูปในสต็อกสำรอง ${backupOption.availableQty} ชิ้น สามารถเลือกใช้สต็อกสำรองได้</div>`
-                : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
+                : !askShort ? '' : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
                     ❌ มีวัสดุไม่พอ — ลงรับของเข้าสต็อกก่อน หรือเอาติ๊กออกแล้ว<b>เลือกเหตุผล</b> (ระบบจดไว้ให้ฝ่ายสต๊อกตามลงยอด)</div>`
+            : '';
+        const neverHtml = neverShort.length
+            ? `<div class="components-never-note">
+                    <div>✂️ <b>${neverShort.length} รายการไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง) — ระบบเอาติ๊กออกให้แล้ว ไม่ต้องเลือกเหตุผล จดให้เองว่า "ตัดสด ไม่ตัดสต็อก"</div>
+                    <button type="button" class="btn btn-secondary" id="componentsUntickNever" hidden>เอาติ๊กออก ${neverShort.length} รายการนี้อีกครั้ง</button>
+                </div>`
             : '';
 
         const headerInfo = `<div style="padding:10px; border-radius:8px; background:rgba(255,255,255,0.03); margin-bottom:15px; border:1px solid rgba(255,255,255,0.05);">
@@ -840,7 +867,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     ${order.product_code ? `<div style="font-size:0.75rem; color:var(--primary); margin-top:2px;">SKU: ${esc(order.product_code)}</div>` : ''}
                     ${hasCustomSize(order) ? `<div class="custom-size-note">✂️ ขนาดพิเศษ ${fmtCm(order.custom_width)} x ${fmtCm(order.custom_height)} ซม. — ตัดวัสดุของ SKU นี้ แล้วช่างตัดลงตามขนาดที่หน้าเตรียมวัสดุ (ใช้บานเก็บ/สต็อกสำรองไม่ได้)</div>` : ''}
                 </div>`;
-        list.innerHTML = headerInfo + warningHtml + renderPrebuiltUseSection(prebuiltOption) + renderPanelUseSection(panelOption);
+        list.innerHTML = headerInfo + warningHtml + neverHtml + renderPrebuiltUseSection(prebuiltOption) + renderPanelUseSection(panelOption);
 
         list.innerHTML += `
             <div class="components-selection-toolbar">
@@ -871,6 +898,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                         <div style="flex:1; min-width:0; text-align:left;">
                             <div style="font-weight:600; font-size:0.88rem; color:#f1f5f9; word-break:break-all;">${esc(c.component_product_code)}</div>
                             ${nameHtml}
+                            ${c.never_stocked && isInsufficient ? '<div class="component-never-tag">✂️ ไม่เคยมีในสต็อก · ตัดสด</div>' : ''}
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;font-size:0.82rem;white-space:nowrap;">
                             <span style="color:var(--muted);">ต้องการ <strong style="color:#fff;" data-need-key="${esc(c.row_key)}">${c.need}</strong></span>
@@ -884,7 +912,8 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                         </div>
                     </label>
                     <div class="component-skip" data-skip-key="${esc(c.row_key)}" hidden>
-                        <span>ข้ามชิ้นนี้เพราะ</span>
+                        ${c.never_stocked ? '<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ระบบจดให้ ไม่ต้องเลือกเหตุผล</span>' : ''}
+                        <span class="skip-ask">ข้ามชิ้นนี้เพราะ</span>
                         <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(SKIP_REASONS)}</select>
                     </div>`;
             list.innerHTML += short;
@@ -993,11 +1022,23 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
 
             // ชิ้นที่เอาติ๊กออก (ยังต้องใช้ > 0) → ต้องเลือกเหตุผลทีละชิ้น หรือ "ใช้เหตุผลเดียวกันทั้งหมด"
             const skipped = getSkippedComponents();
+            const asked = skipped.filter(c => !autoOf(c));
+            const autoCut = skipped.length - asked.length;
             const skippedKeys = new Set(skipped.map(c => c.row_key));
-            skipBoxes.forEach(box => { box.hidden = !skippedKeys.has(box.dataset.skipKey); });
-            if (skipAllBox) skipAllBox.hidden = skipped.length === 0;
-            const noReason = skipped.filter(c => !skipReasonOf(c));
-            skipBoxes.forEach(box => box.classList.toggle('is-missing', !box.hidden && !skipReasonOf({ row_key: box.dataset.skipKey })));
+            skipBoxes.forEach(box => {
+                box.hidden = !skippedKeys.has(box.dataset.skipKey);
+                const auto = autoOf(byKey.get(box.dataset.skipKey) || {});
+                box.classList.toggle('is-auto', auto);
+                box.querySelector('.skip-auto-text')?.toggleAttribute('hidden', !auto);
+                box.querySelector('.skip-ask')?.toggleAttribute('hidden', auto);
+                box.querySelector('select')?.toggleAttribute('hidden', auto);
+            });
+            if (skipAllBox) skipAllBox.hidden = asked.length === 0;
+            const untickBtn = list.querySelector('#componentsUntickNever');
+            if (untickBtn) untickBtn.hidden = !selectedComponents.some(autoOf);
+            const noReason = asked.filter(c => !skipReasonOf(c));
+            skipBoxes.forEach(box => box.classList.toggle('is-missing',
+                !box.hidden && !box.classList.contains('is-auto') && !skipReasonOf({ row_key: box.dataset.skipKey })));
 
             // 🪟 มีบานเก็บ → ต้องตอบ: ใส่จำนวนที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" + เหตุผล
             const panelSkipOn = !!(panelSkipChk && panelSkipChk.checked);
@@ -1011,9 +1052,11 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
 
             const problems = [];
             if (selectedInsufficient) {
-                const shortList = selectedComponents.filter(c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0))
-                    .map(c => c.component_product_code);
-                problems.push(`❌ ชิ้นที่ติ๊กไว้มีของในระบบไม่พอ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — ลงรับของก่อน หรือเอาติ๊กออกแล้วเลือกเหตุผล`);
+                const shortRows = selectedComponents.filter(c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0));
+                const shortList = shortRows.map(c => c.component_product_code);
+                problems.push(shortRows.every(autoOf)
+                    ? `✂️ ชิ้นที่ไม่เคยมีของในสต็อกยังติ๊กอยู่ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — เอาติ๊กออก (ตัดสด ไม่ต้องเลือกเหตุผล)`
+                    : `❌ ชิ้นที่ติ๊กไว้มีของในระบบไม่พอ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — ลงรับของก่อน หรือเอาติ๊กออกแล้วเลือกเหตุผล`);
             }
             if (noReason.length) problems.push(`⚠️ ยังไม่ได้เลือกเหตุผลที่ข้าม ${noReason.length} รายการ`);
             if (!panelAnswered) {
@@ -1032,7 +1075,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             confirmBtn.disabled = blocked;
             confirmBtn.style.cursor = blocked ? 'not-allowed' : '';
             confirmBtn.title = blocked ? problems.join('\n') : '';
-            const skipText = skipped.length ? ` · ข้าม ${skipped.length} รายการ` : '';
+            const skipText = (autoCut ? ` · ตัดสด ${autoCut} รายการ` : '') + (asked.length ? ` · ข้าม ${asked.length} รายการ` : '');
             confirmBtn.textContent = selectedCount > 0
                 ? `ยืนยันและตัด ${reduced ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ` · ใช้บานเก็บ ${panelsN} บาน` : ''}${pbN ? ` · หยิบของประกอบรอ ${pbN}` : ''}${skipText}`
                 : (pbN ? `หยิบของประกอบรอ ${pbN} (ไม่ตัดวัสดุ)${skipText}` : `ยืนยันโดยไม่ตัดวัสดุ${skipText}`);
@@ -1091,6 +1134,12 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             applyPanelUse();
         });
         componentCheckboxes.forEach(input => input.addEventListener('change', updateComponentSelectionState));
+        const untickNeverBtn = list.querySelector('#componentsUntickNever');
+        if (untickNeverBtn) untickNeverBtn.addEventListener('click', () => {
+            const keys = new Set(normalizedComps.filter(autoOf).map(c => c.row_key));
+            componentCheckboxes.forEach(input => { if (keys.has(input.dataset.rowKey)) input.checked = false; });
+            updateComponentSelectionState();
+        });
         skipBoxes.forEach(box => box.querySelector('select')?.addEventListener('change', updateComponentSelectionState));
         if (skipAllSelect) skipAllSelect.addEventListener('change', () => {
             if (skipAllSelect.value) getSkippedComponents().forEach(c => {
@@ -1148,6 +1197,9 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         };
         lotInputs.forEach(input => input.addEventListener('input', updateSelectedLots));
         updateSelectedLots();
+        // ไม่เคยมีของ + ไม่พอ → เอาติ๊กออกให้ตั้งแต่เปิด (ตกลงกันไว้ 23/10: เริ่มผลิตต้องติ๊กออก)
+        const neverShortKeys = new Set(neverShort.map(c => c.row_key));
+        componentCheckboxes.forEach(input => { if (neverShortKeys.has(input.dataset.rowKey)) input.checked = false; });
         updateComponentSelectionState();
 
         const onDone = (result) => {
@@ -1179,8 +1231,8 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 name: c.component_product_name || '',
                 need: parseInt(c.need) || 0,
                 have: parseInt(c.have) || 0,
-                reason: skipReasonOf(c),
-                note
+                reason: autoOf(c) ? 'never_stocked' : skipReasonOf(c),
+                note: autoOf(c) ? '' : note
             }));
             if (panelOption && panelSkipChk && panelSkipChk.checked && !getPanelsUsed().length && !pb.body && !pb.net) {
                 skips.push({
@@ -1328,7 +1380,7 @@ async function performDeduction(order) {
         }
 
         const codes = comps.map(c => c.component_product_code);
-        const stockItems = await fetchStockLevels(codes);
+        const [stockItems, neverStocked] = await Promise.all([fetchStockLevels(codes), fetchNeverStocked(codes)]);
         const stockMap = {};
         stockItems.forEach(item => {
             stockMap[item.product_code] = item.quantity;
@@ -1342,7 +1394,8 @@ async function performDeduction(order) {
                 String(item.product_name).trim() === String(c.component_product_code).trim()
             );
             const component_product_name = stockItem ? stockItem.product_name : '';
-            return { component_product_code: c.component_product_code, component_product_name, need, have };
+            return { component_product_code: c.component_product_code, component_product_name, need, have,
+                never_stocked: neverStocked.has(String(c.component_product_code || '').trim()) };
         });
 
         const backupOption = await fetchBackupStockOption(order);
