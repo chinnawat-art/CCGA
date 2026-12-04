@@ -321,6 +321,49 @@ function getTodayDateString() {
     return new Date(now - offset).toISOString().split('T')[0];
 }
 
+// แท็บตรวจเสร็จรอจัดส่ง: ตั้งต้นเห็นเฉพาะใบที่ QC วันนี้ · กด "ดูทั้งหมด" หรือลบวันที่ = เห็นทุกใบที่ยังไม่กดส่ง
+// (เดิมลบวันที่แล้วเด้งกลับเป็นวันนี้ ใบค้างจากวันก่อนจึงหายจากจอ ไม่มีใครกด 🚚 · เจ้าของขอ 04/12/2569)
+let qcDoneShowAll = false;
+
+function qcDoneLocalDate(o) {
+    const doneAt = o.qc_checked_at || o.production_completed_at;
+    if (!doneAt) return '';
+    const d = new Date(doneAt);
+    const offset = d.getTimezoneOffset() * 60000;
+    return (new Date(d - offset)).toISOString().split('T')[0];
+}
+
+function onCompletedDateChange() {
+    const el = document.getElementById('filterCompletedDate');
+    qcDoneShowAll = !(el && el.value);
+    applyFilters();
+}
+
+function showQcDoneAll(on) {
+    qcDoneShowAll = !!on;
+    const el = document.getElementById('filterCompletedDate');
+    if (el) el.value = '';   // ปิดโหมดทั้งหมด → getFiltered ใส่วันนี้ให้เอง
+    applyFilters();
+}
+
+function renderQcBacklogBar() {
+    const today = getTodayDateString();
+    const backlog = allOrders.filter(o => o.tracking_status === STATUS_QC_DONE
+        && canViewProductionStatus(o.tracking_status) && qcDoneLocalDate(o) !== today);
+    if (qcDoneShowAll) {
+        return `<div class="qc-backlog-bar all"><span>📋 กำลังดูใบตรวจเสร็จที่ยังไม่กดส่ง <b>ทุกวัน</b></span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="showQcDoneAll(false)">กลับไปดูเฉพาะวันนี้</button></div>`;
+    }
+    if (!backlog.length) return '';
+    const oldest = backlog.map(qcDoneLocalDate).filter(Boolean).sort()[0];
+    const oldestTxt = oldest ? ` (เก่าสุด ${oldest.slice(8, 10)}/${oldest.slice(5, 7)})` : '';
+    return `<div class="qc-backlog-bar"><span>⚠️ มีใบตรวจเสร็จค้างจากวันก่อน <b>${backlog.length} ใบ</b> ยังไม่ได้กด 🚚 ส่งแล้ว${oldestTxt}</span>
+        <button type="button" class="btn btn-sm btn-ship" onclick="showQcDoneAll(true)">ดูทั้งหมด</button></div>`;
+}
+
+window.onCompletedDateChange = onCompletedDateChange;
+window.showQcDoneAll = showQcDoneAll;
+
 function getFiltered(statusList, { autoApplyLatestDoneDate = false } = {}) {
     const platform = document.getElementById('filterPlatform').value;
     const dateFrom = document.getElementById('filterDateFrom').value;
@@ -331,7 +374,7 @@ function getFiltered(statusList, { autoApplyLatestDoneDate = false } = {}) {
     // แท็บรอ QC ไม่กรองวัน เพราะเป็นคิวงาน งานที่ผลิตเสร็จเมื่อวานแต่ยังไม่ตรวจต้องยังเห็น
     const isDoneOnly = statusList.length === 1 && statusList[0] === STATUS_QC_DONE;
 
-    if (isDoneOnly && autoApplyLatestDoneDate && !completedDateInput) {
+    if (isDoneOnly && autoApplyLatestDoneDate && !completedDateInput && !qcDoneShowAll) {
         completedDate = getTodayDateString();
         const completedDateEl = document.getElementById('filterCompletedDate');
         if (completedDateEl) completedDateEl.value = completedDate;
@@ -346,11 +389,8 @@ function getFiltered(statusList, { autoApplyLatestDoneDate = false } = {}) {
         if (dateTo && o.order_date > dateTo) return false;
 
         if (shouldApplyCompletedDate) {
-            const doneAt = o.qc_checked_at || o.production_completed_at;
-            if (!doneAt) return false;
-            const d = new Date(doneAt);
-            const offset = d.getTimezoneOffset() * 60000;
-            const localDateStr = (new Date(d - offset)).toISOString().split('T')[0];
+            const localDateStr = qcDoneLocalDate(o);
+            if (!localDateStr) return false;
             if (localDateStr !== completedDate) return false;
         }
 
@@ -410,6 +450,7 @@ function clearFilters() {
     ['filterPlatform', 'filterDateFrom', 'filterDateTo', 'filterCompletedDate'].forEach(id => {
         document.getElementById(id).value = '';
     });
+    qcDoneShowAll = false;
     applyFilters();
 }
 
@@ -2037,7 +2078,7 @@ function renderShipBar(visibleOrders) {
             </label>
             <button type="button" class="btn btn-sm btn-ship" id="btnShip" ${k ? '' : 'disabled'} onclick="markShipped(this)">🚚 ส่งแล้ว (${k} ใบ)</button>
             ${undo}
-            <div class="ship-hint">ติ๊กใบที่ขนส่งมารับไปแล้ว แล้วกด 🚚 ส่งแล้ว · เปลี่ยนวันที่เสร็จด้านบนเพื่อดูงานวันอื่น</div>
+            <div class="ship-hint">ติ๊กใบที่ขนส่งมารับไปแล้ว แล้วกด 🚚 ส่งแล้ว · เปลี่ยนวันที่ตรวจเสร็จด้านบนเพื่อดูงานวันอื่น · ลบวันที่ = ดูทุกวัน</div>
         </div>`;
 }
 
@@ -2150,7 +2191,7 @@ function renderCards() {
             });
         }
 
-        const shipBar = activeTab === 'qcdone' ? renderShipBar(filtered) : '';
+        const shipBar = activeTab === 'qcdone' ? renderQcBacklogBar() + renderShipBar(filtered) : '';
 
         if (!filtered.length) {
             container.innerHTML = shipBar + `<div class="empty-state"><div class="emoji">✅</div><p>ไม่มีรายการ</p></div>`;
