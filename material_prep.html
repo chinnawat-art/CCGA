@@ -1569,6 +1569,30 @@
             .pl-sign { margin-top: 28px; display: flex; justify-content: space-between; font-size: 11pt; }
             .pl-foot { margin-top: 12px; font-size: 9pt; color: #555; text-align: right; }
             .pl-items tr { page-break-inside: avoid; }
+            /* ใบเบิกจุดที่ 2 (บานกระทุ้ง/บานเปิด/ช่องแสง): มีรูปสินค้า + บีบให้จบหน้าเดียว (03/12/2569) */
+            .pl-z2 .pl-head { border-bottom-width: 2px; padding-bottom: 4px; margin-bottom: 6px; }
+            .pl-z2 .pl-title { font-size: 17pt; }
+            .pl-z2 .pl-prod { font-size: 10pt; }
+            .pl-z2 .pl-prod strong { font-size: 17pt; }
+            .pl-z2 .pl-top { display: flex; gap: 8px; align-items: stretch; margin-bottom: 8px; }
+            .pl-z2 .pl-top .pl-meta { margin-bottom: 0; flex: 1; }
+            .pl-z2 .pl-meta { font-size: 10pt; margin-bottom: 8px; }
+            .pl-z2 .pl-meta td { padding: 3px 6px; }
+            .pl-z2 .pl-meta td:nth-child(odd) { white-space: nowrap; width: 1%; }
+            .pl-z2 .pl-img { flex: 0 0 60mm; margin: 0; border: 2px solid #000; display: flex; flex-direction: column; }
+            .pl-z2 .pl-img img { width: 100%; height: 46mm; object-fit: contain; display: block; padding: 1.5mm; box-sizing: border-box; }
+            .pl-z2 .pl-img figcaption { font-size: 8pt; text-align: center; border-top: 1px solid #000; padding: 1px 4px; background: #f2f2f2; }
+            .pl-z2 .pl-items { font-size: 10.5pt; }
+            .pl-z2 .pl-items th, .pl-z2 .pl-items td { padding: 2px 5px; line-height: 1.25; }
+            .pl-z2 .pl-meta td { line-height: 1.3; }
+            .pl-z2 .pl-items .qty { font-size: 12.5pt; }
+            .pl-z2 .pl-items .code { font-size: 7.5pt; white-space: nowrap; }
+            .pl-z2 .pl-items .loc { font-size: 11pt; }
+            .pl-z2 .pl-items .box { width: 44px; }
+            .pl-z2 .pl-items .box::after { width: 14px; height: 14px; border-width: 1.5px; }
+            .pl-z2 .pl-items tr.cat td { font-size: 9.5pt; padding: 2px 5px; }
+            .pl-z2 .pl-sign { margin-top: 14px; font-size: 10pt; }
+            .pl-z2 .pl-foot { margin-top: 6px; font-size: 8pt; }
         }
         /* ป้ายใบทดลอง */
         .order-test-badge {
@@ -2823,10 +2847,19 @@
             updatePickProgress(groupKey);
         }
 
-        function printPickList(groupKey) {
+        let pickPrinting = false;   // กันกดพิมพ์ซ้ำระหว่างรอรูปโหลด
+        async function printPickList(groupKey) {
             if (denyIfCannotDispatch()) return;
             const group = pendingGroups[groupKey] || doneGroups[groupKey];
             if (!group) { showToast('ไม่พบรายการวัสดุของออเดอร์นี้', 'error'); return; }
+            if (pickPrinting) return;
+            // จุดที่ 2 (บานกระทุ้ง/บานเปิด/ช่องแสง): ใส่รูปสินค้าให้ช่างดู + จัดให้จบหน้าเดียว
+            const zone2 = skuZone(group.orderSku) === '2';
+            let imgUrl = null;
+            if (zone2) {
+                pickPrinting = true;
+                try { imgUrl = await getMaterialProductImage(group.orderSku); } catch (_) { imgUrl = null; } finally { pickPrinting = false; }
+            }
 
             let rows = '', lastCat = null, no = 0;
             sortItemsForPicking(group.items).forEach(({ log, cat }) => {
@@ -2865,12 +2898,14 @@
             const qtyText = (group.orderQuantity != null && Number.isFinite(Number(group.orderQuantity)))
                 ? Number(group.orderQuantity).toLocaleString('th-TH') : '-';
 
-            document.getElementById('printArea').innerHTML = `
+            const area = document.getElementById('printArea');
+            const imgBox = imgUrl ? `<figure class="pl-img"><img src="${escHtml(imgUrl)}" alt="รูปสินค้า ${escHtml(group.orderSku || '')}"><figcaption>รูปตัวอย่างสินค้า</figcaption></figure>` : '';
+            area.innerHTML = `<div class="pl-wrap${zone2 ? ' pl-z2' : ''}">
                 <div class="pl-head">
                     <div class="pl-title">ใบเบิกวัสดุ${group.isRepair ? ' (ซ่อมของตีกลับ)' : ''}${skuZone(group.orderSku) === '2' ? ' · เบิกที่จุดที่ 2' : ''}</div>
                     <div class="pl-prod">เลขที่การผลิต<strong>${escHtml(group.productionNumber || 'ยังไม่กำหนด')}</strong></div>
                 </div>
-                <table class="pl-meta">
+                ${zone2 ? '<div class="pl-top">' : ''}<table class="pl-meta">
                     <tr><td>เลขที่ออเดอร์</td><td><strong>${escHtml(group.orderNo || '-')}</strong></td>
                         <td>รหัสสินค้า</td><td><strong>${escHtml(group.orderSku || '-')}</strong></td></tr>
                     <tr><td>สินค้า</td><td colspan="3">${escHtml(group.productName || '-')}</td></tr>
@@ -2879,7 +2914,7 @@
                     ${(r => r.slotCount ? `<tr><td>📍 ช่องที่ต้องไป</td><td colspan="3" style="font-weight:800; font-size:12pt;">${r.racks.map(k => `ชั้น ${escHtml(k.rack)}: ${k.codes.map(escHtml).join(', ')}`).join(' → ')}${r.missing ? ` (อีก ${r.missing} รายการยังไม่ระบุช่อง)` : ''}</td></tr>` : '')(getPickRoute(group))}
                     <tr><td>จำนวนออเดอร์</td><td>${qtyText} ชิ้น</td>
                         <td>รายการวัสดุ</td><td>${group.items.length} รายการ${missList.length ? ` + ไม่ได้ตัดสต็อก ${missList.length}` : ''}</td></tr>
-                </table>
+                </table>${zone2 ? imgBox + '</div>' : ''}
                 <table class="pl-items">
                     <thead><tr>
                         <th class="c">#</th><th class="c">เก็บแล้ว</th><th>ช่องเก็บ</th>
@@ -2891,8 +2926,17 @@
                     <div>ผู้จัดเตรียม ____________________ วันที่ __________</div>
                     <div>ผู้รับวัสดุ ____________________ วันที่ __________</div>
                 </div>
-                <div class="pl-foot">พิมพ์เมื่อ ${escHtml(new Date().toLocaleString('th-TH', { hour12: false }))}</div>`;
+                <div class="pl-foot">พิมพ์เมื่อ ${escHtml(new Date().toLocaleString('th-TH', { hour12: false }))}</div></div>`;
 
+            // รอรูปโหลดก่อนสั่งพิมพ์ (ไม่งั้นได้ใบไม่มีรูป) · โหลดไม่ได้หรือเกิน 5 วิ → พิมพ์แบบไม่มีรูป
+            const im = area.querySelector('.pl-img img');
+            if (im) {
+                pickPrinting = true;
+                try {
+                    if (!im.complete) await new Promise(res => { const t = setTimeout(res, 5000); im.onload = im.onerror = () => { clearTimeout(t); res(); }; });
+                    if (!im.naturalWidth) im.closest('.pl-img').remove();
+                } finally { pickPrinting = false; }
+            }
             window.print();
         }
 
