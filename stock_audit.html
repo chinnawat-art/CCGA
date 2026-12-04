@@ -119,6 +119,8 @@
         .err { margin-top:10px; padding:8px 10px; border-radius:10px; background: rgba(220,38,38,.1); color:#dc2626; font-size:.88rem; display:none; white-space:pre-line; }
         .err.on { display:block; }
         .dlg-act { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+        #tabSkip .toolbar label { flex-wrap:wrap; max-width:100%; }
+        #tabSkip .toolbar label input { flex:1 1 150px; min-width:0; width:auto; max-width:100%; }
         .toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%);
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
@@ -157,10 +159,12 @@
             <div class="kpi"><b id="kNo" style="color:#d97706">-</b><span>❓ ไม่มีเหตุผล/ไม่รู้ใครลง</span></div>
             <div class="kpi"><b id="kFix" style="color:#c2410c">-</b><span>✏️ แก้ลงผิดแล้ว</span></div>
             <div class="kpi"><b id="kPair" style="color:#7c3aed">-</b><span>↕️ คู่ขวางบน/ล่างไม่เท่ากัน</span></div>
+            <div class="kpi"><b id="kSkip" style="color:#d97706">-</b><span>✂️ ข้ามตัดตอนเริ่มผลิต ค้างลงยอด</span></div>
         </div>
 
         <div class="tabs">
             <button type="button" class="tab on" data-tab="man">📝 ลงด้วยมือ <span class="n" id="nMan">0</span></button>
+            <button type="button" class="tab" data-tab="skip">✂️ ข้ามตัดตอนเริ่มผลิต <span class="n" id="nSkip">0</span></button>
             <button type="button" class="tab" data-tab="pair">↕️ คู่บน/ล่าง <span class="n" id="nPair">0</span></button>
             <button type="button" class="tab" data-tab="count">🔢 ตรวจนับไม่ตรง <span class="n" id="nCount">0</span></button>
             <button type="button" class="tab" data-tab="fix">📊 ประวัติลงผิด <span class="n" id="nFix">0</span></button>
@@ -185,6 +189,33 @@
                 <span class="meta" id="markInfo"></span>
             </div>
             <div id="manList"><div class="empty">⏳ กำลังโหลด...</div></div>
+        </div>
+
+        <!-- ───────── ข้ามตัดตอนเริ่มผลิต (04/12/2569) ───────── -->
+        <div id="tabSkip" class="card" style="display:none;">
+            <div class="note">ตอนกด 🔨 เริ่มผลิต ฝ่ายผลิต<b>เอาติ๊กวัสดุออก</b> (ไม่ตัดสต็อก) หรือ<b>ไม่ใช้บานเก็บ</b> แล้วเลือกเหตุผลไว้ ·
+                ยอดในระบบจึงอาจไม่ตรงของจริง → ฝ่ายสต๊อกไล่ทีละรายการ แก้ยอดให้ตรง แล้วกด <b>✔ ลงยอดแล้ว</b> ·
+                รายการที่ยังค้างขึ้นทุกวัน (ไม่ขึ้นกับช่วงวันที่) · ที่ลงยอดแล้วขึ้นตามช่วงวันที่ที่เลือก</div>
+            <div class="toolbar">
+                <select id="sShow">
+                    <option value="open">⏳ ยังไม่ลงยอด</option>
+                    <option value="done">✔ ลงยอดแล้ว</option>
+                    <option value="all">ทั้งหมด</option>
+                </select>
+                <select id="sReason">
+                    <option value="">ทุกเหตุผล</option>
+                    <option value="cut_fresh">✂️ ตัดสด ยังไม่ลงรับ</option>
+                    <option value="stock_mismatch">📦 ยอดในระบบไม่ตรง</option>
+                    <option value="not_used">🚫 งานนี้ไม่ใช้ชิ้นนี้</option>
+                    <option value="panel">🪟 ไม่ใช้บานเก็บ</option>
+                </select>
+                <input type="search" id="sSearch" placeholder="🔍 ค้นรหัส / ชื่อ / เลขออเดอร์ / เลขที่ผลิต / คน">
+            </div>
+            <div class="toolbar">
+                <label>ชื่อคนลงยอด <input type="text" id="skipName" maxlength="60" placeholder="ชื่อคุณ"></label>
+                <label>หมายเหตุ <input type="text" id="skipNote" maxlength="200" placeholder="(ถ้ามี) เช่น ลงรับ 2 ชิ้นแล้ว"></label>
+            </div>
+            <div id="skipList"><div class="empty">⏳ กำลังโหลด...</div></div>
         </div>
 
         <!-- ───────── คู่ขวางบน/ล่าง ───────── -->
@@ -271,6 +302,16 @@
     let showN = SHOW_STEP, busy = false, again = false;
     let fx = null;                         // กล่องแก้ที่เปิดอยู่ { row, key, kind, right }
     let openPair = null;
+    // ✂️ ข้ามตัดตอนเริ่มผลิต (production_skip_log) — โหลดแยก: ยังไม่รัน SQL ก็ไม่ทำให้แท็บอื่นพัง
+    let skips = [], skipErr = '';
+    const SKIP_TH = {
+        cut_fresh:       ['✂️ ตัดสด ยังไม่ลงรับ', 'amb', 'ตัดชิ้นใหม่ใช้เลย — ลงรับชิ้นที่ตัด/ตัดเส้นเต็มที่ใช้ ให้ยอดตรงของจริง'],
+        stock_mismatch:  ['📦 ยอดในระบบไม่ตรง', 'red', 'ของมีจริงแต่ระบบบอกไม่พอ — นับของจริงแล้วปรับยอด'],
+        not_used:        ['🚫 งานนี้ไม่ใช้ชิ้นนี้', 'gry', 'ถ้างานนี้ไม่ใช้จริง สูตรอาจผิด — แจ้งแก้สูตร'],
+        panel_not_found: ['🪟 หาบานเก็บไม่เจอ', 'org', 'ระบบมีบานเก็บแต่หาไม่เจอ — ตามหา/นับบานจริงในสต๊อกบาน'],
+        panel_defect:    ['🪟 บานเก็บมีตำหนิ/เสีย', 'org', 'บานเก็บใช้ไม่ได้ — ตรวจแล้วตัดออกจากสต๊อกบาน'],
+        panel_other:     ['🪟 ไม่ใช้บานเก็บ (อื่น ๆ)', 'org', 'อ่านหมายเหตุ แล้วเช็คสต๊อกบาน']
+    };
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -364,6 +405,7 @@
         const r = rangeTs();
         document.getElementById('manList').innerHTML = '<div class="empty">⏳ กำลังโหลด...</div>';
         try {
+            const skipLoad = loadSkips(r);   // ไม่ throw (ผิดพลาดเก็บใน skipErr)
             const [l, it, c, f] = await Promise.all([
                 pageAll(() => db.rpc('rpc_stock_audit_list', { p_from: r.from, p_to: r.to })
                     .order('created_at', { ascending: false }).order('id', { ascending: false })),
@@ -372,6 +414,7 @@
                     .gte('counted_at', r.from).lt('counted_at', r.to).neq('diff', 0).order('counted_at', { ascending: false }).order('id', { ascending: false })),
                 pageAll(() => db.from('stock_fixes').select('*').order('id', { ascending: false }))
             ]);
+            await skipLoad;
             list = l; items = it; counts = c; fixes = f;
             itemById = new Map(items.map(x => [x.id, x]));
             computePairs();
@@ -380,10 +423,101 @@
             renderAll();
         } catch (e) {
             document.getElementById('manList').innerHTML = '<div class="empty">❌ โหลดไม่สำเร็จ: ' + esc(errText(e)) + '</div>';
+            renderSkips();   // แท็บ ✂️ โหลดแยก ยังแสดงได้
         } finally {
             busy = false;
             if (again) loadAll();
         }
+    }
+
+    // ───────── ✂️ ข้ามตัดตอนเริ่มผลิต ─────────
+    async function loadSkips(r) {
+        try {
+            skips = await pageAll(() => db.rpc('rpc_production_skip_list', { p_from: r.from, p_to: r.to }));
+            skipErr = '';
+        } catch (e) {
+            skips = []; skipErr = errText(e);
+        }
+    }
+    function skipShown() {
+        const show = document.getElementById('sShow').value;
+        const rs = document.getElementById('sReason').value;
+        const q = document.getElementById('sSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        return skips.filter(s => (show === 'all' || (show === 'open') === !s.resolved_at)
+            && (!rs || (rs === 'panel' ? s.kind === 'panel' : s.reason === rs))
+            && q.every(t => [s.item_code, s.item_name, s.order_number, s.production_number, s.product_code,
+                s.created_email, s.resolved_by, s.note, s.resolved_note].join(' ').toLowerCase().includes(t)));
+    }
+    function skipRow(s) {
+        const t = SKIP_TH[s.reason] || [s.reason, 'gry', ''];
+        const done = !!s.resolved_at;
+        const panel = s.kind === 'panel';
+        return '<div class="ent' + (done ? ' done' : '') + '">'
+            + '<div class="d minus">' + (panel ? '🪟' : '−' + num(s.need)) + '</div>'
+            + '<div class="info"><div class="nm">' + esc(panel ? 'ไม่ใช้บานเก็บ (มีที่ใช้กับงานนี้ได้ ' + num(s.need) + ' บาน)' : (s.item_name || s.item_code)) + '</div>'
+            + '<div class="cd">' + esc(panel ? (s.item_name || '') : s.item_code) + '</div>'
+            + '<div class="fl"><span class="pill ' + t[1] + '">' + esc(t[0]) + '</span>'
+            + (panel ? '' : '<span class="pill gry">ตอนเริ่มผลิต ระบบมี ' + num(s.have) + '</span>'
+                + '<span class="pill">ตอนนี้มี ' + (s.stock_now == null ? '-' : num(s.stock_now)) + '</span>')
+            + '</div>'
+            + '<div class="rs meta">👉 ' + esc(t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
+            + (done ? '<div class="rs">✔ ลงยอดแล้ว โดย <b>' + esc(s.resolved_by || '-') + '</b> ' + fmt(s.resolved_at)
+                + (s.resolved_note ? ' · ' + esc(s.resolved_note) : '') + '</div>' : '')
+            + '</div><div class="act">'
+            + (done ? '<button type="button" class="btn sm" data-act="sundo" data-ids="' + esc(s.id) + '">↩ ยกเลิกติ๊ก</button>'
+                    : '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + esc(s.id) + '">✔ ลงยอดแล้ว</button>')
+            + '</div></div>';
+    }
+    function renderSkips() {
+        const box = document.getElementById('skipList');
+        const open = skips.filter(s => !s.resolved_at).length;
+        document.getElementById('nSkip').textContent = skipErr ? '!' : num(open);
+        document.getElementById('kSkip').textContent = skipErr ? '-' : num(open);
+        if (skipErr) { box.innerHTML = '<div class="empty">❌ โหลดรายการข้ามตัดไม่สำเร็จ: ' + esc(skipErr) + '</div>'; return; }
+        const rows = skipShown();
+        if (!rows.length) {
+            box.innerHTML = '<div class="empty">' + (document.getElementById('sShow').value === 'open' ? '✅ ไม่มีรายการค้างลงยอด' : 'ไม่มีรายการ') + '</div>';
+            return;
+        }
+        const groups = new Map();   // 1 ครั้งที่กดเริ่มผลิต = 1 กลุ่ม
+        rows.forEach(s => { const g = groups.get(s.batch_id) || []; g.push(s); groups.set(s.batch_id, g); });
+        box.innerHTML = [...groups.values()].map(g => {
+            const h = g[0];
+            const openIds = g.filter(s => !s.resolved_at).map(s => s.id);
+            const st = h.order_status ? '<span class="pill gry">' + esc(h.order_status) + '</span>' : '<span class="pill gry">ใบถูกลบ</span>';
+            const noCut = h.order_status && h.order_status !== 'รอดำเนินการ' && h.order_deducted === false
+                ? ' <span class="pill red">ใบนี้ไม่ได้ตัดวัสดุเลย</span>' : '';
+            return '<div class="day"><span>📦 ' + esc(h.order_number || '-') + (h.production_number ? ' · ' + esc(h.production_number) : '')
+                + ' <span class="meta">' + esc(h.product_code || '') + '</span></span>'
+                + '<span class="meta">' + fmt(h.created_at) + ' · ' + esc(acct(h.created_email)) + ' · ' + st + noCut + '</span>'
+                + (openIds.length > 1 ? '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + openIds.join(',') + '">✔ ลงยอดแล้วทั้งใบ (' + openIds.length + ')</button>' : '')
+                + '</div>' + g.map(skipRow).join('');
+        }).join('');
+    }
+    async function resolveSkips(ids, undo) {
+        let name = null, note = null;
+        if (undo) {
+            if (!confirm('ยกเลิกติ๊ก "ลงยอดแล้ว"?\nรายการจะกลับไปค้างให้ตามลงยอดใหม่')) return;
+        } else {
+            const el = document.getElementById('skipName');
+            name = cleanText(el.value);
+            if (name.length < 2) { toast('ใส่ชื่อคนลงยอดก่อน (ช่องด้านบน)'); el.focus(); return; }
+            saveName(name);
+            note = cleanText(document.getElementById('skipNote').value) || null;
+        }
+        try {
+            const { data, error } = await db.rpc('rpc_production_skip_resolve', { p_ids: ids, p_name: name, p_note: note, p_undo: !!undo });
+            if (error) throw error;
+            const set = new Set(ids.map(Number)), now = new Date().toISOString();
+            skips.forEach(s => {
+                if (!set.has(Number(s.id))) return;
+                if (undo) { s.resolved_at = null; s.resolved_by = null; s.resolved_note = null; }
+                else if (!s.resolved_at) { s.resolved_at = now; s.resolved_by = name; s.resolved_note = note; }
+            });
+            if (!undo) document.getElementById('skipNote').value = '';   // หมายเหตุใช้ครั้งเดียว ไม่ติดไปรายการถัดไป
+            renderSkips();
+            toast((undo ? '↩ ยกเลิกติ๊ก ' : '✔ ลงยอดแล้ว ') + num((data && data.updated) || 0) + ' รายการ');
+        } catch (e) { toast('❌ ไม่สำเร็จ: ' + errText(e), 6000); }
     }
 
     // ───────── คู่ขวางบน/ล่าง ─────────
@@ -626,12 +760,12 @@
         document.getElementById('nPair').textContent = num(pairs.filter(p => p.diff !== 0).length);
         document.getElementById('nCount').textContent = num(counts.length);
         document.getElementById('nFix').textContent = num(fixes.length);
-        renderMan(); renderPairs(); renderCounts(); renderFixes();
+        renderMan(); renderPairs(); renderCounts(); renderFixes(); renderSkips();
     }
 
     function switchTab(t) {
         document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-        ['man', 'pair', 'count', 'fix'].forEach(k => {
+        ['man', 'skip', 'pair', 'count', 'fix'].forEach(k => {
             document.getElementById('tab' + k[0].toUpperCase() + k.slice(1)).style.display = k === t ? '' : 'none';
         });
     }
@@ -808,6 +942,21 @@
         ['pModel', 'pColor'].forEach(id => document.getElementById(id).addEventListener('change', renderPairs));
         document.getElementById('pMin').addEventListener('input', renderPairs);
         document.getElementById('cSearch').addEventListener('input', renderCounts);
+        document.getElementById('skipName').value = readName();
+        ['sShow', 'sReason'].forEach(id => document.getElementById(id).addEventListener('change', renderSkips));
+        document.getElementById('sSearch').addEventListener('input', renderSkips);
+        document.getElementById('skipList').addEventListener('click', e => {
+            const b = e.target.closest('button[data-act]');
+            if (!b || b.disabled) return;
+            const ids = String(b.dataset.ids || '').split(',').map(Number).filter(n => n > 0);
+            if (!ids.length) return;
+            if (b.dataset.act === 'sres' || b.dataset.act === 'sundo') {
+                b.disabled = true;
+                resolveSkips(ids, b.dataset.act === 'sundo').finally(() => { b.disabled = false; });
+            }
+        });
+        // เปิดจากลิงก์ ...stock_audit.html#skip → เข้าแท็บ ✂️ เลย
+        if (location.hash === '#skip') switchTab('skip');
         document.getElementById('btnMarkShown').addEventListener('click', () => {
             const ids = shownMan().filter(r => !isDone(r)).map(r => r.id);
             if (!ids.length) return;
