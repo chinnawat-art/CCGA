@@ -174,6 +174,10 @@
             #printArea .sign .sl { border-bottom:1px solid #000; height:12mm; margin-bottom:1mm; }
             #printArea .pn { font-weight:400; font-size:9.5pt; }
             #printArea td.ck { width:12mm; }
+            /* ใบจัดซื้อเส้นเต็ม: ตัวเลขไม่ตัดบรรทัด ให้จบหน้าเดียว */
+            #printArea table.buy { font-size:10pt; }
+            #printArea table.buy td, #printArea table.buy th { padding:1mm 2mm; white-space:nowrap; }
+            #printArea table.buy td.nm { white-space:normal; width:100%; }
         }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
@@ -317,6 +321,7 @@
                     <label class="meta" style="display:flex;gap:6px;align-items:center;">👤 ชื่อคนทำ <input type="text" id="bName" maxlength="60" placeholder="เช่น เมย์" style="width:140px"></label>
                     <button type="button" class="btn btn-ok" id="btnBarRecv">📥 รับเส้นเข้า</button>
                     <button type="button" class="btn" id="btnBarCount">📋 ตั้งยอดเริ่มต้น</button>
+                    <button type="button" class="btn" id="btnBarBuy">🛒 ใบจัดซื้อเส้นเต็ม</button>
                     <span class="meta" id="bPermNote"></span>
                 </div>
                 <div id="bxForm"></div>
@@ -388,7 +393,7 @@
     // เส้นเต็มที่ฝากโรงงาน (alu-bars-step1.sql) · โหลดไม่ได้ = แท็บอื่นใช้ได้ตามเดิม
     let canBarRecv = false, canBarAdj = false, barBusy = false, canCut = false;
     let bars = { ready: false, err: null, live_at: null, live_by: null, stock: {}, receipts: [] };
-    let barForm = null;              // { mode:'recv', key } | { mode:'count', codes, keys:{code→key} }
+    let barForm = null;              // { mode:'recv', key } | { mode:'count', codes, keys:{code→key} } | { mode:'buy', all, qty:{fam→เส้น}, sup, note }
     let barHist = {};                // รหัส → 'loading' | [ประวัติ] | { err }
 
     function esc(s) {
@@ -1725,6 +1730,7 @@
     function barButtons() {
         const ok = bars.ready && cut.ready, live = barLive();
         const r = document.getElementById('btnBarRecv'), c = document.getElementById('btnBarCount');
+        document.getElementById('btnBarBuy').disabled = !ok;
         r.style.display = canBarRecv ? '' : 'none';
         r.disabled = !ok || !live || barBusy;
         c.style.display = canBarAdj ? '' : 'none';
@@ -1815,6 +1821,27 @@
         const box = document.getElementById('bxForm');
         if (!barForm || !bars.ready || !cut.ready) { box.innerHTML = ''; return; }
         const live = barLive(), ps = barProfiles();
+        if (barForm.mode === 'buy') {
+            const rows = buyRows();
+            box.innerHTML = '<div class="form" data-bform="buy"><b>🛒 ใบจัดซื้อเส้นเต็ม</b>'
+                + '<div class="meta">ระบบเลือกรหัสที่ต่ำกว่าขั้นต่ำให้ · จำนวนที่ใส่ไว้ = เติมให้ถึงขั้นต่ำ ปัดขึ้นเป็นมัดเต็ม · แก้ได้ (0 = ไม่ซื้อ)'
+                + '<br>เส้นเดียวกันคนละความยาว (เช่น 5.9 / 6.1 ม.) รวมเป็นแถวเดียว · <b>ใบนี้พิมพ์อย่างเดียว ไม่บันทึกในระบบ</b> — ของมาแล้วกด 📥 รับเส้นเข้า ตามปกติ</div>'
+                + (live ? '' : '<div class="warn" style="margin-top:6px;">ยังไม่กด ▶️ เริ่มใช้ — ยอด "มี" อาจยังไม่ตรงของจริง</div>')
+                + '<div class="frow"><span class="lbl">ผู้ขาย</span><input type="text" data-bbsup maxlength="60" value="' + esc(barForm.sup) + '" list="barSup"></div>'
+                + '<div class="frow"><input type="text" data-bbnote maxlength="200" placeholder="หมายเหตุ (ถ้ามี)" value="' + esc(barForm.note) + '"></div>'
+                + '<label class="meta" style="display:flex;gap:6px;align-items:center;margin:6px 0;cursor:pointer;"><input type="checkbox" data-bball' + (barForm.all ? ' checked' : '') + '> แสดงทุกรหัส (เพิ่มรหัสที่ยังไม่ต่ำกว่าขั้นต่ำเอง)</label>'
+                + (rows.length ? rows.map(f => '<div class="frow"><span class="lbl"><b>' + esc(f.codes.join(' / ')) + '</b> ' + esc(f.name)
+                    + '<br><span class="meta">' + (f.low ? '<span class="warn">🔴 มี ' + bundleText(f.have, f.bundle) + '</span>' : 'มี ' + bundleText(f.have, f.bundle))
+                    + ' · ขั้นต่ำ ' + num(f.min) + (f.bundle > 1 ? ' · มัดละ ' + num(f.bundle) : '') + ' · ยาว ' + buyLenText(f.lens) + '</span></span>'
+                    + '<input type="number" inputmode="numeric" min="0" max="100000" step="1" data-bbuy="' + esc(f.key) + '" data-bundle="' + f.bundle + '" value="' + (buyQty(f) || '') + '" placeholder="0">'
+                    + '<span class="meta" data-bhint style="min-width:70px;"></span></div>').join('')
+                  : '<div class="empty">✅ ไม่มีรหัสที่ต่ำกว่าขั้นต่ำ · ติ๊ก "แสดงทุกรหัส" ถ้าอยากซื้อเพิ่มเอง</div>')
+                + '<div class="toolbar" style="margin:8px 0 0;"><button type="button" class="btn btn-main" data-bact="buyPrint">🖨️ พิมพ์ใบจัดซื้อ</button>'
+                + '<button type="button" class="btn" data-bact="buyCopy">📋 คัดลอกข้อความ (ส่งไลน์)</button>'
+                + '<button type="button" class="btn" data-bact="formClose">ปิด</button><b data-bsum></b></div></div>';
+            buySum();
+            return;
+        }
         if (barForm.mode === 'recv') {
             box.innerHTML = '<div class="form" data-bform="recv"><b>📥 รับเส้นเต็มเข้า (ของที่ส่งมาฝากโรงงาน)</b>'
                 + '<div class="meta">ใส่จำนวน <b>เส้น</b> ที่ได้รับจริง · ช่องว่าง = ไม่ได้รับรหัสนั้น · ลงผิดแก้ได้ด้วย ↩️ ยกเลิกใบ แล้วลงใหม่</div>'
@@ -1839,6 +1866,92 @@
             + '<div class="frow"><input type="text" data-breason maxlength="200" placeholder="' + (live ? 'เหตุผล (ต้องใส่) เช่น นับจริงประจำเดือน / เส้นงอใช้ไม่ได้' : 'หมายเหตุ (ถ้ามี) เช่น นับวันเปลี่ยนระบบ') + '"></div>'
             + '<div class="toolbar" style="margin:8px 0 0;"><button type="button" class="btn btn-main" data-bact="countSave">💾 บันทึก</button>'
             + '<button type="button" class="btn" data-bact="formClose">ปิด</button></div></div>';
+    }
+    // ───────── 🛒 ใบจัดซื้อเส้นเต็ม (พิมพ์/คัดลอกอย่างเดียว ไม่บันทึกในระบบ · 04/12/2569) ─────────
+    // เส้นเดียวกันคนละล็อต (profFam เช่น 5.9 / 6.1 ม.) = แถวเดียว: มี = รวมทุกล็อต · ขั้นต่ำ = ค่าสูงสุดของล็อต
+    // ควรซื้อ = เติมให้ถึงขั้นต่ำ ปัดขึ้นเป็นมัดเต็ม (เฉพาะแถวที่ต่ำกว่าขั้นต่ำ) · คนแก้เองได้
+    function buyFamilies() {
+        const m = new Map();
+        barProfiles().forEach(p => {
+            const k = profFam(p) || ('#' + p.code);
+            if (!m.has(k)) m.set(k, []);
+            m.get(k).push(p);
+        });
+        return [...m.entries()].map(([key, lots]) => {
+            const have = lots.reduce((a, p) => a + p.bar_qty, 0);
+            const min = Math.max(0, ...lots.map(p => p.bar_min));
+            const bundle = Math.max(1, ...lots.map(p => Number(p.bundle) || 1));
+            const low = min > 0 && have < min;
+            return {
+                key, lots, codes: lots.map(p => p.code), color: lots[0].color || '', have, min, bundle, low,
+                sug: low ? Math.ceil((min - have) / bundle) * bundle : 0,
+                lens: [...new Set(lots.map(p => Number(p.bar_mm)).filter(v => v > 0))].sort((a, b) => a - b),
+                name: String(lots[0].name || '').replace(/\s*[0-9]+([.,][0-9]+)?\s*(m|ม\.|เมตร)(?=\s|$)/gi, '').trim(),
+                active: lots.some(p => p.active !== false)
+            };
+        }).filter(f => f.active);
+    }
+    function buyQty(f) { const v = barForm && barForm.qty ? barForm.qty[f.key] : null; return v == null ? f.sug : v; }
+    function buyRows() { return buyFamilies().filter(f => barForm.all || f.low || buyQty(f) > 0); }
+    function buyLines() { return buyFamilies().filter(f => buyQty(f) > 0); }
+    function buyLenText(ls) { return ls.length ? ls.map(v => (v / 1000).toLocaleString('th-TH', { maximumFractionDigits: 2 })).join(' / ') + ' ม.' : '-'; }
+    function buyBundleText(q, b) {
+        if (!(b > 1)) return '-';
+        const n = Math.floor(q / b), r = q % b;
+        return (n ? num(n) + ' มัด' : '') + (r ? (n ? ' ' : '') + num(r) + ' เส้น' : '');
+    }
+    function buySum() {
+        const f = document.querySelector('[data-bform="buy"]');
+        if (!f) return;
+        let t = 0, n = 0;
+        f.querySelectorAll('[data-bbuy]').forEach(el => {
+            const v = Math.max(0, parseInt(el.value, 10) || 0), b = Number(el.dataset.bundle) || 1, hint = el.parentElement.querySelector('[data-bhint]');
+            if (v > 0) { t += v; n++; }
+            if (hint) hint.textContent = v > 0 && b > 1 ? '= ' + buyBundleText(v, b) : '';
+        });
+        f.querySelector('[data-bsum]').textContent = t ? 'รวม ' + num(t) + ' เส้น · ' + num(n) + ' รายการ' : '';
+    }
+    function buyColors(ls) {
+        return [...new Set(ls.map(f => f.color || ''))].sort((a, b) => (a ? 0 : 1) - (b ? 0 : 1) || a.localeCompare(b, 'th'));
+    }
+    function buyPrint() {
+        const ls = buyLines();
+        if (!ls.length) { toast('ยังไม่มีรายการที่จะซื้อ (ใส่จำนวนอย่างน้อย 1 รายการ)'); return; }
+        const who = document.getElementById('bName').value.trim(), sup = (barForm.sup || '').trim(), note = (barForm.note || '').trim();
+        const tot = ls.reduce((a, f) => a + buyQty(f), 0);
+        let i = 0;
+        document.getElementById('printArea').innerHTML = '<h1>ใบจัดซื้อเส้นอลูมิเนียม (เส้นเต็ม)</h1>'
+            + '<div class="pm">CG Alu Tech · วันที่ ' + esc(fmtDate(new Date().toISOString())) + ' · ผู้ขาย <b>' + esc(sup || '-') + '</b>' + (who ? ' · ผู้จัดทำ ' + esc(who) : '')
+            + (note ? '<br>หมายเหตุ: ' + esc(note) : '')
+            + '<br>รวม ' + num(ls.length) + ' รายการ · <b>' + num(tot) + ' เส้น</b> · มีอยู่ / ขั้นต่ำ = ยอดเส้นเต็มที่ฝากโรงงานโมดูลาร่า ณ วันพิมพ์ (เส้นเดียวกันคนละความยาวรวมกัน)</div>'
+            + '<table class="buy"><tr><th class="n">#</th><th>รหัส</th><th>รายการ</th><th class="n">ยาว</th><th class="n">มีอยู่</th><th class="n">ขั้นต่ำ</th><th class="n">ซื้อ (เส้น)</th><th class="n">มัด</th><th>✓ ได้รับ</th></tr>'
+            + buyColors(ls).map(c => '<tr class="gh"><td colspan="9">' + esc(c ? 'สี' + c : 'อื่น ๆ') + '</td></tr>'
+                + ls.filter(f => (f.color || '') === c).map(f => {
+                    const q = buyQty(f);
+                    return '<tr><td class="n">' + (++i) + '</td><td>' + esc(f.codes.join(' / ')) + '</td><td class="nm">' + esc(f.name)
+                        + (f.bundle > 1 ? ' <span class="pn">· มัดละ ' + num(f.bundle) + '</span>' : '') + '</td><td class="n">' + buyLenText(f.lens) + '</td>'
+                        + '<td class="n">' + num(f.have) + '</td><td class="n">' + num(f.min) + '</td><td class="n"><b>' + num(q) + '</b></td>'
+                        + '<td class="n">' + buyBundleText(q, f.bundle) + '</td><td class="ck"></td></tr>';
+                }).join('')).join('')
+            + '</table><div class="sign"><div>ผู้จัดทำ ______________________</div><div>ผู้อนุมัติ ______________________</div></div>';
+        window.print();
+    }
+    async function buyCopy() {
+        const ls = buyLines();
+        if (!ls.length) { toast('ยังไม่มีรายการที่จะซื้อ (ใส่จำนวนอย่างน้อย 1 รายการ)'); return; }
+        const sup = (barForm.sup || '').trim(), note = (barForm.note || '').trim();
+        const out = ['ใบจัดซื้อเส้นอลูมิเนียม · CG Alu Tech · ' + fmtDate(new Date().toISOString())];
+        if (sup) out.push('ผู้ขาย: ' + sup);
+        if (note) out.push('หมายเหตุ: ' + note);
+        buyColors(ls).forEach(c => {
+            out.push(''); out.push('[' + (c ? 'สี' + c : 'อื่น ๆ') + ']');
+            ls.filter(f => (f.color || '') === c).forEach(f => {
+                const q = buyQty(f), bt = buyBundleText(q, f.bundle);
+                out.push('• ' + f.codes.join(' / ') + ' ' + f.name + ' ยาว ' + buyLenText(f.lens) + ' × ' + num(q) + ' เส้น' + (bt !== '-' ? ' (' + bt + ')' : ''));
+            });
+        });
+        out.push(''); out.push('รวม ' + num(ls.length) + ' รายการ ' + num(ls.reduce((a, f) => a + buyQty(f), 0)) + ' เส้น');
+        toast(await copyText(out.join('\n')) ? '📋 คัดลอกแล้ว — วางในไลน์ได้เลย' : 'คัดลอกไม่ได้ — ลองกดพิมพ์แทน');
     }
     function openBarForm(f) {
         if (barFormDirty() && !confirm('ทิ้งตัวเลขที่ใส่ค้างไว้ในฟอร์มเดิม?')) return;
@@ -2175,6 +2288,10 @@
             if (barForm && barForm.mode === 'recv') { if (!barFormDirty() || confirm('ปิดฟอร์มรับเส้น? ตัวเลขที่ใส่จะหาย')) { barForm = null; renderBarForm(); } return; }
             openBarForm({ mode: 'recv', key: newKey() });
         });
+        document.getElementById('btnBarBuy').addEventListener('click', () => {
+            if (barForm && barForm.mode === 'buy') { barForm = null; renderBarForm(); return; }
+            openBarForm({ mode: 'buy', all: false, qty: {}, sup: 'Alutop', note: '' });
+        });
         document.getElementById('btnBarCount').addEventListener('click', () => {
             const codes = shownBars().filter(p => p.active !== false || p.bar_qty > 0).map(p => p.code);
             if (!codes.length) { toast('ไม่มีรหัสที่แสดงอยู่'); return; }
@@ -2194,8 +2311,20 @@
             else if (a === 'formClose') { if (!barFormDirty() || confirm('ปิดฟอร์ม? ตัวเลขที่ใส่จะหาย')) { barForm = null; renderBarForm(); } }
             else if (a === 'void') voidBarRcpt(Number(b.dataset.id));
             else if (a === 'live') goLiveBars();
+            else if (a === 'buyPrint') buyPrint();
+            else if (a === 'buyCopy') buyCopy();
         });
-        barsBox.addEventListener('input', e => { if (e.target.closest('[data-brecv]')) recvBarSum(); });
+        barsBox.addEventListener('input', e => {
+            if (e.target.closest('[data-brecv]')) recvBarSum();
+            if (!barForm || barForm.mode !== 'buy') return;
+            const t = e.target;
+            if (t.dataset.bbuy != null) { barForm.qty[t.dataset.bbuy] = Math.max(0, parseInt(t.value, 10) || 0); buySum(); }
+            else if (t.hasAttribute('data-bbsup')) barForm.sup = t.value;
+            else if (t.hasAttribute('data-bbnote')) barForm.note = t.value;
+        });
+        barsBox.addEventListener('change', e => {
+            if (barForm && barForm.mode === 'buy' && e.target.hasAttribute('data-bball')) { barForm.all = e.target.checked; renderBarForm(); }
+        });
         window.addEventListener('beforeunload', e => { if (linesDirty() || barFormDirty()) { e.preventDefault(); e.returnValue = ''; } });
     });
 </script>
