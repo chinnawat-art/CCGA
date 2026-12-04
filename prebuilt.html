@@ -116,6 +116,14 @@
             <div class="kpi"><b id="kShort" style="color:#d97706">-</b><span>ยังขาดจากเป้า (ชุด)</span></div>
         </div>
 
+        <div class="card" id="matCard">
+            <div class="card-head">
+                <h2>🧮 วัสดุพอทำครบเป้าไหม</h2>
+                <button type="button" class="btn" id="btnMat">🧮 เช็ควัสดุ</button>
+            </div>
+            <div id="mat"><div class="meta">กด "🧮 เช็ควัสดุ" → ระบบเทียบวัสดุในสต็อกกับของประกอบรอที่ยังขาดจากเป้า แล้วบอกว่าแต่ละรุ่นทำได้กี่ชุด ติดวัสดุตัวไหน (ดูอย่างเดียว ไม่ตัดสต็อก)</div></div>
+        </div>
+
         <div class="card">
             <div class="card-head">
                 <h2>🔨 งานประกอบรอ</h2>
@@ -169,7 +177,7 @@
         door_pattern: { label: 'เส้นลาย',  icon: '〰️' }
     };
     let db = null, catalog = [], stock = [], jobs = [], closedJobs = [], waitingJobIds = new Set();
-    let previewSeq = 0;
+    let previewSeq = 0, matSeq = 0, matShown = false;
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -224,6 +232,140 @@
         await loadWaiting();
         fillBaseSelect();
         renderAll();
+        if (matShown) checkMaterials();   // เคยกดเช็คแล้ว → ข้อมูลเปลี่ยน คิดใหม่ให้เลย
+    }
+
+    // ---------- 🧮 วัสดุพอทำครบเป้าไหม (เจ้าของสั่ง 04/12) — ดูอย่างเดียว ไม่ตัด/ไม่จองอะไร ----------
+    function restOf(r) { return Math.max(r.target - r.quantity - makingQty(r.kind, r.item_key), 0); }
+
+    // วัสดุที่ออเดอร์รอผลิต (ยังไม่ตัดสต็อก) จะใช้ → กันไว้ให้ออเดอร์จริงก่อน · อ่านไม่ได้ = null
+    async function reservedForOrders(codes) {
+        const { data: ords, error } = await db.from('stock_orders')
+            .select('product_code, quantity, stock_deducted, is_test').eq('tracking_status', 'รอดำเนินการ').limit(1000);
+        if (error) return null;
+        const qty = {};
+        let n = 0;
+        (ords || []).forEach(o => {
+            if (o.stock_deducted || o.is_test) return;
+            const k = String(o.product_code || '').trim().toUpperCase();
+            if (!k) return;
+            qty[k] = (qty[k] || 0) + (o.quantity > 0 ? o.quantity : 1);
+            n++;
+        });
+        const skus = Object.keys(qty), want = new Set(codes), out = {};
+        for (let i = 0; i < skus.length; i += 20) {   // ทีละ 20 SKU (~600 แถว) ไม่ให้ชนเพดาน 1,000 แถวต่อครั้ง
+            const { data, error: e2 } = await db.from('stock_bom').select('product_code, component_product_code, component_qty')
+                .in('product_code', skus.slice(i, i + 20));
+            if (e2) return null;
+            (data || []).forEach(b => {
+                if (want.has(b.component_product_code) && qty[b.product_code])
+                    out[b.component_product_code] = (out[b.component_product_code] || 0) + (Number(b.component_qty) || 0) * qty[b.product_code];
+            });
+        }
+        return { by: out, orders: n };
+    }
+
+    async function checkMaterials() {
+        const box = document.getElementById('mat');
+        const btn = document.getElementById('btnMat');
+        const seq = ++matSeq;
+        matShown = true;
+        btn.textContent = '🔄 เช็คใหม่';
+        const items = stock.filter(r => r.kind !== 'door_pattern' && restOf(r) > 0)
+            .map(r => ({ kind: r.kind, key: r.item_key, rest: restOf(r) }))
+            .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'door_body' ? -1 : 1) || b.rest - a.rest || a.key.localeCompare(b.key));
+        const patRest = stock.filter(r => r.kind === 'door_pattern').reduce((s, r) => s + restOf(r), 0);
+        if (!items.length) {
+            box.innerHTML = '<div class="note-box">✅ โครงประตูและมุ้งประตูครบเป้าแล้วทุกรุ่น (นับที่กำลังทำด้วย) — ไม่ต้องใช้วัสดุเพิ่ม</div>'
+                + (patRest ? '<div class="meta" style="margin-top:6px;">〰️ เส้นลายยังขาด ' + patRest + ' ชุด — เช็ควัสดุไม่ได้ (สูตรวัสดุไม่มีชิ้นเส้นลาย)</div>' : '');
+            return;
+        }
+        btn.disabled = true;
+        box.innerHTML = '<div class="meta">กำลังเช็ควัสดุ ' + items.length + ' รายการ...</div>';
+        try {
+            const res = await Promise.all(items.map(it => db.rpc('rpc_prebuilt_preview', { p_kind: it.kind, p_item_key: it.key, p_qty: 1 })));
+            if (seq !== matSeq) return;
+            const mat = {};   // รหัสวัสดุ → { ชื่อ, มี, ออเดอร์จอง, ต้องใช้ให้ครบเป้า }
+            items.forEach((it, i) => {
+                const r = res[i];
+                it.parts = r.error ? [] : (r.data || []).filter(m => m.per_unit > 0);
+                if (r.error) it.error = r.error.message;
+                else if (!it.parts.length) it.error = 'ไม่พบสูตรวัสดุ';
+                it.parts.forEach(m => {
+                    const x = mat[m.component_product_code] = mat[m.component_product_code]
+                        || { code: m.component_product_code, name: m.product_name || m.component_product_code, have: Number(m.have) || 0, reserved: 0, need: 0 };
+                    x.need += m.per_unit * it.rest;
+                });
+            });
+            const resv = await reservedForOrders(Object.keys(mat));
+            if (seq !== matSeq) return;
+            if (resv) Object.entries(resv.by).forEach(([c, q]) => { if (mat[c]) mat[c].reserved = q; });
+            // ไล่ทีละรุ่น (ขาดเยอะก่อน) ใช้วัสดุร่วมกัน → ทำได้กี่ชุด ติดตัวไหน
+            const left = {};
+            Object.values(mat).forEach(x => { left[x.code] = Math.max(x.have - x.reserved, 0); });
+            items.forEach(it => {
+                if (it.error) { it.can = 0; it.block = []; return; }
+                let can = it.rest;
+                it.parts.forEach(m => { can = Math.min(can, Math.floor(left[m.component_product_code] / m.per_unit)); });
+                can = Math.max(can, 0);
+                it.parts.forEach(m => { left[m.component_product_code] -= m.per_unit * can; });
+                it.can = can;
+                it.block = can < it.rest
+                    ? [...new Set(it.parts.filter(m => left[m.component_product_code] < m.per_unit).map(m => m.product_name || m.component_product_code))]
+                    : [];
+            });
+            renderMat(items, mat, resv, patRest);
+        } catch (e) {
+            if (seq === matSeq) box.innerHTML = '<div class="bad">❌ เช็คไม่สำเร็จ: ' + esc(e.message || e) + '</div>';
+        } finally {
+            if (seq === matSeq) btn.disabled = false;
+        }
+    }
+
+    function renderMat(items, mat, resv, patRest) {
+        const sumLine = kind => {
+            const xs = items.filter(i => i.kind === kind);
+            if (!xs.length) return '<div style="margin:3px 0;">' + KIND[kind].icon + ' ' + KIND[kind].label + ': <span class="tag tag-full">ครบเป้าแล้ว</span></div>';
+            const rest = xs.reduce((s, i) => s + i.rest, 0), can = xs.reduce((s, i) => s + i.can, 0);
+            return '<div style="margin:3px 0;">' + KIND[kind].icon + ' ' + KIND[kind].label + ': ทำเพิ่มได้ <b style="font-size:1.1rem;">' + can + '</b> จาก ' + rest + ' ชุดที่ยังขาด '
+                + (can >= rest ? '<span class="tag tag-full">วัสดุพอ</span>' : '<span class="tag tag-short">วัสดุไม่พอ ' + (rest - can) + ' ชุด</span>') + '</div>';
+        };
+        const rowHtml = it => {
+            const tag = it.error ? '<span class="tag tag-wait">เช็คไม่ได้</span>'
+                : it.can >= it.rest ? '<span class="tag tag-full">ทำได้ครบ ' + it.rest + '</span>'
+                : '<span class="tag tag-short">ทำได้ ' + it.can + ' / ' + it.rest + '</span>';
+            return '<div class="line"><div class="line-l">'
+                + '<span class="kind">' + KIND[it.kind].icon + ' ' + KIND[it.kind].label + '</span>'
+                + '<span>' + esc(baseLabel(it.key)) + ' <span class="model-code">' + esc(it.key) + '</span></span>' + tag + '</div>'
+                + '<div class="acts">' + (it.can ? '<button class="btn" data-act="new" data-key="' + esc(it.kind) + '|' + esc(it.key) + '" data-qty="' + it.can + '">➕ ทำ ' + it.can + '</button>' : '') + '</div>'
+                + (it.error ? '<div class="meta bad" style="flex-basis:100%;">' + esc(it.error) + '</div>'
+                    : it.block.length ? '<div class="meta bad" style="flex-basis:100%;">ติด: ' + it.block.map(esc).join(' · ') + '</div>' : '')
+                + '</div>';
+        };
+        // รุ่นที่มีปัญหาขึ้นก่อน · รุ่นที่วัสดุพอพับเก็บไว้
+        const bad = items.filter(it => it.error || it.can < it.rest), ok = items.filter(it => !it.error && it.can >= it.rest);
+        const rows = bad.map(rowHtml).join('')
+            + (ok.length ? '<details style="margin-top:8px;"' + (bad.length ? '' : ' open') + '><summary class="meta" style="cursor:pointer;">✅ รุ่นที่วัสดุพอทำครบ (' + ok.length + ' รายการ)</summary>'
+                + ok.map(rowHtml).join('') + '</details>' : '');
+        const short = Object.values(mat)
+            .map(x => Object.assign({}, x, { short: Math.max(x.need - Math.max(x.have - x.reserved, 0), 0) }))
+            .filter(x => x.short > 0)
+            .sort((a, b) => b.short - a.short || String(a.name).localeCompare(String(b.name)));
+        const table = short.length
+            ? '<div style="font-weight:700; margin-top:14px;">🛒 วัสดุที่ต้องสั่งเพิ่ม ถ้าจะทำให้ครบเป้า (' + short.length + ' รายการ)</div>'
+              + '<table class="mat"><thead><tr><th>วัสดุ</th><th class="n">มี</th><th class="n">ออเดอร์จอง</th><th class="n">ต้องใช้</th><th class="n">ขาด</th></tr></thead><tbody>'
+              + short.map(x => '<tr class="short"><td>' + esc(x.name) + '<div class="meta">' + esc(x.code) + '</div></td>'
+                  + '<td class="n">' + x.have + '</td><td class="n">' + (x.reserved || '-') + '</td><td class="n">' + x.need + '</td><td class="n">' + x.short + '</td></tr>').join('')
+              + '</tbody></table>'
+            : '<div class="note-box" style="margin-top:10px;">✅ วัสดุพอทำให้ครบเป้าทุกรุ่น</div>';
+        document.getElementById('mat').innerHTML =
+            sumLine('door_body') + sumLine('door_net')
+            + (patRest ? '<div style="margin:3px 0;">〰️ เส้นลาย: ยังขาด ' + patRest + ' ชุด <span class="meta">— เช็ควัสดุไม่ได้ (สูตรวัสดุไม่มีชิ้นเส้นลาย)</span></div>' : '')
+            + '<div style="margin-top:10px;">' + rows + '</div>'
+            + table
+            + '<div class="meta" style="margin-top:10px;">คิดจากที่ยังขาดจากเป้า (เป้า − มีแล้ว − กำลังทำ)'
+            + (resv ? ' · กันวัสดุให้ออเดอร์รอผลิต ' + resv.orders + ' ใบก่อน' : ' · <span class="bad">อ่านออเดอร์รอผลิตไม่ได้ — ยังไม่ได้กันวัสดุให้ออเดอร์</span>')
+            + ' · ยังไม่เผื่อออเดอร์ใหม่ที่จะเข้ามา · หลายรุ่นใช้วัสดุเดียวกัน ระบบให้รุ่นที่ขาดเยอะก่อน · เช็คเมื่อ ' + fmtDate(new Date()) + '</div>';
     }
 
     // งานไหนยังรอฝ่ายสต๊อกจ่ายวัสดุ (ยังมีรายการค้างในหน้าเตรียมวัสดุ)
@@ -521,6 +663,7 @@
         loadAll();
         loadLog();
         document.getElementById('showAll').addEventListener('change', renderModels);
+        document.getElementById('btnMat').addEventListener('click', checkMaterials);
         document.getElementById('btnNew').addEventListener('click', () => {
             const f = document.getElementById('form');
             if (f.style.display === 'block') closeForm(); else openForm();
