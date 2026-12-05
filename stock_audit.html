@@ -335,6 +335,13 @@
     function skipNeedsFix(s) { return !SKIP_NO_FIX.has(s.reason); }
     // ฐานข้อมูลส่งช่องเช็คนับ/ปรับมาแล้วหรือยัง (ยังไม่รัน production-skip-step2.sql = ไม่มีช่องนี้ → ไม่โชว์ป้าย ไม่ถาม)
     function skipHasCheck(s) { return s && Object.prototype.hasOwnProperty.call(s, 'fix_seen_at'); }
+    // ✂️ ตัดสด — ตัดจากอะไร (เลือกตอนเริ่มผลิต ตั้งแต่ 05/12 · ใบก่อนหน้านั้นว่าง)
+    function skipIsGlass(s) { return /กระจก/.test((s.item_code || '') + ' ' + (s.item_name || '')); }
+    function skipFromLabel(s) {
+        if (s.reason !== 'cut_fresh' || !s.cut_from) return '';
+        const g = skipIsGlass(s);
+        return { raw: g ? 'แผ่นใหญ่' : 'เส้นเต็ม', bigger: g ? 'แผ่นที่ใหญ่กว่า (ในสต็อก)' : 'เส้นท่อนที่ยาวกว่า (ในสต็อก)', scrap: 'เศษ (ไม่มีในระบบ)' }[s.cut_from] || '';
+    }
     // 📖 วิธีแก้ ตามเหตุผล — ลิงก์เปิดแท็บใหม่ ทำเสร็จแล้วกลับมากด ✔ ที่หน้านี้
     function skipGuide(s) {
         const lnk = (href, label) => '<a href="' + href + '" target="_blank" rel="noopener">' + label + '</a>';
@@ -345,11 +352,21 @@
             'เปิด ' + cnt + ' (เปิดรหัสนี้ให้แล้ว) → นับชิ้นนี้บนชั้นจริง',
             'กรอกจำนวนที่นับได้ → ระบบปรับยอดให้เอง (ช่างหยิบไปใช้แล้วแต่ระบบยังไม่หัก ยอดในระบบมักเกินของจริง)',
             done];
-        else if (s.reason === 'cut_fresh') steps = [
-            'เปิด ' + cnt + ' → นับชิ้นนี้บนชั้น แล้วกรอก (<b>นับแล้วตรงก็กรอก</b> ระบบจดว่าเช็คแล้ว)',
-            'ชิ้นที่ช่างตัดมาจากเส้นเต็ม → หักเส้นเต็มที่แท็บ 🧱 ' + lnk('alu_order.html', 'หน้าสั่งตัดอลู')
-                + ' · ตัดจากแผ่นใหญ่ → นับแผ่นใหญ่ในหน้า 📋 ตรวจนับสต็อก',
-            done];
+        else if (s.reason === 'cut_fresh') {
+            const g = skipIsGlass(s);
+            const from = s.cut_from === 'raw' ? (g
+                    ? 'ช่างตัดจาก<b>แผ่นใหญ่</b> → เปิด ' + lnk('stock_count.html?q=BIG', '📋 ตรวจนับ (แผ่นใหญ่)') + ' นับแผ่นใหญ่ที่เหลือแล้วกรอก (ระบบหักแผ่นที่ใช้ไปให้เอง)'
+                    : 'ช่างตัดจาก<b>เส้นเต็ม</b> → หักเส้นเต็มที่แท็บ 🧱 ' + lnk('alu_order.html', 'หน้าสั่งตัดอลู'))
+                : s.cut_from === 'bigger' ? 'ช่างตัดจาก<b>' + (g ? 'แผ่นที่ใหญ่กว่า' : 'เส้นท่อนที่ยาวกว่า') + '</b>ในสต็อก → ถามช่างว่าใช้ชิ้นรหัสไหน แล้วนับชิ้นนั้นในหน้า '
+                    + lnk('stock_count.html', '📋 ตรวจนับสต็อก') + ' (ระบบยังนับว่าชิ้นนั้นอยู่)'
+                : s.cut_from === 'scrap' ? 'ช่างตัดจาก<b>เศษ</b> (ไม่มีในระบบ) → ไม่ต้องหักอะไรเพิ่ม'
+                : 'ชิ้นที่ช่างตัดมาจากเส้นเต็ม → หักเส้นเต็มที่แท็บ 🧱 ' + lnk('alu_order.html', 'หน้าสั่งตัดอลู')
+                    + ' · ตัดจากแผ่นใหญ่ → นับแผ่นใหญ่ในหน้า 📋 ตรวจนับสต็อก · ตัดจากชิ้นที่ใหญ่กว่า → นับชิ้นนั้น';
+            steps = [
+                'เปิด ' + cnt + ' → นับชิ้นนี้บนชั้น แล้วกรอก (<b>นับแล้วตรงก็กรอก</b> ระบบจดว่าเช็คแล้ว)',
+                from,
+                done];
+        }
         else if (s.reason === 'not_used') steps = [
             'ไม่ต้องแก้ยอด (ไม่ได้หยิบชิ้นนี้ไป)',
             'แจ้งเจ้าของ/คนดูแลสูตรวัสดุ ว่าสินค้า <b>' + esc(s.product_code || '-') + '</b> สูตรอาจผิด (ใส่ชิ้นที่งานนี้ไม่ใช้)',
@@ -498,7 +515,7 @@
         return skips.filter(s => (show === 'all' || (show === 'nofix' ? !!(s.resolved_at && s.resolved_no_fix) : (show === 'open') === !s.resolved_at))
             && (!rs || (rs === 'panel' ? s.kind === 'panel' : s.reason === rs))
             && q.every(t => [s.item_code, s.item_name, s.order_number, s.production_number, s.product_code,
-                s.created_email, s.resolved_by, s.note, s.resolved_note].join(' ').toLowerCase().includes(t)));
+                s.created_email, s.resolved_by, s.note, s.resolved_note, skipFromLabel(s)].join(' ').toLowerCase().includes(t)));
     }
     function skipRow(s) {
         const t = SKIP_TH[s.reason] || [s.reason, 'gry', ''];
@@ -510,6 +527,7 @@
             + '<div class="info"><div class="nm">' + esc(panel ? 'ไม่ใช้บานเก็บ (มีที่ใช้กับงานนี้ได้ ' + num(s.need) + ' บาน)' : (s.item_name || s.item_code)) + '</div>'
             + '<div class="cd">' + esc(panel ? (s.item_name || '') : s.item_code) + '</div>'
             + '<div class="fl"><span class="pill ' + t[1] + '">' + esc(t[0]) + '</span>'
+            + (skipFromLabel(s) ? '<span class="pill amb">ตัดจาก: ' + esc(skipFromLabel(s)) + '</span>' : '')
             + (panel ? '' : '<span class="pill gry">ตอนเริ่มผลิต ระบบมี ' + num(s.have) + '</span>'
                 + '<span class="pill">ตอนนี้มี ' + (s.stock_now == null ? '-' : num(s.stock_now)) + '</span>')
             + (skipHasCheck(s) && skipNeedsFix(s)
