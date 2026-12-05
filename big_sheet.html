@@ -16,8 +16,8 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261203-1"></script>
-    <script src="glass-recut-engine.js?v=20261113-1"></script>
-    <script src="big-sheet-engine.js?v=20261202-1"></script>
+    <script src="glass-recut-engine.js?v=20261205-1"></script>
+    <script src="big-sheet-engine.js?v=20261205-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -203,9 +203,10 @@
                     <label>เศษขอบที่ต้องหักทิ้ง กว้างอย่างน้อย (มม.) <input type="number" class="num" id="sStrip" min="0" max="100" step="1" inputmode="decimal"></label>
                     <label>ตัดขอบแผ่นทิ้งรอบด้าน (มม.) <input type="number" class="num" id="sTrim" min="0" max="50" step="1" inputmode="decimal"></label>
                     <label>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="50" step="1"></label>
+                    <label>ที่ว่างเหลือ เติมขนาดที่ขายอยู่ได้ถึง (วัน) <input type="number" class="num" id="sFillDays" min="0" max="365" step="1"></label>
                 </div>
                 <div class="meta" style="margin-top:6px;">เศษขอบ: ถ้าตัดแล้วเหลือขอบบางกว่านี้จะหักไม่ออก (เคยเจอขอบ 4 มม. ในใบ RC-0005) ระบบจะไม่จัดแบบนั้น · ตัดชิดพอดี (เหลือ 0) ได้เสมอ<br>
-                    ระดับ "ใกล้หมด" ใช้เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน (พอใช้ 60 วัน · เก็บไม่เกิน 90 วัน · อย่างน้อย 10 แผ่น)</div>
+                    <span id="setRule"></span></div>
             </details>
 
             <div class="card" id="resBox"><div class="empty">กำลังโหลด...</div></div>
@@ -287,6 +288,9 @@
         try { s = JSON.parse(localStorage.getItem(RECUT_KEY) || '{}') || {}; } catch (e) { s = {}; }
         return Object.assign({}, G.DEFAULTS, s);
     }
+    // เติมเผื่อขายดีได้ถึงกี่วัน (เก็บที่ ccga.glassRecut.settings ใช้ร่วมกับหน้า ✂️) · ไม่เกิน keepDays = ไม่เติมเผื่อ
+    function fillDaysOf(rs) { return Math.max(Number(rs.keepDays) || 0, Number(rs.fillDays) || 0); }
+    const EXT = '#ขายดี';     // ต่อท้าย key ชั้นเติมเผื่อขายดี (รหัสสต็อกเดิม)
     function isLetter(k) { return /^[A-Z]{1,3}$/.test(k); }
     function sizeOf(code) { const p = G.parse(code); return p ? mmSize(p) : code; }
     function kindOf(code) { const p = G.parse(code); return p ? p.kind : ''; }
@@ -490,7 +494,12 @@
         $('sStrip').value = toMm(s.minStrip);
         $('sTrim').value = toMm(s.trim);
         $('sExtra').value = extraSheets;
-        $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
+        const rs = recutSettings(), fd = fillDaysOf(rs);
+        $('sFillDays').value = rs.fillDays;
+        $('setRule').innerHTML = 'เติมก่อน: ขนาดที่พอใช้ไม่ถึง ' + rs.targetDays + ' วัน → เติมให้พอใช้ถึง ' + rs.keepDays + ' วัน (อย่างน้อย ' + rs.minKeep + ' แผ่น) — เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน<br>'
+            + (fd > rs.keepDays ? 'ที่ว่างที่ยังเหลือ: เติมขนาดที่ขายอยู่ได้ถึง <b>' + fd + ' วัน</b> แทนการทิ้งเป็นเศษ (ไม่มีที่เก็บเศษกระจก) · หน้า ✂️ จะไม่นับส่วนนี้ว่า "เกิน"'
+                : 'ที่ว่างที่ยังเหลือ: ไม่เติมเกิน ' + rs.keepDays + ' วัน (ใส่วันมากกว่า ' + rs.keepDays + ' ถ้าอยากให้เติมเผื่อขนาดที่ขายอยู่)');
+        $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' + (fd > rs.keepDays ? ' (ขายอยู่ถึง ' + fd + ' วัน)' : '') : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
             + (extraSheets ? ' · เปิดเพิ่ม ' + extraSheets + ' แผ่น' : '');
     }
     function renderAll() {
@@ -524,9 +533,15 @@
         needs.forEach(n => { if (n.qty > 0 && G.parse(n.code)) needQty[n.code] = (needQty[n.code] || 0) + n.qty; });
         Object.keys(needQty).forEach(code => { const p = G.parse(code); must.push({ key: code, kind: 'n', w: p.a, h: p.b, qty: needQty[code], label: mmSize(p) }); });
         const s = settings();
-        const fill = s.fill ? stats.filter(x => x.color === color && x.room > 0 && !excluded.has(x.code))
-            .map(x => ({ key: x.code, w: x.a, h: x.b, cap: Math.max(0, x.room - (needQty[x.code] || 0)), wt: x.need > 0 ? 1 : 0.35 }))
-            .filter(f => f.cap > 0) : [];
+        // ชั้น 1 เติมปกติ (ถึง keepDays) · ชั้น 2 ที่ว่างที่ยังเหลือ เติมขนาดที่ขายอยู่ได้ถึง fillDays (สำคัญน้อยสุด = ใช้เมื่อไม่มีอะไรลงแล้ว)
+        const fill = [];
+        if (s.fill) stats.filter(x => x.color === color && !excluded.has(x.code) && (x.room > 0 || x.roomMax > 0)).forEach(x => {
+            const nq = needQty[x.code] || 0;
+            const cap1 = Math.max(0, x.room - nq);
+            const cap2 = Math.max(0, (x.roomMax || 0) - nq) - cap1;
+            if (cap1 > 0) fill.push({ key: x.code, w: x.a, h: x.b, cap: cap1, wt: x.need > 0 ? 1 : 0.35 });
+            if (cap2 > 0) fill.push({ key: x.code + EXT, code: x.code, w: x.a, h: x.b, cap: cap2, wt: 0.2 });
+        });
         return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, fill: !!s.fill, extraSheets } };
     }
     function schedulePlan() {
@@ -584,14 +599,16 @@
                 + '</table></div>';
         }
         if (codes.length) {
-            const rows = codes.map(c => ({ c, st: statBy[c], n: P.counts[c], need: !!result.needQty[c] }))
+            const rows = codes.map(c => ({ c, st: statBy[c], n: P.counts[c], ext: (P.fillCounts || {})[c + EXT] || 0, need: !!result.needQty[c] }))
                 .sort((x, y) => (y.need - x.need) || ((y.st && y.st.need) || 0) - ((x.st && x.st.need) || 0));
             h += '<h2 style="margin-top:12px;">ชิ้นเข้าสต็อก</h2><div class="tbl"><table class="t"><tr><th>ขนาด</th><th>มีตอนนี้</th><th>ได้เพิ่ม</th><th>หลังตัด</th><th>พอใช้ (วัน)</th><th></th></tr>'
                 + rows.map(r => '<tr><td>' + (r.need ? '<span class="pill">ต้องได้</span> ' : '') + esc(kindOf(r.c)) + ' <b>' + esc(sizeOf(r.c)) + '</b></td>'
-                    + '<td>' + num(r.st ? r.st.qty : (byCode[r.c] || {}).quantity) + '</td><td style="color:#16a34a;font-weight:700;">+' + r.n + '</td>'
+                    + '<td>' + num(r.st ? r.st.qty : (byCode[r.c] || {}).quantity) + '</td><td style="color:#16a34a;font-weight:700;">+' + r.n + (r.ext ? '<div class="meta" style="font-weight:400;">เผื่อขายดี ' + r.ext + '</div>' : '') + '</td>'
                     + '<td>' + num((r.st ? r.st.qty : 0) + r.n) + '</td><td>' + (r.st ? daysText(r.st, r.n) : '-') + '</td>'
                     + '<td>' + (r.need ? '' : '<button type="button" class="btn btn-sm" data-excl="' + esc(r.c) + '" title="ไม่เอาขนาดนี้มาเติม">✕ ไม่เอา</button>') + '</td></tr>').join('')
                 + '</table></div>';
+            const extN = rows.reduce((a, r) => a + r.ext, 0);
+            if (extN) h += '<div class="meta" style="margin-top:4px;">เผื่อขายดี ' + extN + ' ชิ้น = ที่ว่างที่เหลือในแผ่น เติมขนาดที่ขายอยู่ให้พอใช้ไม่เกิน ' + fillDaysOf(recutSettings()) + ' วัน แทนการทิ้งเป็นเศษ · ไม่อยากได้ขนาดไหนกด ✕ ไม่เอา · ปรับวันใน ⚙️</div>';
         }
         if (excluded.size) {
             h += '<div class="meta" style="margin-top:8px;">ไม่เติม: ' + [...excluded].filter(c => (statBy[c] || {}).color === result.color).map(c => esc(sizeOf(c))
@@ -931,7 +948,16 @@
             if (Number.isFinite(ms) && ms >= 0 && ms <= 10) s.minStrip = ms;
             if (Number.isFinite(tr) && tr >= 0 && tr <= 5) s.trim = tr;
             extraSheets = Number.isInteger(ex) && ex >= 0 && ex <= 50 ? ex : 0;
-            saveSettings(s); renderSettings(); runPlan();
+            saveSettings(s);
+            const fd = Number($('sFillDays').value), rs = recutSettings();
+            if (Number.isInteger(fd) && fd >= 0 && fd <= 365 && fd !== rs.fillDays) {
+                let raw = {};
+                try { raw = JSON.parse(localStorage.getItem(RECUT_KEY) || '{}') || {}; } catch (e) { raw = {}; }
+                raw.fillDays = fd;
+                try { localStorage.setItem(RECUT_KEY, JSON.stringify(raw)); } catch (e) {}
+                computeStats();
+            }
+            renderSettings(); runPlan();
         });
         $('resBox').addEventListener('click', e => {
             const x = e.target.closest('[data-excl]');

@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261203-1"></script>
-    <script src="glass-recut-engine.js?v=20261113-1"></script>
+    <script src="glass-recut-engine.js?v=20261205-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -196,6 +196,7 @@
                 <div class="set-grid">
                     <label>ดูออเดอร์ย้อนหลัง (วัน) <input type="number" min="7" max="365" data-set="histDays"></label>
                     <label>เก็บไว้ให้พอใช้ (วัน) <input type="number" min="1" max="720" data-set="keepDays"></label>
+                    <label>ขนาดที่ขายอยู่ เก็บได้ถึง (วัน) <input type="number" min="0" max="720" data-set="fillDays"></label>
                     <label>เก็บไว้ไม่ต่ำกว่า (แผ่น) <input type="number" min="0" max="500" data-set="minKeep"></label>
                     <label>ตัดเติมให้พอใช้ (วัน) <input type="number" min="1" max="720" data-set="targetDays"></label>
                     <label>รุ่นใหม่ขายไม่ถึง (วัน) ยังไม่แตะ <input type="number" min="0" max="365" data-set="newDays"></label>
@@ -207,7 +208,7 @@
                 <div class="toolbar" style="margin-top:10px;margin-bottom:0;">
                     <button type="button" class="btn btn-main" id="btnSetApply">🔄 คิดใหม่</button>
                     <button type="button" class="btn" id="btnSetReset">ใช้ค่าเริ่มต้น</button>
-                    <span class="meta">ตั้งค่าเก็บในเครื่องนี้ · ตัวอย่าง: ขายวันละ 0.2 แผ่น เก็บ 90 วัน = 18 แผ่น ที่เกินจากนี้ถือว่าเกิน</span>
+                    <span class="meta">ตั้งค่าเก็บในเครื่องนี้ · ตัวอย่าง: ขายวันละ 0.2 แผ่น เก็บได้ถึง 120 วัน = 24 แผ่น ที่เกินจากนี้ถือว่าเกิน · ตัดเติมให้แค่ "เก็บไว้ให้พอใช้" · ที่เกินจากนั้นจนถึง "เก็บได้ถึง" มาจากหน้า 📐 เติมที่ว่างในแผ่นใหญ่ (ไม่มีที่เก็บเศษ)</span>
                 </div>
             </details>
 
@@ -512,7 +513,7 @@
     function renderSettings() {
         const s = settings();
         document.querySelectorAll('[data-set]').forEach(i => { i.value = s[i.dataset.set]; });
-        document.getElementById('setSummary').textContent = '· ย้อนหลัง ' + s.histDays + ' วัน · เก็บ ' + s.keepDays + ' วัน (≥' + s.minKeep
+        document.getElementById('setSummary').textContent = '· ย้อนหลัง ' + s.histDays + ' วัน · เก็บ ' + s.keepDays + (s.fillDays > s.keepDays ? '–' + s.fillDays : '') + ' วัน (≥' + s.minKeep
             + ' แผ่น) · เติมให้พอ ' + s.targetDays + ' วัน · ใช้เนื้อ ≥' + s.minUtil + '% · งานน้อย ≤' + s.lowBacklog + ' ชิ้น · วันละ ' + s.dailySheets + ' แผ่น';
     }
 

@@ -1,6 +1,7 @@
 /* ตัวจัดผังตัดกระจกแผ่นใหญ่ 96×72 นิ้ว (เจ้าของสั่ง 01/12/2569)
  * - ชิ้นที่ "ต้องได้" (ชิ้นลูกค้า + ขนาดในสต็อกที่เลือกเอง) วางก่อน ให้ใช้แผ่นน้อยสุด
  * - ที่ว่างที่เหลือ เติมด้วยขนาดในสต็อกสีเดียวกันที่ใกล้หมด (ไม่เกินระดับที่ควรเก็บ)
+ *   ขนาดเดียวกันส่งมาได้หลายชั้น (key ต่างกัน · code เดียวกัน) เช่น เติมปกติก่อน แล้วค่อยเติมเผื่อขายดี (ความสำคัญต่ำกว่า)
  * - ตัดแบบกิโยติน (ตัดตรงทะลุทีละเส้น แบบที่ช่างตัดกระจกทำจริง)
  * - เศษขอบที่ต้องหักทิ้งต้องเป็น 0 พอดี หรือกว้างพอหักออก (minStrip ซม.) — บทเรียนจากใบ RC-0005 ขอบ 4 มม. หักไม่ออก
  * หน่วยข้างใน = มม. (จำนวนเต็ม · ชิ้นปัดขึ้น แผ่นปัดลง กันเกินแผ่น) · ผลลัพธ์เป็น ซม.
@@ -182,8 +183,8 @@
     }
 
     function fillSheets(sheets, items, ms, maxCands) {
-        var caps = {};
-        items.forEach(function (f) { caps[f.key] = f.cap; });
+        var caps = {}, codeOf = {};
+        items.forEach(function (f) { caps[f.key] = f.cap; codeOf[f.key] = f.code || f.key; });
         var queue = [];
         sheets.forEach(function (sh, s) { sh.free.forEach(function (F) { queue.push({ s: s, x: F.x, y: F.y, w: F.w, h: F.h }); }); });
         var guard = 0;
@@ -202,7 +203,7 @@
                 var k = cands[r.ci].key;
                 if ((used[k] || 0) < caps[k]) {
                     used[k] = (used[k] || 0) + 1;
-                    sheets[Q.s].rects.push({ x: Q.x + r.x, y: Q.y + r.y, w: r.w, h: r.h, fill: k });
+                    sheets[Q.s].rects.push({ x: Q.x + r.x, y: Q.y + r.y, w: r.w, h: r.h, fill: codeOf[k], fk: k });
                 } else {
                     queue.push({ s: Q.s, x: Q.x + r.x, y: Q.y + r.y, w: r.w, h: r.h });   // เกินที่ควรเก็บ → เว้นให้ขนาดอื่น
                 }
@@ -214,8 +215,8 @@
     /* วางแผน
      * input = { sheet:{a,b} ซม., settings:{minStrip, trim, fill, extraSheets},
      *           must:[{key, kind:'c'|'n', w, h, qty, label}],   // ต้องได้
-     *           fill:[{key, w, h, cap, wt}] }                     // เติมได้ (cap = ได้ไม่เกิน · wt = ความสำคัญ)
-     * คืน { sheets, layouts:[{count, rects, util}], counts:{key:n}, util, area, sheetArea } */
+     *           fill:[{key, code?, w, h, cap, wt}] }              // เติมได้ (cap = ได้ไม่เกิน · wt = ความสำคัญ · code = รหัสสต็อกถ้าไม่ใช่ key)
+     * คืน { sheets, layouts:[{count, rects, util}], counts:{key:n}, fillCounts:{fill key:n}, util, area, sheetArea } */
     function plan(input) {
         var s = Object.assign({}, DEFAULTS, input.settings || {});
         var sheet = input.sheet || SHEET;
@@ -246,18 +247,18 @@
         var fillMM = [];
         if (s.fill !== false) {
             (input.fill || []).forEach(function (f) {
-                var w = upMM(f.w), h = upMM(f.h), cap = Math.floor(Number(f.cap) || 0);
+                var w = upMM(f.w), h = upMM(f.h), cap = Math.floor(Number(f.cap) || 0), code = f.code || f.key;
                 if (!(w > 0 && h > 0) || cap <= 0) return;
                 if (!((w <= W && h <= H) || (h <= W && w <= H))) return;
-                real[f.key] = { w: Number(f.w), h: Number(f.h) };
-                fillMM.push({ key: f.key, w: w, h: h, cap: cap, wt: Number(f.wt) || 1 });
+                real[code] = { w: Number(f.w), h: Number(f.h) };
+                fillMM.push({ key: f.key, code: code, w: w, h: h, cap: cap, wt: Number(f.wt) || 1 });
             });
             fillMM.sort(function (p, q) { return q.wt - p.wt || q.w * q.h - p.w * p.h; });
             if (fillMM.length && sheets.length) fillSheets(sheets, fillMM, ms, Math.max(1, s.maxFill || 30));
         }
 
         // ผลลัพธ์เป็น ซม.
-        var sheetArea = sheet.a * sheet.b, totalArea = 0, counts = {};
+        var sheetArea = sheet.a * sheet.b, totalArea = 0, counts = {}, fillCounts = {};
         var out = sheets.map(function (sh) {
             var area = 0;
             var rects = sh.rects.map(function (r) {
@@ -267,6 +268,7 @@
                 var w = rotated ? rl.h : rl.w, h = rotated ? rl.w : rl.h;
                 area += w * h;
                 counts[key] = (counts[key] || 0) + 1;
+                if (r.fk) fillCounts[r.fk] = (fillCounts[r.fk] || 0) + 1;
                 return { x: (r.x + trim) / 10, y: (r.y + trim) / 10, w: w, h: h, key: key, kind: kind };
             }).sort(function (p, q) { return p.y - q.y || p.x - q.x; });
             totalArea += area;
@@ -284,7 +286,7 @@
         layouts.forEach(function (l) { delete l.sig; });
 
         return {
-            sheets: out, layouts: layouts, counts: counts,
+            sheets: out, layouts: layouts, counts: counts, fillCounts: fillCounts,
             area: totalArea, sheetArea: sheetArea,
             util: out.length ? totalArea / (sheetArea * out.length) : 0,
             settings: { minStrip: s.minStrip, trim: s.trim }
