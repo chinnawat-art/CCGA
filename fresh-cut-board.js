@@ -8,6 +8,7 @@
 (function () {
     const LATE_H = 4;
     let jobs = [], busy = false, again = false, srcCache = {};
+    const SRC_TTL = 5 * 60e3;   // รายการชิ้นในสต็อกสำหรับ 🟨 จำไว้ 5 นาที (เปิดหน้าต่างตัดเสร็จ = โหลดใหม่เสมอ)
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const num = n => (Number(n) || 0).toLocaleString('th-TH');
@@ -23,9 +24,67 @@
     }
 
     const leftOf = j => Number(j.left_qty == null ? j.need : j.left_qty) || 0;
+
+    // ── 🟨 ชิ้นที่ใหญ่กว่า: เรียงแผ่น/เส้นที่ใกล้สุดขึ้นก่อน (เจ้าของสั่ง 05/12/2569 "ให้ขึ้นแผ่นใกล้สุดก่อน") ──
+    // กติกาเดียวกับฐานข้อมูล (rpc_fresh_cut_done): กระจกสีเดียวกัน ใหญ่กว่าหรือเท่าทั้ง 2 ด้าน (หมุนได้)
+    //   บานเลื่อน SLD/SLWD ข้ามกันได้ · บานกระทุ้ง/บานเปิด GLS แยก (เจ้าของ 13/11) · ไม่เอาแผ่นใหญ่ BIG (แผ่นใหญ่ตัดผ่านหน้า 📐)
+    //   อลู SLD/SLWD/ALU-UNION = รุ่น/สีเดียวกัน ยาวกว่า · รหัสที่อ่านขนาดไม่ได้ = ให้พิมพ์เลือกเองแบบเดิม
+    const GLS_COLOR = { C: 'ใส', G: 'เขียว', B: 'ชาดำ', F: 'ฝ้า' };
+    function glassOf(code) {
+        code = String(code || '');
+        const d = code.match(/-([0-9]+(?:\.[0-9]+)?)x([0-9]+(?:\.[0-9]+)?)$/);
+        if (!d) return null;
+        const m1 = code.match(/^[A-Z]+-กระจก-([^-]+)-/), m2 = code.match(/^GLS-([CGBF])-/);
+        return {
+            a: Number(d[1]), b: Number(d[2]),
+            color: m1 ? m1[1] : (m2 ? GLS_COLOR[m2[1]] : null),
+            group: /^BIG-/.test(code) ? 'BIG' : /^GLS-/.test(code) ? 'GLS' : /^(SLWD|SLD)-/.test(code) ? 'SLIDE' : null
+        };
+    }
+    const mmTxt = cm => String(Math.round(Number(cm) * 100) / 10);
+    const KERF = 0.5;   // อลู: เผื่อคมใบเลื่อย 5 มม. ต่อรอยตัด (ใบตัดโรงงาน 5 มม.) · กระจกกรีดหัก ไม่ต้องเผื่อ
+    function nearest(j, list) {
+        const others = list.filter(s => s.product_code !== j.item_code);
+        if (j.is_glass) {
+            const t = glassOf(j.item_code);
+            if (!t || !t.color) return null;
+            return others.map(s => {
+                const g = glassOf(s.product_code);
+                if (!g || g.group === 'BIG' || g.color !== t.color || (t.group && g.group !== t.group)) return null;
+                const per = Math.max(
+                    g.a >= t.a && g.b >= t.b ? Math.floor(g.a / t.a + 1e-9) * Math.floor(g.b / t.b + 1e-9) : 0,
+                    g.a >= t.b && g.b >= t.a ? Math.floor(g.a / t.b + 1e-9) * Math.floor(g.b / t.a + 1e-9) : 0);
+                if (!per) return null;
+                return Object.assign({}, s, { per, area: g.a * g.b, side: Math.max(g.a, g.b),
+                    size: mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * t.a * t.b / (g.a * g.b)) * 100) });
+            }).filter(Boolean).sort((p, q) => p.area - q.area || p.side - q.side || String(p.product_code).localeCompare(q.product_code));
+        }
+        const re = /^(.+)-([0-9]+(?:\.[0-9]+)?)$/, t = String(j.item_code || '').match(re);
+        if (!t || !/^(SLD|SLWD|ALU-UNION)-/.test(j.item_code)) return null;
+        const tl = Number(t[2]);
+        return others.map(s => {
+            const m = String(s.product_code).match(re);
+            if (!m || m[1] !== t[1] || !(Number(m[2]) > tl)) return null;
+            const L = Number(m[2]), per = Math.max(1, Math.floor((L + KERF) / (tl + KERF) + 1e-9));
+            return Object.assign({}, s, { per, area: L, side: L,
+                size: 'ยาว ' + L + ' ซม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
+        }).filter(Boolean).sort((p, q) => p.area - q.area || String(p.product_code).localeCompare(q.product_code));
+    }
+    function nearText(s) {
+        return '<b>' + esc(s.size) + '</b> (มี ' + num(s.quantity) + (s.storage_location ? ' · 📍 ' + esc(s.storage_location) : '')
+            + (s.per > 1 ? ' · ตัดได้ ' + s.per + ' ชิ้น' : '') + ')';
+    }
+    function nearHtml(j) {
+        const n = j._near;
+        if (!Array.isArray(n)) return '';
+        if (!n.length) return '<div class="fcb-near none">⚠️ ในระบบไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'เส้นรุ่น/สีเดียวกันที่ยาวกว่า')
+            + ' (ยอดมากกว่า 0) — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน</div>';
+        return '<div class="fcb-near">⭐ ใกล้สุดในสต็อก: ' + nearText(n[0]) + '</div>'
+            + (n.length > 1 ? '<div class="fcb-near next">ถัดไป: ' + n.slice(1, 3).map(s => esc(s.size) + ' (มี ' + num(s.quantity) + ')').join(' · ') + '</div>' : '');
+    }
     function steps(j) {
         if (j.cut_from === 'bigger') return [
-            'หา' + (j.is_glass ? 'แผ่นกระจกที่ใหญ่กว่า (สีเดียวกัน)' : 'เส้นท่อนที่ยาวกว่า (รุ่น/สีเดียวกัน)') + 'ในชั้น',
+            'หา' + (j.is_glass ? 'แผ่นกระจกที่ใหญ่กว่า (สีเดียวกัน)' : 'เส้นท่อนที่ยาวกว่า (รุ่น/สีเดียวกัน)') + 'ในชั้น — หยิบอันที่ใกล้สุดก่อน' + nearHtml(j),
             'ตัดลงเป็น <b>' + esc(j.item_name || j.item_code) + '</b> ให้ครบ ' + num(leftOf(j)) + ' ชิ้น ส่งให้ฝ่ายผลิต',
             'กด <b>✅ ตัดเสร็จ</b> แล้วเลือกรหัสชิ้นที่หยิบมาตัด (ระบบหักชิ้นนั้นให้)'];
         if (j.is_glass) return [
@@ -87,6 +146,9 @@
             const { data, error } = await c.rpc('rpc_fresh_cut_list');
             if (error) throw error;
             jobs = (data || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+            for (const j of jobs.filter(x => x.cut_from === 'bigger' && leftOf(x) > 0)) {
+                try { j._near = nearest(j, await sourceOptions(j)); } catch (e) { j._near = null; }
+            }
         } catch (e) {
             jobs = [];   // ยังไม่รัน SQL / ไม่มีสิทธิ์ = ไม่โชว์
             if (!/rpc_fresh_cut_list|function|schema cache/i.test(String(e?.message || ''))) console.warn('fresh cut board:', e);
@@ -98,13 +160,20 @@
     }
 
     // ── ✅ ตัดเสร็จ / 🧺 ใช้ชิ้นในชั้น ──
-    async function sourceOptions(j) {
-        const key = j.category || '-';
-        if (srcCache[key]) return srcCache[key];
-        let q = db().from('stock_items').select('product_code, product_name, quantity').gt('quantity', 0).neq('product_code', j.item_code).order('product_code').limit(1000);
-        if (j.category) q = q.eq('category', j.category);
-        const { data } = await q;
-        return (srcCache[key] = data || []);
+    async function sourceOptions(j, force) {
+        const key = j.category || '-', c = srcCache[key];
+        if (c && !force && Date.now() - c.t < SRC_TTL) return c.list;
+        const out = [];
+        for (let from = 0; from < 5000; from += 1000) {   // อ่านทีละ 1,000 แถว (ฐานส่งให้ครั้งละไม่เกิน 1,000)
+            let q = db().from('stock_items').select('product_code, product_name, quantity, storage_location').gt('quantity', 0);
+            if (j.category) q = q.eq('category', j.category);
+            const { data, error } = await q.order('product_code').range(from, from + 999);
+            if (error) throw error;
+            out.push(...(data || []));
+            if (!data || data.length < 1000) break;
+        }
+        srcCache[key] = { t: Date.now(), list: out };
+        return out;
     }
 
     function closeModal() { document.getElementById('fcbModal')?.remove(); }
@@ -120,7 +189,7 @@
             + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + '</div>'
             + (shelfOnly ? '' : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
             + '<label>หยิบชิ้นสำเร็จจากชั้น (ชิ้น) <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? leftOf(j) : 0) + '" inputmode="numeric"></label>'
-            + (bigger ? '<label>รหัสชิ้นที่หยิบมาตัด <small>— ระบบหักชิ้นนี้</small><input type="text" id="fcbSrc" list="fcbSrcList" autocomplete="off" placeholder="พิมพ์ค้นรหัส"><datalist id="fcbSrcList"></datalist></label>'
+            + (bigger ? '<label>' + (j.is_glass ? 'แผ่น' : 'ชิ้น') + 'ที่หยิบมาตัด <small>— ระบบหักชิ้นนี้ · ใกล้สุดอยู่บนสุด</small><span id="fcbSrcBox"><input type="text" id="fcbSrc" disabled placeholder="กำลังโหลดรายการ..."></span></label>'
                 + '<label>ใช้ชิ้นนั้นกี่ชิ้น<input type="number" id="fcbSrcQty" min="1" value="1" inputmode="numeric"></label>' : '')
             + '<label>ชื่อคนตัด/คนจ่าย <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
             + '<label>หมายเหตุ <small>(ใส่ 0 ชิ้นทั้งหมด = ไม่ต้องตัดแล้ว ต้องบอกเหตุผล)</small><input type="text" id="fcbNote" maxlength="200" autocomplete="off"></label>'
@@ -130,10 +199,32 @@
         document.body.appendChild(wrap);
         const nameEl = wrap.querySelector('#fcbName');
         nameEl.value = localStorage.getItem('fcbName') || '';
-        if (bigger) sourceOptions(j).then(list => {
-            const dl = wrap.querySelector('#fcbSrcList');
-            if (dl) dl.innerHTML = list.map(s => '<option value="' + esc(s.product_code) + '">' + esc(s.product_name || '') + ' · มี ' + num(s.quantity) + '</option>').join('');
-        }).catch(() => {});
+        if (bigger) sourceOptions(j, true).then(list => {
+            const box = wrap.querySelector('#fcbSrcBox');
+            if (!box) return;
+            const near = nearest(j, list);
+            j._near = near;
+            if (Array.isArray(near)) {
+                // อ่านขนาดได้ = เลือกจากรายการที่ใช้ได้เท่านั้น เรียงใกล้สุดก่อน (เล็กกว่า/คนละสี ไม่อยู่ในรายการ)
+                box.innerHTML = '<select id="fcbSrc"><option value="">' + (near.length ? '— เลือก' + (j.is_glass ? 'แผ่น' : 'เส้น') + 'ที่หยิบมาจริง —' : '— ไม่มีที่ใช้ได้ในระบบ —') + '</option>'
+                    + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ ใกล้สุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
+                        + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%</option>').join('') + '</select>'
+                    + (near.length ? '' : '<small style="display:block;color:#dc2626;margin-top:4px;">ไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'เส้นรุ่น/สีเดียวกันที่ยาวกว่า') + 'ที่ยอดในระบบมากกว่า 0 — ถ้ามีจริงให้นับในหน้า 📋 ก่อน</small>');
+                const sel = box.querySelector('#fcbSrc'), qty = wrap.querySelector('#fcbSrcQty'), fr = wrap.querySelector('#fcbFresh');
+                const fillQty = () => {
+                    const s = near.find(x => x.product_code === sel.value);
+                    if (s && qty) qty.value = Math.max(1, Math.ceil((parseInt(fr?.value, 10) || 1) / Math.max(1, s.per)));
+                };
+                sel.addEventListener('change', fillQty);
+                fr?.addEventListener('input', fillQty);
+            } else {
+                box.innerHTML = '<input type="text" id="fcbSrc" list="fcbSrcList" autocomplete="off" placeholder="พิมพ์ค้นรหัส"><datalist id="fcbSrcList">'
+                    + list.filter(s => s.product_code !== j.item_code).map(s => '<option value="' + esc(s.product_code) + '">' + esc(s.product_name || '') + ' · มี ' + num(s.quantity) + '</option>').join('') + '</datalist>';
+            }
+        }).catch(e => {
+            const box = wrap.querySelector('#fcbSrcBox');
+            if (box) box.innerHTML = '<input type="text" id="fcbSrc" autocomplete="off" placeholder="โหลดรายการไม่ได้ — พิมพ์รหัสเอง">';
+        });
         wrap.addEventListener('click', async ev => {
             const a = ev.target.closest('[data-fcm]')?.dataset.fcm || (ev.target === wrap ? 'close' : '');
             if (a === 'close') return closeModal();
@@ -218,6 +309,9 @@
 .fcb-state { opacity: 1; margin-top: 4px; font-weight: 600; }
 .fcb-steps { margin: 8px 0 8px 18px; padding: 0; font-size: .86rem; }
 .fcb-steps li { margin: 3px 0; } .fcb-steps li.done { opacity: .45; text-decoration: line-through; }
+.fcb-near { margin: 4px 0 2px; padding: 4px 8px; border-radius: 8px; background: rgba(202,138,4,.16); font-size: .84rem; }
+.fcb-near.next { background: transparent; padding: 0 8px; font-size: .78rem; opacity: .85; }
+.fcb-near.none { background: rgba(220,38,38,.1); color: #b91c1c; font-weight: 600; }
 .fcb-act, .fcb-mact { display: flex; flex-wrap: wrap; gap: 6px; }
 .fcb-btn { border: 1px solid #94a3b8; background: #fff; color: #0f172a; border-radius: 9px; padding: 7px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; text-decoration: none; }
 .fcb-btn.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
@@ -228,6 +322,7 @@
 .fcb-box h3 { margin: 0 0 6px; } .fcb-info { font-size: .85rem; margin-bottom: 10px; color: #475569; }
 .fcb-box label { display: block; font-size: .85rem; font-weight: 600; margin: 8px 0; }
 .fcb-box label small { font-weight: 400; color: #64748b; }
+.fcb-box select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 16px; background: #fff; color: #0f172a; }
 .fcb-box input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; font-size: 16px; }
 .fcb-err { color: #dc2626; font-size: .85rem; font-weight: 600; margin: 6px 0; }
 .fcb-err[hidden] { display: none; }
