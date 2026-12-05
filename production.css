@@ -1678,3 +1678,6 @@ body::before {
 .components-never-note > div { flex: 1 1 240px; min-width: 0; }
 .components-never-note button[hidden] { display: none; }
 .component-skip [hidden] { display: none; }
+/* ตัดสด → ถามว่าตัดจากอะไร (05/12/2569) */
+.component-skip.is-missing-from select[data-skip-from] { border: 2px solid #dc2626; }
+.components-skip-all label[hidden] { display: none; }

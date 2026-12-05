@@ -804,6 +804,21 @@ function skipReasonOptions(list, placeholder = '— เลือกเหตุ�
     return `<option value="">${esc(placeholder)}</option>`
         + list.map(([value, text]) => `<option value="${value}">${esc(text)}</option>`).join('');
 }
+// ตัดสด → ถามต่อว่าตัดจากอะไร (เจ้าของสั่ง 05/12/2569) — ฝ่ายสต๊อกจะรู้ว่าต้องหักอะไรออกจากสต็อก
+// raw = แผ่นใหญ่/เส้นเต็ม · bigger = ชิ้นที่ใหญ่/ยาวกว่าในสต็อก · scrap = เศษ (ไม่มีในระบบ ไม่ต้องหัก)
+const SKIP_FROM_ALL = [
+    ['raw', '🟦 แผ่นใหญ่ / เส้นเต็ม'],
+    ['bigger', '📐 แผ่น/เส้นที่ใหญ่หรือยาวกว่า (ในสต็อก)'],
+    ['scrap', '♻️ เศษ (ไม่มีในระบบ)']
+];
+function isGlassComponent(c) {
+    return /กระจก/.test(`${c.component_product_code || ''} ${c.component_product_name || ''}`);
+}
+function skipFromOptions(isGlass) {
+    return skipReasonOptions(isGlass
+        ? [['raw', '🟦 แผ่นใหญ่'], ['bigger', '📐 แผ่นที่ใหญ่กว่า (ในสต็อก)'], ['scrap', '♻️ เศษ (ไม่มีในระบบ)']]
+        : [['raw', '📏 เส้นเต็ม'], ['bigger', '📐 เส้นท่อนที่ยาวกว่า (ในสต็อก)'], ['scrap', '♻️ เศษ (ไม่มีในระบบ)']], '— ตัดจากอะไร —');
+}
 function newSkipBatchId() {
     if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
     const b = new Uint8Array(16);
@@ -881,8 +896,10 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 <div class="components-skip-all-head">⚠️ ชิ้นที่เอาติ๊กออก ต้องเลือกเหตุผล (ระบบจดไว้ให้ฝ่ายสต๊อกตามลงยอด)</div>
                 <label>ใช้เหตุผลเดียวกันทั้งหมด
                     <select id="componentsSkipAllReason">${skipReasonOptions(SKIP_REASONS, 'เลือกให้ทุกชิ้นที่ข้าม')}</select></label>
+                <label id="componentsSkipAllFromWrap" hidden>ตัดสด — ตัดจากอะไร (ทุกชิ้นที่ตัดสด)
+                    <select id="componentsSkipAllFrom">${skipReasonOptions(SKIP_FROM_ALL, 'เลือกให้ทุกชิ้นที่ตัดสด')}</select></label>
                 <label>หมายเหตุ (ถ้ามี)
-                    <input type="text" id="componentsSkipNote" maxlength="200" placeholder="เช่น ตัดจากเส้นเต็มที่หน้างาน"></label>
+                    <input type="text" id="componentsSkipNote" maxlength="200" placeholder="เช่น หาชิ้นในชั้นไม่เจอ"></label>
             </div>
         `;
 
@@ -915,6 +932,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                         ${c.never_stocked ? '<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ระบบจดให้ ไม่ต้องเลือกเหตุผล</span>' : ''}
                         <span class="skip-ask">ข้ามชิ้นนี้เพราะ</span>
                         <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(SKIP_REASONS)}</select>
+                        <select data-skip-from="${esc(c.row_key)}" aria-label="ตัดสด ตัดจากอะไร ${esc(c.component_product_code)}" hidden>${skipFromOptions(isGlassComponent(c))}</select>
                     </div>`;
             list.innerHTML += short;
         });
@@ -976,8 +994,12 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         const skipAllBox = list.querySelector('#componentsSkipAll');
         const skipAllSelect = list.querySelector('#componentsSkipAllReason');
         const skipNoteInput = list.querySelector('#componentsSkipNote');
+        const skipAllFromWrap = list.querySelector('#componentsSkipAllFromWrap');
+        const skipAllFrom = list.querySelector('#componentsSkipAllFrom');
         const skipSelectOf = key => list.querySelector(`select[data-skip-reason="${CSS.escape(key)}"]`);
         const skipReasonOf = c => skipSelectOf(c.row_key)?.value || '';
+        const skipFromSelectOf = key => list.querySelector(`select[data-skip-from="${CSS.escape(key)}"]`);
+        const skipFromOf = c => skipFromSelectOf(c.row_key)?.value || '';
         const getSkippedComponents = () => {
             const skipped = normalizedComps.filter(c => (parseInt(c.need) || 0) > 0
                 && !componentCheckboxes.some(input => input.dataset.rowKey === c.row_key && input.checked));
@@ -985,6 +1007,11 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             if (skipAllSelect && skipAllSelect.value) skipped.forEach(c => {
                 const s = skipSelectOf(c.row_key);
                 if (s && !s.value) s.value = skipAllSelect.value;
+            });
+            // เลือก "ตัดจาก" ให้ทุกชิ้นไว้แล้ว → ชิ้นตัดสดที่ยังไม่ได้เลือก ได้ค่านั้นด้วย
+            if (skipAllFrom && skipAllFrom.value) skipped.forEach(c => {
+                const s = skipFromSelectOf(c.row_key);
+                if (s && !s.value && skipReasonOf(c) === 'cut_fresh') s.value = skipAllFrom.value;
             });
             return skipped;
         };
@@ -1031,9 +1058,21 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 box.classList.toggle('is-auto', auto);
                 box.querySelector('.skip-auto-text')?.toggleAttribute('hidden', !auto);
                 box.querySelector('.skip-ask')?.toggleAttribute('hidden', auto);
-                box.querySelector('select')?.toggleAttribute('hidden', auto);
+                box.querySelector('select[data-skip-reason]')?.toggleAttribute('hidden', auto);
+                // ตัดสด → โชว์ช่อง "ตัดจากอะไร" · เปลี่ยนเหตุผลเป็นอย่างอื่น → ล้างค่าทิ้ง
+                const fromSel = box.querySelector('select[data-skip-from]');
+                if (fromSel) {
+                    const fresh = !auto && skipReasonOf({ row_key: box.dataset.skipKey }) === 'cut_fresh';
+                    fromSel.hidden = !fresh;
+                    if (!fresh) fromSel.value = '';
+                }
             });
             if (skipAllBox) skipAllBox.hidden = asked.length === 0;
+            const askedFresh = asked.filter(c => skipReasonOf(c) === 'cut_fresh');
+            if (skipAllFromWrap) skipAllFromWrap.hidden = askedFresh.length === 0;
+            const noFrom = askedFresh.filter(c => !skipFromOf(c));
+            const noFromKeys = new Set(noFrom.map(c => c.row_key));
+            skipBoxes.forEach(box => box.classList.toggle('is-missing-from', noFromKeys.has(box.dataset.skipKey)));
             const untickBtn = list.querySelector('#componentsUntickNever');
             if (untickBtn) untickBtn.hidden = !selectedComponents.some(autoOf);
             const noReason = asked.filter(c => !skipReasonOf(c));
@@ -1059,6 +1098,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     : `❌ ชิ้นที่ติ๊กไว้มีของในระบบไม่พอ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — ลงรับของก่อน หรือเอาติ๊กออกแล้วเลือกเหตุผล`);
             }
             if (noReason.length) problems.push(`⚠️ ยังไม่ได้เลือกเหตุผลที่ข้าม ${noReason.length} รายการ`);
+            if (noFrom.length) problems.push(`✂️ ตัดสด — ยังไม่ได้เลือกว่าตัดจากอะไร ${noFrom.length} รายการ (แผ่นใหญ่/เส้นเต็ม · ชิ้นที่ใหญ่กว่า · เศษ)`);
             if (!panelAnswered) {
                 problems.push(!panelSkipOn
                     ? '🪟 มีบานเก็บ — ใส่จำนวนบานที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" แล้วเลือกเหตุผล'
@@ -1140,11 +1180,18 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             componentCheckboxes.forEach(input => { if (keys.has(input.dataset.rowKey)) input.checked = false; });
             updateComponentSelectionState();
         });
-        skipBoxes.forEach(box => box.querySelector('select')?.addEventListener('change', updateComponentSelectionState));
+        skipBoxes.forEach(box => box.querySelectorAll('select').forEach(s => s.addEventListener('change', updateComponentSelectionState)));
         if (skipAllSelect) skipAllSelect.addEventListener('change', () => {
             if (skipAllSelect.value) getSkippedComponents().forEach(c => {
                 const s = skipSelectOf(c.row_key);
                 if (s) s.value = skipAllSelect.value;
+            });
+            updateComponentSelectionState();
+        });
+        if (skipAllFrom) skipAllFrom.addEventListener('change', () => {
+            if (skipAllFrom.value) getSkippedComponents().forEach(c => {
+                const s = skipFromSelectOf(c.row_key);
+                if (s && skipReasonOf(c) === 'cut_fresh') s.value = skipAllFrom.value;
             });
             updateComponentSelectionState();
         });
@@ -1232,6 +1279,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 need: parseInt(c.need) || 0,
                 have: parseInt(c.have) || 0,
                 reason: autoOf(c) ? 'never_stocked' : skipReasonOf(c),
+                cut_from: !autoOf(c) && skipReasonOf(c) === 'cut_fresh' ? (skipFromOf(c) || null) : null,
                 note: autoOf(c) ? '' : note
             }));
             if (panelOption && panelSkipChk && panelSkipChk.checked && !getPanelsUsed().length && !pb.body && !pb.net) {
