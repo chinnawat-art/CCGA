@@ -543,7 +543,7 @@
                    : !done ? '<span class="pill red">⚠️ ยังไม่มีการนับ/ปรับยอด</span>' : '')
                 : '')
             + '</div>'
-            + '<div class="rs meta">👉 ' + esc(skipCutWait(s) ? 'แผนกจัดของกำลังตัดให้ (การ์ดสีหน้าจัดเตรียมวัสดุ) — ครบแล้วระบบปิดรายการนี้เอง' : t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
+            + '<div class="rs meta">👉 ' + esc(skipCutWait(s) ? 'แผนกจัดของกำลังตัดให้ (การ์ดสีหน้าจัดเตรียมวัสดุ) — ครบแล้วระบบปิดรายการนี้เอง' : s.cut_state === 'done' ? 'แผนกจัดของตัด/จ่ายครบแล้ว — ระบบปิดให้เอง' : t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
             + (auto ? '<div class="rs">🤖 ระบบปิดให้เอง — ' + esc(s.resolved_note || 'ตัดสด ไม่ตัดสต็อก') + '</div>'
                : done ? '<div class="rs">✔ ลงยอดแล้ว โดย <b>' + esc(s.resolved_by || '-') + '</b> ' + fmt(s.resolved_at)
                 + (s.resolved_note ? ' · ' + esc(s.resolved_note) : '')
