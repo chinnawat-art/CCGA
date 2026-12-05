@@ -76,6 +76,11 @@
         .ent .nm { font-weight:600; line-height:1.35; }
         .ent .cd { font-size:.78rem; color: var(--muted-strong,#64748b); word-break:break-all; }
         .ent .rs { font-size:.86rem; margin-top:2px; word-break:break-word; }
+        .note .steps { margin:4px 0 6px; padding-left:22px; }
+        .guide { margin-top:5px; font-size:.84rem; }
+        .guide summary { cursor:pointer; font-weight:700; color:#2563eb; display:inline-block; padding:2px 0; }
+        .guide ol { margin:4px 0 2px; padding-left:22px; line-height:1.55; }
+        .guide .tip { margin-top:3px; color: var(--muted-strong,#64748b); }
         .ent .fl { display:flex; gap:5px; flex-wrap:wrap; margin-top:4px; }
         .ent .act { display:flex; gap:6px; flex-wrap:wrap; flex:0 0 auto; margin-left:auto; align-items:center; }
         .more { text-align:center; margin-top:10px; }
@@ -194,13 +199,23 @@
         <!-- ───────── ข้ามตัดตอนเริ่มผลิต (04/12/2569) ───────── -->
         <div id="tabSkip" class="card" style="display:none;">
             <div class="note">ตอนกด 🔨 เริ่มผลิต ฝ่ายผลิต<b>เอาติ๊กวัสดุออก</b> (ไม่ตัดสต็อก) หรือ<b>ไม่ใช้บานเก็บ</b> แล้วเลือกเหตุผลไว้ ·
-                ยอดในระบบจึงอาจไม่ตรงของจริง → ฝ่ายสต๊อกไล่ทีละรายการ แก้ยอดให้ตรง แล้วกด <b>✔ ลงยอดแล้ว</b> ·
+                ยอดในระบบจึงอาจไม่ตรงของจริง → ฝ่ายสต๊อกไล่ทีละรายการ:
+                <ol class="steps">
+                    <li>ไปนับของจริง — กด <b>📖 วิธีแก้</b> ใต้รายการ (บอกว่าต้องไปหน้าไหน ทำอะไร)</li>
+                    <li>แก้ยอดให้ตรงก่อน — <b>ปุ่ม ✔ ไม่แก้ยอดให้</b> แค่จดว่ารายการนี้จัดการแล้ว</li>
+                    <li>แล้วค่อยกด <b>✔ ลงยอดแล้ว</b></li>
+                </ol>
+                ระบบเช็คให้: ป้าย <span class="pill grn">✅ นับ/ปรับยอดแล้ว</span> = มีคนนับหรือปรับยอดชิ้นนี้หลังเริ่มผลิตแล้ว ·
+                <span class="pill red">⚠️ ยังไม่มีการนับ/ปรับยอด</span> = กด ✔ แล้วระบบจะถาม ต้องใส่หมายเหตุว่าเช็คยังไง
+                และขึ้นป้าย <span class="pill org">⚠️ ลงยอดโดยไม่ได้นับ/ปรับ</span> ให้ผู้ดูแลงานเห็น ·
+                <b>ไม่แน่ใจว่าเกิดอะไรขึ้น → นับของจริงในหน้า 📋 ตรวจนับสต็อก แก้ได้ทุกกรณี</b> · กดผิด → เลือก ✔ ลงยอดแล้ว แล้วกด ↩ ยกเลิกติ๊ก<br>
                 รายการที่ยังค้างขึ้นทุกวัน (ไม่ขึ้นกับช่วงวันที่) · ที่ลงยอดแล้วขึ้นตามช่วงวันที่ที่เลือก ·
                 วัสดุที่<b>ไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง 23/10) ระบบปิดให้เอง ไม่ขึ้นค้าง — ดูได้ที่ ✔ ลงยอดแล้ว</div>
             <div class="toolbar">
                 <select id="sShow">
                     <option value="open">⏳ ยังไม่ลงยอด</option>
                     <option value="done">✔ ลงยอดแล้ว</option>
+                    <option value="nofix">⚠️ ลงยอดโดยไม่ได้นับ/ปรับ</option>
                     <option value="all">ทั้งหมด</option>
                 </select>
                 <select id="sReason">
@@ -315,6 +330,40 @@
         panel_defect:    ['🪟 บานเก็บมีตำหนิ/เสีย', 'org', 'บานเก็บใช้ไม่ได้ — ตรวจแล้วตัดออกจากสต๊อกบาน'],
         panel_other:     ['🪟 ไม่ใช้บานเก็บ (อื่น ๆ)', 'org', 'อ่านหมายเหตุ แล้วเช็คสต๊อกบาน']
     };
+    // เหตุผลที่ไม่ต้องนับ/ปรับยอด (ไม่ได้หยิบอะไร / ระบบปิดเอง) — ตรงกับฝั่งฐานข้อมูล
+    const SKIP_NO_FIX = new Set(['not_used', 'never_stocked']);
+    function skipNeedsFix(s) { return !SKIP_NO_FIX.has(s.reason); }
+    // ฐานข้อมูลส่งช่องเช็คนับ/ปรับมาแล้วหรือยัง (ยังไม่รัน production-skip-step2.sql = ไม่มีช่องนี้ → ไม่โชว์ป้าย ไม่ถาม)
+    function skipHasCheck(s) { return s && Object.prototype.hasOwnProperty.call(s, 'fix_seen_at'); }
+    // 📖 วิธีแก้ ตามเหตุผล — ลิงก์เปิดแท็บใหม่ ทำเสร็จแล้วกลับมากด ✔ ที่หน้านี้
+    function skipGuide(s) {
+        const lnk = (href, label) => '<a href="' + href + '" target="_blank" rel="noopener">' + label + '</a>';
+        const cnt = lnk('stock_count.html?q=' + encodeURIComponent(s.item_code || ''), '📋 ตรวจนับสต็อก');
+        const done = 'กลับมาหน้านี้ กด <b>✔ ลงยอดแล้ว</b>';
+        let steps;
+        if (s.reason === 'stock_mismatch') steps = [
+            'เปิด ' + cnt + ' (เปิดรหัสนี้ให้แล้ว) → นับชิ้นนี้บนชั้นจริง',
+            'กรอกจำนวนที่นับได้ → ระบบปรับยอดให้เอง (ช่างหยิบไปใช้แล้วแต่ระบบยังไม่หัก ยอดในระบบมักเกินของจริง)',
+            done];
+        else if (s.reason === 'cut_fresh') steps = [
+            'เปิด ' + cnt + ' → นับชิ้นนี้บนชั้น แล้วกรอก (<b>นับแล้วตรงก็กรอก</b> ระบบจดว่าเช็คแล้ว)',
+            'ชิ้นที่ช่างตัดมาจากเส้นเต็ม → หักเส้นเต็มที่แท็บ 🧱 ' + lnk('alu_order.html', 'หน้าสั่งตัดอลู')
+                + ' · ตัดจากแผ่นใหญ่ → นับแผ่นใหญ่ในหน้า 📋 ตรวจนับสต็อก',
+            done];
+        else if (s.reason === 'not_used') steps = [
+            'ไม่ต้องแก้ยอด (ไม่ได้หยิบชิ้นนี้ไป)',
+            'แจ้งเจ้าของ/คนดูแลสูตรวัสดุ ว่าสินค้า <b>' + esc(s.product_code || '-') + '</b> สูตรอาจผิด (ใส่ชิ้นที่งานนี้ไม่ใช้)',
+            'ใส่หมายเหตุว่าแจ้งใครแล้ว แล้วกด <b>✔ ลงยอดแล้ว</b>'];
+        else if (s.kind === 'panel') steps = [
+            'เปิด ' + lnk('panels.html', '🪟 สต๊อกบาน') + ' → นับบานจริงของสินค้านี้',
+            'ไม่ตรง → กด ✏️ ปรับยอด ใส่จำนวนที่นับได้ · บานเสีย/มีตำหนิ → ปรับยอดตัดออก',
+            done + ' (นับแล้วตรง ไม่ต้องปรับ → ตอนกด ✔ ระบบจะถาม ให้ใส่หมายเหตุว่า "นับแล้วตรง")'];
+        else return '';
+        return '<details class="guide"><summary>📖 วิธีแก้</summary><ol>' + steps.map(x => '<li>' + x + '</li>').join('') + '</ol>'
+            + (s.reason === 'not_used' ? '' : '<div class="tip">💡 ไม่แน่ใจว่าเกิดอะไรขึ้น → นับของจริงแล้วกรอก แก้ได้ทุกกรณี'
+                + (s.kind === 'panel' ? '' : ' · นับได้น้อยกว่าระบบ ต้องมีสิทธิ์ "ปรับสต็อกลดลง" · ไม่มีสิทธิ์ตรวจนับ → ส่งให้ผู้จัดการฝ่ายสต๊อก') + '</div>')
+            + '</details>';
+    }
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -446,7 +495,7 @@
         const show = document.getElementById('sShow').value;
         const rs = document.getElementById('sReason').value;
         const q = document.getElementById('sSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        return skips.filter(s => (show === 'all' || (show === 'open') === !s.resolved_at)
+        return skips.filter(s => (show === 'all' || (show === 'nofix' ? !!(s.resolved_at && s.resolved_no_fix) : (show === 'open') === !s.resolved_at))
             && (!rs || (rs === 'panel' ? s.kind === 'panel' : s.reason === rs))
             && q.every(t => [s.item_code, s.item_name, s.order_number, s.production_number, s.product_code,
                 s.created_email, s.resolved_by, s.note, s.resolved_note].join(' ').toLowerCase().includes(t)));
@@ -463,11 +512,17 @@
             + '<div class="fl"><span class="pill ' + t[1] + '">' + esc(t[0]) + '</span>'
             + (panel ? '' : '<span class="pill gry">ตอนเริ่มผลิต ระบบมี ' + num(s.have) + '</span>'
                 + '<span class="pill">ตอนนี้มี ' + (s.stock_now == null ? '-' : num(s.stock_now)) + '</span>')
+            + (skipHasCheck(s) && skipNeedsFix(s)
+                ? (s.fix_seen_at ? '<span class="pill grn" title="มีคนนับในหน้าตรวจนับ หรือปรับยอดด้วยมือ หลังกดเริ่มผลิต">✅ นับ/ปรับยอดแล้ว ' + fmt(s.fix_seen_at) + '</span>'
+                   : !done ? '<span class="pill red">⚠️ ยังไม่มีการนับ/ปรับยอด</span>' : '')
+                : '')
             + '</div>'
             + '<div class="rs meta">👉 ' + esc(t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
             + (auto ? '<div class="rs">🤖 ระบบปิดให้เอง — ' + esc(s.resolved_note || 'ตัดสด ไม่ตัดสต็อก') + '</div>'
                : done ? '<div class="rs">✔ ลงยอดแล้ว โดย <b>' + esc(s.resolved_by || '-') + '</b> ' + fmt(s.resolved_at)
-                + (s.resolved_note ? ' · ' + esc(s.resolved_note) : '') + '</div>' : '')
+                + (s.resolved_note ? ' · ' + esc(s.resolved_note) : '')
+                + (s.resolved_no_fix ? ' <span class="pill org">⚠️ ลงยอดโดยไม่ได้นับ/ปรับ</span>' : '') + '</div>'
+               : skipGuide(s))
             + '</div><div class="act">'
             + (auto ? '' : done ? '<button type="button" class="btn sm" data-act="sundo" data-ids="' + esc(s.id) + '">↩ ยกเลิกติ๊ก</button>'
                     : '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + esc(s.id) + '">✔ ลงยอดแล้ว</button>')
@@ -500,7 +555,8 @@
         }).join('');
     }
     async function resolveSkips(ids, undo) {
-        let name = null, note = null;
+        let name = null, note = null, confirmNoFix = false;
+        const set = new Set(ids.map(Number));
         if (undo) {
             if (!confirm('ยกเลิกติ๊ก "ลงยอดแล้ว"?\nรายการจะกลับไปค้างให้ตามลงยอดใหม่')) return;
         } else {
@@ -509,20 +565,36 @@
             if (name.length < 2) { toast('ใส่ชื่อคนลงยอดก่อน (ช่องด้านบน)'); el.focus(); return; }
             saveName(name);
             note = cleanText(document.getElementById('skipNote').value) || null;
+            // ยังไม่มีใครนับ/ปรับยอดชิ้นนี้หลังเริ่มผลิต → ถามก่อน + บังคับหมายเหตุ (ฐานข้อมูลเช็คซ้ำอีกชั้น)
+            const unfixed = skips.filter(s => set.has(Number(s.id)) && !s.resolved_at && skipNeedsFix(s) && skipHasCheck(s) && !s.fix_seen_at);
+            if (unfixed.length) {
+                const lines = unfixed.slice(0, 8).map(s => '• ' + (s.order_number || '-') + ' ' + (s.item_name || s.item_code));
+                if (unfixed.length > 8) lines.push('…อีก ' + (unfixed.length - 8) + ' รายการ');
+                const ans = prompt('⚠️ ' + unfixed.length + ' รายการ ยังไม่มีการนับหรือปรับยอดหลังกดเริ่มผลิต:\n' + lines.join('\n')
+                    + '\n\nควรไปนับในหน้า 📋 ตรวจนับสต็อก ก่อน (นับแล้วตรงก็กรอก) — กด ยกเลิก เพื่อกลับไปนับ'
+                    + '\n\nถ้าเช็คแล้วยอดถูกอยู่แล้วจริง ใส่หมายเหตุว่าเช็คยังไง แล้วกด OK'
+                    + '\n(รายการนี้จะขึ้นป้าย "ลงยอดโดยไม่ได้นับ/ปรับ" ให้ผู้ดูแลงานเห็น)', note || '');
+                if (ans === null) return;
+                note = cleanText(ans);
+                if (note.length < 3) { toast('ต้องใส่หมายเหตุว่าเช็คยังไง อย่างน้อย 3 ตัวอักษร', 5000); return; }
+                confirmNoFix = true;
+            }
         }
         try {
-            const { data, error } = await db.rpc('rpc_production_skip_resolve', { p_ids: ids, p_name: name, p_note: note, p_undo: !!undo });
+            const args = { p_ids: ids, p_name: name, p_note: note, p_undo: !!undo };
+            if (confirmNoFix) args.p_confirm = true;   // ส่งเฉพาะตอนต้องใช้ (หน้านี้ยังใช้ได้กับฐานข้อมูลก่อนรันขั้น 2)
+            const { data, error } = await db.rpc('rpc_production_skip_resolve', args);
             if (error) throw error;
-            const set = new Set(ids.map(Number)), now = new Date().toISOString();
-            skips.forEach(s => {
-                if (!set.has(Number(s.id))) return;
-                if (undo) { s.resolved_at = null; s.resolved_by = null; s.resolved_note = null; }
-                else if (!s.resolved_at) { s.resolved_at = now; s.resolved_by = name; s.resolved_note = note; }
-            });
             if (!undo) document.getElementById('skipNote').value = '';   // หมายเหตุใช้ครั้งเดียว ไม่ติดไปรายการถัดไป
-            renderSkips();
-            toast((undo ? '↩ ยกเลิกติ๊ก ' : '✔ ลงยอดแล้ว ') + num((data && data.updated) || 0) + ' รายการ');
-        } catch (e) { toast('❌ ไม่สำเร็จ: ' + errText(e), 6000); }
+            toast((undo ? '↩ ยกเลิกติ๊ก ' : '✔ ลงยอดแล้ว ') + num((data && data.updated) || 0) + ' รายการ'
+                + (data && data.no_fix ? ' · ไม่ได้นับ/ปรับ ' + num(data.no_fix) : ''));
+        } catch (e) {
+            // ฐานข้อมูลเจอว่ายังไม่ได้นับ (เช่น ข้อมูลบนจอเก่า) → บอกว่าตัวไหน แล้วโหลดใหม่ให้เห็นป้ายล่าสุด
+            if (e && (e.hint === 'need_confirm' || e.hint === 'need_note')) toast('⚠️ ' + String(e.message || ''), 9000);
+            else { toast('❌ ไม่สำเร็จ: ' + errText(e), 6000); return; }
+        }
+        await loadSkips(rangeTs());   // ดึงสถานะจริงจากฐาน (ป้ายนับ/ปรับ · ธงไม่ได้นับ)
+        renderSkips();
     }
 
     // ───────── คู่ขวางบน/ล่าง ─────────
