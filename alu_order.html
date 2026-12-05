@@ -297,7 +297,8 @@
                 <h2>📏 เส้นของโรงงานรับตัด</h2>
                 <div class="meta">รหัสเดียวกับในแอปโรงงาน (เช่น P009) · ความยาวเส้นเต็ม (มม.) ใช้คิดว่าตัดได้กี่ท่อน · เส้นต่อมัดใช้บอกว่ากี่มัด
                     <br>สูตรเดียวกับแอปโรงงาน: หัวเส้น 50 มม. + ใบตัด 5 มม. ต่อท่อน
-                    <br>↔ = เส้นเดียวกันคนละล็อต (ชื่อเหมือนกัน ต่างแค่ความยาว) — ตอนกด 🧮 จัดเส้น เลือกได้ทีละใบว่าโรงงานมีล็อตไหน · ล็อตใหม่ยาวไม่ตรง = ➕ เพิ่มเส้นใหม่ ชื่อเดิม + ความยาวใหม่</div>
+                    <br>↔ = เส้นเดียวกันคนละล็อต (ชื่อเหมือนกัน ต่างแค่ความยาว) — ตอนกด 🧮 จัดเส้น เลือกได้ทีละใบว่าโรงงานมีล็อตไหน · ล็อตใหม่ยาวไม่ตรง = ➕ เพิ่มเส้นใหม่ ชื่อเดิม + ความยาวใหม่
+                    <br>☑️ ยังสั่ง: ติ๊กออก = <b>เลิกสั่งความยาวนี้</b> · เส้นที่เหลือที่โรงงาน ระบบยังตัดต่อ (ใช้ก่อนล็อตอื่น) จนหมด แล้วสลับไปล็อตที่ยังสั่งของเส้นเดียวกันเอง · ไม่โชว์ในใบจัดซื้อ 🛒 และฟอร์มรับเข้า</div>
                 <div class="tbl lt" id="profList" style="margin-top:8px;"><div class="empty">กำลังโหลด...</div></div>
                 <div class="toolbar" style="margin-top:8px;margin-bottom:0;"><button type="button" class="btn" id="btnProfAdd">➕ เพิ่มเส้นใหม่</button></div>
             </div>
@@ -521,6 +522,7 @@
         } catch (e) {
             bars = { ready: false, err: errText(e), live_at: null, live_by: null, stock: {}, receipts: [] };
         }
+        planCache.clear();   // ล็อตที่เลิกสั่งใช้ได้เฉพาะตอนยังเหลือ → ยอดเปลี่ยน = จัดเส้นใหม่
     }
     async function loadAll() {
         document.getElementById('needList').innerHTML = '<div class="empty">กำลังโหลด...</div>';
@@ -1143,10 +1145,25 @@
             .replace(/ยาว|สีดำ|สีขาว|อบขาว|สี|ดำ|ขาว/g, ' ').replace(/\s+/g, '');
         return stem ? stem + '|' + (p.color || '') : '';
     }
+    // ติ๊ก "ยังสั่ง" ออก (active = false) = เลิกสั่งความยาวนี้ (05/12/2569) · เส้นที่เหลือที่โรงงานยังตัดต่อจนหมด
+    //   ยังไม่กด ▶️ เริ่มใช้ยอดเส้นเต็ม = ไม่รู้ว่าเหลือเท่าไหร่ → ไม่ใช้ (เหมือนเดิม)
+    function lotRetiredLeft(p) { return !!p && p.active === false && barLive() && barHave(p.code) > 0; }
+    function lotUsable(p) { return !!p && (p.active !== false || lotRetiredLeft(p)); }
+    // เลือกล็อตให้ชิ้นที่ตั้งว่าตัดจากเส้น prof: ① ใบนี้เลือกล็อตไว้ (🧮) ② ล็อตที่เลิกสั่งแต่ยังเหลือ → ใช้ให้หมดก่อน (เหลือน้อยก่อน)
+    //   ③ เส้นที่ตั้งไว้ (ถ้ายังสั่ง) ④ ล็อตอื่นของเส้นเดียวกันที่ยังสั่ง (สั้นก่อน) · ไม่มีเลย = null
+    function pickLot(prof, picks) {
+        const fam = profFam(prof), lots = fam ? lotsOf(prof) : (lotUsable(prof) ? [prof] : []);
+        if (fam && picks[fam]) { const x = lots.find(q => q.code === picks[fam]); if (x) return { prof: x, drain: false }; }
+        const left = lots.filter(lotRetiredLeft).sort((a, b) => barHave(a.code) - barHave(b.code) || natCmp(a.code, b.code));
+        if (left.length) return { prof: left[0], drain: true };
+        if (prof.active !== false) return { prof, drain: false };
+        const act = lots.find(q => q.active !== false);
+        return act ? { prof: act, drain: false } : null;
+    }
     function lotsOf(p) {
         const f = profFam(p);
         if (!f) return [p];
-        return cut.profiles.filter(x => x.active !== false && profFam(x) === f).sort((a, b) => a.bar_mm - b.bar_mm || natCmp(a.code, b.code));
+        return cut.profiles.filter(x => lotUsable(x) && profFam(x) === f).sort((a, b) => a.bar_mm - b.bar_mm || natCmp(a.code, b.code));
     }
     function lotSig(id) { return JSON.stringify(planLot[id] || {}); }
     function planFresh(id) { const c = planCache.get(id); return !!(c && c.ver === cutVer && c.fill === planFill && c.lot === lotSig(id)); }
@@ -1191,18 +1208,16 @@
             const p = parse(l.product_code);
             const m = p && mapRow(p.model, p.part, p.color);
             let prof = m && m.profile_code ? profByCode(m.profile_code) : null;
-            if (!p || !prof || prof.active === false) {
-                unmapped.push({ l, p, why: !p ? 'รหัสอ่านไม่ออก' : !m || !m.profile_code ? 'ยังไม่ได้ตั้งว่าตัดจากเส้นไหน' : 'เส้น ' + m.profile_code + ' ปิดใช้อยู่' });
+            const lot = p && prof ? pickLot(prof, picks) : null;
+            if (!p || !prof || !lot) {
+                unmapped.push({ l, p, why: !p ? 'รหัสอ่านไม่ออก' : !m || !m.profile_code ? 'ยังไม่ได้ตั้งว่าตัดจากเส้นไหน'
+                    : 'เส้น ' + m.profile_code + (barLive() ? ' เลิกสั่งแล้ว เส้นที่เหลือหมดแล้ว และไม่มีล็อตอื่นของเส้นเดียวกันที่ยังสั่ง' : ' ปิดใช้อยู่') });
                 return;
             }
-            const mapped = prof.code, fam = profFam(prof);
-            // ใบนี้เลือกล็อตอื่นไว้ (ต้องเป็นเส้นตระกูลเดียวกันที่ยังเปิดใช้)
-            if (fam && picks[fam] && picks[fam] !== prof.code) {
-                const alt = profByCode(picks[fam]);
-                if (alt && alt.active !== false && profFam(alt) === fam) prof = alt;
-            }
+            const mapped = prof.code;
+            prof = lot.prof;   // ใบนี้เลือกล็อตไว้ / ล็อตเลิกสั่งที่ยังเหลือ / เส้นที่ตั้งไว้ / ล็อตที่ยังสั่ง
             let g = groups.get(prof.code);
-            if (!g) { g = { prof, items: [], guess: false, parts: [], mapped: new Set() }; groups.set(prof.code, g); }
+            if (!g) { g = { prof, items: [], guess: false, parts: [], mapped: new Set(), drain: lot.drain }; groups.set(prof.code, g); }
             g.mapped.add(mapped);
             g.items.push({ l, p, mm: cutMm(p) });
             const pn = (KIND[p.model] || p.model) + ' ' + p.part + partNote(p);   // ยูเนี่ยนมีหมายเหตุมุม/ตั้งเลื่อย (จำไว้ในแบบตัดตอนเริ่มตัดด้วย)
@@ -1210,7 +1225,7 @@
             if (!m.confirmed) g.guess = true;
         });
         const inOrder = new Set(linesOf(o).filter(l => l.qty > 0).map(l => l.product_code)), transit = planFill ? fillTransit(o.id) : new Map();
-        const out = [...groups.values()].sort((a, b) => natCmp(a.prof.code, b.prof.code)).map(g => {
+        const planG = g => {
             const dem = new Map();
             g.items.forEach(it => dem.set(it.mm, (dem.get(it.mm) || 0) + it.l.qty));
             // ขนาดอื่นของเส้นเดียวกัน → ให้ตัดจากเศษได้: ใกล้หมด (ยอดแนะนำ) ก่อน → พอใช้ FILL_DAYS วัน → พอใช้ FILL_MAX_DAYS วัน
@@ -1234,6 +1249,20 @@
                     return false;
                 });
                 if (g.fillPcs.some(f => !(cand.find(c => c.code === f.code) || {}).confirmed)) g.guess = true;
+            }
+            return g;
+        };
+        // ล็อตที่เลิกสั่ง เหลือไม่พอทั้งใบ → ใช้ล็อตที่ยังสั่งแทน (เส้นที่เหลือเก็บไว้ให้ใบที่ใช้น้อยกว่า · ไม่แบ่งครึ่งใบ)
+        const out = [...groups.values()].sort((a, b) => natCmp(a.prof.code, b.prof.code)).map(g => {
+            planG(g);
+            if (g.drain && g.res.ok && g.res.bars > barHave(g.prof.code)) {
+                const act = lotsOf(g.prof).filter(x => x.active !== false);
+                const fb = act.find(x => g.mapped.has(x.code)) || act[0];
+                if (fb) {
+                    g.drained = { code: g.prof.code, have: barHave(g.prof.code), need: g.res.bars };
+                    g.prof = fb; g.drain = false;
+                    planG(g);
+                }
             }
             return g;
         });
@@ -1298,6 +1327,8 @@
             h += '<div class="pgrp"><div class="pgrp-head"><b>' + esc(g.prof.code + ' ' + g.prof.name) + (g.guess ? ' <span class="pill amb">⚠️ เดา</span>' : '') + '</b>'
                 + (R.ok ? '<span class="meta">เส้น ' + num(g.prof.bar_mm) + ' มม. · <b>' + bundleText(R.bars, g.prof.bundle) + '</b> · ' + num(R.patternCount) + ' แบบ · เศษ ' + R.wastePct + '%</span>' : '') + '</div>'
                 + '<div class="meta">' + esc(g.parts.join(' · ')) + '</div>';
+            if (!snap && g.drain) h += '<div class="meta over">♻️ ล็อตนี้เลิกสั่งแล้ว — ใช้เส้นที่เหลือที่โรงงานให้หมดก่อน</div>';
+            if (!snap && g.drained) h += '<div class="meta over">♻️ ล็อต ' + esc(g.drained.code) + ' (เลิกสั่งแล้ว) เหลือ ' + num(g.drained.have) + ' เส้น ไม่พอใบนี้ (ต้องใช้ ' + num(g.drained.need) + ') → ใช้ล็อตที่ยังสั่งแทน · เส้นที่เหลือเก็บไว้ใบถัดไป</div>';
             if (have !== null) h += R.ok && R.bars > have
                 ? '<div class="pshort">🧱 โรงงานมี ' + bundleText(have, g.prof.bundle) + ' · ต้องใช้ ' + num(R.bars) + ' · ขาด ' + num(R.bars - have) + ' เส้น</div>'
                 : '<div class="meta">🧱 โรงงานมี ' + bundleText(have, g.prof.bundle) + ' (หักใบที่เริ่มตัดแล้ว · ยังไม่รวมใบอื่นที่รอตัด)</div>';
@@ -1305,7 +1336,7 @@
             if (lots.length > 1) h += '<label class="meta lotpick">ล็อตเส้นที่โรงงานมี <select data-planlot="' + esc(profFam(g.prof)) + '">'
                 + lots.map(x => '<option value="' + esc(x.code) + '"' + (x.code === g.prof.code ? ' selected' : '') + '>' + esc(x.code) + ' · ยาว ' + num(x.bar_mm) + ' มม.'
                     + (live ? ' · มี ' + num(barHave(x.code)) + ' เส้น' : '')
-                    + (g.mapped.has(x.code) ? ' (ค่าเริ่ม)' : '') + '</option>').join('') + '</select></label>';
+                    + (g.mapped.has(x.code) ? ' (ค่าเริ่ม)' : '') + (x.active === false ? ' · เลิกสั่ง ใช้ที่เหลือ' : '') + '</option>').join('') + '</select></label>';
             if (!R.ok) { h += '<div class="warn">❌ ' + esc(R.errors.join(' · ')) + '</div></div>'; return; }
             R.patterns.forEach(pt => {
                 h += '<div class="pat"><span class="x">' + num(pt.bars) + ' เส้น</span><span class="c">' + cutsText(pt.cuts) + '</span>'
@@ -1602,7 +1633,7 @@
                 const m = mapRow(x.model, x.part, x.color), k = mapKey(x.model, x.part, x.color), v = curMap(x);
                 const chg = !!(lineEdit && lineEdit.map.has(k));
                 const opts = profs.slice().sort((a, b) => ((profVal(b, 'color') === x.color) - (profVal(a, 'color') === x.color)) || natCmp(a.code, b.code));
-                if (v && !opts.some(p => p.code === v)) opts.unshift({ code: v, name: '(ปิดใช้อยู่)' });
+                if (v && !opts.some(p => p.code === v)) opts.unshift({ code: v, name: '(เลิกสั่งแล้ว — ระบบใช้ที่เหลือ แล้วสลับล็อตเอง)' });
                 const note = partNote(x);
                 return '<tr' + (chg ? ' class="chg"' : '') + '><td>' + (KIND_ICON[x.model] || '') + ' ' + esc((KIND[x.model] || x.model) + ' ' + x.part + ' ' + x.color)
                     + (x.n ? ' <span class="meta">(' + num(x.n) + ' ขนาด)</span>' : '') + (note ? '<div class="meta">' + esc(note.trim()) + '</div>' : '') + '</td>'
@@ -1614,7 +1645,7 @@
             }).join('') + '</table>';
         if (!withProf) { linesButtons(); return; }
         const plist = cut.profiles.slice().sort((a, b) => natCmp(a.code, b.code)).concat(lineEdit ? lineEdit.added : []);
-        profBox.innerHTML = '<table><tr><th>รหัส</th><th>ชื่อ (ตามแอปโรงงาน)</th><th>สี</th><th>ยาวเส้น (มม.)</th><th>เส้น/มัด</th><th>ใช้</th></tr>'
+        profBox.innerHTML = '<table><tr><th>รหัส</th><th>ชื่อ (ตามแอปโรงงาน)</th><th>สี</th><th>ยาวเส้น (มม.)</th><th>เส้น/มัด</th><th title="ติ๊กออก = เลิกสั่งความยาวนี้ · เส้นที่เหลือยังตัดจนหมด">ยังสั่ง</th></tr>'
             + plist.map(p => {
                 const ni = lineEdit ? lineEdit.added.indexOf(p) : -1, chg = ni >= 0 || !!(lineEdit && lineEdit.prof.has(p.code));
                 const col = profVal(p, 'color') || '';
@@ -1626,7 +1657,8 @@
                     + '<td><select data-pf="color"' + dis + '>' + cols.map(c => '<option value="' + esc(c) + '"' + (c === col ? ' selected' : '') + '>' + esc(c || '-') + '</option>').join('') + '</select></td>'
                     + '<td><input class="n" data-pf="bar_mm" type="number" inputmode="numeric" min="1000" max="15000" step="1" value="' + esc(profVal(p, 'bar_mm')) + '"' + dis + '></td>'
                     + '<td><input class="n" data-pf="bundle" type="number" inputmode="numeric" min="1" max="1000" step="1" value="' + esc(profVal(p, 'bundle')) + '" style="width:64px"' + dis + '></td>'
-                    + '<td><input type="checkbox" data-pf="active"' + (profVal(p, 'active') !== false ? ' checked' : '') + dis + '></td></tr>';
+                    + '<td><input type="checkbox" data-pf="active"' + (profVal(p, 'active') !== false ? ' checked' : '') + dis + '>'
+                        + (lotRetiredLeft(p) ? '<div class="meta" style="white-space:nowrap;">เหลือ ' + num(barHave(p.code)) + ' เส้น</div>' : '') + '</td></tr>';
             }).join('') + '</table>';
         linesButtons();
     }
@@ -1703,7 +1735,7 @@
         }).filter(p => p.active !== false || p.bar_qty > 0)
           .sort((a, b) => natCmp(String(a.code).replace(/-/g, ''), String(b.code).replace(/-/g, '')) || natCmp(a.code, b.code));   // P030 → P-031
     }
-    function barLow(p) { return p.bar_min > 0 && p.bar_qty < p.bar_min; }   // เหมือนแอปโรงงาน: ต่ำกว่าขั้นต่ำ
+    function barLow(p) { return p.active !== false && p.bar_min > 0 && p.bar_qty < p.bar_min; }   // เหมือนแอปโรงงาน: ต่ำกว่าขั้นต่ำ · ล็อตที่เลิกสั่งไม่เตือน (ไม่สั่งเพิ่มแล้ว)
     function shownBars() {
         const sh = document.getElementById('bShow').value, c = document.getElementById('bColor').value;
         const q = document.getElementById('bSearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -1774,11 +1806,11 @@
     }
     function barRowHtml(p) {
         const live = barLive(), lowp = live && barLow(p), h = barHist[p.code];
-        const pill = !live && !p.bar_counted_at ? '<span class="pill gry">ยังไม่ได้ตั้งยอด</span>'
+        const pill = p.active === false ? '' : !live && !p.bar_counted_at ? '<span class="pill gry">ยังไม่ได้ตั้งยอด</span>'
             : lowp ? (p.bar_qty <= 0 ? '<span class="pill red">🔴 หมด</span>' : '<span class="pill red">🔴 ต่ำกว่าขั้นต่ำ</span>')
             : live ? '<span class="pill grn">✅ พอ</span>' : '<span class="pill">ตั้งยอดแล้ว</span>';
         return '<div class="row" data-bcode="' + esc(p.code) + '"><div class="info"><div class="nm"><b>' + esc(p.code) + '</b> ' + esc(p.name) + ' ' + pill
-            + (p.active === false ? ' <span class="pill gry">ปิดใช้</span>' : '') + '</div>'
+            + (p.active === false ? ' <span class="pill gry">เลิกสั่ง · ใช้ที่เหลือจนหมด</span>' : '') + '</div>'
             + '<div class="meta">ยาว ' + num(p.bar_mm) + ' มม.' + (p.bundle > 1 ? ' · มัดละ ' + num(p.bundle) + ' เส้น' : '') + ' · ขั้นต่ำ ' + num(p.bar_min) + ' เส้น'
             + (p.bar_counted_at ? ' · นับล่าสุด ' + esc(fmtDate(p.bar_counted_at)) : '') + '</div></div>'
             + '<div class="bq' + (lowp ? ' low' : '') + '">' + bundleText(p.bar_qty, p.bundle) + '</div>'
@@ -1832,6 +1864,7 @@
                 + '<label class="meta" style="display:flex;gap:6px;align-items:center;margin:6px 0;cursor:pointer;"><input type="checkbox" data-bball' + (barForm.all ? ' checked' : '') + '> แสดงทุกรหัส (เพิ่มรหัสที่ยังไม่ต่ำกว่าขั้นต่ำเอง)</label>'
                 + (rows.length ? rows.map(f => '<div class="frow"><span class="lbl"><b>' + esc(f.codes.join(' / ')) + '</b> ' + esc(f.name)
                     + '<br><span class="meta">' + (f.low ? '<span class="warn">🔴 มี ' + bundleText(f.have, f.bundle) + '</span>' : 'มี ' + bundleText(f.have, f.bundle))
+                    + (f.left ? ' (รวมล็อตที่เลิกสั่ง ' + num(f.left) + ')' : '')
                     + ' · ขั้นต่ำ ' + num(f.min) + (f.bundle > 1 ? ' · มัดละ ' + num(f.bundle) : '') + ' · ยาว ' + buyLenText(f.lens) + '</span></span>'
                     + '<input type="number" inputmode="numeric" min="0" max="100000" step="1" data-bbuy="' + esc(f.key) + '" data-bundle="' + f.bundle + '" value="' + (buyQty(f) || '') + '" placeholder="0">'
                     + '<span class="meta" data-bhint style="min-width:70px;"></span></div>').join('')
@@ -1878,16 +1911,19 @@
             m.get(k).push(p);
         });
         return [...m.entries()].map(([key, lots]) => {
+            // ล็อตที่เลิกสั่ง (05/12): นับรวมในยอด "มี" (ยังตัดได้) แต่ไม่โชว์รหัส/ความยาว · ขั้นต่ำ/มัด ใช้ของล็อตที่ยังสั่ง
+            const buy = lots.filter(p => p.active !== false), src = buy.length ? buy : lots;
             const have = lots.reduce((a, p) => a + p.bar_qty, 0);
-            const min = Math.max(0, ...lots.map(p => p.bar_min));
-            const bundle = Math.max(1, ...lots.map(p => Number(p.bundle) || 1));
+            const left = lots.filter(p => p.active === false).reduce((a, p) => a + p.bar_qty, 0);
+            const min = Math.max(0, ...src.map(p => p.bar_min));
+            const bundle = Math.max(1, ...src.map(p => Number(p.bundle) || 1));
             const low = min > 0 && have < min;
             return {
-                key, lots, codes: lots.map(p => p.code), color: lots[0].color || '', have, min, bundle, low,
+                key, lots, codes: src.map(p => p.code), color: src[0].color || '', have, left, min, bundle, low,
                 sug: low ? Math.ceil((min - have) / bundle) * bundle : 0,
-                lens: [...new Set(lots.map(p => Number(p.bar_mm)).filter(v => v > 0))].sort((a, b) => a - b),
-                name: String(lots[0].name || '').replace(/\s*[0-9]+([.,][0-9]+)?\s*(m|ม\.|เมตร)(?=\s|$)/gi, '').trim(),
-                active: lots.some(p => p.active !== false)
+                lens: [...new Set(src.map(p => Number(p.bar_mm)).filter(v => v > 0))].sort((a, b) => a - b),
+                name: String(src[0].name || '').replace(/\s*[0-9]+([.,][0-9]+)?\s*(m|ม\.|เมตร)(?=\s|$)/gi, '').trim(),
+                active: buy.length > 0
             };
         }).filter(f => f.active);
     }
