@@ -812,12 +812,20 @@ const SKIP_FROM_ALL = [
     ['scrap', '♻️ เศษ (ไม่มีในระบบ)']
 ];
 function isGlassComponent(c) {
-    return /กระจก/.test(`${c.component_product_code || ''} ${c.component_product_name || ''}`);
+    return /กระจก/.test(`${c.component_product_code || ''} ${c.component_product_name || ''}`) || /^GLS-/.test(c.component_product_code || '');
 }
 function skipFromOptions(isGlass) {
     return skipReasonOptions(isGlass
         ? [['raw', '🟦 แผ่นใหญ่'], ['bigger', '📐 แผ่นที่ใหญ่กว่า (ในสต็อก)'], ['scrap', '♻️ เศษ (ไม่มีในระบบ)']]
         : [['raw', '📏 เส้นเต็ม'], ['bigger', '📐 เส้นท่อนที่ยาวกว่า (ในสต็อก)'], ['scrap', '♻️ เศษ (ไม่มีในระบบ)']], '— ตัดจากอะไร —');
+}
+// ตัดจาก → ใครตัด (เจ้าของเคาะ 05/12: แผ่นใหญ่/เส้นเต็ม/ชิ้นที่ใหญ่กว่า = แผนกจัดของตัดให้ · ช่างผลิตไม่ตัดเอง)
+function skipFromNote(from, isGlass) {
+    if (from === 'raw') return isGlass ? '📨 ส่งเข้าคิวตัดแผ่นใหญ่ 📐 ที่แผนกจัดของ — รอรับชิ้น ไม่ต้องตัดเอง'
+                                       : '📨 ออกใบตัดเส้นเต็มไปแผนกจัดของ — รอรับชิ้น ไม่ต้องตัดเอง';
+    if (from === 'bigger') return '📨 ออกใบให้แผนกจัดของตัดจากชิ้นที่ใหญ่กว่า — รอรับชิ้น ไม่ต้องตัดเอง';
+    if (from === 'scrap') return '♻️ ตัดจากเศษ — ไม่ต้องหักอะไร';
+    return '';
 }
 function newSkipBatchId() {
     if (window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -933,6 +941,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                         <span class="skip-ask">ข้ามชิ้นนี้เพราะ</span>
                         <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(SKIP_REASONS)}</select>
                         <select data-skip-from="${esc(c.row_key)}" aria-label="ตัดสด ตัดจากอะไร ${esc(c.component_product_code)}" hidden>${skipFromOptions(isGlassComponent(c))}</select>
+                        <span class="skip-from-note" hidden></span>
                     </div>`;
             list.innerHTML += short;
         });
@@ -1065,6 +1074,12 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     const fresh = !auto && skipReasonOf({ row_key: box.dataset.skipKey }) === 'cut_fresh';
                     fromSel.hidden = !fresh;
                     if (!fresh) fromSel.value = '';
+                    const note = box.querySelector('.skip-from-note');
+                    if (note) {
+                        const t = fresh ? skipFromNote(fromSel.value, isGlassComponent(byKey.get(box.dataset.skipKey) || {})) : '';
+                        note.textContent = t;
+                        note.hidden = !t;
+                    }
                 }
             });
             if (skipAllBox) skipAllBox.hidden = asked.length === 0;

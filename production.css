@@ -1681,3 +1681,4 @@ body::before {
 /* ตัดสด → ถามว่าตัดจากอะไร (05/12/2569) */
 .component-skip.is-missing-from select[data-skip-from] { border: 2px solid #dc2626; }
 .components-skip-all label[hidden] { display: none; }
+.component-skip .skip-from-note { flex-basis: 100%; font-size: .8rem; font-weight: 600; color: #0369a1; }
