@@ -394,6 +394,8 @@
     }
 
     // ───────── หน้าจัดผัง ─────────
+    // แผนกจัดของกด "⚠️ ตัดไม่ตรงรูป → แจ้งออฟฟิศ" ที่หน้าจัดเตรียมวัสดุ (ขั้น 5 · 05/12) → ออฟฟิศลงยอดจริงด้วย ✅ ตัดเสร็จ
+    function flagN() { return jobs.filter(j => j.status === 'pending' && j.prep_note).length; }
     function renderKpis() {
         const custN = pend.lines.filter(l => COLORS.includes(l.color)).reduce((a, l) => a + (Number(l.left) || 0), 0);
         const pj = jobs.filter(j => j.status === 'pending').length;
@@ -402,8 +404,9 @@
             return '<div class="kpi"><b style="color:' + (q - r > 0 ? '#2563eb' : '#dc2626') + '">' + num(q - r) + '</b><span>แผ่นใหญ่' + esc(c) + ' ว่าง' + (r ? ' (จอง ' + r + ')' : '') + '</span></div>';
         }).join('')
             + '<div class="kpi"><b style="color:#ea580c">' + num(custN) + '</b><span>ชิ้นลูกค้ารอตัด</span></div>'
-            + '<div class="kpi"><b>' + num(pj) + '</b><span>ใบตัดรอตัด</span></div>';
-        $('nPending').textContent = pj;
+            + '<div class="kpi"><b>' + num(pj) + '</b><span>ใบตัดรอตัด</span></div>'
+            + (flagN() ? '<div class="kpi"><b style="color:#dc2626">' + num(flagN()) + '</b><span>⚠️ แผนกจัดของแจ้งตัดไม่ตรงรูป (ดูแท็บ 📋)</span></div>' : '');
+        $('nPending').textContent = pj + (flagN() ? ' · ⚠️' + flagN() : '');
     }
     function renderColors() {
         $('colorBtns').innerHTML = COLORS.map(c => {
@@ -662,7 +665,7 @@
         const { data, error } = await db.rpc(fn, { p: payload });
         busy = false;
         if (error) { toast('❌ สร้างใบไม่สำเร็จ: ' + error.message, 7000); renderBar(); return; }
-        toast('✅ สร้างใบ ' + data.job_no + ' แล้ว — พิมพ์ใบให้ช่างตัดได้ที่แท็บ 📋 ใบตัด', 5000);
+        toast('✅ สร้างใบ ' + data.job_no + ' แล้ว — ผังขึ้นที่จอแผนกจัดของ (หน้าจัดเตรียมวัสดุ) แล้ว · ไม่ต้องพิมพ์ (พิมพ์ได้ที่แท็บ 📋 ถ้าต้องการ)', 6000);
         manual = []; needs = []; extraSheets = 0;
         await loadAll();
         switchTab('jobs');
@@ -680,7 +683,7 @@
         if (!list.length) { $('jobList').innerHTML = '<div class="empty">ไม่มีใบตัด' + (f === 'pending' ? 'ที่รอตัด' : '') + '</div>'; return; }
         $('jobList').innerHTML = list.map(j => {
             const s = jobSummary(j);
-            const st = j.status === 'pending' ? '<span class="pill amb">⏳ รอตัด</span>' : j.status === 'done' ? '<span class="pill grn">✅ ตัดเสร็จ</span>' : '<span class="pill gry">❌ ยกเลิก</span>';
+            const st = (j.status === 'pending' && j.prep_note ? '<span class="pill red">⚠️ แผนกจัดของแจ้ง</span> ' : '') + (j.status === 'pending' ? '<span class="pill amb">⏳ รอตัด</span>' : j.status === 'done' ? '<span class="pill grn">✅ ตัดเสร็จ</span>' : '<span class="pill gry">❌ ยกเลิก</span>');
             let h = '<div class="job" data-job="' + j.id + '"><div class="job-head"><div><span class="job-no">' + esc(j.job_no) + '</span> ' + st
                 + '<div class="meta">กระจก' + esc(j.color) + ' · ' + j.sheets + ' แผ่น · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-')
                 + (j.note ? ' · ' + esc(j.note) : '') + '</div></div><div class="job-actions">'
@@ -689,12 +692,14 @@
                 + (j.status === 'pending' && canAct ? '<button type="button" class="btn btn-ok" data-done="' + j.id + '">✅ ตัดเสร็จ</button><button type="button" class="btn btn-bad" data-cancel="' + j.id + '">❌ ยกเลิก</button>' : '')
                 + '</div></div>';
             h += '<ul>';
+            if (j.prep_note) h += '<li style="color:#dc2626;font-weight:600;">⚠️ แผนกจัดของแจ้ง ' + fmtDate(j.prep_note_at) + ' โดย ' + esc(j.prep_note_by || '-') + ': ' + esc(j.prep_note)
+                + (j.status === 'pending' ? ' — กด ✅ ตัดเสร็จ แล้วใส่ตามที่ตัดได้จริง' : '') + '</li>';
             if (s.ps.length) h += '<li>ชิ้นลูกค้า ' + s.custPcs + ' ชิ้น: ' + s.ps.map(p => '<b>' + esc(p.letter) + '</b> ' + f2(p.width_cm) + '×' + f2(p.height_cm) + ' ×' + p.qty
                 + (p.state === 'done' ? ' (ตัดได้ ' + p.qty_cut + ')' : '') + ' <span class="meta">' + esc(p.label || '') + '</span>').join(' · ') + '</li>';
             if (s.outs.length) h += '<li>เข้าสต็อก ' + s.stockPcs + ' ชิ้น (' + s.outs.length + ' ขนาด)</li>';
             if (j.status === 'done' && j.done) {
                 const d = j.done, got = (d.outputs || []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
-                h += '<li>ตัดเสร็จ ' + fmtDate(j.done_at) + ' โดย ' + esc(j.done_by || '-') + ' · ใช้ ' + d.sheets_used + ' แผ่น · เข้าสต็อกจริง ' + got + ' ชิ้น</li>';
+                h += '<li>ตัดเสร็จ ' + fmtDate(j.done_at) + ' โดย ' + (d.by_prep ? esc(d.by_prep) + ' (แผนกจัดของ · ตัดครบตามรูป)' : esc(j.done_by || '-')) + ' · ใช้ ' + d.sheets_used + ' แผ่น · เข้าสต็อกจริง ' + got + ' ชิ้น</li>';
             }
             if (j.status === 'cancelled') h += '<li>ยกเลิก ' + fmtDate(j.cancelled_at) + ' โดย ' + esc(j.cancelled_by || '-') + (j.cancel_reason ? ' · ' + esc(j.cancel_reason) : '') + '</li>';
             h += '</ul><div class="view-slot"></div><div class="done-slot"></div></div>';
