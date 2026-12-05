@@ -626,11 +626,28 @@
       return `<span class="role role-pdt">${esc(role || 'ไม่ระบุ')}</span>`;
     }
 
+    // ดึงสิทธิ์ทุกแถว — ฐานข้อมูลส่งให้ครั้งละไม่เกิน 1,000 แถว (05/12/2569 มี 1,012 แถวแล้ว) จึงต้องดึงเป็นหน้า ๆ
+    // ถ้าดึงไม่ครบ ช่องติ๊กจะว่างผิด แล้วกด 💾 บันทึกสิทธิ์ = ลบสิทธิ์ที่มีอยู่จริงทิ้ง → ดึงไม่สำเร็จให้หยุดทั้งหน้า ไม่แสดงช่องติ๊ก
+    async function loadAllPermissions() {
+      const rows = [];
+      for (let from = 0, round = 0; round < 100; round++) {
+        const { data, error } = await db.from('user_page_permissions')
+          .select('user_id,page_key,can_access')
+          .order('user_id').order('page_key')
+          .range(from, from + 999);
+        if (error) throw new Error('โหลดสิทธิ์ไม่สำเร็จ: ' + error.message);
+        if (!data || !data.length) break;
+        rows.push(...data);
+        from += data.length;
+      }
+      return rows;
+    }
+
     async function loadMembers() {
       try {
-        const [profileResult, permissionResult] = await Promise.all([
+        const [profileResult, permissionRows] = await Promise.all([
           db.from('profiles').select('id,role,full_name'),
-          db.from('user_page_permissions').select('user_id,page_key,can_access')
+          loadAllPermissions()
         ]);
         if (profileResult.error) throw profileResult.error;
 
@@ -666,8 +683,7 @@
         }
 
         const permissionMap = new Map();
-        if (permissionResult.error) console.warn('Unable to load page permissions:', permissionResult.error);
-        (permissionResult.data || []).forEach(row => {
+        permissionRows.forEach(row => {
           if (!permissionMap.has(row.user_id)) permissionMap.set(row.user_id, new Set());
           if (row.can_access) permissionMap.get(row.user_id).add(row.page_key);
         });
