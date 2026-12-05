@@ -649,6 +649,10 @@
         document.getElementById('color').addEventListener('change', () => loadItems(true));
         document.getElementById('moreBtn').addEventListener('click', () => loadItems(false));
 
+        // เปิดจากหน้า 🔎 (📖 วิธีแก้) → stock_count.html?q=รหัส → เข้าแท็บ 📋 วัสดุทั้งหมด ค้นรหัสนั้นให้เลย
+        const q0 = (new URLSearchParams(location.search).get('q') || '').trim().slice(0, 80);
+        if (q0) { document.getElementById('q').value = q0; showView('all'); }
+
         document.getElementById('list').addEventListener('click', e => {
             const btn = e.target.closest('.btn-save');
             if (btn) saveCount(btn.dataset.id, btn);
