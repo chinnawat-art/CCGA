@@ -73,6 +73,8 @@
         .row { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px dashed var(--border-strong,#e2e8f0); flex-wrap:wrap; }
         .row:last-child { border-bottom:0; }
         .row.off { opacity:.5; }
+        .prod-card { border:2px solid #2563eb; background:rgba(37,99,235,.06); }
+        .prod-card[hidden] { display:none; }
         .row .chk { width:22px; height:22px; accent-color:#ea580c; flex:0 0 auto; }
         .row .grow { flex:1 1 200px; min-width:0; }
         .row .size { font-weight:700; font-size:1.02rem; }
@@ -167,6 +169,11 @@
                 <div id="otherColors"></div>
             </div>
 
+            <div class="card prod-card" id="prodCard" hidden>
+                <h2>✂️ ชิ้นตัดสดจากฝ่ายผลิต <span class="meta">— ฝ่ายผลิตรอชิ้นอยู่ ตัดก่อน (ติ๊กไว้ให้แล้ว)</span></h2>
+                <div id="prodList"></div>
+            </div>
+
             <div class="card">
                 <h2>2) ชิ้นลูกค้าจากหน้าขาย <span class="meta">— กระจกที่ขายแล้ว รอตัด</span></h2>
                 <div id="custList"><div class="empty">กำลังโหลด...</div></div>
@@ -240,6 +247,8 @@
     let stats = [], statBy = {};
     let color = 'ใส';
     let cust = {};            // line_id → {on, qty}
+    let prod = [];            // ชิ้นตัดสดจากฝ่ายผลิต (production-skip-step4.sql) · ยังไม่รัน SQL = ว่าง
+    let prodSt = {};          // skip_id → {on, qty}
     let manual = [];          // [{w, h, qty, label}]
     let needs = [];           // [{code, qty}]
     let excluded = new Set(); // ขนาดที่ไม่เอามาเติม
@@ -285,6 +294,7 @@
     function reserved(c) { return jobs.filter(j => j.status === 'pending' && j.color === c).reduce((a, j) => a + (Number(j.sheets) || 0), 0); }
     function avail(c) { const b = bigItem(c); return b ? (Number(b.quantity) || 0) - reserved(c) : 0; }
     function custLines(c) { return pend.lines.filter(l => l.color === c); }
+    function prodLines(c) { return prod.filter(x => x.color === c); }
     function piecesOf(jobId) { return pieces.filter(p => p.job_id === jobId).sort((a, b) => a.id - b.id); }
     function daysText(st, add) {
         if (!st || !(st.daily > 0)) return '-';
@@ -342,6 +352,17 @@
             keep[l.line_id] = old ? { on: old.on, qty: Math.min(Math.max(1, old.qty || left), left) } : { on: true, qty: left };
         });
         cust = keep;
+        try {
+            const r = await db.rpc('rpc_big_sheet_prod_pending');
+            if (r.error) throw r.error;
+            prod = Array.isArray(r.data) ? r.data : [];
+        } catch (e) { prod = []; }
+        const keepP = {};
+        prod.forEach(x => {
+            const old = prodSt[x.skip_id], left = Number(x.left) || 0;
+            keepP[x.skip_id] = old ? { on: old.on, qty: Math.min(Math.max(1, old.qty || left), left) } : { on: true, qty: left };
+        });
+        prodSt = keepP;
     }
     function computeStats() {
         const bigPend = jobs.filter(j => j.status === 'pending').map(j => ({ lines: [{
@@ -384,8 +405,9 @@
         $('colorBtns').innerHTML = COLORS.map(c => {
             const b = bigItem(c), a = avail(c);
             const n = custLines(c).reduce((s, l) => s + (Number(l.left) || 0), 0);
+            const pn = prodLines(c).reduce((s, x) => s + (Number(x.left) || 0), 0);
             return '<button type="button" class="cbtn' + (c === color ? ' on' : '') + '" data-color="' + esc(c) + '">กระจก' + esc(c)
-                + '<small>' + (b ? 'ว่าง ' + num(a) + ' แผ่น' : 'ยังไม่มีรหัสแผ่นใหญ่') + (n ? ' · ลูกค้ารอ ' + n + ' ชิ้น' : '') + '</small></button>';
+                + '<small>' + (b ? 'ว่าง ' + num(a) + ' แผ่น' : 'ยังไม่มีรหัสแผ่นใหญ่') + (pn ? ' · ✂️ ตัดสดรอ ' + pn + ' ชิ้น' : '') + (n ? ' · ลูกค้ารอ ' + n + ' ชิ้น' : '') + '</small></button>';
         }).join('');
         const others = pend.lines.filter(l => !COLORS.includes(l.color));
         $('otherColors').innerHTML = others.length
@@ -403,7 +425,25 @@
             + (canAct ? '<button type="button" class="btn btn-sm" data-skip="' + l.line_id + '" title="ไม่ต้องตัดจากแผ่นใหญ่ (เช่น ใช้ขนาดในสต็อกแทน)">🙈 ซ่อน</button>' : '')
             + '</div>';
     }
+    function prodRowHtml(x) {
+        const st = prodSt[x.skip_id] || { on: false, qty: 0 }, left = Number(x.left) || 0;
+        return '<div class="row' + (st.on ? '' : ' off') + '" data-prod="' + esc(x.skip_id) + '">'
+            + '<input type="checkbox" class="chk" data-on ' + (st.on ? 'checked' : '') + '>'
+            + '<div class="grow"><span class="size">' + f2(x.w) + ' × ' + f2(x.h) + ' มม.</span> <span class="pill gry">' + esc(x.color) + '</span>'
+            + '<div class="meta">ใบงาน ' + esc(x.production_number || '-') + ' · #' + esc(x.order_number || '-') + ' · ' + esc(x.item_code) + '</div></div>'
+            + '<label class="meta">ตัด <input type="number" class="num" data-qty min="1" max="' + left + '" value="' + st.qty + '" inputmode="numeric"> / ' + left + ' ชิ้น</label>'
+            + '</div>';
+    }
+    function renderProd() {
+        const ps = prodLines(color), others = prod.filter(x => !COLORS.includes(x.color));
+        const otherC = [...new Set(prod.filter(x => COLORS.includes(x.color) && x.color !== color).map(x => x.color))];
+        $('prodCard').hidden = !ps.length && !others.length;
+        $('prodList').innerHTML = ps.map(prodRowHtml).join('')
+            + (!ps.length && otherC.length ? '<div class="meta">กระจก' + esc(color) + 'ไม่มีชิ้นตัดสดรอ · กดสีที่รอ: ' + esc(otherC.join(', ')) + '</div>' : '')
+            + (others.length ? '<div class="meta" style="margin-top:6px;">⚠️ กระจกสีที่ไม่มีแผ่นใหญ่ ' + others.length + ' รายการ — ใช้ปุ่ม 🧺 ที่การ์ดหน้าจัดเตรียมวัสดุ</div>' : '');
+    }
     function renderCust() {
+        renderProd();
         const ls = custLines(color);
         $('custList').innerHTML = ls.length ? ls.map(l => custRowHtml(l, false)).join('')
             : '<div class="empty">ไม่มีกระจก' + esc(color) + 'ที่ขายแล้วรอตัด (ขายกระจกตัดในหน้า 🛒 ขายหน้าร้าน แล้วจะขึ้นที่นี่)</div>';
@@ -461,6 +501,13 @@
     function buildInput() {
         const must = [], meta = [], needQty = {};
         let li = 0;
+        prodLines(color).forEach(x => {
+            const st = prodSt[x.skip_id];
+            if (!st || !st.on || !(st.qty > 0)) return;
+            const L = B.letter(li++);
+            must.push({ key: L, kind: 'c', w: Number(x.w), h: Number(x.h), qty: st.qty, label: L });
+            meta.push({ letter: L, sale_line_id: null, skip_id: x.skip_id, w: Number(x.w), h: Number(x.h), qty: st.qty, label: 'ตัดสด ' + (x.production_number || '-') + ' · ' + x.item_code });
+        });
         custLines(color).forEach(l => {
             const st = cust[l.line_id];
             if (!st || !st.on || !(st.qty > 0)) return;
@@ -533,7 +580,7 @@
         if (result.meta.length) {
             h += '<h2 style="margin-top:12px;">ชิ้นลูกค้า</h2><div class="tbl"><table class="t"><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (มม.)</th><th>จำนวน</th></tr>'
                 + result.meta.map(m => '<tr><td><span class="letter">' + m.letter + '</span></td><td style="text-align:left;white-space:normal;">' + esc(m.label || '-')
-                    + (m.sale_line_id ? '' : ' <span class="pill amb">ไม่มีใบขาย</span>') + '</td><td>' + f2(m.w) + '×' + f2(m.h) + '</td><td>' + m.qty + '</td></tr>').join('')
+                    + (m.sale_line_id ? '' : m.skip_id ? ' <span class="pill">✂️ ฝ่ายผลิตรอ</span>' : ' <span class="pill amb">ไม่มีใบขาย</span>') + '</td><td>' + f2(m.w) + '×' + f2(m.h) + '</td><td>' + m.qty + '</td></tr>').join('')
                 + '</table></div>';
         }
         if (codes.length) {
@@ -589,11 +636,13 @@
             layouts: P.layouts.map(l => ({ count: l.count, util: Math.round(l.util * 1000) / 1000,
                 rects: l.rects.map(x => ({ x: rd(x.x), y: rd(x.y), w: x.w, h: x.h, key: x.key, kind: x.kind })) })),
             outputs: Object.keys(P.counts).filter(k => !isLetter(k)).map(code => ({ code, qty: P.counts[code], kind: r.needQty[code] ? 'n' : 'f' })),
-            pieces: r.meta.map(m => ({ letter: m.letter, sale_line_id: m.sale_line_id, w: rd(m.w), h: rd(m.h), qty: m.qty, label: m.label })),
+            pieces: r.meta.map(m => Object.assign({ letter: m.letter, sale_line_id: m.sale_line_id, w: rd(m.w), h: rd(m.h), qty: m.qty, label: m.label }, m.skip_id ? { skip_id: m.skip_id } : {})),
             note: note.trim() || null
         };
         busy = true; renderBar();
-        const { data, error } = await db.rpc('rpc_big_sheet_create', { p: payload });
+        // มีชิ้นตัดสดจากฝ่ายผลิต → ตัวสร้างใบที่ผูกชิ้นกับงานตัดสด (production-skip-step4.sql)
+        const fn = r.meta.some(m => m.skip_id) ? 'rpc_big_sheet_create_prod' : 'rpc_big_sheet_create';
+        const { data, error } = await db.rpc(fn, { p: payload });
         busy = false;
         if (error) { toast('❌ สร้างใบไม่สำเร็จ: ' + error.message, 7000); renderBar(); return; }
         toast('✅ สร้างใบ ' + data.job_no + ' แล้ว — พิมพ์ใบให้ช่างตัดได้ที่แท็บ 📋 ใบตัด', 5000);
@@ -808,6 +857,19 @@
         };
         $('custList').addEventListener('change', custBox);
         $('custList').addEventListener('input', custBox);
+        const prodBox = e => {
+            const row = e.target.closest('[data-prod]');
+            if (!row) return;
+            const st = prodSt[row.dataset.prod];
+            if (!st) return;
+            if (e.target.matches('[data-on]')) { st.on = e.target.checked; row.classList.toggle('off', !st.on); schedulePlan(); }
+            if (e.target.matches('[data-qty]')) {
+                const n = parseInt(e.target.value, 10), max = Number(e.target.max);
+                if (Number.isInteger(n) && n >= 1 && n <= max) { st.qty = n; schedulePlan(); }
+            }
+        };
+        $('prodList').addEventListener('change', prodBox);
+        $('prodList').addEventListener('input', prodBox);
         const skipClick = e => {
             const s = e.target.closest('[data-skip]');
             if (s) skipLine(Number(s.dataset.skip));

@@ -336,7 +336,9 @@
     // ฐานข้อมูลส่งช่องเช็คนับ/ปรับมาแล้วหรือยัง (ยังไม่รัน production-skip-step2.sql = ไม่มีช่องนี้ → ไม่โชว์ป้าย ไม่ถาม)
     function skipHasCheck(s) { return s && Object.prototype.hasOwnProperty.call(s, 'fix_seen_at'); }
     // ✂️ ตัดสด — ตัดจากอะไร (เลือกตอนเริ่มผลิต ตั้งแต่ 05/12 · ใบก่อนหน้านั้นว่าง)
-    function skipIsGlass(s) { return /กระจก/.test((s.item_code || '') + ' ' + (s.item_name || '')); }
+    function skipIsGlass(s) { return /กระจก|^GLS-/.test((s.item_code || '') + ' ' + (s.item_name || '')); }
+    // ขั้น 4: ตัดจากแผ่นใหญ่/เส้นเต็ม/ชิ้นที่ใหญ่กว่า = แผนกจัดของตัด (การ์ดสีหน้าจัดเตรียมวัสดุ) · ทำครบระบบปิดรายการนี้เอง
+    function skipCutWait(s) { return s && s.cut_state === 'wait' && !s.resolved_at; }
     function skipFromLabel(s) {
         if (s.reason !== 'cut_fresh' || !s.cut_from) return '';
         const g = skipIsGlass(s);
@@ -352,6 +354,10 @@
             'เปิด ' + cnt + ' (เปิดรหัสนี้ให้แล้ว) → นับชิ้นนี้บนชั้นจริง',
             'กรอกจำนวนที่นับได้ → ระบบปรับยอดให้เอง (ช่างหยิบไปใช้แล้วแต่ระบบยังไม่หัก ยอดในระบบมักเกินของจริง)',
             done];
+        else if (skipCutWait(s)) steps = [
+            'งานนี้ส่งไปที่ ' + lnk('material_prep.html', '📋 จัดเตรียมวัสดุ') + ' แล้ว (การ์ดสีด้านบน) — <b>แผนกจัดของเป็นคนตัด</b>',
+            'ตัดเสร็จ / หยิบจากชั้นครบ → ระบบหักยอด' + (skipIsGlass(s) && s.cut_from === 'raw' ? 'แผ่นใหญ่ (ที่หน้า 📐)' : '') + ' และปิดรายการนี้ให้เอง <b>ไม่ต้องกด ✔</b>',
+            'ค้างนาน → ตามแผนกจัดของ'];
         else if (s.reason === 'cut_fresh') {
             const g = skipIsGlass(s);
             const from = s.cut_from === 'raw' ? (g
@@ -528,14 +534,16 @@
             + '<div class="cd">' + esc(panel ? (s.item_name || '') : s.item_code) + '</div>'
             + '<div class="fl"><span class="pill ' + t[1] + '">' + esc(t[0]) + '</span>'
             + (skipFromLabel(s) ? '<span class="pill amb">ตัดจาก: ' + esc(skipFromLabel(s)) + '</span>' : '')
+            + (skipCutWait(s) ? '<span class="pill blu">📨 รอแผนกจัดของตัด' + ((Number(s.cut_fresh_qty) || 0) + (Number(s.cut_shelf_qty) || 0) ? ' (ทำแล้ว ' + num((Number(s.cut_fresh_qty) || 0) + (Number(s.cut_shelf_qty) || 0)) + '/' + num(s.need) + ')' : '') + '</span>'
+               : s.cut_state === 'cancel' ? '<span class="pill org" title="' + esc(s.cut_done_by || '') + '">แผนกจัดของ: ไม่ต้องตัดแล้ว</span>' : '')
             + (panel ? '' : '<span class="pill gry">ตอนเริ่มผลิต ระบบมี ' + num(s.have) + '</span>'
                 + '<span class="pill">ตอนนี้มี ' + (s.stock_now == null ? '-' : num(s.stock_now)) + '</span>')
-            + (skipHasCheck(s) && skipNeedsFix(s)
+            + (skipHasCheck(s) && skipNeedsFix(s) && !skipCutWait(s)
                 ? (s.fix_seen_at ? '<span class="pill grn" title="มีคนนับในหน้าตรวจนับ หรือปรับยอดด้วยมือ หลังกดเริ่มผลิต">✅ นับ/ปรับยอดแล้ว ' + fmt(s.fix_seen_at) + '</span>'
                    : !done ? '<span class="pill red">⚠️ ยังไม่มีการนับ/ปรับยอด</span>' : '')
                 : '')
             + '</div>'
-            + '<div class="rs meta">👉 ' + esc(t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
+            + '<div class="rs meta">👉 ' + esc(skipCutWait(s) ? 'แผนกจัดของกำลังตัดให้ (การ์ดสีหน้าจัดเตรียมวัสดุ) — ครบแล้วระบบปิดรายการนี้เอง' : t[2]) + (s.note ? ' · 📝 ' + esc(s.note) : '') + '</div>'
             + (auto ? '<div class="rs">🤖 ระบบปิดให้เอง — ' + esc(s.resolved_note || 'ตัดสด ไม่ตัดสต็อก') + '</div>'
                : done ? '<div class="rs">✔ ลงยอดแล้ว โดย <b>' + esc(s.resolved_by || '-') + '</b> ' + fmt(s.resolved_at)
                 + (s.resolved_note ? ' · ' + esc(s.resolved_note) : '')
@@ -543,7 +551,7 @@
                : skipGuide(s))
             + '</div><div class="act">'
             + (auto ? '' : done ? '<button type="button" class="btn sm" data-act="sundo" data-ids="' + esc(s.id) + '">↩ ยกเลิกติ๊ก</button>'
-                    : '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + esc(s.id) + '">✔ ลงยอดแล้ว</button>')
+                    : skipCutWait(s) ? '' : '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + esc(s.id) + '">✔ ลงยอดแล้ว</button>')
             + '</div></div>';
     }
     function renderSkips() {
@@ -561,7 +569,7 @@
         rows.forEach(s => { const g = groups.get(s.batch_id) || []; g.push(s); groups.set(s.batch_id, g); });
         box.innerHTML = [...groups.values()].map(g => {
             const h = g[0];
-            const openIds = g.filter(s => !s.resolved_at).map(s => s.id);
+            const openIds = g.filter(s => !s.resolved_at && !skipCutWait(s)).map(s => s.id);
             const st = h.order_status ? '<span class="pill gry">' + esc(h.order_status) + '</span>' : '<span class="pill gry">ใบถูกลบ</span>';
             const noCut = h.order_status && h.order_status !== 'รอดำเนินการ' && h.order_deducted === false
                 ? ' <span class="pill red">ใบนี้ไม่ได้ตัดวัสดุเลย</span>' : '';
