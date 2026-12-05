@@ -1,5 +1,7 @@
 /* ตัวคิดตัดกระจกส่วนเกินเป็นขนาดที่ใช้บ่อย (เจ้าของสั่ง 13/11/2569)
  * - "เกิน"   = ยอดที่มี − ที่จองในใบสั่งตัด − ที่เก็บไว้ (พอใช้ keepDays วัน แต่ไม่ต่ำกว่า minKeep แผ่น)
+ *   ขนาดที่ยังขายอยู่เก็บได้ถึง fillDays วัน (05/12/2569 เจ้าของเลือก: ไม่มีที่เก็บเศษกระจก → หน้า 📐 เติมที่ว่างในแผ่นใหญ่ได้ถึงนี้
+ *   หน้านี้จึงต้องไม่นับส่วนนั้นว่า "เกิน" ไม่งั้นจะแนะนำให้ตัดของที่เพิ่งเติมทิ้งเป็นเศษอีก)
  * - "ต้องการ" = ให้มีพอใช้ targetDays วัน (ขนาดที่ใช้บ่อยและใกล้หมด)
  * - ความต้องการต่อวันมาจาก rpc_glass_demand = ออเดอร์ย้อนหลัง × สูตรวัสดุ
  * - รุ่นที่เพิ่งเริ่มขาย (ขายครั้งแรกไม่ถึง newDays วัน) ยังไม่เอาไปตัด และยังไม่ตัดให้
@@ -10,7 +12,7 @@
 (function (root) {
     'use strict';
 
-    var DEFAULTS = { histDays: 90, keepDays: 90, minKeep: 10, targetDays: 60, newDays: 30, minUtil: 70, kerfMm: 0 };
+    var DEFAULTS = { histDays: 90, keepDays: 90, minKeep: 10, targetDays: 60, newDays: 30, minUtil: 70, kerfMm: 0, fillDays: 120 };
     var EPS = 1e-6;
     var COLOR_GLS = { C: 'ใส', G: 'เขียว', B: 'ชาดำ', F: 'ฝ้า' };
 
@@ -62,16 +64,19 @@
             var res = reserved[it.product_code] || 0;
             var inc = incoming[it.product_code] || 0;
             var active = !isNew && daily > 0;
+            // เก็บได้ถึง: ขนาดที่ยังขายอยู่ = fillDays วัน (ไม่ต่ำกว่า keep) · ที่เหลือ = keep เท่าเดิม
+            var hold = active ? Math.max(keep, Math.ceil(daily * (Number(s.fillDays) || 0) - EPS)) : keep;
             out.push({
                 code: it.product_code, name: it.product_name || it.product_code, loc: it.storage_location || '',
                 color: p.color, group: p.group, kind: p.kind, a: p.a, b: p.b, area: p.a * p.b,
                 qty: qty, demand: Number(d.demand) || 0, windowDays: win, daily: daily,
                 daysLeft: daily > 0 ? qty / daily : Infinity,
-                inBom: !!d.in_bom, isNew: isNew, keep: keep, target: target,
+                inBom: !!d.in_bom, isNew: isNew, keep: hold, keepBase: keep, target: target,
                 reserved: res, incoming: inc,
-                excess: isNew ? 0 : Math.max(0, qty - res - keep),
+                excess: isNew ? 0 : Math.max(0, qty - res - hold),
                 need: active ? Math.max(0, target - qty - inc) : 0,
-                room: active ? Math.max(0, keep - qty - inc) : 0
+                room: active ? Math.max(0, keep - qty - inc) : 0,               // เติมปกติ (ถึง keepDays)
+                roomMax: active ? Math.max(0, hold - qty - inc) : 0             // เติมได้สูงสุด (ถึง fillDays) — หน้า 📐 ใช้เติมที่ว่างที่เหลือ
             });
         });
         return out;
