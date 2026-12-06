@@ -18,6 +18,14 @@
     const num = n => (Number(n) || 0).toLocaleString('th-TH');
     const db = () => window.auth?.supabase || null;
     const canDo = () => Boolean(window.auth?.hasPermission?.('action_dispatch_material'));
+    // เห็นเฉพาะงานของรุ่นที่ตัวเองดูแล (สิทธิ์ SKU เดียวกับรายการจ่ายวัสดุ) — บัญชีโมดูลาร่าไม่เห็นงาน CGA
+    const mineSku = sku => !String(sku || '').trim() || typeof window.canViewOrderSku !== 'function' || window.canViewOrderSku(sku);
+    // ใบ 📐 กระจกแผ่นใหญ่ตัดที่ CGA (จุดที่ 1) — คนที่ดูแลแต่จุดที่ 2 ไม่ต้องเห็น
+    const seesSite1 = () => {
+        if (typeof window.configuredProductionSkus !== 'function' || typeof window.skuZone !== 'function') return true;
+        const s = window.configuredProductionSkus();
+        return !s.length || s.some(x => window.skuZone(x) === '1');
+    };
     const toast = (m, t) => (typeof window.showToast === 'function' ? window.showToast(m, t) : alert(m));
     const hoursAgo = t => Math.max(0, (Date.now() - new Date(t).getTime()) / 36e5);
     const ageText = h => h < 1 ? Math.round(h * 60) + ' นาที' : (h < 24 ? Math.floor(h) + ' ชม.' : Math.floor(h / 24) + ' วัน');
@@ -343,8 +351,9 @@
         try {
             const [r1, r2] = await Promise.all([c.rpc('rpc_fresh_cut_list'), c.rpc('rpc_fresh_cut_sheets')]);
             if (r1.error) throw r1.error;
-            jobs = (r1.data || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-            sheets = !r2.error && Array.isArray(r2.data) ? r2.data : [];   // ยังไม่รัน step5 = ไม่มีการ์ดใบ 📐
+            jobs = (r1.data || []).filter(j => mineSku(j.product_code))
+                .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+            sheets = !r2.error && Array.isArray(r2.data) && seesSite1() ? r2.data : [];   // ยังไม่รัน step5 = ไม่มีการ์ดใบ 📐
             for (const j of jobs.filter(x => x.cut_from === 'bigger' && leftOf(x) > 0)) {
                 try { j._near = nearest(j, await sourceOptions(j)); } catch (e) { j._near = null; }
             }
