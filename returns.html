@@ -118,6 +118,10 @@
                 background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .rp-row.off input[type=number] { opacity:.35; }
         .rp-low { color:#dc2626; font-weight:700; }
+        .rp-warn { font-size:.8rem; margin:6px 0 2px; padding:6px 9px; border-radius:8px; background: rgba(217,119,6,.12); color:#b45309; }
+        .rp-grp { font-weight:700; font-size:.85rem; margin:10px 0 2px; color:#0f766e; }
+        .rp-grp:first-child { margin-top:0; }
+        .rp-grp small { display:block; font-weight:400; color: var(--muted-strong,#64748b); font-size:.76rem; }
         .hist-row { display:flex; justify-content:space-between; gap:10px; align-items:flex-start;
                 border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:10px 12px;
                 margin-bottom:7px; font-size:.86rem; }
@@ -206,7 +210,7 @@
                 <div class="choices" data-group="handling">
                     <label class="choice" id="optBackup"><input type="radio" name="handling" value="backup_stock"><div>📦 เข้าสต็อกสำรอง<small>ของสภาพดี · บวกยอดสินค้าสำเร็จรูป รุ่นเดียวกันหยิบไปส่งได้</small></div></label>
                     <label class="choice"><input type="radio" name="handling" value="repair"><div>🔧 ซ่อม<small>ของเสียหาย · เลือกวัสดุที่เสียจากสูตร (BOM) เบิกเฉพาะตัวนั้น · ซ่อมเสร็จเข้าสต็อกสำรอง</small></div></label>
-                    <label class="choice" id="optPanels"><input type="radio" name="handling" value="keep_panels"><div>🪟 เก็บบานที่ดี<small>กรอบเสีย บานยังดี · เก็บบานเข้าสต๊อกบาน ไว้ใช้กับงานใหม่ SKU เดียวกัน (SLWD/SLD 2-4 บาน)</small></div></label>
+                    <label class="choice" id="optPanels"><input type="radio" name="handling" value="keep_panels"><div>🪟 เก็บบานที่ดี<small>กรอบเสีย บานยังดี · เก็บบานเข้าสต๊อกบาน ไว้ใช้กับงานใหม่ SKU เดียวกัน (SLWD/SLD 2-4 บาน) · กระจก/ชิ้นส่วนที่ยังดีจากบานที่เสีย ติ๊กเก็บเข้าสต็อกได้ในหน้าเดียวกัน</small></div></label>
                     <label class="choice"><input type="radio" name="handling" value="salvage"><div>♻️ แยกชิ้นส่วนที่ดีเข้าสต็อก<small>เสียหายหนัก (เกิน ~60%) ซ่อมไม่คุ้ม · ติ๊กชิ้นส่วนที่ยังใช้ได้จากสูตร (BOM) เก็บเข้าสต็อกวัสดุ</small></div></label>
                     <label class="choice"><input type="radio" name="handling" value="damaged"><div>🗑️ ทิ้ง / ซ่อมไม่ได้<small>ของเสียหาย · ไม่แตะสต็อก</small></div></label>
                 </div>
@@ -220,6 +224,7 @@
                     </div>
                     <div style="font-weight:700;margin:12px 0 4px;">🔧 (ไม่บังคับ) ชิ้นส่วนบานที่ต้องเปลี่ยนก่อนเก็บ</div>
                     <div class="hint" style="margin-top:0">ติ๊กแล้ววัสดุจะตัดสต็อกและขึ้นหน้าเตรียมวัสดุ (ป้าย 🔧) · บานจะรอใน "งานซ่อมค้าง" เปลี่ยนเสร็จกด ✅ ซ่อมเสร็จ แล้วจึงเข้าสต๊อกบาน</div>
+                    <div class="rp-warn">⚠️ กล่องนี้ = <b>เบิกของใหม่</b> (สต็อกลด) · จะเก็บกระจก/ชิ้นส่วนจากบานที่เสีย ให้ติ๊กในกล่อง ♻️ ด้านล่าง</div>
                     <div id="replaceList"></div>
                 </div>
                 <div id="repairBox">
@@ -287,11 +292,32 @@
         if (/^(ALU|HW|GLS)-/.test(s)) return s.replace(/-[\d.]+(x[\d.]+)?$/, '').replace(/-[A-Z]$/, '');
         return s.replace(/^(SLWD|SLD)-/, '').replace(/-(ขาว|ดำ|เขียว|ใส|ชาดำ|ฝ้า)(?=-|$)/g, '').replace(/-[\d.]+(x[\d.]+)?$/, '');
     }
-    let panelRecipeParts = {};   // family → Set(ชื่อชิ้นส่วนที่เป็นของบาน) ใช้กรองให้เหลือแต่ชิ้นส่วนกรอบ
+    let panelRecipeParts = {};   // family → Set(ชื่อชิ้นส่วนที่เป็นของบาน) ใช้แยกชิ้นส่วนบานออกจากชิ้นส่วนกรอบ
+    let panelRecipeQty = {};     // family → ประเภทบาน → ชื่อชิ้นส่วน → จำนวนต่อ 1 บาน
     async function loadPanelRecipes() {
-        const { data } = await db.from('panel_recipes').select('family, part');
-        panelRecipeParts = {};
-        (data || []).forEach(r => { (panelRecipeParts[r.family] = panelRecipeParts[r.family] || new Set()).add(r.part); });
+        const { data } = await db.from('panel_recipes').select('family, panel_type, part, qty');
+        panelRecipeParts = {}; panelRecipeQty = {};
+        (data || []).forEach(r => {
+            (panelRecipeParts[r.family] = panelRecipeParts[r.family] || new Set()).add(r.part);
+            const t = (panelRecipeQty[r.family] = panelRecipeQty[r.family] || {});
+            (t[r.panel_type] = t[r.panel_type] || {})[r.part] = Number(r.qty) || 0;
+        });
+    }
+    // เก็บบาน: ชิ้นส่วนที่ยังอยู่ในบานที่เก็บ → เก็บเข้าสต็อกวัสดุซ้ำไม่ได้ (เจ้าของสั่ง 08/12/2569)
+    // คืน { ชื่อชิ้นส่วน: เก็บเข้าสต็อกวัสดุได้สูงสุด } = ทั้งชุดตามสูตร − ส่วนที่อยู่ในบานที่เก็บ
+    function salvageCaps() {
+        const retQty = parseInt(document.getElementById('qty').value, 10) || 1;
+        const caps = {};
+        bomRows.forEach(r => { const p = bomPartName(r.code); caps[p] = (caps[p] || 0) + r.bomQty * retQty; });
+        if (partsMode !== 'keep_panels' || !current) return caps;
+        const rec = panelRecipeQty[panelFamily(current.product_code)] || {};
+        getPanels().forEach(pn => {
+            const parts = rec[pn.type] || {};
+            Object.keys(parts).forEach(part => {
+                if (caps[part] != null) caps[part] = Math.max(0, caps[part] - parts[part] * Math.max(0, pn.qty));
+            });
+        });
+        return caps;
     }
     let bomRows = [];        // สูตรวัสดุของสินค้าที่กำลังบันทึก [{code, name, bomQty, stock, loc}]
     let bomFor = null;       // product_code ที่โหลด bomRows ไว้
@@ -491,7 +517,7 @@
         if (cond === 'good') document.querySelector('input[name=handling][value=backup_stock]').checked = true;
         document.querySelectorAll('.choice').forEach(c => c.classList.toggle('on', c.querySelector('input').checked));
         // ซ่อม / แยกชิ้นส่วน / เก็บบาน ใช้รายการจากสูตรวัสดุชุดเดียวกัน ต่างกันแค่ความหมายของการติ๊ก
-        // (เก็บบาน = ชิ้นส่วนกรอบที่ยังใช้ได้ ไม่บังคับ · ซ่อนชิ้นส่วนที่เป็นของบานออก)
+        // (เก็บบาน = ชิ้นที่ยังใช้ได้ ไม่บังคับ · กรอบ + ชิ้นส่วนจากบานที่ไม่ได้เก็บ เช่น กระจกของบานที่เสีย)
         const mode = document.querySelector('input[name=handling]:checked')?.value;
         const usesParts = mode === 'repair' || mode === 'salvage' || mode === 'keep_panels';
         document.getElementById('repairBox').style.display = usesParts ? 'block' : 'none';
@@ -500,7 +526,7 @@
         document.getElementById('partsTitle').textContent = mode === 'salvage'
             ? '♻️ ติ๊กชิ้นส่วนที่ยังใช้ได้ แล้วใส่จำนวนที่เก็บเข้าสต็อก'
             : mode === 'keep_panels'
-                ? '♻️ (ไม่บังคับ) ชิ้นส่วนกรอบที่ยังใช้ได้ เก็บเข้าสต็อกวัสดุ'
+                ? '♻️ (ไม่บังคับ) ชิ้นที่ยังใช้ได้ เก็บเข้าสต็อกวัสดุ — กระจก/ชิ้นส่วนจากบานที่เสีย + ชิ้นส่วนกรอบ'
                 : '🔧 ติ๊กวัสดุที่เสีย แล้วใส่จำนวนที่ต้องเบิก';
         document.getElementById('partsHint').textContent = mode === 'repair'
             ? 'รายการมาจากสูตรวัสดุ (BOM) ของสินค้านี้ · กดบันทึกแล้ววัสดุจะขึ้นในหน้าเตรียมวัสดุ (ป้าย 🔧 ซ่อมของตีกลับ) ให้คลังจ่าย'
@@ -577,22 +603,42 @@
 
     function renderBom() {
         const retQty = parseInt(document.getElementById('qty').value, 10) || 1;
-        // จำที่ติ๊กไว้ (เปลี่ยนจำนวนตีกลับแล้ววาดใหม่ ไม่ให้หาย)
+        // จำที่ติ๊ก + จำนวนที่แก้ไว้ (เปลี่ยนจำนวนตีกลับ / จำนวนบานที่เก็บ แล้ววาดใหม่ ไม่ให้หาย)
         const keep = new Set([...document.querySelectorAll('#repairList input[data-rp]:checked')].map(cb => cb.dataset.rp));
-        const hideParts = partsMode === 'keep_panels' && current ? (panelRecipeParts[panelFamily(current.product_code)] || new Set()) : null;
-        if (partsMode === 'keep_panels') renderReplace(hideParts || new Set());
-        document.getElementById('repairList').innerHTML = bomRows.map((r, i) => {
-            if (hideParts && hideParts.has(bomPartName(r.code))) return '';
-            const max = r.bomQty * retQty;
-            return '<label class="rp-row' + (keep.has(String(i)) ? '' : ' off') + '" data-i="' + i + '">'
-                + '<input type="checkbox" data-rp="' + i + '"' + (keep.has(String(i)) ? ' checked' : '') + (r.stock === null ? ' disabled' : '') + '>'
+        const prev = {};
+        document.querySelectorAll('#repairList input[data-rq]').forEach(el => { prev[el.dataset.rq] = { v: parseInt(el.value, 10), max: Number(el.max) }; });
+        const keepPanels = partsMode === 'keep_panels' && !!current;
+        const panelParts = keepPanels ? (panelRecipeParts[panelFamily(current.product_code)] || new Set()) : null;
+        if (partsMode === 'keep_panels') renderReplace(panelParts || new Set());
+        const caps = keepPanels ? salvageCaps() : null;
+        const row = (r, i) => {
+            const part = bomPartName(r.code);
+            const isPanel = !!panelParts && panelParts.has(part);
+            const max = caps ? Math.min(r.bomQty * retQty, caps[part] || 0) : r.bomQty * retQty;
+            if (max < 1) return '';   // เก็บบาน: ชิ้นนี้อยู่ในบานที่เก็บไว้ครบแล้ว
+            const on = keep.has(String(i));
+            const p = prev[i];
+            const val = on && p && p.v >= 1 && p.v < p.max ? Math.min(p.v, max) : max;   // ที่พิมพ์ลดไว้เอง เก็บไว้ · ที่เหลือตามค่าสูงสุดใหม่
+            return '<label class="rp-row' + (on ? '' : ' off') + '" data-i="' + i + '">'
+                + '<input type="checkbox" data-rp="' + i + '"' + (on ? ' checked' : '') + (r.stock === null ? ' disabled' : '') + '>'
                 + '<span class="rp-name">' + esc(r.name)
                 + '<small>' + (r.loc ? '<span class="rp-loc">📍 ' + esc(r.loc) + '</span> ' : '')
-                + 'ในสูตร ' + r.bomQty + ' · ' + (r.stock === null ? '<span class="rp-low">ไม่พบในสต็อก</span>' : 'มีในสต็อก ' + r.stock.toLocaleString('th-TH'))
+                + (isPanel ? 'จากบานที่ไม่ได้เก็บ ได้สูงสุด ' + max : 'ในสูตร ' + r.bomQty) + ' · '
+                + (r.stock === null ? '<span class="rp-low">ไม่พบในสต็อก</span>' : 'มีในสต็อก ' + r.stock.toLocaleString('th-TH'))
                 + '</small></span>'
-                + '<input type="number" min="1" max="' + max + '" value="' + max + '" data-rq="' + i + '" inputmode="numeric" aria-label="จำนวนเบิก ' + esc(r.name) + '">'
+                + '<input type="number" min="1" max="' + max + '" value="' + val + '" data-rq="' + i + '" inputmode="numeric" aria-label="จำนวน ' + esc(r.name) + '">'
                 + '</label>';
-        }).join('');
+        };
+        const list = document.getElementById('repairList');
+        if (!keepPanels) { list.innerHTML = bomRows.map(row).join(''); return; }
+        // เก็บบาน: แยก 2 กลุ่ม — ชิ้นส่วนจากบานที่ไม่ได้เก็บ (เช่น กระจกของบานที่เสีย) / ชิ้นส่วนกรอบ
+        const panelHtml = bomRows.map((r, i) => panelParts.has(bomPartName(r.code)) ? row(r, i) : '').join('');
+        const frameHtml = bomRows.map((r, i) => panelParts.has(bomPartName(r.code)) ? '' : row(r, i)).join('');
+        list.innerHTML = '<div class="rp-grp">🪟 ชิ้นส่วนจากบานที่ไม่ได้เก็บ (บานที่เสีย)'
+            + '<small>เช่น กระจกที่ยังดี · ขึ้นตามบานที่ใส่ 0 ในรูปบานด้านบน · ชิ้นที่อยู่ในบานที่เก็บแล้วไม่ขึ้น</small></div>'
+            + (panelHtml || '<div class="empty">เก็บครบทุกบานแล้ว ไม่มีชิ้นส่วนบานเหลือ</div>')
+            + '<div class="rp-grp">🧱 ชิ้นส่วนกรอบ</div>'
+            + (frameHtml || '<div class="empty">ไม่มีชิ้นส่วนกรอบในสูตร</div>');
     }
 
     // เก็บบาน: ชิ้นส่วนของบาน (ตามสูตรต่อบาน) ที่ต้องเปลี่ยนก่อนเก็บ → ตัดสต็อก
@@ -600,16 +646,19 @@
         const box = document.getElementById('replaceList');
         const retQty = parseInt(document.getElementById('qty').value, 10) || 1;
         const keep = new Set([...box.querySelectorAll('input[data-rpl]:checked')].map(cb => cb.dataset.rpl));
+        const typed = {};
+        box.querySelectorAll('input[data-rplq]').forEach(el => { typed[el.dataset.rplq] = parseInt(el.value, 10); });
         const rows = bomRows.map((r, i) => ({ r, i })).filter(({ r }) => panelParts.has(bomPartName(r.code)));
         box.innerHTML = rows.length ? rows.map(({ r, i }) => {
             const on = keep.has(String(i));
+            const val = on && typed[i] >= 1 ? Math.min(typed[i], r.bomQty * retQty) : 1;
             return '<label class="rp-row' + (on ? '' : ' off') + '">'
                 + '<input type="checkbox" data-rpl="' + i + '"' + (on ? ' checked' : '') + (r.stock === null ? ' disabled' : '') + '>'
                 + '<span class="rp-name">' + esc(r.name)
                 + '<small>' + (r.loc ? '<span class="rp-loc">📍 ' + esc(r.loc) + '</span> ' : '')
                 + (r.stock === null ? '<span class="rp-low">ไม่พบในสต็อก</span>' : 'มีในสต็อก ' + r.stock.toLocaleString('th-TH'))
                 + '</small></span>'
-                + '<input type="number" min="1" max="' + (r.bomQty * retQty) + '" value="1" data-rplq="' + i + '" inputmode="numeric" aria-label="จำนวนเปลี่ยน ' + esc(r.name) + '">'
+                + '<input type="number" min="1" max="' + (r.bomQty * retQty) + '" value="' + val + '" data-rplq="' + i + '" inputmode="numeric" aria-label="จำนวนเปลี่ยน ' + esc(r.name) + '">'
                 + '</label>';
         }).join('') : '<div class="empty">ไม่พบชิ้นส่วนบานในสูตร</div>';
     }
@@ -700,6 +749,11 @@
             if (!panels.some(p => p.qty > 0)) { toast('ใส่จำนวนบานที่ยังดีอย่างน้อย 1 บาน (ถ้าไม่มีเลย ให้เลือก "แยกชิ้นส่วน" หรือ "ทิ้ง")'); return; }
             const badQty = repairItems.find(it => !Number.isInteger(it.qty) || it.qty < 1 || it.qty > it.max);
             if (badQty) { toast('จำนวน "' + badQty.name + '" ต้องอยู่ระหว่าง 1 ถึง ' + badQty.max); return; }
+            // ชิ้นส่วนชื่อเดียวกันหลายรหัส: รวมกันต้องไม่เกินที่เหลือนอกบานที่เก็บ
+            const caps = salvageCaps(), used = {};
+            repairItems.forEach(it => { const p = bomPartName(it.code); used[p] = (used[p] || 0) + it.qty; });
+            const over = Object.keys(used).find(p => caps[p] != null && used[p] > caps[p]);
+            if (over) { toast('"' + over + '" เก็บเข้าสต็อกได้ไม่เกิน ' + caps[over] + ' (ที่เหลืออยู่ในบานที่เก็บ)', 5000); return; }
         }
         if (handling === 'salvage') {
             if (!bomRows.length) { toast('สินค้านี้ยังไม่มีสูตรวัสดุ แยกชิ้นส่วนไม่ได้'); return; }
@@ -768,6 +822,7 @@
                 : (handling === 'salvage' ? ' · เก็บชิ้นส่วนเข้าสต็อกแล้ว ' + repairItems.length + ' รายการ'
                 : (handling === 'keep_panels'
                     ? (data && data.panels_waiting ? ' · บาน ' + data.panels + ' บาน รอเปลี่ยนชิ้นส่วนในงานซ่อมค้าง' : ' · เก็บบานเข้าสต๊อกแล้ว ' + (data && data.panels) + ' บาน')
+                      + (repairItems.length ? ' · เก็บชิ้นส่วนเข้าสต็อกวัสดุ ' + repairItems.length + ' รายการ' : '')
                     : '')))), 4500);
             loadPanelStock();
             resetForm(true);
@@ -981,8 +1036,12 @@
         });
         document.getElementById('photos').addEventListener('change', e => addPhotos([...e.target.files]));
         document.getElementById('qty').addEventListener('input', () => {
+            if (document.getElementById('panelInputs').childElementCount) renderPanelInputs();   // ก่อน renderBom (ใช้จำนวนบานที่เก็บ)
             if (bomRows.length) renderBom();
-            if (document.getElementById('panelInputs').childElementCount) renderPanelInputs();
+        });
+        // เก็บบาน: เปลี่ยนจำนวนบานที่เก็บ → ชิ้นส่วนจากบานที่ไม่ได้เก็บ (เช่น กระจก) ขึ้น/ลดตาม
+        document.getElementById('panelInputs').addEventListener('input', e => {
+            if (e.target.matches('input[data-pt]') && partsMode === 'keep_panels' && bomRows.length) renderBom();
         });
         document.getElementById('replaceList').addEventListener('change', e => {
             const cb = e.target.closest('input[data-rpl]');
@@ -1016,6 +1075,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-returns.js?v=20261208-1"></script>
+<script src="help-returns.js?v=20261208-2"></script>
 </body>
 </html>
