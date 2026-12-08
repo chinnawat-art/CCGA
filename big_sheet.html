@@ -149,7 +149,7 @@
     <div class="shell">
         <a href="stock_management.html" class="back">← กลับหน้าจัดการสต็อก</a>
         <h1>📐 ตัดแผ่นใหญ่ 96×72</h1>
-        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (2438×1829 มม.) แล้วเติมที่ว่างด้วยขนาดในสต็อกที่ใกล้หมด (สีเดียวกัน)<br>
+        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) แล้วเติมที่ว่างด้วยขนาดในสต็อกที่ใกล้หมด (สีเดียวกัน)<br>
             ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ขนาดสต็อกเพิ่ม · ชิ้นลูกค้าจดว่าตัดแล้ว · ที่เหลือคือเศษทิ้ง</p>
 
         <div id="user-display-area"></div>
@@ -842,7 +842,7 @@
         const big = byCode[j.source], shr = shrunkOfJob(j);
         const outNote = code => { const p = G.parse(code); return p ? cutNote(shr[code], p.a, p.b, true) : ''; };
         document.getElementById('printArea').innerHTML = '<h1>📐 ใบตัดกระจกแผ่นใหญ่ ' + esc(j.job_no) + ' — กระจก' + esc(j.color) + '</h1>'
-            + '<div class="pm">เบิกแผ่นใหญ่ 96×72 นิ้ว (2438×1829 มม.) <b>' + j.sheets + ' แผ่น</b>' + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
+            + '<div class="pm">เบิกแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) <b>' + j.sheets + ' แผ่น</b>' + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
             + ' · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-') + (j.note ? ' · ' + esc(j.note) : '')
             + ' · หน่วย มม. · ตัดตรงทะลุแผ่นทีละเส้น · ตัวอักษร = ชิ้นลูกค้า</div>'
             + (j.layouts || []).map((l, i) => '<div class="pl"><div class="plh">แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น</div>'
