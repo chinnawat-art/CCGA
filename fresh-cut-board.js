@@ -180,8 +180,11 @@
     // 🟦 ใบ 📐 ที่ออฟฟิศจัดผังแล้ว
     function sheetCard(s) {
         const top = topRow('🟦 กระจก · ตัดจากแผ่นใหญ่ · ใบ ' + esc(s.job_no), s.created_at);
-        const g = glassOf(s.source), size = g ? mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.' : esc(s.source);
+        const g = glassOf(s.source);
         const sheet = s.sheet && s.sheet.a ? s.sheet : (g ? { a: g.a, b: g.b } : null);
+        // ขนาดที่ตัดได้จริง = ปัดลงเป็น มม. (72 นิ้ว = 1828 ไม่ใช่ 1829 · เจ้าของยืนยัน 08/12) · รหัส BIG เขียน 243.8x182.9 (ปัด ซม.) จึงใช้ขนาดแผ่นในใบก่อน
+        const mmDown = cm => Math.floor(Number(cm) * 10 + 1e-6);
+        const size = sheet ? mmDown(sheet.a) + '×' + mmDown(sheet.b) + ' มม.' : esc(s.source);
         const lays = Array.isArray(s.layouts) ? s.layouts : [];
         // ชิ้นที่ออฟฟิศให้ระบบลดให้พอดีแผ่น (rect มีขนาดเดิม ow/oh) → ตัดตามขนาดในรูป + "(ลด 2 มม.)"
         const shrinkTxt = r => (B() && B().shrinkText ? B().shrinkText(r) : '');
