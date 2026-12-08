@@ -212,7 +212,8 @@ async function loadData() {
             .select(selectColumns)
             .in('tracking_status', viewableStatuses)
             // งานรอ QC / ตรวจเสร็จรอจัดส่ง ต้องเห็นครบแม้มีเลขพัสดุแล้ว (ไม่งั้นกด 🚚 ส่งแล้วไม่ได้)
-            .or(`tracking_number.is.null,tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
+            // กำลังผลิต ก็ต้องเห็นแม้มีเลขพัสดุแล้ว: ย้อนจากผลิตสำเร็จ / QC ตีกลับ หลังได้เลขพัสดุ (08/12 ใบ 130/8 หายจากหน้า)
+            .or(`tracking_number.is.null,tracking_status.eq.${STATUS_PRODUCING},tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
             .order('order_date', { ascending: true })
             .order('id', { ascending: true }));
 
@@ -222,7 +223,7 @@ async function loadData() {
                 .from(TABLE)
                 .select(selectColumns.replace(',prebuilt_used', ''))
                 .in('tracking_status', viewableStatuses)
-                .or(`tracking_number.is.null,tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
+                .or(`tracking_number.is.null,tracking_status.eq.${STATUS_PRODUCING},tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
                 .order('order_date', { ascending: true })
                 .order('id', { ascending: true }));
         }
@@ -234,7 +235,7 @@ async function loadData() {
                     .from(TABLE)
                     .select(fallbackColumns)
                     .in('tracking_status', viewableStatuses)
-                    .or(`tracking_number.is.null,tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
+                    .or(`tracking_number.is.null,tracking_status.eq.${STATUS_PRODUCING},tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
                     .order('order_date', { ascending: true })
                     .order('id', { ascending: true }));
             }
