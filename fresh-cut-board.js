@@ -242,8 +242,9 @@
             + '<div class="fcb-meta">ยังไม่หักยอดเส้นเต็ม (เส้นเต็มยังนับที่โรงงาน)</div>';
         if (canDo()) {
             h += '<div class="fcb-act"><button type="button" class="fcb-btn ok big" data-fc="grpdone" data-grp="' + g.key + '">✅ ตัดเสร็จ</button>' + printBtn + '</div>'
-                + '<details class="fcb-more"><summary>ตัดไม่ครบ / ใช้ท่อนในชั้นแทน</summary>'
-                + g.list.map(j => '<button type="button" class="fcb-btn ghost sm" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใบงาน ' + esc(j.production_number || j.id) + '</button>').join(' ') + '</details>';
+                + '<details class="fcb-more"><summary>ตัดไม่ครบ / ใช้ท่อนในชั้นแทน / ไม่ต้องตัดแล้ว</summary>'
+                + g.list.map(j => '<button type="button" class="fcb-btn ghost sm" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใบงาน ' + esc(j.production_number || j.id) + '</button>'
+                    + '<button type="button" class="fcb-btn ghost sm" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใบงาน ' + esc(j.production_number || j.id) + ' ไม่ต้องตัด / ใช้ท่อนในชั้น</button>').join(' ') + '</details>';
         } else h += roLine;
         return { t: g.created_at, html: h + '</div>' };
     }
@@ -273,8 +274,9 @@
         if (canDo()) {
             h += '<div class="fcb-act"><button type="button" class="fcb-btn ok big" data-fc="bigdone" data-id="' + esc(j.id) + '">✅ ตัดเสร็จ</button>'
                 + '<button type="button" class="fcb-btn ghost" data-fc="skipsrc" data-id="' + esc(j.id) + '">' + unit + 'นี้ใช้ไม่ได้ → เลือก' + unit + 'อื่น</button>' + printBtn + '</div>'
-                + '<details class="fcb-more"><summary>ตัดไม่ครบ / ใช้ชิ้นในชั้นแทน / เลือกเอง</summary>'
-                + '<button type="button" class="fcb-btn ghost sm" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใส่จำนวนเอง</button></details>';
+                + '<details class="fcb-more"><summary>ตัดไม่ครบ / ใช้ชิ้นในชั้นแทน / ไม่ต้องตัดแล้ว / เลือกเอง</summary>'
+                + '<button type="button" class="fcb-btn ghost sm" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใส่จำนวนเอง</button> '
+                + '<button type="button" class="fcb-btn ghost sm" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว</button>' + '</details>';
         } else h += roLine;
         return { t: j.created_at, html: h + '</div>' };
     }
@@ -305,6 +307,8 @@
             if (rawGlass) acts.push('<button type="button" class="fcb-btn ghost" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว</button>');
             else {
                 acts.push('<button type="button" class="fcb-btn ok" data-fc="done" data-id="' + esc(j.id) + '">✅ ตัดเสร็จ</button>');
+                // 08/12 ห้องตรวจ: การ์ดอลู/ชิ้นใหญ่กว่าที่ไม่มีให้เลือก ปิดเองไม่ได้ → ปุ่มเดียวกับการ์ดกระจก
+                acts.push('<button type="button" class="fcb-btn ghost" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว</button>');
                 if (pk && pk.none && pk.skipped) acts.push('<button type="button" class="fcb-btn ghost" data-fc="resetsrc" data-id="' + esc(j.id) + '">↩ ให้ระบบเลือกใหม่ตั้งแต่อันแรก</button>');
             }
         }
@@ -446,6 +450,12 @@
     }
 
     // ── ✅ ตัดเสร็จ / 🧺 ใช้ชิ้นในชั้น (แบบใส่จำนวนเอง — ตัดไม่ครบ/เลือกเอง) ──
+    // 🧺 ตั้งต้นเท่าที่ยังต้องทำ แต่ไม่เกินยอดในระบบ (ยอด 0 → 0 = ไม่ต้องตัดแล้ว ใส่เหตุผล)
+    function shelfStart(j) {
+        const left = leftOf(j), have = Number(j.stock_now);
+        return j.stock_now == null || !Number.isFinite(have) ? left : Math.max(0, Math.min(left, have));
+    }
+
     async function openDone(j, shelfOnly) {
         closeModal();
         const bigger = j.cut_from === 'bigger' && !shelfOnly;
@@ -455,8 +465,9 @@
         wrap.innerHTML = '<div class="fcb-box" role="dialog" aria-modal="true">'
             + '<h3>' + (shelfOnly ? '🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว' : '✏️ ใส่จำนวนเอง') + '</h3>'
             + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + '</div>'
+            + (shelfOnly ? '<div class="fcb-info">ไม่ต้องตัดแล้ว (เช่น ชิ้นอยู่ที่ฝ่ายผลิตแล้ว) = ใส่ 0 แล้วเขียนเหตุผลในหมายเหตุ</div>' : '')
             + (shelfOnly ? '' : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
-            + '<label>หยิบชิ้นสำเร็จจากชั้น (ชิ้น) <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? leftOf(j) : 0) + '" inputmode="numeric"></label>'
+            + '<label>หยิบชิ้นสำเร็จจากชั้น (ชิ้น) <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? shelfStart(j) : 0) + '" inputmode="numeric"></label>'
             + (bigger ? '<label>' + (j.is_glass ? 'แผ่น' : 'ชิ้น') + 'ที่หยิบมาตัด <small>— ระบบหักชิ้นนี้ · ใกล้สุดอยู่บนสุด</small><span id="fcbSrcBox"><input type="text" id="fcbSrc" disabled placeholder="กำลังโหลดรายการ..."></span></label>'
                 + '<label>ใช้ชิ้นนั้นกี่ชิ้น<input type="number" id="fcbSrcQty" min="1" value="1" inputmode="numeric"></label>' : '')
             + '<label>ชื่อคนตัด/คนจ่าย <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
