@@ -2877,6 +2877,24 @@ async function updateStatus(id, newStatus, btnEl) {
                 }
                 return;
             }
+
+            // ยังไม่จ่ายวัสดุ = ย้อนได้ แต่ต้องถามก่อน (เดิมกดพลาดครั้งเดียวใบเด้งกลับรอผลิตทันที · ห้องทดสอบเจอ 08/12)
+            if (order?.tracking_status === STATUS_PRODUCING) {
+                const okRevert = confirm(
+                    `↩️ ยืนยันย้อนใบ #${order?.order_number || id} (เลขที่ผลิต ${order?.production_number || '-'})\n` +
+                    `จาก "กำลังผลิต" กลับเป็น "รอผลิต"?\n\n` +
+                    (order?.stock_deducted === true ? '• วัสดุที่ตัดไว้ตอนเริ่มผลิต จะคืนเข้าสต็อก\n' : '') +
+                    '• การ์ดตัดสดของใบนี้ที่ยังไม่ได้ตัด จะถูกยกเลิก\n' +
+                    '• ถ้าจะผลิตต่อ ต้องกด 🔨 เริ่มผลิต ใหม่\n\n' +
+                    'กด "ตกลง" = ย้อนกลับ · กด "ยกเลิก" = ไม่ทำอะไร'
+                );
+                if (!okRevert) {
+                    if (card) card.style.opacity = '1';
+                    if (btnEl) btnEl.disabled = false;
+                    pendingStatusUpdates.delete(id);
+                    return;
+                }
+            }
         }
 
         const updatePayload = { tracking_status: newStatus };
