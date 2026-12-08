@@ -183,7 +183,15 @@
         const g = glassOf(s.source), size = g ? mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.' : esc(s.source);
         const sheet = s.sheet && s.sheet.a ? s.sheet : (g ? { a: g.a, b: g.b } : null);
         const lays = Array.isArray(s.layouts) ? s.layouts : [];
-        const label = r => (r.kind === 'c' ? (r.key ? r.key + '\n' : '') : '') + mmTxt(r.w) + '×' + mmTxt(r.h);
+        // ชิ้นที่ออฟฟิศให้ระบบลดให้พอดีแผ่น (rect มีขนาดเดิม ow/oh) → ตัดตามขนาดในรูป + "(ลด 2 มม.)"
+        const shrinkTxt = r => (B() && B().shrinkText ? B().shrinkText(r) : '');
+        const label = r => (r.kind === 'c' ? (r.key ? r.key + '\n' : '') : '') + mmTxt(r.w) + '×' + mmTxt(r.h) + (shrinkTxt(r) ? '\n' + shrinkTxt(r) : '');
+        const shr = {};
+        lays.forEach(l => (l.rects || []).forEach(r => { if (r.ow > 0 && !shr[r.key]) shr[r.key] = r; }));
+        const cutTxt = p => {
+            const c = shr[p.letter] && B() && B().cutSize ? B().cutSize(shr[p.letter], p.w, p.h) : null;
+            return c ? ' <b>→ ตัด ' + mmTxt(c.w) + '×' + mmTxt(c.h) + '</b> ' + shrinkTxt(shr[p.letter]) : '';
+        };
         const ps = Array.isArray(s.pieces) ? s.pieces : [];
         const outs = (Array.isArray(s.outputs) ? s.outputs : []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
         const short = Number(s.source_qty) < Number(s.sheets);
@@ -196,7 +204,7 @@
                 + (sheet ? sheetSvg(sheet, l.rects || [], label) : '') + '</div>').join('')
             + '<div class="fcb-legend2"><span><i style="background:#ea580c"></i>ชิ้นที่ต้องส่ง (ตัวอักษร)</span><span><i style="background:#2563eb"></i>ขนาดที่สต็อกขาด</span>'
             + '<span><i style="background:#16a34a"></i>เติมเผื่อขายดี</span><span>พื้นเทา = เศษทิ้ง</span><span>หน่วย มม.</span></div>'
-            + (ps.length ? '<div class="fcb-meta">ชิ้นที่ต้องส่ง: ' + ps.map(p => '<b>' + esc(p.letter) + '</b> ' + mmTxt(p.w) + '×' + mmTxt(p.h) + ' ×' + num(p.qty)
+            + (ps.length ? '<div class="fcb-meta">ชิ้นที่ต้องส่ง: ' + ps.map(p => '<b>' + esc(p.letter) + '</b> ' + mmTxt(p.w) + '×' + mmTxt(p.h) + cutTxt(p) + ' ×' + num(p.qty)
                 + (p.production_number ? ' (ใบงาน ' + esc(p.production_number) + ')' : (p.label ? ' (' + esc(p.label) + ')' : ''))).join(' · ') + '</div>' : '')
             + (outs ? '<div class="fcb-meta">เข้าสต็อก ' + num(outs) + ' ชิ้น (ระบบเพิ่มยอดให้ตอนกดตัดครบ)</div>' : '')
             + (s.note ? '<div class="fcb-meta">📝 ' + esc(s.note) + '</div>' : '');
