@@ -17,7 +17,7 @@
     <script src="config.js"></script>
     <script src="auth.js?v=20261203-1"></script>
     <script src="glass-recut-engine.js?v=20261205-1"></script>
-    <script src="big-sheet-engine.js?v=20261205-1"></script>
+    <script src="big-sheet-engine.js?v=20261208-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -202,10 +202,12 @@
                     <label>เติมที่ว่างด้วยขนาดที่ใกล้หมด <input type="checkbox" id="sFill" style="width:22px;height:22px;"></label>
                     <label>เศษขอบที่ต้องหักทิ้ง กว้างอย่างน้อย (มม.) <input type="number" class="num" id="sStrip" min="0" max="100" step="1" inputmode="decimal"></label>
                     <label>ตัดขอบแผ่นทิ้งรอบด้าน (มม.) <input type="number" class="num" id="sTrim" min="0" max="50" step="1" inputmode="decimal"></label>
+                    <label>กระจกยาวเกินแผ่นนิดเดียว ลดให้พอดีแผ่นได้ไม่เกิน (มม.) <input type="number" class="num" id="sShrink" min="0" max="2" step="1" inputmode="numeric"></label>
                     <label>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="50" step="1"></label>
                     <label>ที่ว่างเหลือ เติมขนาดที่ขายอยู่ได้ถึง (วัน) <input type="number" class="num" id="sFillDays" min="0" max="365" step="1"></label>
                 </div>
                 <div class="meta" style="margin-top:6px;">เศษขอบ: ถ้าตัดแล้วเหลือขอบบางกว่านี้จะหักไม่ออก (เคยเจอขอบ 4 มม. ในใบ RC-0005) ระบบจะไม่จัดแบบนั้น · ตัดชิดพอดี (เหลือ 0) ได้เสมอ<br>
+                    ลดให้พอดีแผ่น: ด้านสั้นของแผ่นตัดได้ 1828 มม. กระจกที่ยาวเกินไม่เกินค่านี้ (เช่น กระจกประตูสูง 1830) ระบบตัด 1828 ให้วางตั้งเต็มแผ่นได้ · ในผังเขียน "(ลด 2 มม.)" กำกับ · ใส่ 0 = ไม่ลด · ลดได้ไม่เกิน 2 มม.<br>
                     <span id="setRule"></span></div>
             </details>
 
@@ -241,7 +243,7 @@
     const SET_KEY = 'ccga.bigSheet.settings';
     const RECUT_KEY = 'ccga.glassRecut.settings';
     const COLORS = ['ใส', 'เขียว', 'ชาดำ'];
-    const SET_DEFAULTS = { minStrip: 1, trim: 0, fill: true };
+    const SET_DEFAULTS = { minStrip: 1, trim: 0, fill: true, shrink: 0.2 };   // shrink ซม. (2 มม. · เจ้าของเคาะ 08/12)
     let db = null, canAct = false;
     let items = [], byCode = {}, demand = [], demandErr = '', recutPending = [];
     let jobs = [], pieces = [], pend = { lines: [], skipped: [] };
@@ -496,6 +498,7 @@
         $('sFill').checked = !!s.fill;
         $('sStrip').value = toMm(s.minStrip);
         $('sTrim').value = toMm(s.trim);
+        $('sShrink').value = toMm(s.shrink);
         $('sExtra').value = extraSheets;
         const rs = recutSettings(), fd = fillDaysOf(rs);
         $('sFillDays').value = rs.fillDays;
@@ -503,6 +506,7 @@
             + (fd > rs.keepDays ? 'ที่ว่างที่ยังเหลือ: เติมขนาดที่ขายอยู่ได้ถึง <b>' + fd + ' วัน</b> แทนการทิ้งเป็นเศษ (ไม่มีที่เก็บเศษกระจก) · หน้า ✂️ จะไม่นับส่วนนี้ว่า "เกิน"'
                 : 'ที่ว่างที่ยังเหลือ: ไม่เติมเกิน ' + rs.keepDays + ' วัน (ใส่วันมากกว่า ' + rs.keepDays + ' ถ้าอยากให้เติมเผื่อขนาดที่ขายอยู่)');
         $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' + (fd > rs.keepDays ? ' (ขายอยู่ถึง ' + fd + ' วัน)' : '') : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
+            + (Number(s.shrink) > 0 ? ' · ลดให้พอดีแผ่น ≤ ' + toMm(s.shrink) + ' มม.' : ' · ไม่ลดให้พอดีแผ่น')
             + (extraSheets ? ' · เปิดเพิ่ม ' + extraSheets + ' แผ่น' : '');
     }
     function renderAll() {
@@ -545,7 +549,7 @@
             if (cap1 > 0) fill.push({ key: x.code, w: x.a, h: x.b, cap: cap1, wt: x.need > 0 ? 1 : 0.35 });
             if (cap2 > 0) fill.push({ key: x.code + EXT, code: x.code, w: x.a, h: x.b, cap: cap2, wt: 0.2 });
         });
-        return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, fill: !!s.fill, extraSheets } };
+        return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, shrink: Number(s.shrink) || 0, fill: !!s.fill, extraSheets } };
     }
     function schedulePlan() {
         clearTimeout(planTimer);
@@ -563,8 +567,22 @@
         renderResult(); renderBar();
     }
     function labelOf(r) {
-        if (r.kind === 'c') return r.key + '\n' + f2(r.w) + '×' + f2(r.h);
-        return sizeOf(r.key);
+        const sk = B.shrinkText(r);   // ชิ้นที่ระบบลดให้พอดีแผ่น → เขียนขนาดที่ตัดจริง + "(ลด 2 มม.)"
+        if (r.kind === 'c') return r.key + '\n' + f2(r.w) + '×' + f2(r.h) + (sk ? '\n' + sk : '');
+        return sk ? f2(r.w) + '×' + f2(r.h) + '\n' + sk : sizeOf(r.key);
+    }
+    // ชิ้นที่ระบบลดให้พอดีแผ่น ในใบที่สร้างแล้ว (ดูจากผัง: rect ที่มีขนาดเดิม ow/oh) → key → rect
+    function shrunkOfJob(j) {
+        const m = {};
+        (j.layouts || []).forEach(l => (l.rects || []).forEach(r => { if (r.ow > 0 && !m[r.key]) m[r.key] = r; }));
+        return m;
+    }
+    // ต่อท้ายขนาดเดิม: "✂️ ตัด 1828×429.8 (ลด 2 มม.)" · r = rect/รายการ shrunk · w,h = ขนาดเดิมที่โชว์อยู่ · plain = ไม่ใส่ป้ายสี (ใบพิมพ์)
+    function cutNote(r, w, h, plain) {
+        const c = B.cutSize(r, w, h);
+        if (!c) return '';
+        const t = '✂️ ตัด ' + f2(c.w) + '×' + f2(c.h) + ' ' + B.shrinkText(r);
+        return plain ? ' — ' + t : ' <span class="pill amb">' + t + '</span>';
     }
     function legendHtml() {
         return '<div class="legend"><span><i style="background:#ea580c"></i>ชิ้นลูกค้า (ตัวอักษร)</span><span><i style="background:#2563eb"></i>ขนาดที่ต้องได้</span>'
@@ -591,6 +609,10 @@
             + '<div><b style="color:#64748b">' + pct(Math.max(0, 1 - P.util)) + '</b><span>เศษทิ้ง</span></div></div>';
         if (n > a) h += '<div class="warn" style="margin-bottom:8px;">⚠️ แผ่นใหญ่' + esc(result.color) + 'ว่าง ' + a + ' แผ่น ไม่พอ ' + n + ' แผ่น — ลงยอดแผ่นจริงในหน้า 📦 จัดการสต็อกก่อน (ค้น BIG)</div>';
         if (demandErr) h += '<div class="warn" style="margin-bottom:8px;">เติมขนาดใกล้หมดใช้ไม่ได้: บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย</div>';
+        const shr = Object.keys(P.shrunk || {}).filter(k => P.counts[k] > 0);   // เฉพาะที่อยู่ในผังจริง
+        if (shr.length) h += '<div class="meta" style="margin-bottom:8px;">✂️ ลดให้พอดีแผ่น ' + shr.length + ' ขนาด (ยาวเกินด้านสั้นของแผ่นไม่เกิน ' + toMm(P.settings.shrink) + ' มม. → ตัดเท่าแผ่น วางตั้งได้): '
+            + shr.map(k => { const x = P.shrunk[k]; return (isLetter(k) ? '<b>' + esc(k) + '</b> ' : '') + f2(x.ow) + '×' + f2(x.oh) + ' → <b>' + f2(x.w) + '×' + f2(x.h) + '</b>'; }).join(' · ')
+            + ' · ปิดได้ใน ⚙️</div>';
         h += legendHtml();
         h += P.layouts.map((l, i) => '<div class="lay"><div class="lay-head"><span>' + (P.layouts.length === n ? 'แผ่นที่ ' + (i + 1) : 'แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น')
             + '</span><span class="meta">ใช้เนื้อ ' + pct(l.util) + ' · ' + l.rects.length + ' ชิ้น</span></div>'
@@ -598,14 +620,16 @@
         if (result.meta.length) {
             h += '<h2 style="margin-top:12px;">ชิ้นลูกค้า</h2><div class="tbl"><table class="t"><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (มม.)</th><th>จำนวน</th></tr>'
                 + result.meta.map(m => '<tr><td><span class="letter">' + m.letter + '</span></td><td style="text-align:left;white-space:normal;">' + esc(m.label || '-')
-                    + (m.sale_line_id ? '' : m.skip_id ? ' <span class="pill">✂️ ฝ่ายผลิตรอ</span>' : ' <span class="pill amb">ไม่มีใบขาย</span>') + '</td><td>' + f2(m.w) + '×' + f2(m.h) + '</td><td>' + m.qty + '</td></tr>').join('')
+                    + (m.sale_line_id ? '' : m.skip_id ? ' <span class="pill">✂️ ฝ่ายผลิตรอ</span>' : ' <span class="pill amb">ไม่มีใบขาย</span>') + '</td><td>' + f2(m.w) + '×' + f2(m.h)
+                    + cutNote((P.shrunk || {})[m.letter], m.w, m.h) + '</td><td>' + m.qty + '</td></tr>').join('')
                 + '</table></div>';
         }
         if (codes.length) {
             const rows = codes.map(c => ({ c, st: statBy[c], n: P.counts[c], ext: (P.fillCounts || {})[c + EXT] || 0, need: !!result.needQty[c] }))
                 .sort((x, y) => (y.need - x.need) || ((y.st && y.st.need) || 0) - ((x.st && x.st.need) || 0));
             h += '<h2 style="margin-top:12px;">ชิ้นเข้าสต็อก</h2><div class="tbl"><table class="t"><tr><th>ขนาด</th><th>มีตอนนี้</th><th>ได้เพิ่ม</th><th>หลังตัด</th><th>พอใช้ (วัน)</th><th></th></tr>'
-                + rows.map(r => '<tr><td>' + (r.need ? '<span class="pill">ต้องได้</span> ' : '') + esc(kindOf(r.c)) + ' <b>' + esc(sizeOf(r.c)) + '</b></td>'
+                + rows.map(r => '<tr><td>' + (r.need ? '<span class="pill">ต้องได้</span> ' : '') + esc(kindOf(r.c)) + ' <b>' + esc(sizeOf(r.c)) + '</b>'
+                    + (G.parse(r.c) ? cutNote((P.shrunk || {})[r.c], G.parse(r.c).a, G.parse(r.c).b) : '') + '</td>'
                     + '<td>' + num(r.st ? r.st.qty : (byCode[r.c] || {}).quantity) + '</td><td style="color:#16a34a;font-weight:700;">+' + r.n + (r.ext ? '<div class="meta" style="font-weight:400;">เผื่อขายดี ' + r.ext + '</div>' : '') + '</td>'
                     + '<td>' + num((r.st ? r.st.qty : 0) + r.n) + '</td><td>' + (r.st ? daysText(r.st, r.n) : '-') + '</td>'
                     + '<td>' + (r.need ? '' : '<button type="button" class="btn btn-sm" data-excl="' + esc(r.c) + '" title="ไม่เอาขนาดนี้มาเติม">✕ ไม่เอา</button>') + '</td></tr>').join('')
@@ -652,9 +676,10 @@
         const rd = v => Math.round(v * 100) / 100;
         const payload = {
             color: r.color, source: big.product_code, sheets: P.sheets.length, sheet: B.SHEET,
-            settings: { minStrip: P.settings.minStrip, trim: P.settings.trim },
+            settings: { minStrip: P.settings.minStrip, trim: P.settings.trim, shrink: P.settings.shrink },
+            // ow/oh = ขนาดเดิมของชิ้นที่ระบบลดให้พอดีแผ่น (w/h = ขนาดตัดจริง) · จอแผนกจัดของ/ใบพิมพ์ใช้เขียน "(ลด 2 มม.)"
             layouts: P.layouts.map(l => ({ count: l.count, util: Math.round(l.util * 1000) / 1000,
-                rects: l.rects.map(x => ({ x: rd(x.x), y: rd(x.y), w: x.w, h: x.h, key: x.key, kind: x.kind })) })),
+                rects: l.rects.map(x => Object.assign({ x: rd(x.x), y: rd(x.y), w: x.w, h: x.h, key: x.key, kind: x.kind }, x.ow > 0 ? { ow: x.ow, oh: x.oh } : {})) })),
             outputs: Object.keys(P.counts).filter(k => !isLetter(k)).map(code => ({ code, qty: P.counts[code], kind: r.needQty[code] ? 'n' : 'f' })),
             pieces: r.meta.map(m => Object.assign({ letter: m.letter, sale_line_id: m.sale_line_id, w: rd(m.w), h: rd(m.h), qty: m.qty, label: m.label }, m.skip_id ? { skip_id: m.skip_id } : {})),
             note: note.trim() || null
@@ -682,7 +707,7 @@
         const list = jobs.filter(j => !f || j.status === f);
         if (!list.length) { $('jobList').innerHTML = '<div class="empty">ไม่มีใบตัด' + (f === 'pending' ? 'ที่รอตัด' : '') + '</div>'; return; }
         $('jobList').innerHTML = list.map(j => {
-            const s = jobSummary(j);
+            const s = jobSummary(j), shr = shrunkOfJob(j);
             const st = (j.status === 'pending' && j.prep_note ? '<span class="pill red">⚠️ แผนกจัดของแจ้ง</span> ' : '') + (j.status === 'pending' ? '<span class="pill amb">⏳ รอตัด</span>' : j.status === 'done' ? '<span class="pill grn">✅ ตัดเสร็จ</span>' : '<span class="pill gry">❌ ยกเลิก</span>');
             let h = '<div class="job" data-job="' + j.id + '"><div class="job-head"><div><span class="job-no">' + esc(j.job_no) + '</span> ' + st
                 + '<div class="meta">กระจก' + esc(j.color) + ' · ' + j.sheets + ' แผ่น · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-')
@@ -695,8 +720,11 @@
             if (j.prep_note) h += '<li style="color:#dc2626;font-weight:600;">⚠️ แผนกจัดของแจ้ง ' + fmtDate(j.prep_note_at) + ' โดย ' + esc(j.prep_note_by || '-') + ': ' + esc(j.prep_note)
                 + (j.status === 'pending' ? ' — กด ✅ ตัดเสร็จ แล้วใส่ตามที่ตัดได้จริง' : '') + '</li>';
             if (s.ps.length) h += '<li>ชิ้นลูกค้า ' + s.custPcs + ' ชิ้น: ' + s.ps.map(p => '<b>' + esc(p.letter) + '</b> ' + f2(p.width_cm) + '×' + f2(p.height_cm) + ' ×' + p.qty
+                + cutNote(shr[p.letter], p.width_cm, p.height_cm)
                 + (p.state === 'done' ? ' (ตัดได้ ' + p.qty_cut + ')' : '') + ' <span class="meta">' + esc(p.label || '') + '</span>').join(' · ') + '</li>';
-            if (s.outs.length) h += '<li>เข้าสต็อก ' + s.stockPcs + ' ชิ้น (' + s.outs.length + ' ขนาด)</li>';
+            if (s.outs.length) h += '<li>เข้าสต็อก ' + s.stockPcs + ' ชิ้น (' + s.outs.length + ' ขนาด)'
+                + (s.outs.some(o => shr[o.code]) ? ' · ลดให้พอดีแผ่น: ' + s.outs.filter(o => shr[o.code]).map(o => { const p = G.parse(o.code); return esc(sizeOf(o.code)) + (p ? cutNote(shr[o.code], p.a, p.b) : ''); }).join(' · ') : '')
+                + '</li>';
             if (j.status === 'done' && j.done) {
                 const d = j.done, got = (d.outputs || []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
                 h += '<li>ตัดเสร็จ ' + fmtDate(j.done_at) + ' โดย ' + (d.by_prep ? esc(d.by_prep) + ' (แผนกจัดของ · ตัดครบตามรูป)' : esc(j.done_by || '-')) + ' · ใช้ ' + d.sheets_used + ' แผ่น · เข้าสต็อกจริง ' + got + ' ชิ้น</li>';
@@ -722,12 +750,12 @@
         const j = jobs.find(x => x.id === id), slot = btn.closest('.job').querySelector('.done-slot');
         if (slot.innerHTML) { slot.innerHTML = ''; return; }
         const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
-        const big = byCode[j.source];
+        const big = byCode[j.source], shr = shrunkOfJob(j);
         let h = '<div class="done-form" data-dj="' + j.id + '"><b>✅ บันทึกตัดเสร็จ ' + esc(j.job_no) + '</b> <span class="meta">ใส่ตามที่ตัดได้จริง (ชิ้นแตก = ใส่น้อยลง)</span>'
             + '<div class="row">ใช้แผ่นใหญ่จริง <input type="number" class="num" data-used min="0" max="999" value="' + j.sheets + '" inputmode="numeric"> แผ่น'
             + '<span class="meta">(ในใบ ' + j.sheets + ' · มีในสต็อก ' + num(big ? big.quantity : 0) + ')</span><span class="meta" data-usedwarn></span></div>';
         if (ps.length) {
-            h += '<h3>ชิ้นลูกค้า</h3>' + ps.map(p => '<div class="row"><span class="letter">' + esc(p.letter) + '</span><div class="grow"><span class="size">' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</span>'
+            h += '<h3>ชิ้นลูกค้า</h3>' + ps.map(p => '<div class="row"><span class="letter">' + esc(p.letter) + '</span><div class="grow"><span class="size">' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</span>' + cutNote(shr[p.letter], p.width_cm, p.height_cm) + ''
                 + '<div class="meta">' + esc(p.label || '') + '</div></div>ตัดได้ <input type="number" class="num" data-cut="' + p.id + '" data-w="' + p.width_cm + '" data-h="' + p.height_cm
                 + '" min="0" max="' + p.qty + '" value="' + p.qty + '" inputmode="numeric"> / ' + p.qty + ' ชิ้น</div>').join('')
                 + '<div class="meta">ตัดได้ไม่ครบ (แตก) → ชิ้นที่ขาดกลับไปรอตัดในหน้าจัดผังเอง</div>';
@@ -811,7 +839,8 @@
         const j = jobs.find(x => x.id === id);
         if (!j) return;
         const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
-        const big = byCode[j.source];
+        const big = byCode[j.source], shr = shrunkOfJob(j);
+        const outNote = code => { const p = G.parse(code); return p ? cutNote(shr[code], p.a, p.b, true) : ''; };
         document.getElementById('printArea').innerHTML = '<h1>📐 ใบตัดกระจกแผ่นใหญ่ ' + esc(j.job_no) + ' — กระจก' + esc(j.color) + '</h1>'
             + '<div class="pm">เบิกแผ่นใหญ่ 96×72 นิ้ว (2438×1829 มม.) <b>' + j.sheets + ' แผ่น</b>' + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
             + ' · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-') + (j.note ? ' · ' + esc(j.note) : '')
@@ -819,10 +848,11 @@
             + (j.layouts || []).map((l, i) => '<div class="pl"><div class="plh">แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น</div>'
                 + B.svg(j.sheet || B.SHEET, l.rects, { width: 700, print: true, labelOf, maxFont: 13 }) + '</div>').join('')
             + (ps.length ? '<table><tr><th>ชิ้น</th><th>ลูกค้า / ใบขาย</th><th>ขนาด (มม.)</th><th>จำนวน</th><th>ตัดได้</th></tr>'
-                + ps.map(p => '<tr><td><b>' + esc(p.letter) + '</b></td><td>' + esc(p.label || '') + '</td><td>' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</td><td>' + p.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
+                + ps.map(p => '<tr><td><b>' + esc(p.letter) + '</b></td><td>' + esc(p.label || '') + '</td><td>' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + cutNote(shr[p.letter], p.width_cm, p.height_cm, true)
+                    + '</td><td>' + p.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
                 + '</table>' : '')
             + (outs.length ? '<table><tr><th>เข้าสต็อก (ขนาด)</th><th>จำนวน</th><th>ได้จริง</th></tr>'
-                + outs.map(o => '<tr><td>' + esc(kindOf(o.code)) + ' ' + esc(sizeOf(o.code)) + '</td><td>' + o.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
+                + outs.map(o => '<tr><td>' + esc(kindOf(o.code)) + ' ' + esc(sizeOf(o.code)) + outNote(o.code) + '</td><td>' + o.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
                 + '</table>' : '')
             + '<div style="font-size:11pt;">ใช้แผ่นจริง ______ แผ่น · แตก/เสีย ______ ชิ้น</div>'
             + '<div class="sign"><div>ผู้ตัด ____________________</div><div>ผู้ตรวจ ____________________</div><div>วันที่ ____________</div></div>';
@@ -952,6 +982,8 @@
             const ms = Number($('sStrip').value) / 10, tr = Number($('sTrim').value) / 10, ex = Number($('sExtra').value);   // พิมพ์ มม. → เก็บ ซม.
             if (Number.isFinite(ms) && ms >= 0 && ms <= 10) s.minStrip = ms;
             if (Number.isFinite(tr) && tr >= 0 && tr <= 5) s.trim = tr;
+            const sk = Number($('sShrink').value);   // มม. · ไม่เกิน 2 (เจ้าของเคาะ)
+            if (Number.isFinite(sk) && sk >= 0) s.shrink = Math.min(B.SHRINK_MAX, Math.round(sk)) / 10;
             extraSheets = Number.isInteger(ex) && ex >= 0 && ex <= 50 ? ex : 0;
             saveSettings(s);
             const fd = Number($('sFillDays').value), rs = recutSettings();

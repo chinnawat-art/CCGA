@@ -11,7 +11,10 @@
     'use strict';
 
     var SHEET = { a: 243.84, b: 182.88 };          // 96 × 72 นิ้ว
-    var DEFAULTS = { minStrip: 1, trim: 0, fill: true, extraSheets: 0, maxFill: 30 };
+    var DEFAULTS = { minStrip: 1, trim: 0, fill: true, extraSheets: 0, maxFill: 30, shrink: 0.2 };
+    // กระจกที่ยาวเกินด้านสั้นของแผ่น (72 นิ้ว = ตัดได้ 1828 มม.) นิดเดียว → ตัดเท่าด้านสั้น ให้วางตั้งเต็มแผ่นได้
+    // เมย์ขอ 08/12/2569 (กระจกประตูสูง 1830 → ตัด 1828) · เจ้าของเคาะ "ลดได้ไม่เกิน 2 มม."
+    var SHRINK_MAX = 2;   // มม.
     var KIND = { c: 'ชิ้นลูกค้า', n: 'ขนาดที่ต้องได้', f: 'เติมเข้าสต็อก' };
 
     function upMM(cm) { return Math.ceil(Number(cm) * 10 - 0.01); }
@@ -224,15 +227,30 @@
         var trim = Math.max(0, upMM(s.trim || 0));
         var W = downMM(sheet.a) - 2 * trim, H = downMM(sheet.b) - 2 * trim;
         if (W <= 0 || H <= 0) throw new Error('ตัดขอบแผ่นมากเกินไป');
+        var shrink = Math.max(0, Math.min(SHRINK_MAX, downMM(s.shrink || 0)));
 
-        var real = {};   // ขนาดจริง (ซม.) ไว้เขียนบนผัง
+        var real = {};     // ขนาดที่ตัดจริง (ซม.) ไว้เขียนบนผัง
+        var shrunk = {};   // ขนาดที่ระบบลดให้พอดีแผ่น: key → { w, h (ตัดจริง), ow, oh (ขนาดเดิม) } ซม.
+        // ลดเฉพาะชิ้นที่วางในแผ่นได้อยู่แล้ว (ฐานข้อมูลตรวจด้วยขนาดเดิม) และยาวเกินด้านสั้นไม่เกิน shrink มม.
+        //   ด้านยาว 96 นิ้วไม่ต้อง: ชิ้นที่ยาวเกินด้านนั้นวางในแผ่นไม่ได้อยู่แล้ว
+        function fits(w, h) { return (w <= W && h <= H) || (h <= W && w <= H); }
+        function cutSide(v) { return v > H && v - H <= shrink ? H : v; }
+        function sizeOf(key, cw, ch, w, h) {
+            var c = { w: Number(cw), h: Number(ch) }, nw = cutSide(w), nh = cutSide(h);
+            if (nw !== w || nh !== h) {
+                shrunk[key] = { w: nw !== w ? nw / 10 : c.w, h: nh !== h ? nh / 10 : c.h, ow: c.w, oh: c.h };
+                c = { w: shrunk[key].w, h: shrunk[key].h };
+            }
+            real[key] = c;
+            return { w: nw, h: nh };
+        }
         var pieces = [];
         (input.must || []).forEach(function (m) {
             var w = upMM(m.w), h = upMM(m.h), q = Math.max(0, Math.floor(Number(m.qty) || 0));
             if (!(w > 0 && h > 0)) throw new Error('ขนาดชิ้น ' + (m.label || m.key) + ' ไม่ถูกต้อง');
-            if (!((w <= W && h <= H) || (h <= W && w <= H))) throw new Error('ชิ้น ' + (m.label || m.key) + ' (' + mm(m.w) + '×' + mm(m.h) + ' มม.) ใหญ่กว่าแผ่น');
-            real[m.key] = { w: Number(m.w), h: Number(m.h) };
-            for (var i = 0; i < q; i++) pieces.push({ key: m.key, kind: m.kind || 'c', w: w, h: h });
+            if (!fits(w, h)) throw new Error('ชิ้น ' + (m.label || m.key) + ' (' + mm(m.w) + '×' + mm(m.h) + ' มม.) ใหญ่กว่าแผ่น');
+            var z = sizeOf(m.key, m.w, m.h, w, h);
+            for (var i = 0; i < q; i++) pieces.push({ key: m.key, kind: m.kind || 'c', w: z.w, h: z.h });
         });
         if (pieces.length > 400) throw new Error('ชิ้นที่ต้องได้เยอะเกิน 400 ชิ้นต่อใบ — แบ่งเป็นหลายใบ');
 
@@ -249,9 +267,9 @@
             (input.fill || []).forEach(function (f) {
                 var w = upMM(f.w), h = upMM(f.h), cap = Math.floor(Number(f.cap) || 0), code = f.code || f.key;
                 if (!(w > 0 && h > 0) || cap <= 0) return;
-                if (!((w <= W && h <= H) || (h <= W && w <= H))) return;
-                real[code] = { w: Number(f.w), h: Number(f.h) };
-                fillMM.push({ key: f.key, code: code, w: w, h: h, cap: cap, wt: Number(f.wt) || 1 });
+                if (!fits(w, h)) return;
+                var z = sizeOf(code, f.w, f.h, w, h);
+                fillMM.push({ key: f.key, code: code, w: z.w, h: z.h, cap: cap, wt: Number(f.wt) || 1 });
             });
             fillMM.sort(function (p, q) { return q.wt - p.wt || q.w * q.h - p.w * p.h; });
             if (fillMM.length && sheets.length) fillSheets(sheets, fillMM, ms, Math.max(1, s.maxFill || 30));
@@ -269,7 +287,10 @@
                 area += w * h;
                 counts[key] = (counts[key] || 0) + 1;
                 if (r.fk) fillCounts[r.fk] = (fillCounts[r.fk] || 0) + 1;
-                return { x: (r.x + trim) / 10, y: (r.y + trim) / 10, w: w, h: h, key: key, kind: kind };
+                var o = { x: (r.x + trim) / 10, y: (r.y + trim) / 10, w: w, h: h, key: key, kind: kind };
+                var sk = shrunk[key];
+                if (sk) { o.ow = rotated ? sk.oh : sk.ow; o.oh = rotated ? sk.ow : sk.oh; }   // ขนาดเดิม (แนวเดียวกับ w/h) = ชิ้นนี้ถูกลดให้พอดีแผ่น
+                return o;
             }).sort(function (p, q) { return p.y - q.y || p.x - q.x; });
             totalArea += area;
             return { rects: rects, util: area / sheetArea };
@@ -289,8 +310,23 @@
             sheets: out, layouts: layouts, counts: counts, fillCounts: fillCounts,
             area: totalArea, sheetArea: sheetArea,
             util: out.length ? totalArea / (sheetArea * out.length) : 0,
-            settings: { minStrip: s.minStrip, trim: s.trim }
+            shrunk: shrunk,
+            settings: { minStrip: s.minStrip, trim: s.trim, shrink: shrink / 10 }
         };
+    }
+
+    /* ชิ้นที่ถูกลดให้พอดีแผ่น: ข้อความสั้นไว้ต่อท้ายป้ายบนผัง เช่น "(ลด 2 มม.)" · r = rect ที่มี ow/oh */
+    function shrinkText(r) {
+        if (!r || !(r.ow > 0)) return '';
+        var d = Math.round(Math.max(Number(r.ow) - Number(r.w), Number(r.oh) - Number(r.h)) * 10);
+        return d > 0 ? '(ลด ' + d + ' มม.)' : '';
+    }
+    /* ขนาดที่ตัดจริงในแนวเดียวกับขนาดเดิม (w × h) · r = rect หรือรายการ shrunk · ไม่ได้ลด = null */
+    function cutSize(r, w, h) {
+        if (!r || !(r.ow > 0)) return null;
+        w = Number(w); h = Number(h);
+        var same = Math.abs(r.ow - w) + Math.abs(r.oh - h) <= Math.abs(r.ow - h) + Math.abs(r.oh - w);
+        return same ? { w: r.w, h: r.h } : { w: r.h, h: r.w };
     }
 
     /* ผังตัด 1 แผ่นเป็น SVG · labelOf(rect) = ข้อความบนชิ้น */
@@ -322,7 +358,8 @@
         return parts.join('');
     }
 
-    var api = { SHEET: SHEET, DEFAULTS: DEFAULTS, KIND: KIND, plan: plan, svg: svg, letter: letter, fmt: fmt, mm: mm,
+    var api = { SHEET: SHEET, DEFAULTS: DEFAULTS, KIND: KIND, SHRINK_MAX: SHRINK_MAX, plan: plan, svg: svg, letter: letter, fmt: fmt, mm: mm,
+                shrinkText: shrinkText, cutSize: cutSize,
                 _packMust: packMust, _fillRect: fillRect, _okStrip: okStrip, _upMM: upMM, _downMM: downMM };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.BigSheet = api;
