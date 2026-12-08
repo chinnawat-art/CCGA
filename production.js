@@ -211,9 +211,8 @@ async function loadData() {
             .from(TABLE)
             .select(selectColumns)
             .in('tracking_status', viewableStatuses)
-            // งานรอ QC / ตรวจเสร็จรอจัดส่ง ต้องเห็นครบแม้มีเลขพัสดุแล้ว (ไม่งั้นกด 🚚 ส่งแล้วไม่ได้)
-            // กำลังผลิต ก็ต้องเห็นแม้มีเลขพัสดุแล้ว: ย้อนจากผลิตสำเร็จ / QC ตีกลับ หลังได้เลขพัสดุ (08/12 ใบ 130/8 หายจากหน้า)
-            .or(`tracking_number.is.null,tracking_status.eq.${STATUS_PRODUCING},tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
+            // ไม่กรองเลขพัสดุแล้ว: ทุกสถานะในหน้านี้ต้องเห็นแม้มีเลขพัสดุ (กด 🚚 ส่ง / ย้อนจากผลิตสำเร็จ / QC ตีกลับ /
+            // ย้อนกลับพิเศษเป็นรอผลิต หลังได้เลขพัสดุ · 08/12 ใบ 130/8 หายจากแท็บกำลังผลิต แล้วหายจากแท็บรอผลิต)
             .order('order_date', { ascending: true })
             .order('id', { ascending: true }));
 
@@ -223,7 +222,6 @@ async function loadData() {
                 .from(TABLE)
                 .select(selectColumns.replace(',prebuilt_used', ''))
                 .in('tracking_status', viewableStatuses)
-                .or(`tracking_number.is.null,tracking_status.eq.${STATUS_PRODUCING},tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
                 .order('order_date', { ascending: true })
                 .order('id', { ascending: true }));
         }
@@ -235,7 +233,6 @@ async function loadData() {
                     .from(TABLE)
                     .select(fallbackColumns)
                     .in('tracking_status', viewableStatuses)
-                    .or(`tracking_number.is.null,tracking_status.eq.${STATUS_PRODUCING},tracking_status.eq.${STATUS_DONE},tracking_status.eq.${STATUS_QC_DONE}`)
                     .order('order_date', { ascending: true })
                     .order('id', { ascending: true }));
             }
@@ -3340,14 +3337,14 @@ function setupRealtime() {
         .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, payload => {
             const { eventType, new: nw, old: ol } = payload;
             if (eventType === 'INSERT') {
-                if (canViewProductionStatus(nw.tracking_status) && !nw.tracking_number && canViewProductionSku(nw.product_code)) {
+                if (PROD_STATUSES.includes(nw.tracking_status) && canViewProductionStatus(nw.tracking_status) && canViewProductionSku(nw.product_code)) {
                     allOrders.push(nw);
                     log(`📥 ออเดอร์ใหม่: ${nw.order_number || '?'}`, 'success');
                     queueSound('new_order');
                 }
             } else if (eventType === 'UPDATE') {
                 const idx = allOrders.findIndex(o => o.id === nw.id);
-                if (canViewProductionStatus(nw.tracking_status) && !nw.tracking_number && canViewProductionSku(nw.product_code)) {
+                if (PROD_STATUSES.includes(nw.tracking_status) && canViewProductionStatus(nw.tracking_status) && canViewProductionSku(nw.product_code)) {
                     if (idx !== -1) {
                         const prevStatus = allOrders[idx].tracking_status;
                         allOrders[idx] = { ...allOrders[idx], ...nw };
