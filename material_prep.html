@@ -2274,18 +2274,92 @@
         }
 
         // ─── LOAD DATA ───────────────────────────────────────────────────────
+        // ── ดึงรายการตัดสต็อก (08/12/2569) ──
+        // เดิมดึง 1,000 แถวล่าสุดรวมกัน = ย้อนได้แค่ ~4 วัน → ใบรอจ่ายที่ค้างนานกว่านั้นหายจากหน้า
+        // และค้นวันที่จ่ายเก่ากว่านั้นไม่เจอ
+        // ใหม่: ① ใบที่ยังไม่จ่าย ดึงครบทุกแถว (ทีละหน้า) ② ที่จ่ายแล้ว 1,000 แถวล่าสุด
+        //       ③ ค้นวันที่จ่ายเก่ากว่านั้น → ดึงเฉพาะวันนั้นเพิ่ม
+        const DONE_LIMIT = 1000;
+        let doneOldestKey = null;          // วันที่จ่ายเก่าสุดที่ดึงมาแล้ว (yyyy-mm-dd เวลาไทย) · null = ดึงมาครบทุกแถวแล้ว
+        const dispatchDayCache = {};       // วันเก่าที่ค้นแล้ว → แถวของวันนั้น
+        async function fetchAllPages(build, pageSize = 1000, maxPages = 30) {
+            const out = [];
+            for (let pg = 0; pg < maxPages; pg++) {
+                const { data, error } = await build().range(pg * pageSize, pg * pageSize + pageSize - 1);
+                if (error) throw error;
+                out.push(...(data || []));
+                if (!data || data.length < pageSize) break;
+            }
+            return out;
+        }
+        function needDispatchDay(dateKey) {
+            return !!(dateKey && dateKey !== 'invalid' && doneOldestKey && dateKey <= doneOldestKey);
+        }
+        async function fetchDispatchDay(dateKey) {
+            if (dispatchDayCache[dateKey]) return dispatchDayCache[dateKey];
+            const start = new Date(dateKey + 'T00:00:00+07:00');
+            const end = new Date(start.getTime() + 86400000);
+            const rows = await fetchAllPages(() => db.from('stock_movement_log')
+                .select('*')
+                .like('reason', `${DEDUCT_PREFIX}%`)
+                .eq('dispatched', true)
+                .gte('dispatched_at', start.toISOString())
+                .lt('dispatched_at', end.toISOString())
+                .order('dispatched_at', { ascending: false })
+                .order('id', { ascending: true }));
+            dispatchDayCache[dateKey] = rows;
+            return rows;
+        }
+        function mergeLogs(...lists) {
+            const seen = new Set(), out = [];
+            lists.forEach(list => (list || []).forEach(r => {
+                if (seen.has(r.id)) return;
+                seen.add(r.id); out.push(r);
+            }));
+            return out;
+        }
+        // ค้นวันที่จ่ายที่เก่ากว่าที่ดึงมา → ดึงวันนั้นเพิ่มแล้ววาดใหม่
+        async function ensureDispatchDay() {
+            const key = dispatchDateFilter;
+            if (!needDispatchDay(key) || dispatchDayCache[key]) return;
+            const resultLabel = document.getElementById('dispatchFilterResult');
+            if (resultLabel) resultLabel.textContent = 'กำลังค้นวันที่เก่า...';
+            try {
+                const rows = await fetchDispatchDay(key);
+                allLogs = mergeLogs(allLogs, rows);
+                await Promise.all([fetchOrderProductNames(), fetchMaterialCodes()]);
+                processData();
+                if (dispatchDateFilter === key) renderContent();
+            } catch (err) {
+                showToast('❌ ค้นวันที่จ่ายไม่สำเร็จ: ' + err.message, 'error');
+            }
+        }
+
         async function loadData() {
             lastLoadAt = Date.now();
             try {
-                const { data, error } = await db
-                    .from('stock_movement_log')
-                    .select('*')
-                    .like('reason', `${DEDUCT_PREFIX}%`)
-                    .order('created_at', { ascending: false })
-                    .limit(1000);
-
-                if (error) throw error;
-                allLogs = data || [];
+                const [pendingRows, doneRows] = await Promise.all([
+                    fetchAllPages(() => db.from('stock_movement_log')
+                        .select('*')
+                        .like('reason', `${DEDUCT_PREFIX}%`)
+                        .or('dispatched.is.null,dispatched.eq.false')
+                        .order('created_at', { ascending: false })
+                        .order('id', { ascending: true })),
+                    db.from('stock_movement_log')
+                        .select('*')
+                        .like('reason', `${DEDUCT_PREFIX}%`)
+                        .eq('dispatched', true)
+                        .order('dispatched_at', { ascending: false, nullsFirst: false })
+                        .limit(DONE_LIMIT)
+                        .then(r => { if (r.error) throw r.error; return r.data || []; })
+                ]);
+                // วันเก่าสุดที่ดึงมา (ถ้าได้ไม่ถึง 1,000 แถว = ดึงมาครบทุกแถวแล้ว ไม่ต้องดึงเพิ่ม)
+                const lastDone = doneRows.length >= DONE_LIMIT ? doneRows[doneRows.length - 1] : null;
+                doneOldestKey = lastDone && lastDone.dispatched_at ? getDispatchDateKey(lastDone.dispatched_at) : null;
+                const dayRows = needDispatchDay(dispatchDateFilter)
+                    ? (delete dispatchDayCache[dispatchDateFilter], await fetchDispatchDay(dispatchDateFilter))
+                    : [];
+                allLogs = mergeLogs(pendingRows, doneRows, dayRows);
                 await Promise.all([fetchOrderProductNames(), fetchMaterialCodes()]);
                 processData();
                 renderContent();
@@ -2570,6 +2644,7 @@
             dispatchDateFilter = parseDispatchDateInput(formatted) || 'invalid';
             if (picker) picker.value = dispatchDateFilter === 'invalid' ? '' : dispatchDateFilter;
             renderContent();
+            ensureDispatchDay();
         }
 
         function openDispatchDatePicker() {
@@ -2594,6 +2669,7 @@
             if (displayInput) displayInput.value = formatted;
             dispatchDateFilter = value;
             renderContent();
+            ensureDispatchDay();
         }
 
         function clearDispatchDateFilter() {

@@ -1407,9 +1407,18 @@
     const CUT_ST = { wait: ['⏳ รอตัด', 'gry'], cutting: ['🪚 กำลังตัด', 'amb'], done: ['✅ ตัดเสร็จ รอส่ง', 'grn'], shipped: ['🚚 โรงงานส่งแล้ว', 'grn'] };
     const CUT_ACT = { start: '▶️ เริ่มตัด', done: '✅ ตัดเสร็จ', ship: '🚚 ส่งแล้ว', back: '↩️ ย้อน' };
     const cutKeys = new Map();       // id ใบ → รหัสกันกดเริ่มตัดซ้ำ (ใช้รหัสเดิมจนกว่าจะสำเร็จ)
-    function canCutStart(o) { return canCut && barLive() && !o.cut_status && o.status !== 'cancelled'; }
+    // 08/12 (alu-cut-status-guard-20261208.sql · ฐานข้อมูลกันซ้ำอีกชั้น):
+    //   เริ่มตัด (หักเส้นเต็ม) ได้เฉพาะใบที่ยังไม่ได้รับของเลย · ย้อน "กำลังตัด → รอตัด" (คืนเส้น) ก็เช่นกัน
+    //   ใบที่ได้ของครบ / ปิดใบแล้ว ย้อนสถานะตัดไม่ได้
+    function canCutStart(o) { return canCut && barLive() && !o.cut_status && o.status === 'open'; }
+    function canCutBack(o) {
+        const cs = o.cut_status;
+        if (!cs || o.status === 'received' || o.status === 'closed' || o.status === 'cancelled') return false;
+        if (cs === 'cutting' && o.status !== 'open') return false;
+        return true;
+    }
     function cutPill(o) {
-        if (!o.cut_status && !(barLive() && (o.status === 'open' || o.status === 'partial'))) return '';
+        if (!o.cut_status && !(barLive() && o.status === 'open')) return '';
         const s = CUT_ST[o.cut_status || 'wait'];
         return ' <span class="pill ' + s[1] + '">' + s[0] + '</span>';
     }
@@ -1433,7 +1442,7 @@
         return (canCutStart(o) ? '<button type="button" class="btn btn-main" data-act="cutStart" data-id="' + o.id + '" style="padding:7px 11px;font-size:.85rem;">▶️ เริ่มตัด</button>' : '')
             + (live && cs === 'cutting' ? '<button type="button" class="btn btn-ok" data-act="cutDone" data-id="' + o.id + '">✅ ตัดเสร็จ</button>' : '')
             + (live && (cs === 'cutting' || cs === 'done') ? '<button type="button" class="btn btn-ok" data-act="cutShip" data-id="' + o.id + '">🚚 ส่งแล้ว</button>' : '')
-            + (cs ? '<button type="button" class="btn btn-bad" data-act="cutBack" data-id="' + o.id + '">↩️ ย้อนสถานะตัด</button>' : '');
+            + (canCutBack(o) ? '<button type="button" class="btn btn-bad" data-act="cutBack" data-id="' + o.id + '">↩️ ย้อนสถานะตัด</button>' : '');
     }
     async function reloadCut() {
         await Promise.all([loadOrders(), loadBars()]);
@@ -1489,6 +1498,10 @@
         if (!name) return;
         const cur = o.cut_status || 'wait';
         let reason = null;
+        if (act === 'back' && !canCutBack(o)) {
+            toast('ใบ ' + o.order_no + ' รับของเข้าแล้ว — ย้อนสถานะตัดไม่ได้ · ถ้าหักเส้นผิด ให้ปรับยอดที่แท็บ 🧱 แทน', 7000);
+            return;
+        }
         if (act === 'back') {
             const to = { shipped: 'ตัดเสร็จ รอส่ง', done: 'กำลังตัด', cutting: 'รอตัด (คืนเส้นเต็ม ' + num(o.cut_bars) + ' เส้น)' }[cur];
             reason = prompt('↩️ ย้อนใบ ' + o.order_no + ' จาก "' + CUT_ST[cur][0] + '" กลับเป็น "' + to + '"\nเหตุผล (อย่างน้อย 3 ตัว) เช่น กดผิดใบ / ยังไม่ได้ตัดจริง:');

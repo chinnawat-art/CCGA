@@ -51,10 +51,6 @@ window.erpDoLogin=async function(){
   toast('✓ เชื่อมบัญชี ERP แล้ว ('+(erpUser&&erpUser.email||email)+')');
   const n=erpNext;erpNext=null;if(typeof n==='function')n();
 };
-window.erpLogout=async function(){
-  const c=client();if(c){try{await c.auth.signOut();}catch(e){}}
-  erpUser=null;Object.keys(receipts).forEach(k=>delete receipts[k]);toast('ออกจากบัญชี ERP บนเครื่องนี้แล้ว');render();
-};
 
 /* ---------- อ่านยอดกระจกจาก ERP ----------
    รหัสใน ERP เช่น SLWD-กระจก-ใส-47.5x87.5 (ซม.) → สี + ขนาด มม. (ด้านสั้น×ด้านยาว) */
@@ -224,9 +220,10 @@ window.erpLoginForBadges=function(){loginBox(function(){render();},'ล็อก
 
 /* เรียกจาก ordReceive หลังกด "รับของแล้ว" สำเร็จ → ถามต่อทันทีว่าจะรับเข้า ERP เลยไหม (ไม่บังคับ กดภายหลังจากใบได้) */
 window.erpAfterReceive=function(id){setTimeout(function(){window.erpReceiveOrder(id);},250);};
-/* บรรทัดสถานะการเชื่อม (หน้า 🧾 ข้างปุ่มดึงยอด) */
+/* บรรทัดสถานะการเชื่อม (หน้า 🧾 ข้างปุ่มดึงยอด)
+   08/12/2569: เอาลิงก์ "ออก" ออก — หน้านี้อยู่ใน ERP แล้ว (บัญชีเดียวกัน) กดแล้วหลุดออกจาก ERP ทั้งระบบ · ออกจากระบบใช้ปุ่มมุมบนตามปกติ */
 window.erpStatusHtml=function(){
-  return erpUser?'<span class="muted" style="font-size:12.5px">🏭 ERP: '+esc(erpUser.email||'')+' · <a href="#" onclick="erpLogout();return false">ออก</a></span>':'';
+  return erpUser?'<span class="muted" style="font-size:12.5px">🏭 ERP: '+esc(erpUser.email||'')+'</span>':'';
 };
 window.erpRefreshSession=session;   /* ERP: หน้าเรียกหลังล็อกอิน ERP พร้อม (auth-ready) */
 })();
