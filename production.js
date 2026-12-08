@@ -751,6 +751,17 @@ async function fetchBackupStockOption(order) {
     }
 }
 
+// คนที่กดอยู่ (จดลงประวัติใบ) · อ่านไม่ได้ = ไม่จดชื่อ แต่ไม่หยุดงาน
+async function currentActor() {
+    try {
+        const { data } = await db.auth.getSession();
+        const u = data?.session?.user;
+        return { id: u?.id || null, email: u?.email || null };
+    } catch (e) {
+        return { id: null, email: null };
+    }
+}
+
 async function rpcUseBackupStockForOrder(order, allocations) {
     const { data: sessionData } = await db.auth.getSession();
     const user = sessionData?.session?.user;
@@ -2827,6 +2838,19 @@ async function updateStatus(id, newStatus, btnEl) {
             }
         }
 
+        // ย้อนจาก "ผลิตสำเร็จแล้ว" ต้องบอกเหตุผล (จดลงประวัติใบพร้อมชื่อคนกด · เจ้าของเคาะ 08/12 หลังใบ 130/8)
+        let revertReason = null;
+        if (isRevertingFromDone) {
+            revertReason = (prompt(`เหตุผลที่ย้อนกลับใบ #${order?.order_number || id} (เลขที่ผลิต ${order?.production_number || '-'}) จาก "ผลิตสำเร็จแล้ว" — จำเป็น`) || '').trim();
+            if (revertReason.length < 3) {
+                alert('❌ ต้องใส่เหตุผลอย่างน้อย 3 ตัวอักษร — ยังไม่ได้ย้อนกลับ');
+                if (card) card.style.opacity = '1';
+                if (btnEl) btnEl.disabled = false;
+                pendingStatusUpdates.delete(id);
+                return;
+            }
+        }
+
         // ตรวจสอบว่ามีรายการจัดเตรียมวัสดุที่ถูกจ่ายแล้วหรือไม่ หากกดย้อนกลับไปเป็น 'รอผลิต' (ยกเว้นย้อนกลับจาก ผลิตสำเร็จแล้ว)
         if (newStatus === STATUS_PENDING && !isRevertingFromDone) {
             const { data: dispatchedLogs, error: checkError } = await db
@@ -3007,11 +3031,15 @@ async function updateStatus(id, newStatus, btnEl) {
         }
 
         try {
-            await db.from('production_logs').insert({
+            const actor = await currentActor();
+            const { error: logErr2 } = await db.from('production_logs').insert({
                 order_id: id,
                 order_number: order?.order_number || '-',
-                action: `เปลี่ยนสถานะเป็น ${newStatus}`
+                action: `เปลี่ยนสถานะเป็น ${newStatus}` + (revertReason ? ` — เหตุผล: ${revertReason}` : '') + (actor.email ? ` — โดย ${actor.email}` : ''),
+                ...(actor.id ? { performed_by: actor.id, user_id: actor.id } : {}),   // อ่านไม่ได้ = ให้ฐานใส่เอง (auth.uid())
+                meta: { by: actor.email, from: order?.tracking_status || null, to: newStatus, ...(revertReason ? { reason: revertReason } : {}) }
             });
+            if (logErr2) console.error('Failed to save log', logErr2);
         } catch (logErr) {
             console.error('Failed to save log', logErr);
         }

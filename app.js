@@ -854,6 +854,40 @@ document.addEventListener('DOMContentLoaded', () => {
                 );
             }
 
+            // ด่านออเดอร์ซ้ำ — ด่านเดิม (02/10) ครอบแค่อัปโหลดไฟล์ · ใบซ้ำ 27/2 28/2 29/2 (01/12) หลุดมาทางฟอร์มนี้
+            // ซ้ำ = เลขออเดอร์ + รหัสสินค้า ตรงกับที่มีในระบบ · ปกติไม่บันทึก · ตั้งใจเพิ่มจริง (เช่น เคลมส่งใหม่) ต้องใส่เหตุผล
+            let manualDupReason = null;
+            let manualDupes = [];
+            try {
+                manualDupes = await findExistingDuplicates([{ order_number: orderNumber, product_code: manualProductCode }]);
+            } catch (dupErr) {
+                log('ตรวจออเดอร์ซ้ำไม่สำเร็จ: ' + dupErr.message, 'error');
+                if (!confirm('ตรวจออเดอร์ซ้ำไม่สำเร็จ' + String.fromCharCode(10, 10) + 'จะบันทึกต่อโดยไม่ตรวจซ้ำหรือไม่?')) return;
+            }
+            if (manualDupes.length) {
+                const ex = manualDupes[0].existing;
+                const NL = String.fromCharCode(10);
+                const ok = confirm('⚠️ ออเดอร์นี้มีในระบบแล้ว' + NL + NL
+                    + '  • ' + ex.order_number + ' (' + (ex.product_code || '-') + ')' + NL
+                    + '    → มีใบผลิต ' + (ex.production_number || '-') + ' สถานะ ' + (ex.tracking_status || '-') + NL + NL
+                    + 'ปกติไม่ต้องบันทึกซ้ำ — กด "ยกเลิก" = ไม่บันทึก' + NL
+                    + 'ตั้งใจเพิ่มอีกใบจริง (เช่น เคลมส่งของใหม่) — กด "ตกลง" แล้วใส่เหตุผล');
+                if (!ok) {
+                    log('ไม่บันทึก: ออเดอร์ ' + orderNumber + ' มีในระบบแล้ว (ใบผลิต ' + (ex.production_number || '-') + ')', 'info');
+                    if (statusMessage) {
+                        statusMessage.textContent = 'ยังไม่ได้บันทึก — ออเดอร์นี้มีในระบบแล้ว (ใบผลิต ' + (ex.production_number || '-') + ')';
+                        statusMessage.style.display = 'block';
+                        statusMessage.className = 'status-message status-error';
+                    }
+                    return;
+                }
+                manualDupReason = (prompt('เหตุผลที่บันทึกออเดอร์ซ้ำ (จำเป็น) เช่น "เคลม กระจกแตก ส่งใหม่"') || '').trim();
+                if (manualDupReason.length < 3) {
+                    alert('❌ ต้องใส่เหตุผลอย่างน้อย 3 ตัวอักษร — ยังไม่ได้บันทึก');
+                    return;
+                }
+            }
+
             // -- เริ่มระบบอัปโหลดรูปภาพ (ถ้ามี) --
             const bookImageInput = document.getElementById('bookImage');
             let uploadedImageUrl = null;
@@ -908,7 +942,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 tracking_status: document.getElementById('status').value,
                 book_image_url: uploadedImageUrl,
                 payment_time: normalizePaymentTime(document.getElementById('paymentTime') ? document.getElementById('paymentTime').value : null),
-                note: document.getElementById('note') ? document.getElementById('note').value || null : null,
+                note: [manualDupReason ? '[เพิ่มซ้ำ: ' + manualDupReason + ']' : '', document.getElementById('note') ? document.getElementById('note').value || '' : ''].filter(Boolean).join(' ') || null,
                 tracking_number: null,
                 courier_phone: document.getElementById('courier_phone') ? document.getElementById('courier_phone').value || null : null,
                 delivery_service: document.getElementById('deliveryService') ? document.getElementById('deliveryService').value || null : null,
@@ -930,6 +964,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 .single();
 
             if (error) throw error;
+
+            try {
+                const { data: sess } = await dbSupabase.auth.getSession();
+                const u = sess?.session?.user;
+                const { error: logErr } = await dbSupabase.from('production_logs').insert({
+                    order_id: data.id, order_number: formData.order_number || '-',
+                    action: '📝 บันทึกออเดอร์ด้วยมือ' + (manualDupReason ? ' (ซ้ำกับใบเดิม — ' + manualDupReason + ')' : '') + (u?.email ? ' — โดย ' + u.email : ''),
+                    ...(u?.id ? { performed_by: u.id, user_id: u.id } : {}),
+                    meta: { manual: true, by: u?.email || null, ...(manualDupReason ? { duplicate_reason: manualDupReason } : {}) }
+                });
+                if (logErr) console.warn('จดประวัติบันทึกด้วยมือไม่สำเร็จ:', logErr);
+            } catch (logErr) {
+                console.warn('จดประวัติบันทึกด้วยมือไม่สำเร็จ:', logErr);
+            }
 
             log("บันทึกลง Supabase สำเร็จ!", "success");
             if (statusMessage) {
