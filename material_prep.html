@@ -2694,6 +2694,26 @@
                 entries = entries.filter(group => getDispatchDateKey(group.dispatchedAt) === dispatchDateFilter);
             }
 
+            // ไม่ได้เลือกวันที่: ซ่อนวันเก่าสุดที่ดึงมาไม่ครบ (ตรงรอยตัด 1,000 แถว เช่น จริง 25 ออเดอร์ ขึ้นแค่ 8)
+            // + วันเก่าที่เคยค้นเพิ่ม · ใส่ป้ายท้ายรายการบอกให้เลือกวันที่ (ห้องทดสอบเจอ 08/12/2569)
+            let doneCutNote = '';
+            if (activeTab === 'done' && !dispatchDateFilter && doneOldestKey) {
+                const kept = entries.filter(group => {
+                    const key = getDispatchDateKey(group.dispatchedAt);
+                    return key === 'unknown' || key > doneOldestKey;
+                });
+                if (kept.length) {   // ทั้งหมดอยู่วันเดียว (ไม่น่าเกิด) = แสดงตามเดิม ดีกว่าหน้าว่าง
+                    entries = kept;
+                    let oldestKey = '', oldestAt = null;
+                    kept.forEach(group => {
+                        const key = getDispatchDateKey(group.dispatchedAt);
+                        if (key !== 'unknown' && (!oldestKey || key < oldestKey)) { oldestKey = key; oldestAt = group.dispatchedAt; }
+                    });
+                    doneCutNote = `<div class="dispatch-more-note" style="text-align:center;color:var(--muted);font-size:14px;line-height:1.6;padding:16px 10px 110px;border-top:1px dashed var(--border);margin-top:10px">` +
+                        `📅 แสดงถึง${oldestAt ? escHtml(formatDispatchDate(oldestAt)) : 'วันที่ด้านบน'} · วันที่เก่ากว่านี้ ให้เลือกวันที่ในช่อง “📅 ค้นหาวันที่จ่ายวัสดุ” ด้านบน</div>`;
+                }
+            }
+
             const searchText = (document.getElementById('orderSearch')?.value || '').trim().toLowerCase();
             if (searchText) {
                 entries = entries.filter(group =>
@@ -2739,7 +2759,7 @@
             }
 
             if (activeTab === 'done') {
-                container.innerHTML = renderDoneGroupsByDispatchDate(entries);
+                container.innerHTML = renderDoneGroupsByDispatchDate(entries) + doneCutNote;
             } else {
                 const html = entries.map(group => renderGroupCard(group)).join('');
                 container.innerHTML = `<div class="order-groups">${html}</div>`;
