@@ -426,7 +426,7 @@ td.late{color:var(--bad);font-weight:700}
 <script src="glass-order-engine.js?v=20261114-1"></script>
 
 <!-- เชื่อมยอดกระจกกับ ERP โรงงาน (CCGA) — ดึงยอด/รับของเข้าสต็อก ERP · แอปยังแยกกัน (เจ้าของเลือก 26 ต.ค. 69) -->
-<script src="glass-order-erp.js?v=20261114-1"></script>
+<script src="glass-order-erp.js?v=20261208-1"></script>
 <script>
 'use strict';
 /* ค่าเชื่อมต่อกลางจาก config.js — เครื่องใหม่ไม่ต้องกรอก URL/key · config.js เป็นแหล่งจริง ทับค่าที่เคยจำไว้ใน localStorage */
@@ -5202,8 +5202,9 @@ function renderSettings(){
   '<div class="card" id="sec_link"><h3 style="font-size:16px">จ. การเชื่อมกับ Alu ERP</h3>'+
     '<p style="margin:6px 0 0">สถานะ: <span class="chip '+(linkOn?'c-green':'c-gray')+'">'+(linkOn?'เปิดอยู่':'ปิดอยู่')+'</span> '+
     '</p>'+
-    '<p class="muted" style="margin:8px 0 0">ตอนนี้แอปนี้อยู่บนโปรเจกต์ Supabase ของตัวเอง <b>ยังไม่เชื่อมกับ Alu ERP</b> — ใบสั่งกระจกจบในแอปนี้ (ส่งแล้ว → รับของแล้ว) และเว้นช่อง po_id ว่างไว้ '+
-    'สวิตช์นี้จะเปิดในวันที่รวมระบบ (เปิดแล้ว: ส่งแล้ว → สร้างใบสั่งซื้อ PO ใน Alu ERP อัตโนมัติ) — เปิดจากหน้านี้ไม่ได้ ต้องทำตามแผนรวมระบบที่ช่างเขียนโปรแกรมเก็บไว้</p></div>'+
+    '<p class="muted" style="margin:8px 0 0">หน้านี้<b>อยู่ใน ERP แล้ว</b> (ย้ายเข้ามา 14/11/2569 · ใช้ฐานข้อมูลและบัญชีเดียวกับ ERP) — ที่เชื่อมกันแล้ว: '+
+    '<b>⤵️ ดึงยอดจาก ERP</b> (หน้า 🧾) และ <b>🏭 รับกระจกเข้าสต็อก ERP</b> ต่อจากปุ่ม 📦 รับของแล้ว (ต้องมีสิทธิ์ “🪟 รับกระจกเข้าสต็อก”)</p>'+
+    '<p class="muted" style="margin:6px 0 0">สวิตช์ข้างบนเป็นอีกเรื่อง: <b>สร้างใบสั่งซื้อ (PO) อัตโนมัติ</b> ตอนใบเป็น “ส่งแล้ว” — ส่วนนี้ยังไม่ได้ทำ จึงปิดไว้ (ช่อง po_id ว่าง) และเปิดจากหน้านี้ไม่ได้</p></div>'+
 
   /* ---- ฉ. สำรอง/กู้ข้อมูล (Export/Import JSON · กติกากลางข้อ 2.3 · เครื่องมือย้ายข้อมูลวันรวม alu-erp) ---- */
   backupCard();
@@ -8219,6 +8220,9 @@ async function ordReceive(id){
   const o=orders.find(x=>x.id===id);
   if(!o)return toast('ไม่พบใบ '+id+' — กด 🔄 แล้วลองใหม่',true);
   if(o.status!=='ส่งแล้ว')return toast('⛔ ใบ '+id+' สถานะ "'+o.status+'" — กด "รับของแล้ว" ได้เฉพาะใบที่ ส่งแล้ว',true);
+  /* 08/12/2569: ต้องมีสิทธิ์ 🪟 รับกระจกเข้าสต็อก (CEO ผ่านเสมอ) — ไม่งั้นใบปิดแต่กระจกไม่เข้าสต็อก ERP */
+  if(window.auth&&typeof window.auth.hasPermission==='function'&&!window.auth.hasPermission('action_receive_glass'))
+    return alert('⛔ บัญชีนี้กด "📦 รับของแล้ว" ไม่ได้\n\nกดแล้วต้องรับกระจกเข้าสต็อก ERP ต่อทันที ซึ่งต้องมีสิทธิ์ "🪟 รับกระจกเข้าสต็อก"\n\nให้คนที่มีสิทธิ์นี้เป็นคนกด หรือให้ CEO เปิดสิทธิ์ที่หน้าจัดการสมาชิก');
   if(!confirm('รับของใบ '+id+' แล้ว?\n\n'+ordSheetsOf(o)+' แผ่น · '+baht(o.total_satang)+' บาท'+(o.eta_date?' · นัดของเข้า '+thDate(o.eta_date):'')+
     (ordLate(o)?' (เลยนัด '+ordLateDays(o)+' วัน)':'')+'\n\nกดแล้วใบจะปิด (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'))return;
   if(!lockBusy())return;

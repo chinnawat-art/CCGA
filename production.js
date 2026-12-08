@@ -2752,6 +2752,8 @@ async function updateStatus(id, newStatus, btnEl) {
         }
 
         // ตรวจสอบสิทธิ์หากกดผลิตสำเร็จโดยตรงจาก รอผลิต
+        // เหตุผลที่กดผลิตสำเร็จจากรอผลิต — เก็บเฉพาะรอบนี้ (เดิมเก็บใน window แล้วค้างไปติดใบถัดไปถ้ากดยกเลิกกลางทาง · 08/12)
+        let pendingCompleteReason = null;
         if (order?.tracking_status === STATUS_PENDING && newStatus === STATUS_DONE) {
             const canFinishPending = window.auth?.role === 'Ceo' || window.auth?.hasPermission?.('action_complete_pending_production') === true;
             if (!canFinishPending) {
@@ -2820,7 +2822,7 @@ async function updateStatus(id, newStatus, btnEl) {
             }
 
             // เก็บเหตุผลไว้ใส่ใน updatePayload ด้านล่าง
-            window._pendingCompleteReason = reason;
+            pendingCompleteReason = reason;
         }
 
         // ตรวจสอบสิทธิ์การกดปุ่มย้อนกลับ
@@ -2887,10 +2889,15 @@ async function updateStatus(id, newStatus, btnEl) {
             if (!order?.production_started_at) {
                 updatePayload.production_started_at = now;
             }
-            // บันทึกเหตุผลที่กดผลิตสำเร็จจาก รอผลิต ลงใน field note
-            if (window._pendingCompleteReason) {
-                updatePayload.note = `[ผลิตสำเร็จจากรอผลิต] ${window._pendingCompleteReason}`;
-                delete window._pendingCompleteReason;
+            // บันทึกเหตุผลที่กดผลิตสำเร็จจาก รอผลิต — ต่อท้ายหมายเหตุเดิม (เดิมเขียนทับหมายเหตุลูกค้าหาย · 08/12)
+            if (pendingCompleteReason) {
+                let baseNote = order?.note || '';
+                try {
+                    const { data: fresh } = await db.from(TABLE).select('note').eq('id', id).maybeSingle();
+                    if (fresh) baseNote = fresh.note || '';
+                } catch (_) { /* อ่านไม่ได้ = ใช้หมายเหตุที่มีบนจอ */ }
+                const tag = `[ผลิตสำเร็จจากรอผลิต] ${pendingCompleteReason}`;
+                updatePayload.note = baseNote ? `${baseNote}\n${tag}` : tag;
             }
         } else if (newStatus === STATUS_PENDING) {
             updatePayload.production_started_at = null;
@@ -3030,14 +3037,15 @@ async function updateStatus(id, newStatus, btnEl) {
             log(`เลขที่การผลิต: ${persistedUpdate.production_number}`, 'success');
         }
 
+        const logReason = revertReason || pendingCompleteReason;
         try {
             const actor = await currentActor();
             const { error: logErr2 } = await db.from('production_logs').insert({
                 order_id: id,
                 order_number: order?.order_number || '-',
-                action: `เปลี่ยนสถานะเป็น ${newStatus}` + (revertReason ? ` — เหตุผล: ${revertReason}` : '') + (actor.email ? ` — โดย ${actor.email}` : ''),
+                action: `เปลี่ยนสถานะเป็น ${newStatus}` + (logReason ? ` — เหตุผล: ${logReason}` : '') + (actor.email ? ` — โดย ${actor.email}` : ''),
                 ...(actor.id ? { performed_by: actor.id, user_id: actor.id } : {}),   // อ่านไม่ได้ = ให้ฐานใส่เอง (auth.uid())
-                meta: { by: actor.email, from: order?.tracking_status || null, to: newStatus, ...(revertReason ? { reason: revertReason } : {}) }
+                meta: { by: actor.email, from: order?.tracking_status || null, to: newStatus, ...(logReason ? { reason: logReason } : {}) }
             });
             if (logErr2) console.error('Failed to save log', logErr2);
         } catch (logErr) {
