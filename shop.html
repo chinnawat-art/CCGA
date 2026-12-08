@@ -349,7 +349,7 @@ function glassCheck(w, h, q) {
   if (!MM.test(w) || !MM.test(h)) return { err: 'ใส่ความกว้างและความสูงเป็นตัวเลข มม. (ทศนิยมได้ 1 ตำแหน่ง)' };
   const W = +w, H = +h;
   if (Math.min(W, H) < 20) return { err: 'ขนาดเล็กเกินไป (อย่างน้อย 20 มม.)' };
-  const sh = S.boot.sheet || { long_mm: 2438, short_mm: 1829 };
+  const sh = S.boot.sheet || { long_mm: 2438, short_mm: 1828 };
   if (Math.max(W, H) > sh.long_mm || Math.min(W, H) > sh.short_mm) return { err: 'ใหญ่เกินแผ่นกระจก ' + sh.long_mm + ' × ' + sh.short_mm + ' มม.' };
   if (!/^\d{1,3}$/.test(q) || +q < 1 || +q > 500) return { err: 'จำนวน 1–500 แผ่น' };
   return { w: String(Math.round(W * 10) / 10), h: String(Math.round(H * 10) / 10), q: +q };
@@ -614,7 +614,7 @@ async function loadBoot() {
   const b = await api('rpc_myshop_boot');
   const ord = { alu: 1, part: 2, glass: 3, other: 4 };
   b.items = (b.items || []).map((x, i) => Object.assign(x, { _i: i })).sort((a, c) => (ord[a.cat] || 9) - (ord[c.cat] || 9) || a._i - c._i);
-  b.glass = b.glass || []; b.shop = b.shop || { open: true }; b.sheet = b.sheet || { long_mm: 2438, short_mm: 1829 };
+  b.glass = b.glass || []; b.shop = b.shop || { open: true }; b.sheet = b.sheet || { long_mm: 2438, short_mm: 1828 };
   S.boot = b; S.bootAt = Date.now(); S.unread = b.unread | 0;
   if (!glassOf(S.g.c)) S.g.c = b.glass.length ? b.glass[0].color : null;
 }
