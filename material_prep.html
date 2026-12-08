@@ -2739,7 +2739,7 @@
                             <div class="emoji">🔎</div>
                             <h3>ไม่พบออเดอร์ที่ตรงกับ “${escHtml(searchText)}”</h3>
                             <p>ลองพิมพ์เลขที่การผลิต เช่น 181/12 เลขออเดอร์ หรือคำในหมายเหตุ หรือดูที่แท็บอื่น</p>
-                        </div>`;
+                        </div>` + doneCutNote;   // แท็บจ่ายแล้ว: ใบอาจอยู่วันที่เก่ากว่าที่แสดง → บอกให้เลือกวันที่ (ห้องทดสอบเจอ 08/12)
                 } else if (activeTab === 'pending') {
                     container.innerHTML = `
                         <div class="empty-state">
