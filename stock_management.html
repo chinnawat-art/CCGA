@@ -1298,13 +1298,13 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; gap: 1rem; flex-wrap: wrap;">
                         <h3 style="margin:0; font-size:1.1rem; color:#34d399; white-space: nowrap;">📥 ประวัติการรับเข้าวัสดุ</h3>
                         <div style="display: flex; gap: 0.5rem; flex: 1; max-width: 700px; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
-                            <input type="text" id="receiveSearchInput" class="search-input" style="padding: 0.4rem 0.85rem; font-size: 0.85rem; flex: 1.5; min-width: 140px;" placeholder="🔍 ค้นหาสินค้า, ผู้ปฏิบัติการ, เหตุผล..." oninput="scheduleRenderLogs()">
+                            <input type="text" id="receiveSearchInput" class="search-input" style="padding: 0.4rem 0.85rem; font-size: 0.85rem; flex: 1.5; min-width: 140px;" placeholder="🔍 ค้นหาเลขออเดอร์, สินค้า, ผู้ปฏิบัติการ, เหตุผล..." oninput="scheduleRenderLogs()">
                             <div style="display: flex; align-items: center; gap: 0.25rem;">
                                 <input type="date" id="receiveDateStart" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่เริ่มต้น">
                                 <span style="color: var(--muted); font-size: 0.85rem;">ถึง</span>
                                 <input type="date" id="receiveDateEnd" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่สิ้นสุด">
                             </div>
-                            <button class="btn btn-refresh" onclick="loadMovementLogs()" style="padding:0.4rem 1rem; font-size:0.85rem;">🔄 รีเฟรช</button>
+                            <button class="btn btn-refresh" onclick="refreshMovementLogs()" style="padding:0.4rem 1rem; font-size:0.85rem;">🔄 รีเฟรช</button>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -1332,13 +1332,13 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; gap: 1rem; flex-wrap: wrap;">
                         <h3 style="margin:0; font-size:1.1rem; color:#f87171; white-space: nowrap;">📤 ประวัติการจ่ายออกวัสดุ</h3>
                         <div style="display: flex; gap: 0.5rem; flex: 1; max-width: 700px; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
-                            <input type="text" id="issueSearchInput" class="search-input" style="padding: 0.4rem 0.85rem; font-size: 0.85rem; flex: 1.5; min-width: 140px;" placeholder="🔍 ค้นหาสินค้า, ผู้ปฏิบัติการ, เหตุผล..." oninput="scheduleRenderLogs()">
+                            <input type="text" id="issueSearchInput" class="search-input" style="padding: 0.4rem 0.85rem; font-size: 0.85rem; flex: 1.5; min-width: 140px;" placeholder="🔍 ค้นหาเลขออเดอร์, สินค้า, ผู้ปฏิบัติการ, เหตุผล..." oninput="scheduleRenderLogs()">
                             <div style="display: flex; align-items: center; gap: 0.25rem;">
                                 <input type="date" id="issueDateStart" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่เริ่มต้น">
                                 <span style="color: var(--muted); font-size: 0.85rem;">ถึง</span>
                                 <input type="date" id="issueDateEnd" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่สิ้นสุด">
                             </div>
-                            <button class="btn btn-refresh" onclick="loadMovementLogs()" style="padding:0.4rem 1rem; font-size:0.85rem;">🔄 รีเฟรช</button>
+                            <button class="btn btn-refresh" onclick="refreshMovementLogs()" style="padding:0.4rem 1rem; font-size:0.85rem;">🔄 รีเฟรช</button>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -1477,7 +1477,7 @@
     <!-- Toast Notification -->
     <div id="toast"></div>
 
-    <script src="stock_management.js?v=20261209-1"></script>
+    <script src="stock_management.js?v=20261209-2"></script>
 </body>
 
 </html>

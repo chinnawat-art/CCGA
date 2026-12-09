@@ -66,7 +66,7 @@ function scheduleRenderLogs() {
     clearTimeout(logsRenderDebounceTimer);
     logsRenderDebounceTimer = setTimeout(() => {
         renderLogs();
-    }, 180);
+    }, 400);   // ค้นในฐานข้อมูล → รอพิมพ์เสร็จก่อน
 }
 
 function scheduleMovementLogsReload() {
@@ -1468,57 +1468,95 @@ function getLocalDateString(isoString) {
     return `${y}-${m}-${day}`;
 }
 
+// ── ค้นหาประวัติจากฐานข้อมูลทั้งหมด (มูย่าขอ 09/12: ค้นเลขออเดอร์งานเก่าไม่เจอ) ──
+// เดิมโหลด 500 รายการล่าสุด (รับเข้า+จ่ายออกรวมกัน ≈ วันสองวัน) แล้วค้นในนั้น → งานเก่าไม่ขึ้น
+// ตอนนี้: ไม่ได้ค้น = ดู 500 รายการล่าสุดแบบเดิม · พิมพ์คำค้น/เลือกวัน = ค้นในฐานข้อมูลทั้งหมด (ทีละ 500 รายการล่าสุดที่ตรง)
+// เหตุผลตอนเริ่มผลิตมี "เลขออเดอร์: xxx" อยู่แล้ว → ค้นเลขออเดอร์ได้เลย
+const LOG_SEARCH_LIMIT = 500;
+const logSearch = { in: { key: '', rows: null, loading: false, err: '' }, out: { key: '', rows: null, loading: false, err: '' } };
+
+function logFilters(kind) {
+    const p = kind === 'in' ? 'receive' : 'issue';
+    const term = (document.getElementById(p + 'SearchInput')?.value || '').trim();
+    const start = document.getElementById(p + 'DateStart')?.value || '';
+    const end = document.getElementById(p + 'DateEnd')?.value || '';
+    // ตัดตัวอักษรที่ใช้แยกเงื่อนไขค้นหาออก (, ( ) " ' \ * % :)
+    const clean = term.replace(/[,()"'\\*%:]/g, ' ').replace(/\s+/g, ' ').trim();
+    return { clean, start, end, key: [clean.toLowerCase(), start, end].join('|'), active: !!(clean || start || end) };
+}
+function nextDayStr(d) {
+    const x = new Date(d + 'T00:00:00Z');
+    x.setUTCDate(x.getUTCDate() + 1);
+    return x.toISOString().slice(0, 10);
+}
+async function fetchLogSearch(kind, f) {
+    const st = logSearch[kind];
+    st.key = f.key; st.rows = null; st.loading = true; st.err = '';
+    try {
+        let q = dbSupabase.from('stock_movement_log').select('*');
+        q = kind === 'in' ? q.gt('delta', 0) : q.lt('delta', 0);
+        if (f.clean) {
+            const cols = ['item_name', 'reason', 'operator'].concat(kind === 'out' ? ['dispatched_by'] : []);
+            q = q.or(cols.map(c => c + '.ilike.%' + f.clean + '%').join(','));   // แบบเดียวกับหน้าอื่นที่ใช้อยู่
+        }
+        if (f.start) q = q.gte('created_at', f.start + 'T00:00:00+07:00');
+        if (f.end) q = q.lt('created_at', nextDayStr(f.end) + 'T00:00:00+07:00');
+        const { data, error } = await q.order('created_at', { ascending: false }).limit(LOG_SEARCH_LIMIT);
+        if (st.key !== f.key) return;   // พิมพ์ต่อไปแล้ว ผลนี้เก่า
+        if (error) throw error;
+        st.rows = data || [];
+    } catch (err) {
+        if (st.key !== f.key) return;
+        console.error('Error searching movement logs:', err);
+        st.err = err && err.code === '57014' ? 'ค้นนานเกินไป — ลองเลือกช่วงวันที่ด้วย' : ('ค้นหาไม่สำเร็จ: ' + ((err && err.message) || err));
+    } finally {
+        if (st.key === f.key) { st.loading = false; renderLogs(); }
+    }
+}
+// รายการที่จะแสดงของแต่ละแท็บ: null = กำลังค้น · { rows, note, err }
+function logRowsFor(kind) {
+    const f = logFilters(kind);
+    if (!f.active) {
+        const rows = movementLogs.filter(l => kind === 'in' ? (l.delta ?? 0) > 0 : (l.delta ?? 0) < 0);
+        return { rows, note: rows.length ? '🕘 แสดงรายการล่าสุด — งานเก่า: พิมพ์เลขออเดอร์/ชื่อสินค้า หรือเลือกวันที่ ระบบจะค้นจากประวัติทั้งหมด' : '' };
+    }
+    const st = logSearch[kind];
+    if (st.key !== f.key) { fetchLogSearch(kind, f); return null; }
+    if (st.loading) return null;
+    if (st.err) return { rows: [], err: st.err };
+    const rows = st.rows || [];
+    return { rows, note: rows.length >= LOG_SEARCH_LIMIT ? '🔎 ค้นจากประวัติทั้งหมด — เจอเกิน ' + LOG_SEARCH_LIMIT + ' รายการ แสดง ' + LOG_SEARCH_LIMIT + ' รายการล่าสุด (ใส่คำค้น/ช่วงวันให้แคบลง)'
+        : rows.length ? '🔎 ค้นจากประวัติทั้งหมด — เจอ ' + rows.length + ' รายการ' : '' };
+}
+function logNoteRow(note, cols) {
+    return note ? '<tr><td colspan="' + cols + '" style="color:var(--muted); font-size:0.8rem; padding:0.5rem 0.75rem;">' + note + '</td></tr>' : '';
+}
+// ปุ่ม 🔄 รีเฟรช: โหลดรายการล่าสุดใหม่ + ค้นซ้ำ
+function refreshMovementLogs() {
+    logSearch.in.key = ''; logSearch.out.key = '';
+    loadMovementLogs();
+}
+
 function renderLogs() {
     const receiveLogBody = document.getElementById('receiveLogBody');
     const issueLogBody = document.getElementById('issueLogBody');
     if (!receiveLogBody || !issueLogBody) return;
 
-    const receiveTerm = (document.getElementById('receiveSearchInput')?.value || '').toLowerCase().trim();
-    const issueTerm = (document.getElementById('issueSearchInput')?.value || '').toLowerCase().trim();
-
-    const receiveDateStart = document.getElementById('receiveDateStart')?.value || '';
-    const receiveDateEnd = document.getElementById('receiveDateEnd')?.value || '';
-    const issueDateStart = document.getElementById('issueDateStart')?.value || '';
-    const issueDateEnd = document.getElementById('issueDateEnd')?.value || '';
-
-    // Filter receives (delta > 0)
-    let receives = movementLogs.filter(l => (l.delta ?? 0) > 0);
-    if (receiveTerm) {
-        receives = receives.filter(l => 
-            (l.item_name || '').toLowerCase().includes(receiveTerm) ||
-            (l.operator || '').toLowerCase().includes(receiveTerm) ||
-            (l.reason || '').toLowerCase().includes(receiveTerm)
-        );
-    }
-    if (receiveDateStart) {
-        receives = receives.filter(l => getLocalDateString(l.created_at) >= receiveDateStart);
-    }
-    if (receiveDateEnd) {
-        receives = receives.filter(l => getLocalDateString(l.created_at) <= receiveDateEnd);
-    }
-
-    // Filter issues (delta < 0)
-    let issues = movementLogs.filter(l => (l.delta ?? 0) < 0);
-    if (issueTerm) {
-        issues = issues.filter(l => 
-            (l.item_name || '').toLowerCase().includes(issueTerm) ||
-            (l.dispatched_by || '').toLowerCase().includes(issueTerm) ||
-            (l.operator || '').toLowerCase().includes(issueTerm) ||
-            (l.reason || '').toLowerCase().includes(issueTerm)
-        );
-    }
-    if (issueDateStart) {
-        issues = issues.filter(l => getLocalDateString(l.created_at) >= issueDateStart);
-    }
-    if (issueDateEnd) {
-        issues = issues.filter(l => getLocalDateString(l.created_at) <= issueDateEnd);
-    }
+    const busy = cols => `<tr><td colspan="${cols}" style="text-align:center; color:var(--muted); padding:2rem;">⏳ กำลังค้นหาในประวัติทั้งหมด...</td></tr>`;
+    const failRow = (msg, cols) => `<tr><td colspan="${cols}" style="text-align:center; color:#f87171; padding:2rem;">⚠️ ${msg}</td></tr>`;
+    const rIn = logRowsFor('in'), rOut = logRowsFor('out');
+    const receives = rIn ? rIn.rows : [];
+    const issues = rOut ? rOut.rows : [];
 
     // Render Receives (IN)
-    if (receives.length === 0) {
+    if (!rIn) {
+        receiveLogBody.innerHTML = busy(5);
+    } else if (rIn.err) {
+        receiveLogBody.innerHTML = failRow(rIn.err, 5);
+    } else if (receives.length === 0) {
         receiveLogBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:2rem;">ไม่มีประวัติการรับเข้า</td></tr>`;
     } else {
-        receiveLogBody.innerHTML = receives.map(l => {
+        receiveLogBody.innerHTML = logNoteRow(rIn.note, 5) + receives.map(l => {
             const dateStr  = new Date(l.created_at).toLocaleString('th-TH', { hour12: false });
             const opName   = l.operator || '—';
             const reason   = l.reason || '—';
@@ -1534,10 +1572,14 @@ function renderLogs() {
     }
 
     // Render Issues (OUT)
-    if (issues.length === 0) {
+    if (!rOut) {
+        issueLogBody.innerHTML = busy(6);
+    } else if (rOut.err) {
+        issueLogBody.innerHTML = failRow(rOut.err, 6);
+    } else if (issues.length === 0) {
         issueLogBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:2rem;">ไม่มีประวัติการจ่ายออก</td></tr>`;
     } else {
-        issueLogBody.innerHTML = issues.map(l => {
+        issueLogBody.innerHTML = logNoteRow(rOut.note, 6) + issues.map(l => {
             const dateStr  = new Date(l.created_at).toLocaleString('th-TH', { hour12: false });
             const dispatcher = l.dispatched_by || '—';
             const producer   = l.operator || '—';
