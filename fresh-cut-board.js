@@ -178,13 +178,18 @@
     const jobRef = j => esc(j.production_number || '-') + (j.order_number ? ' <small>#' + esc(j.order_number) + '</small>' : '');
 
     // 🟦 ใบ 📐 ที่ออฟฟิศจัดผังแล้ว
+    // ใบจากแผ่นในสต็อก (เมย์ขอ 09/12): ออฟฟิศเลือกแผ่นหน้าต่าง/ประตูที่เหลือเศษน้อยสุดให้ → การ์ดสีเหลือง บอกขนาดชัด ห้ามหยิบแผ่นอื่น
+    const isBigSrc = code => /^BIG-/.test(String(code || ''));
+    const srcKind = code => (/^SLD-/.test(String(code || '')) ? 'ประตู' : /^SLWD-/.test(String(code || '')) ? 'หน้าต่าง' : '');
     function sheetCard(s) {
-        const top = topRow('🟦 กระจก · ตัดจากแผ่นใหญ่ · ใบ ' + esc(s.job_no), s.created_at);
+        const big = isBigSrc(s.source);
+        const top = topRow((big ? '🟦 กระจก · ตัดจากแผ่นใหญ่' : '🟨 กระจก · ตัดจากแผ่นในสต็อก') + ' · ใบ ' + esc(s.job_no), s.created_at);
         const g = glassOf(s.source);
         const sheet = s.sheet && s.sheet.a ? s.sheet : (g ? { a: g.a, b: g.b } : null);
         // ขนาดที่ตัดได้จริง = ปัดลงเป็น มม. (72 นิ้ว = 1828 ไม่ใช่ 1829 · เจ้าของยืนยัน 08/12) · รหัส BIG เขียน 243.8x182.9 (ปัด ซม.) จึงใช้ขนาดแผ่นในใบก่อน
         const mmDown = cm => Math.floor(Number(cm) * 10 + 1e-6);
-        const size = sheet ? mmDown(sheet.a) + '×' + mmDown(sheet.b) + ' มม.' : esc(s.source);
+        // แผ่นในสต็อก = ขนาดตามรหัสจริง (เช่น 429.8) ไม่ปัดลง
+        const size = sheet ? (big ? mmDown(sheet.a) + '×' + mmDown(sheet.b) : mmTxt(sheet.a) + '×' + mmTxt(sheet.b)) + ' มม.' : esc(s.source);
         const lays = Array.isArray(s.layouts) ? s.layouts : [];
         // ชิ้นที่ออฟฟิศให้ระบบลดให้พอดีแผ่น (rect มีขนาดเดิม ow/oh) → ตัดตามขนาดในรูป + "(ลด 2 มม.)"
         const shrinkTxt = r => (B() && B().shrinkText ? B().shrinkText(r) : '');
@@ -198,11 +203,13 @@
         const ps = Array.isArray(s.pieces) ? s.pieces : [];
         const outs = (Array.isArray(s.outputs) ? s.outputs : []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
         const short = Number(s.source_qty) < Number(s.sheets);
-        let h = '<div class="fcb-card blu' + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html
+        const what = big ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source);
+        let h = '<div class="fcb-card ' + (big ? 'blu' : 'yel') + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html
             + '<div class="fcb-who">📐 ออฟฟิศจัดผังให้แล้ว' + (s.created_by ? ' (' + esc(String(s.created_by).split('@')[0]) + ')' : '') + '</div>'
-            + '<div class="fcb-take">หยิบ <b>แผ่นใหญ่ ' + esc(s.color) + ' ' + size + '</b> × ' + num(s.sheets) + ' แผ่น'
+            + '<div class="fcb-take">หยิบ <b>' + what + ' ' + esc(s.color) + ' ' + size + '</b> × ' + num(s.sheets) + ' แผ่น'
             + (s.source_loc ? ' <span class="fcb-loc">📍 ' + esc(s.source_loc) + '</span>' : '') + '</div>'
-            + (short ? '<div class="fcb-warn">⚠️ ในระบบมีแผ่นใหญ่แค่ ' + num(s.source_qty) + ' แผ่น — ถ้ามีจริงมากกว่านี้ แจ้งออฟฟิศให้ลงยอดก่อน</div>' : '')
+            + (big ? '' : '<div class="fcb-warn">⚠️ หยิบ' + what + 'ขนาด ' + size + ' เท่านั้น — ออฟฟิศเลือกแผ่นที่ตัดแล้วเหลือเศษน้อยสุดไว้ให้ อย่าเอาแผ่นใหญ่กว่ามาตัด</div>')
+            + (short ? '<div class="fcb-warn">⚠️ ในระบบมี' + what + 'ขนาดนี้แค่ ' + num(s.source_qty) + ' แผ่น — ถ้ามีจริงมากกว่านี้ แจ้งออฟฟิศให้ลงยอดก่อน</div>' : '')
             + lays.map((l, i) => '<div class="fcb-pic">' + (lays.length > 1 || Number(l.count) > 1 ? '<div class="fcb-pich">แบบที่ ' + (i + 1) + ' · ตัดแบบนี้ ' + num(l.count) + ' แผ่น</div>' : '')
                 + (sheet ? sheetSvg(sheet, l.rects || [], label) : '') + '</div>').join('')
             + '<div class="fcb-legend2"><span><i style="background:#ea580c"></i>ชิ้นที่ต้องส่ง (ตัวอักษร)</span><span><i style="background:#2563eb"></i>ขนาดที่สต็อกขาด</span>'
@@ -560,13 +567,14 @@
             if (!s) return;
             if (act === 'bsdone') return openAsk({
                 title: '✅ ตัดครบตามรูป · ใบ ' + esc(s.job_no),
-                body: 'ใช้แผ่นใหญ่ ' + esc(s.color) + ' <b>' + num(s.sheets) + ' แผ่น</b> และได้ทุกชิ้นตามรูปครบ<br>ระบบจะหักแผ่นใหญ่ เพิ่มชิ้นเข้าสต็อก และปิดงานของฝ่ายผลิตให้เอง'
+                body: 'ใช้' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source)) + ' ' + esc(s.color)
+                    + (isBigSrc(s.source) ? '' : (g => g ? ' ' + mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.' : '')(glassOf(s.source))) + ' <b>' + num(s.sheets) + ' แผ่น</b> และได้ทุกชิ้นตามรูปครบ<br>ระบบจะหัก' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่นนั้น') + ' เพิ่มชิ้นเข้าสต็อก และปิดงานของฝ่ายผลิตให้เอง'
                     + '<br><small>ถ้ามีชิ้นแตก/ไม่ครบ ให้กด "ยกเลิก" แล้วกด ⚠️ แจ้งออฟฟิศแทน</small>',
                 okText: '✅ ยืนยัน ตัดครบ',
                 onOk: async name => {
                     const { data, error } = await db().rpc('rpc_big_sheet_done_as_planned', { p_id: Number(s.id), p_name: name });
                     if (error) throw error;
-                    return '✅ ' + (data?.job_no || s.job_no) + ' ตัดครบ — แผ่นใหญ่ −' + num(data?.sheets) + ' · เข้าสต็อก ' + num(data?.pieces) + ' ชิ้น';
+                    return '✅ ' + (data?.job_no || s.job_no) + ' ตัดครบ — ' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source)) + ' −' + num(data?.sheets) + ' · เข้าสต็อก ' + num(data?.pieces) + ' ชิ้น';
                 }
             });
             return openAsk({
