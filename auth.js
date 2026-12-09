@@ -101,6 +101,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['stock_count.html', 'ตรวจนับสต็อก', '🔢'],
     ['stock_audit.html', 'ตรวจยอดผิดปกติ', '🔎'],
     ['backup_stock.html', 'สต็อกสำรอง', '🗄️'],
+    ['bar_stock.html', 'สต็อกเส้น (ตัดขาย/เศษ)', '🧱'],
     ['glass_recut.html', 'ตัดกระจกส่วนเกิน', '✂️'],
     ['big_sheet.html', 'ตัดแผ่นใหญ่ 96×72', '📐'],
     ['factory_screen.html', 'จอโรงงานสด', '📺'],

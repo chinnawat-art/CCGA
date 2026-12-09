@@ -18,7 +18,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261203-1"></script>
+    <script src="auth.js?v=20261209-1"></script>
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
@@ -467,6 +467,12 @@
             color: #818cf8;
             border-color: rgba(99, 102, 241, 0.2);
             box-shadow: 0 0 10px rgba(99, 102, 241, 0.1);
+        }
+
+        .tag-category.bar {
+            background: rgba(180, 83, 9, 0.1);
+            color: #b45309;
+            border-color: rgba(180, 83, 9, 0.25);
         }
 
         .tag-category.general {
@@ -1235,6 +1241,10 @@
                             <div class="tab-icon">📐</div>
                             <div>สต็อกอลูมิ<br>เนียม</div>
                         </div>
+                        <div class="category-tab" data-category="bar" onclick="selectCategoryTab(this, 'bar')" title="เส้นอลูมิเนียมหลายยี่ห้อ (ตัดขาย/เศษ ดูที่หน้า 🧱 สต็อกเส้น)">
+                            <div class="tab-icon">🧱</div>
+                            <div>สต็อก<br>เส้น</div>
+                        </div>
                     </div>
 
                     <div class="table-responsive">
@@ -1378,6 +1388,7 @@
                         <option value="general">🔩 อะไหล่</option>
                         <option value="glass">🔷 กระจก</option>
                         <option value="aluminum">🔶 อลูมิเนียม</option>
+                        <option value="bar">🧱 เส้น (ความยาว/เศษ ตั้งที่หน้า 🧱 สต็อกเส้น)</option>
                     </select>
                 </div>
 
@@ -1466,7 +1477,7 @@
     <!-- Toast Notification -->
     <div id="toast"></div>
 
-    <script src="stock_management.js?v=20261127-1"></script>
+    <script src="stock_management.js?v=20261209-1"></script>
 </body>
 
 </html>

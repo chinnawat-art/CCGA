@@ -17,7 +17,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
-  <script src="auth.js?v=20261203-1"></script>
+  <script src="auth.js?v=20261209-1"></script>
   <script src="sound-settings.js?v=20261112-3"></script>
   <link rel="stylesheet" href="theme.css">
   <script src="theme.js" defer></script>
@@ -420,6 +420,7 @@
       ['stock_count.html','ตรวจนับสต็อก'],
       ['stock_audit.html','ตรวจยอดผิดปกติ'],
       ['backup_stock.html','สต็อกสำรอง'],
+      ['bar_stock.html','สต็อกเส้น (ตัดขาย/เศษ · ไม่ติ๊กจัดการ = ดูอย่างเดียว)'],
       ['glass_recut.html','ตัดกระจกส่วนเกิน'],
       ['big_sheet.html','ตัดแผ่นใหญ่ 96×72'],
       ['factory_screen.html','จอโรงงานสด (ทีวีในโรงงาน)'],
@@ -461,7 +462,8 @@
       ['action_sale_cancel','❌ ขาย: ยกเลิกใบขาย (คืนสต็อก · พนักงานได้เฉพาะใบวันนี้)'],
       ['action_sale_receive','💰 ขาย: ดูลูกหนี้ + รับชำระ'],
       ['action_sale_all','📊 ขาย: เห็นใบขายทุกคน + สรุปยอดขาย'],
-      ['action_sale_below_cost','💸 ขาย: ขายต่ำกว่าทุนได้ (ต้องติ๊กยืนยัน · ไม่เห็นตัวเลขทุน · ทุน/กำไรเห็นเฉพาะ CEO)']
+      ['action_sale_below_cost','💸 ขาย: ขายต่ำกว่าทุนได้ (ต้องติ๊กยืนยัน · ไม่เห็นตัวเลขทุน · ทุน/กำไรเห็นเฉพาะ CEO)'],
+      ['action_bar_manage','🧱 สต็อกเส้น: รับเส้นเข้า / ปรับยอด / ลง-ทิ้งเศษ / นับ / เบิกไปงานพิเศษ / ตั้งค่า']
     ];
 
     // การแจ้งเตือน: ติ๊กรายคน (CEO ก็เลือกได้ ไม่ได้รับอัตโนมัติ)

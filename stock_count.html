@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261203-1"></script>
+    <script src="auth.js?v=20261209-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -210,6 +210,7 @@
                 <option value="glass">🪟 กระจก</option>
                 <option value="aluminum">📐 อลูมิเนียม</option>
                 <option value="tools">🔩 อะไหล่</option>
+                <option value="bar">🧱 เส้น (เส้นเต็ม · เศษนับที่หน้า 🧱)</option>
             </select>
             <select id="color">
                 <option value="">ทุกสี</option>
@@ -393,7 +394,7 @@
         document.getElementById('moreBtn').style.display = (data && data.length === PAGE_SIZE) ? 'block' : 'none';
     }
 
-    const CAT_LABEL = { glass: 'กระจก', aluminum: 'อลูมิเนียม', tools: 'อะไหล่' };
+    const CAT_LABEL = { glass: 'กระจก', aluminum: 'อลูมิเนียม', tools: 'อะไหล่', bar: 'เส้น' };
 
     function filterParts(f) {
         const parts = [];
@@ -523,8 +524,8 @@
 
     // ── ใบนับสำหรับพิมพ์ (ตามตัวกรองที่เลือก · ทุกรายการ ไม่ใช่แค่ที่โหลดบนจอ) ─────────
     // ค่าเริ่มต้นไม่ใส่ยอดในระบบ → คนนับต้องนับของจริง ไม่ลอกตัวเลข
-    const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3 };
-    const CAT_HEAD = { glass: '🪟 กระจก', aluminum: '📐 อลูมิเนียม', tools: '🔩 อะไหล่' };
+    const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3, bar: 4 };
+    const CAT_HEAD = { glass: '🪟 กระจก', aluminum: '📐 อลูมิเนียม', tools: '🔩 อะไหล่', bar: '🧱 เส้นเต็ม (เศษนับที่หน้า 🧱 สต็อกเส้น)' };
     const coll = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
 
     async function printSheet() {

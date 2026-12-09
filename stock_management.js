@@ -1431,6 +1431,9 @@ function getCategoryLabel(cat) {
     if (cat === 'aluminum') {
         return `<span class="tag-category aluminum">📐 อลูมิเนียม</span>`;
     }
+    if (cat === 'bar') {
+        return `<span class="tag-category bar">🧱 เส้น</span>`;
+    }
     return `<span class="tag-category">${cat}</span>`;
 }
 

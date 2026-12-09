@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261203-1"></script>
+    <script src="auth.js?v=20261209-1"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
     <script src="theme.js" defer></script>
@@ -156,6 +156,11 @@
         .g-form { display:grid; grid-template-columns: 64px minmax(0, 220px) auto; gap:8px 10px; align-items:center; }
         .g-form label { font-size:.88rem; color: var(--muted-strong,#64748b); }
         .g-form input, .g-form select, .g-form .btn { width:100%; }
+        /* 🧱 ตัดเส้นขาย (เจ้าของเคาะ 09/12) */
+        .bar-card { border-color: rgba(180,83,9,.35); }
+        .bar-steps { margin:4px 0 0; padding-left:22px; font-size:.8rem; }
+        .bar-steps li { margin:1px 0; }
+        .res-item.on { background: rgba(180,83,9,.09); }
         .totals { margin-top:10px; border-top:2px dashed var(--border-strong,#cbd5e1); padding-top:10px; }
         .totals .tr { display:flex; justify-content:space-between; padding:2px 0; }
         .totals .grand { font-size:1.45rem; font-weight:800; color:#4f46e5; margin-top:4px; }
@@ -267,6 +272,21 @@
                         <span></span><button class="btn btn-blue" id="btnAddGlass" type="button">➕ ใส่</button><span></span>
                     </div>
                     <div class="hint" id="gHint">ใส่ขนาดเป็นเซนติเมตร</div>
+                </div>
+                <div class="card bar-card" id="barCard" hidden>
+                    <h2>🧱 ตัดเส้นขาย <span class="muted small">(คิดราคาเป็นเมตร · ตัดจากเศษก่อน)</span></h2>
+                    <input id="barQ" type="text" placeholder="🔍 ค้นยี่ห้อ / รุ่น / สี" autocomplete="off" style="width:100%">
+                    <div class="res" id="barRes" style="max-height:240px"></div>
+                    <div id="barForm" hidden>
+                        <div id="barPick" style="margin:10px 0 8px; font-weight:700"></div>
+                        <div class="g-form">
+                            <label for="barCut">ตัดยาว</label><input id="barCut" type="number" min="1" step="0.1" inputmode="decimal"><span class="muted">ซม.</span>
+                            <label for="barQty">จำนวน</label><input id="barQty" type="number" min="1" max="200" step="1" inputmode="numeric" value="1"><span class="muted">ท่อน</span>
+                            <label for="barSrc">ตัดจาก</label><select id="barSrc"></select><span></span>
+                            <span></span><button class="btn btn-blue" id="btnAddBar" type="button">➕ ใส่</button><span></span>
+                        </div>
+                        <div class="hint" id="barPlan"></div>
+                    </div>
                 </div>
             </div>
 
@@ -518,6 +538,7 @@
     let costRows = {};                 // แถวในแท็บต้นทุน
     let showCost = true;               // CEO: โชว์ทุนในหน้าขาย (ซ่อนได้เวลาลูกค้ายืนดูจอ)
     let chk = { sig: '', below: [], can: false };   // ผลเช็คราคาต่ำกว่าทุนล่าสุด
+    let bars = null, barSel = null, barSeq = 0, barTimer = null;   // 🧱 ตัดเส้นขาย: รายการเส้น (null = ยังไม่มีระบบ) + เส้นที่เลือก
 
     // ---------- เครื่องมือ ----------
     const $ = id => document.getElementById(id);
@@ -560,15 +581,18 @@
         const unit = fx != null ? Math.min(fx, r2(list)) : pctUnit;
         const fixed = fx != null && unit !== pctUnit;
         const pct = fixed ? (list ? r2((list - unit) / list * 100) : 0) : tpct;
-        const units = l.kind === 'glass' ? r2(sqftEach(l) * l.qty) : l.qty;
+        const units = l.kind === 'glass' ? r2(sqftEach(l) * l.qty) : l.kind === 'bar' ? r2(l.cut_cm * l.qty / 100) : l.qty;
         return { pct, list, unit, units, fixed, gross: r2(list * units), amount: r2(unit * units) };
     }
     function costKey(l) { return l.kind === 'glass' ? 'g:' + l.color : 's:' + l.item_id; }
+    // ทุนต่อหน่วยขาย: เส้นตัดขาย = ทุนต่อเส้น ÷ ความยาวเส้น (เมตร) — เหมือนในฐาน
+    function costOf(l) { const c = costMap[costKey(l)]; return c == null ? null : l.kind === 'bar' ? r2(c * 100 / l.bar_len) : c; }
+    function uName(l) { return l.kind === 'glass' ? 'ตร.ฟุต' : l.kind === 'bar' ? 'ม.' : l.unit; }
     function cartSig() { const t = curTier(); return JSON.stringify([t.id, cart.map(l => [l.kind, l.item_id || l.color, Number(l.list_price), tierFixed(l, t)])]); }
     function pct1(n) { return (Math.round((Number(n) || 0) * 10) / 10).toLocaleString('th-TH', { maximumFractionDigits: 1 }); }
     function costHtml(l, c, i) {
         if (P.ceo && showCost) {
-            const cost = costMap[costKey(l)], u = l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit);
+            const cost = costOf(l), u = esc(uName(l));
             if (cost == null) return '<div class="cost-line" style="color:var(--muted-strong,#64748b)">💵 ยังไม่มีทุน <button data-act="cost" type="button">ใส่ทุน</button></div>';
             const below = c.list > 0 && c.unit < cost, prof = r2(c.amount - r2(cost * c.units));
             return '<div class="cost-line' + (below ? ' bad' : '') + '">💵 ทุน ฿' + baht(cost) + '/' + u
@@ -582,7 +606,7 @@
     function profitHtml() {
         if (!(P.ceo && showCost && cart.length)) return '';
         let cost = 0, net = 0, miss = 0;
-        cart.forEach(l => { const c = lineCalc(l), u = costMap[costKey(l)]; if (u == null || !(c.list > 0)) { miss++; return; } cost += r2(u * c.units); net += c.amount; });
+        cart.forEach(l => { const c = lineCalc(l), u = costOf(l); if (u == null || !(c.list > 0)) { miss++; return; } cost += r2(u * c.units); net += c.amount; });
         const prof = r2(r2(net) - r2(cost));
         return '<div class="tr cost-line' + (prof < 0 ? ' bad' : '') + '" style="justify-content:space-between"><span>💵 กำไรประมาณ (เห็นเฉพาะ CEO)</span><span>฿' + baht(prof) + (net ? ' (' + pct1(prof / net * 100) + '%)' : '') + '</span></div>'
             + (miss ? '<div class="hint">ไม่นับ ' + miss + ' รายการที่ยังไม่มีทุน/ราคา</div>' : '');
@@ -677,6 +701,109 @@
         } else $('gHint').textContent = 'ใส่ขนาดเป็นเซนติเมตร' + (price ? ' · ราคาหน้าร้าน ฿' + baht(price) + '/ตร.ฟุต' : '');
     }
 
+    // ---------- 🧱 ตัดเส้นขาย (เจ้าของเคาะ 09/12/2569) ----------
+    // ราคาต่อเมตร (ลด % ตามระดับลูกค้า · ไม่มีราคาบาทแยกระดับ) · ระบบตัดจากเศษที่สั้นที่สุดที่ยาวพอก่อน ไม่มีค่อยเปิดเส้นใหม่
+    // ตอนบันทึกระบบคิดแผนตัดใหม่อีกรอบ (เศษอาจเปลี่ยนระหว่างรอ) → แผนจริงอยู่ในใบขาย "🧱 ใบตัดเส้น"
+    async function loadBars() {
+        try {
+            bars = await rpc('rpc_bar_sale_search', { p_q: '' });
+            $('barCard').hidden = false;
+            if (barSel) {
+                barSel = bars.find(x => x.item_id === barSel.item_id) || null;
+                if (barSel) { fillBarSrc(); barPreview(); } else $('barForm').hidden = true;
+            }
+            renderBars();
+        } catch (e) { bars = null; $('barCard').hidden = true; }   // ยังไม่ได้รัน SQL สต็อกเส้น → ซ่อนการ์ด
+    }
+    function renderBars() {
+        if (!bars) return;
+        const q = ($('barQ').value || '').trim().toLowerCase();
+        const rows = bars.filter(x => !q || [x.name, x.code, x.brand, x.model, x.color].some(v => String(v || '').toLowerCase().includes(q)));
+        $('barRes').innerHTML = !bars.length ? '<div class="empty small">ยังไม่มีรุ่นเส้น' + (P.bar ? ' — เพิ่มที่หน้า <a href="bar_stock.html">🧱 สต็อกเส้น</a>' : '') + '</div>'
+            : !rows.length ? '<div class="empty small">ไม่พบเส้น</div>'
+            : rows.slice(0, 30).map(x => '<div class="res-item' + (barSel && barSel.item_id === x.item_id ? ' on' : '') + '" data-bar="' + esc(x.item_id) + '">'
+                + '<div class="nm"><b>' + esc(x.name) + '</b><small>เส้นเต็ม ' + num(x.full) + ' เส้น · เศษ ' + num(x.pieces_n) + ' ท่อน'
+                + (x.longest_cm ? ' (ยาวสุด ' + num(x.longest_cm) + ' ซม.)' : '') + ' · รวม ' + num(x.total_m) + ' ม.</small></div>'
+                + '<div class="pr">' + (x.meter_price != null ? '฿' + baht(x.meter_price) + '<small>ต่อเมตร</small>' : '<span class="pill warn">ยังไม่มีราคา/ม.</span>') + '</div></div>').join('');
+    }
+    function pickBar(id) {
+        barSel = (bars || []).find(x => x.item_id === id) || null;
+        if (!barSel) return;
+        $('barForm').hidden = false;
+        $('barPick').innerHTML = esc(barSel.name) + ' <span class="muted small">เส้นละ ' + num(barSel.length_cm) + ' ซม.</span>';
+        fillBarSrc();
+        renderBars();
+        $('barCut').focus();
+        barPreview();
+    }
+    function barCutVal() { const v = Number($('barCut').value); return v > 0 ? Math.round(v * 10) / 10 : 0; }
+    function fillBarSrc() {
+        if (!barSel) return;
+        const cut = barCutVal(), cur = $('barSrc').value;
+        const ps = (barSel.pieces || []).filter(p => !cut || Number(p.length_cm) >= cut);
+        $('barSrc').innerHTML = '<option value="">อัตโนมัติ (เศษสั้นสุดที่ยาวพอก่อน)</option>'
+            + (barSel.full > 0 ? '<option value="new">เปิดเส้นใหม่ (มี ' + num(barSel.full) + ' เส้น)</option>' : '')
+            + ps.map(p => '<option value="' + p.id + '">เศษ #' + p.id + ' · ' + num(p.length_cm) + ' ซม.' + (p.location ? ' · ' + esc(p.location) : '') + '</option>').join('');
+        if ([...$('barSrc').options].some(o => o.value === cur)) $('barSrc').value = cur;
+    }
+    function stepText(s, locs) {
+        if (s.from === 'short') return '<span class="bad-txt">⛔ ไม่มีเส้น/เศษให้ตัด ' + num(s.cut_cm) + ' ซม.</span>';
+        const loc = id => (locs && locs[id] ? ' ที่ ' + esc(locs[id]) : '');
+        const from = s.from === 'bar' ? 'เปิดเส้นใหม่ (' + num(s.from_cm) + ' ซม.)'
+            : s.from === 'left' && !s.piece_id ? 'เศษที่เหลือจากท่อนที่ ' + s.from_step + ' (' + num(s.from_cm) + ' ซม.)'
+            : (s.from === 'left' ? 'เศษที่เหลือ #' : 'เศษ #') + s.piece_id + ' (' + num(s.from_cm) + ' ซม.' + loc(s.piece_id) + ')';
+        const rest = s.left_cm != null ? ' → เหลือ <b>' + num(s.left_cm) + ' ซม.</b> เก็บเป็นเศษ' + (s.left_id ? ' #' + s.left_id : '')
+            : s.scrap_cm != null ? ' → เหลือ ' + num(s.scrap_cm) + ' ซม. ทิ้ง' : ' → พอดี ไม่มีเศษ';
+        return from + ' ตัด ' + num(s.cut_cm) + rest;
+    }
+    function stepsHtml(steps, locs) {
+        steps = steps || [];
+        const max = 8;
+        return '<ol class="bar-steps">' + steps.slice(0, max).map(s => '<li>' + stepText(s, locs) + '</li>').join('') + '</ol>'
+            + (steps.length > max ? '<div class="hint" style="margin-top:0">… อีก ' + (steps.length - max) + ' ท่อน</div>' : '');
+    }
+    async function barPreview() {
+        const seq = ++barSeq;
+        if (!barSel) return;
+        const cut = barCutVal(), qty = Math.floor(Number($('barQty').value));
+        if (!cut) { $('barPlan').textContent = 'ใส่ความยาวที่ลูกค้าจะเอา (ซม.)'; return; }
+        if (cut > Number(barSel.length_cm)) { $('barPlan').innerHTML = '<span class="bad-txt">ยาวกว่าเส้น (' + num(barSel.length_cm) + ' ซม.)</span>'; return; }
+        if (!(qty >= 1 && qty <= 200)) { $('barPlan').textContent = 'จำนวน 1–200 ท่อน'; return; }
+        try {
+            const r = await rpc('rpc_bar_plan', { p_item: barSel.item_id, p_cut: cut, p_qty: qty, p_first: $('barSrc').value || '' });
+            if (seq !== barSeq) return;
+            const m = r2(cut * qty / 100), price = barSel.meter_price;
+            $('barPlan').innerHTML = (r.ok ? '' : r.error === 'pick' ? '<div class="bad-txt">⛔ เศษที่เลือกสั้นกว่าที่ตัด</div>'
+                    : '<div class="bad-txt">⛔ เส้นไม่พอ: ขาดอีก ' + r.short + ' ท่อน (เส้นเต็มมี ' + num(barSel.full) + ' เส้น) — ให้เมย์/มายด์ลงยอดก่อน</div>')
+                + 'รวม <b>' + num(m) + ' ม.</b>' + (price != null ? ' × ฿' + baht(price) + '/ม. = ฿' + baht(r2(m * price)) + ' (ราคาหน้าร้าน)' : '')
+                + (r.opened ? ' · เปิดเส้นใหม่ ' + r.opened + ' เส้น' : '') + stepsHtml(r.steps, r.locations);
+        } catch (e) { if (seq === barSeq) $('barPlan').innerHTML = '<span class="bad-txt">❌ ' + esc(errMsg(e)) + '</span>'; }
+    }
+    function addBar() {
+        if (!barSel) { toast('เลือกเส้นก่อน'); return; }
+        const cut = barCutVal(), qty = Math.floor(Number($('barQty').value)), src = $('barSrc').value || '';
+        if (!cut) { toast('ใส่ความยาวที่ตัด (ซม.)'); return; }
+        if (cut > Number(barSel.length_cm)) { toast('ยาวกว่าเส้น (' + num(barSel.length_cm) + ' ซม.)'); return; }
+        if (!(qty >= 1 && qty <= 200)) { toast('จำนวน 1–200 ท่อน'); return; }
+        const ex = !src && cart.find(l => l.kind === 'bar' && l.item_id === barSel.item_id && l.cut_cm === cut && !l.src);
+        if (ex) ex.qty = Math.min(200, ex.qty + qty);
+        else cart.push({ key: 'b' + Date.now() + Math.random(), kind: 'bar', item_id: barSel.item_id, code: barSel.code,
+                         bar_name: barSel.name, bar_len: Number(barSel.length_cm), name: barSel.name + ' ตัด ' + num(cut) + ' ซม.', unit: 'ท่อน',
+                         cut_cm: cut, qty, src, list_price: barSel.meter_price != null ? Number(barSel.meter_price) : '', has_price: barSel.meter_price != null });
+        toast('➕ ' + barSel.name + ' ตัด ' + num(cut) + ' ซม. × ' + qty);
+        $('barCut').value = ''; $('barQty').value = 1; fillBarSrc(); $('barSrc').value = ''; $('barPlan').textContent = '';
+        renderCart();
+    }
+    function barSrcText(l) { return !l.src ? 'อัตโนมัติ' : l.src === 'new' ? 'เส้นใหม่' : 'เศษ #' + l.src; }
+    function barPlanHtml(b) {
+        const ls = (b.lines || []).filter(l => l.kind === 'bar' && l.cut_plan);
+        if (!ls.length) return '';
+        return '<div class="card bar-card" style="margin:10px 0 0; padding:10px"><b>🧱 ใบตัดเส้น</b> <span class="muted small">ให้คนตัดดู · ไม่พิมพ์ลงใบลูกค้า</span>'
+            + ls.map(l => '<div style="margin-top:6px"><b>' + esc(l.name) + ' × ' + num(l.qty) + ' ท่อน</b>'
+                + (l.cut_plan.opened ? ' <span class="muted small">เปิดเส้นใหม่ ' + l.cut_plan.opened + ' เส้น</span>' : '') + stepsHtml(l.cut_plan.steps) + '</div>').join('')
+            + (b.status === 'cancelled' ? '<div class="hint">ใบนี้ยกเลิกแล้ว — เศษ/เส้นถูกปรับตามที่เลือกตอนยกเลิก</div>' : '') + '</div>';
+    }
+
     // ---------- ตะกร้า ----------
     function renderCart() {
         const t = curTier();
@@ -691,6 +818,8 @@
                 const over = l.kind === 'stock' && l.qty > l.stock;
                 const sub = l.kind === 'glass'
                     ? 'แผ่นละ ' + num(sqftEach(l)) + ' ตร.ฟุต · รวม ' + num(c.units) + ' ตร.ฟุต'
+                    : l.kind === 'bar'
+                    ? 'ตัด ' + num(l.cut_cm) + ' ซม. × ' + num(l.qty) + ' ท่อน = <b>' + num(c.units) + ' ม.</b> · ตัดจาก ' + esc(barSrcText(l))
                     : esc(l.code) + ' · ในระบบมี ' + num(l.stock) + ' ' + esc(l.unit) + (over ? ' <span class="bad-txt">· เกินยอดในระบบ</span>' : '');
                 return '<div class="cart-line" data-i="' + i + '">'
                     + '<span class="cl-no">' + (i + 1) + '</span>'
@@ -699,11 +828,12 @@
                     +   '<small class="muted">' + (l.kind === 'glass' ? 'แผ่น' : esc(l.unit)) + '</small></div>'
                     + '<div class="cl-price"><input class="price-in" data-act="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (l.list_price === '' ? '' : l.list_price) + '"'
                     +     (canEditPrice ? '' : ' readonly title="ต้องมีสิทธิ์แก้ราคา"') + ' placeholder="ราคา">'
-                    +   '<small class="muted">/' + (l.kind === 'glass' ? 'ตร.ฟุต' : esc(l.unit)) + (c.fixed ? ' · <b>ราคา' + esc(t.name) + ' ฿' + baht(c.unit) + '</b>' : c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</small></div>'
+                    +   '<small class="muted">/' + esc(uName(l)) + (c.fixed ? ' · <b>ราคา' + esc(t.name) + ' ฿' + baht(c.unit) + '</b>' : c.pct && c.list ? ' · ลด ' + num(c.pct) + '% = ฿' + baht(c.unit) : '') + '</small></div>'
                     + '<span class="cl-amt">฿' + baht(c.amount) + '</span>'
                     + '<button class="cl-x" data-act="del" title="ลบ">✕</button>'
                     + (!l.has_price && l.kind === 'stock' ? '<div class="hint warn-txt">ยังไม่มีราคา — ใส่ราคาหน้าร้าน (ไม่รวม VAT) ระบบจะจำไว้ใช้ครั้งต่อไป</div>' : '')
                     + (!l.has_price && l.kind === 'glass' ? '<div class="hint warn-txt">ยังไม่ได้ตั้งราคากระจกสีนี้ — ใส่ราคาต่อ ตร.ฟุต</div>' : '')
+                    + (!l.has_price && l.kind === 'bar' ? '<div class="hint warn-txt">ยังไม่ได้ตั้งราคาต่อเมตรของเส้นนี้ — ใส่ราคาต่อเมตร (ไม่รวม VAT) ระบบจะจำไว้ใช้ครั้งต่อไป</div>' : '')
                     + costHtml(l, c, i)
                     + '</div>';
             }).join('');
@@ -765,7 +895,7 @@
             return;
         }
         const belowHtml = below.length ? '<div class="card" style="border-color:#dc2626; background:rgba(220,38,38,.06); margin:10px 0 0">⛔ ราคาต่ำกว่าทุน ' + below.length + ' รายการ: '
-            + below.map(i => { const l = cart[i]; if (!l) return ''; const c = lineCalc(l), cost = costMap[costKey(l)];
+            + below.map(i => { const l = cart[i]; if (!l) return ''; const c = lineCalc(l), cost = costOf(l);
                 return esc(l.name) + (P.ceo && cost != null ? ' (ขาย ฿' + baht(c.unit) + ' / ทุน ฿' + baht(cost) + ')' : ''); }).join(', ')
             + '<label style="display:flex; gap:8px; align-items:center; margin-top:8px; font-weight:600"><input type="checkbox" id="belowOk" style="width:auto"> ยืนยันขายต่ำกว่าทุน</label></div>' : '';
         let blocked = false;
@@ -834,6 +964,8 @@
             note: ($('saleNote').value || '').trim() || null,
             lines: cart.map(l => l.kind === 'glass'
                 ? { kind: 'glass', color: l.color, w: l.w, h: l.h, qty: l.qty, list_price: Number(l.list_price) }
+                : l.kind === 'bar'
+                ? { kind: 'bar', item_id: l.item_id, cut_cm: l.cut_cm, qty: l.qty, list_price: Number(l.list_price), src: l.src || '' }
                 : { kind: 'stock', item_id: l.item_id, qty: l.qty, list_price: Number(l.list_price) })
         };
         try {
@@ -850,6 +982,7 @@
     }
     function refreshAfterSale() {
         if ($('itemQ').value.trim().length >= 2) searchItems($('itemQ').value);
+        if (bars) loadBars();
     }
 
     // ---------- ดูใบ / พิมพ์ ----------
@@ -868,9 +1001,10 @@
                 + '<div class="muted small">' + thDate(b.sale_date) + ' ' + thTime(b.created_at) + ' · ' + esc(b.created_by_name || '') + ' · ' + payTxt + '</div>'
                 + '<div style="margin:6px 0"><b>' + esc((b.buyer && b.buyer.name) || 'ลูกค้าหน้าร้าน') + '</b> <span class="pill violet">' + esc(b.tier_name) + (Number(b.tier_pct) ? ' −' + num(b.tier_pct) + '%' : '') + '</span></div>'
                 + '<table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th class="n">ราคา/หน่วย</th><th class="n">จำนวนเงิน</th></tr></thead><tbody>'
-                + b.lines.map(l => '<tr><td>' + esc(l.name) + (l.kind === 'glass' ? '<div class="muted small">' + num(l.sqft_total) + ' ตร.ฟุต</div>' : '') + '</td>'
-                    + '<td class="n">' + num(l.qty) + ' ' + esc(l.unit || '') + '</td><td class="n">' + baht(l.unit_price) + (l.kind === 'glass' ? '/ตร.ฟ.' : '') + '</td><td class="n">' + baht(l.amount) + '</td></tr>').join('')
+                + b.lines.map(l => '<tr><td>' + esc(l.name) + (l.kind === 'glass' ? '<div class="muted small">' + num(l.sqft_total) + ' ตร.ฟุต</div>' : l.kind === 'bar' ? '<div class="muted small">' + num(l.qty) + ' ท่อน</div>' : '') + '</td>'
+                    + '<td class="n">' + (l.kind === 'bar' ? num(l.meters) + ' ม.' : num(l.qty) + ' ' + esc(l.unit || '')) + '</td><td class="n">' + baht(l.unit_price) + (l.kind === 'glass' ? '/ตร.ฟ.' : l.kind === 'bar' ? '/ม.' : '') + '</td><td class="n">' + baht(l.amount) + '</td></tr>').join('')
                 + '</tbody></table>'
+                + barPlanHtml(b)
                 + '<div class="totals">'
                 + (Number(b.discount) ? '<div class="tr"><span>รวมราคาหน้าร้าน</span><span>' + baht(b.subtotal) + '</span></div><div class="tr"><span>ส่วนลด</span><span>−' + baht(b.discount) + '</span></div>' : '')
                 + '<div class="tr"><span>ยอดก่อน VAT</span><span>' + baht(b.net) + '</span></div><div class="tr"><span>VAT ' + num(b.vat_rate) + '%</span><span>' + baht(b.vat) + '</span></div>'
@@ -915,8 +1049,16 @@
         const reason = prompt('ยกเลิกใบ ' + b.sale_no + '\nสต็อกจะคืนตามรายการ · ใส่เหตุผล:');
         if (reason == null) return;
         if (!reason.trim()) { toast('ต้องใส่เหตุผล'); return; }
+        let barMode = null;
+        if ((b.lines || []).some(l => l.kind === 'bar')) {
+            const m = prompt('ใบนี้มี 🧱 ตัดเส้นขาย — ตัดเส้นไปแล้วหรือยัง?\n\n1 = ยังไม่ได้ตัด (คืนเศษ/เส้นเต็มตามเดิม)\n2 = ตัดแล้ว ลูกค้าคืนของ (ท่อนที่ตัดเก็บเป็นเศษ · เส้นเต็มไม่คืน)\n\nพิมพ์ 1 หรือ 2', '');
+            if (m == null) return;
+            if (m.trim() !== '1' && m.trim() !== '2') { toast('พิมพ์ 1 หรือ 2'); return; }
+            barMode = m.trim() === '1' ? 'exact' : 'keep';
+        }
         try {
-            await rpc('rpc_sale_cancel', { p_id: b.id, p_reason: reason.trim() });
+            await rpc('rpc_sale_cancel', barMode ? { p_id: b.id, p_reason: reason.trim(), p_bar_mode: barMode } : { p_id: b.id, p_reason: reason.trim() });
+            if (barMode && bars) loadBars();
             toast('ยกเลิก ' + b.sale_no + ' แล้ว · คืนสต็อกแล้ว');
             showBill(b.id);
             if ($('v-bills').classList.contains('active')) loadBills();
@@ -933,7 +1075,7 @@
             + (kind === 'a4' && (buyer.tax_id || buyer.address) ? '<tr><td colspan="2">' + esc(buyer.address || '') + (buyer.tax_id ? ' · เลขผู้เสียภาษี ' + esc(buyer.tax_id) + ' ' + esc(buyer.branch || '') : '') + '</td></tr>' : '')
             + '</table>';
         const lines = '<table class="lines" style="margin-top:6px"><thead><tr><th style="text-align:left">รายการ</th><th class="r">จำนวน</th><th class="r">@</th><th class="r">เงิน</th></tr></thead><tbody>'
-            + b.lines.map(l => '<tr><td>' + esc(l.name) + (l.kind === 'glass' ? ' (' + num(l.sqft_total) + ' ตร.ฟ.)' : '') + '</td><td class="r">' + num(l.qty) + '</td><td class="r">' + baht(l.unit_price) + '</td><td class="r">' + baht(l.amount) + '</td></tr>').join('')
+            + b.lines.map(l => '<tr><td>' + esc(l.name) + (l.kind === 'glass' ? ' (' + num(l.sqft_total) + ' ตร.ฟ.)' : l.kind === 'bar' ? ' × ' + num(l.qty) + ' ท่อน' : '') + '</td><td class="r">' + (l.kind === 'bar' ? num(l.meters) + ' ม.' : num(l.qty)) + '</td><td class="r">' + baht(l.unit_price) + '</td><td class="r">' + baht(l.amount) + '</td></tr>').join('')
             + '</tbody></table>';
         const pay = b.pay_type === 'credit' ? 'ขายเชื่อ ครบกำหนด ' + thDate(b.due_date) : (b.method === 'transfer' ? 'โอน/QR' : 'เงินสด');
         const tot = '<table style="margin-top:6px">'
@@ -1143,7 +1285,8 @@
                 + '<div class="kpi"><b>฿' + baht(R.by_method.transfer) + '</b><span>🏦 โอน/QR</span></div>'
                 + '<div class="kpi"><b>฿' + baht(R.by_method.credit) + '</b><span>📒 ขายเชื่อ</span></div>'
                 + '<div class="kpi"><b>฿' + baht(R.received) + '</b><span>💰 รับชำระหนี้ (ในช่วงนี้)</span></div>'
-                + '<div class="kpi"><b>' + num(R.glass_sqft) + '</b><span>🪟 กระจกตัดขาย (ตร.ฟุต)</span></div></div>'
+                + '<div class="kpi"><b>' + num(R.glass_sqft) + '</b><span>🪟 กระจกตัดขาย (ตร.ฟุต)</span></div>'
+                + (Number(R.bar_meters) ? '<div class="kpi"><b>' + num(R.bar_meters) + '</b><span>🧱 เส้นตัดขาย (เมตร)</span></div>' : '') + '</div>'
                 + (P.ceo ? '<div id="profitBox"></div>' : '')
                 + '<div class="grid2"><div class="card"><h2>🏷️ แยกตามระดับลูกค้า</h2>' + tbl(R.by_tier, [{ h: 'ระดับ', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div>'
                 + '<div class="card"><h2>🧑‍💼 แยกตามคนขาย</h2>' + tbl(R.by_staff, [{ h: 'คนขาย', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div></div>'
@@ -1242,13 +1385,13 @@
         } catch (e) { toast('❌ ' + errMsg(e), 6000); return false; }
     }
     async function editCostFromCart(l) {
-        const key = costKey(l), cur = costMap[key], u = l.kind === 'glass' ? 'ตร.ฟุต' : l.unit;
-        const v = prompt('ทุนต่อ ' + u + ' (ไม่รวม VAT) ของ\n' + (l.kind === 'glass' ? 'กระจก' + l.color + ' (ทุกขนาด)' : l.name) + '\nเว้นว่าง = ลบทุน', cur == null ? '' : cur);
+        const key = costKey(l), cur = costMap[key], u = l.kind === 'glass' ? 'ตร.ฟุต' : l.kind === 'bar' ? 'เส้น (ทั้งเส้น ' + num(l.bar_len) + ' ซม. · ระบบหารเป็นต่อเมตรเอง)' : l.unit;
+        const v = prompt('ทุนต่อ ' + u + ' (ไม่รวม VAT) ของ\n' + (l.kind === 'glass' ? 'กระจก' + l.color + ' (ทุกขนาด)' : l.kind === 'bar' ? l.bar_name : l.name) + '\nเว้นว่าง = ลบทุน', cur == null ? '' : cur);
         if (v == null) return;
         const s = v.trim();
         if (s === '' && cur == null) return;
         if (s !== '' && !(Number(s) >= 0)) { toast('ทุนต้องเป็นตัวเลข 0 ขึ้นไป'); return; }
-        await saveCost({ kind: l.kind, item_id: l.item_id || null, color: l.color || null, cost: s === '' ? null : r2(Number(s)), note: costNote[key] || null });
+        await saveCost({ kind: l.kind === 'bar' ? 'stock' : l.kind, item_id: l.item_id || null, color: l.color || null, cost: s === '' ? null : r2(Number(s)), note: costNote[key] || null });
     }
     function costTabEvents() {
         const v = $('v-cost');
@@ -1901,6 +2044,7 @@
         P.customer = P.ceo || has('action_sale_customer');
         P.receive = P.ceo || has('action_sale_receive');
         P.all = P.ceo || has('action_sale_all');
+        P.bar = P.ceo || has('bar_stock.html');
         document.querySelectorAll('[data-need]').forEach(el => { if (!P[el.dataset.need]) el.style.display = 'none'; });
 
         try { await loadBoot(); } catch (e) { toast('❌ ' + errMsg(e), 6000); }
@@ -1928,6 +2072,15 @@
         ['gW', 'gH', 'gQ', 'gColor'].forEach(id => $(id).addEventListener('input', glassHint));
         $('btnAddGlass').onclick = addGlass;
         ['gW', 'gH', 'gQ'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addGlass(); } }));
+        // 🧱 ตัดเส้นขาย
+        loadBars();
+        $('barQ').addEventListener('input', renderBars);
+        $('barRes').addEventListener('click', e => { const r = e.target.closest('[data-bar]'); if (r) pickBar(r.dataset.bar); });
+        $('barCut').addEventListener('input', () => { fillBarSrc(); clearTimeout(barTimer); barTimer = setTimeout(barPreview, 350); });
+        $('barQty').addEventListener('input', () => { clearTimeout(barTimer); barTimer = setTimeout(barPreview, 350); });
+        $('barSrc').addEventListener('change', barPreview);
+        $('btnAddBar').onclick = addBar;
+        ['barCut', 'barQty'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBar(); } }));
         $('cart').addEventListener('click', cartEvent);
         $('cart').addEventListener('change', cartEvent);
         $('btnClear').onclick = () => { if (cart.length && confirm('ล้างรายการทั้งหมด?')) { cart = []; renderCart(); } };
