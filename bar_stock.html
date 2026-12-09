@@ -66,7 +66,7 @@
         .tag-off { background:#e2e8f0; color:#475569; }
         .tag-ok { background:#dcfce7; color:#15803d; }
         .tag-warn { background:#fef3c7; color:#b45309; }
-        .loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.74rem; }
+        .loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.74rem; white-space:nowrap; }
         .acts { display:flex; gap:5px; flex-wrap:wrap; margin-top:8px; }
         .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
         .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:9px; }
@@ -109,6 +109,7 @@
             #printArea .lbl b { font-size:22px; }
         }
         @media (max-width: 560px) {
+            .c-wide { display:none; }   /* ตารางเศษบนมือถือ: ซ่อน มาจาก/นับล่าสุด ไม่ให้แถวสูงเกิน */
             .f > label { min-width:0; width:100%; }
             .who input { width:100%; }
         }
@@ -388,11 +389,11 @@
             + '</div><div id="dForm">' + formHtml + '</div>'
             + '<h3>✂️ เศษในกอง (' + ps.length + ' ท่อน)</h3>'
             + (!ps.length ? '<div class="meta">ไม่มีเศษ</div>'
-               : '<table class="t"><thead><tr>' + (canM() ? '<th><input type="checkbox" id="pAll" title="เลือกทั้งหมด"></th>' : '') + '<th>#</th><th class="n">ยาว (ซม.)</th><th>ที่เก็บ</th><th>มาจาก</th><th>นับล่าสุด</th>' + (canM() ? '<th></th>' : '') + '</tr></thead><tbody>'
+               : '<table class="t"><thead><tr>' + (canM() ? '<th><input type="checkbox" id="pAll" title="เลือกทั้งหมด"></th>' : '') + '<th>#</th><th class="n">ยาว (ซม.)</th><th>ที่เก็บ</th><th class="c-wide">มาจาก</th><th class="c-wide">นับล่าสุด</th>' + (canM() ? '<th></th>' : '') + '</tr></thead><tbody>'
                  + ps.map(p => '<tr>' + (canM() ? '<td><input type="checkbox" class="pChk" value="' + p.id + '"></td>' : '') + '<td>#' + p.id + '</td><td class="n"><b>' + num(p.length_cm) + '</b></td>'
                     + '<td>' + (p.location ? '<span class="loc">' + esc(p.location) + '</span>' : '-') + '</td>'
-                    + '<td class="meta">' + esc(SRC[p.source] || p.source) + (p.source_ref ? ' · ' + esc(p.source_ref) : '') + '<br>' + fmtDate(p.created_at) + ' ' + esc(p.created_by_name || '') + '</td>'
-                    + '<td class="meta">' + (p.counted_at ? fmtDate(p.counted_at) + ' ' + esc(p.counted_by_name || '') : '-') + '</td>'
+                    + '<td class="meta c-wide">' + esc(SRC[p.source] || p.source) + (p.source_ref ? ' · ' + esc(p.source_ref) : '') + '<br>' + fmtDate(p.created_at) + ' ' + esc(p.created_by_name || '') + '</td>'
+                    + '<td class="meta c-wide">' + (p.counted_at ? fmtDate(p.counted_at) + ' ' + esc(p.counted_by_name || '') : '-') + '</td>'
                     + (canM() ? '<td><button class="btn btn-sm" data-act="pedit" data-pid="' + p.id + '" type="button">✏️</button></td>' : '') + '</tr>').join('')
                  + '</tbody></table>'
                  + (canM() ? '<div class="acts"><button class="btn btn-sm btn-x" data-act="pclose" data-st="scrap" type="button">🗑️ ทิ้งที่เลือก</button>'
