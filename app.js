@@ -942,6 +942,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 tracking_status: document.getElementById('status').value,
                 book_image_url: uploadedImageUrl,
                 payment_time: normalizePaymentTime(document.getElementById('paymentTime') ? document.getElementById('paymentTime').value : null),
+                // 🚚 กำหนดจัดส่ง (เวลาไทย) — เดิมกรอกได้แต่ไม่เคยถูกบันทึก ทำให้เลขที่ผลิตใช้วันอัปโหลดแทน (แก้ 10/12/2569)
+                ship_by_date: parseShopeeDate(document.getElementById('shipByDate') ? document.getElementById('shipByDate').value : null),
                 note: [manualDupReason ? '[เพิ่มซ้ำ: ' + manualDupReason + ']' : '', document.getElementById('note') ? document.getElementById('note').value || '' : ''].filter(Boolean).join(' ') || null,
                 tracking_number: null,
                 courier_phone: document.getElementById('courier_phone') ? document.getElementById('courier_phone').value || null : null,

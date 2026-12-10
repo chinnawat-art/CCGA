@@ -426,7 +426,7 @@ td.late{color:var(--bad);font-weight:700}
 <script src="glass-order-engine.js?v=20261114-1"></script>
 
 <!-- เชื่อมยอดกระจกกับ ERP โรงงาน (CCGA) — ดึงยอด/รับของเข้าสต็อก ERP · แอปยังแยกกัน (เจ้าของเลือก 26 ต.ค. 69) -->
-<script src="glass-order-erp.js?v=20261208-1"></script>
+<script src="glass-order-erp.js?v=20261210-1"></script>
 <script>
 'use strict';
 /* ค่าเชื่อมต่อกลางจาก config.js — เครื่องใหม่ไม่ต้องกรอก URL/key · config.js เป็นแหล่งจริง ทับค่าที่เคยจำไว้ใน localStorage */
@@ -8223,24 +8223,37 @@ async function ordReceive(id){
   /* 08/12/2569: ต้องมีสิทธิ์ 🪟 รับกระจกเข้าสต็อก (CEO ผ่านเสมอ) — ไม่งั้นใบปิดแต่กระจกไม่เข้าสต็อก ERP */
   if(window.auth&&typeof window.auth.hasPermission==='function'&&!window.auth.hasPermission('action_receive_glass'))
     return alert('⛔ บัญชีนี้กด "📦 รับของแล้ว" ไม่ได้\n\nกดแล้วต้องรับกระจกเข้าสต็อก ERP ต่อทันที ซึ่งต้องมีสิทธิ์ "🪟 รับกระจกเข้าสต็อก"\n\nให้คนที่มีสิทธิ์นี้เป็นคนกด หรือให้ CEO เปิดสิทธิ์ที่หน้าจัดการสมาชิก');
+  /* 10/12/2569 เจ้าของสั่ง: รับของ + รับเข้าสต็อก ERP เป็นขั้นเดียว
+     เดิม: กด 📦 = ปิดใบก่อน แล้วค่อยเปิดกล่องรับเข้า ERP → ถ้าปิดกล่องทิ้ง ใบปิดแต่กระจกไม่เข้าสต็อก
+     ตอนนี้: เปิดกล่องตรวจจำนวนก่อน → ✅ ยืนยัน = บวกสต็อก ERP แล้วปิดใบให้ · "ยังไม่รับ" = ไม่มีอะไรเปลี่ยน ใบยังเป็น ส่งแล้ว */
+  if(window.erpReceiveOrder)return window.erpReceiveOrder(id,{pre:true});
+  /* สำรอง (ไม่มีตัวเชื่อม ERP): ปิดใบอย่างเดียวแบบเดิม */
   if(!confirm('รับของใบ '+id+' แล้ว?\n\n'+ordSheetsOf(o)+' แผ่น · '+baht(o.total_satang)+' บาท'+(o.eta_date?' · นัดของเข้า '+thDate(o.eta_date):'')+
     (ordLate(o)?' (เลยนัด '+ordLateDays(o)+' วัน)':'')+'\n\nกดแล้วใบจะปิด (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'))return;
   if(!lockBusy())return;
   try{
-    const {data:fr,error:e0}=await sb.from('glass_pattern_orders').select('*').eq('id',id).limit(1);
-    if(e0)return showErr('อ่านใบ '+id+' ไม่ได้: '+dbErr(e0));
-    const row=(fr||[])[0];
-    if(!row)return showErr(await goneMsg('ใบ',id));
-    if(row.status!=='ส่งแล้ว')return apFail('ใบ '+id+' สถานะ "'+row.status+'" แล้ว — กด "รับของแล้ว" ไม่ได้ (อาจถูกเดินสถานะจากเครื่องอื่น)');
-    /* received_at:null ให้ trigger ประทับ now() ของเซิร์ฟเวอร์ · ล็อกสถานะเดิม + นับแถว */
-    const {data:upd,error}=await sb.from('glass_pattern_orders').update({status:'รับของแล้ว',received_at:null}).eq('id',id).eq('status','ส่งแล้ว').select('id');
-    if(error)return apFail('บันทึก "รับของแล้ว" ใบ '+id+' ไม่ได้: '+dbErr(error));
-    if(!(upd||[]).length)return apFail('ใบ '+id+' ถูกเดินสถานะจากเครื่องอื่นระหว่างที่รอยืนยัน — ไม่ได้บันทึก ดูสถานะจริงที่เมนู 📜');
+    const r=await ordCloseReceived(id);
+    if(!r.ok)return apFail(r.msg);
     closeModal();clearErr();await reload();render();
     toast('📦 รับของใบ '+id+' แล้ว ✓ — ปิดใบ');
-    if(window.erpAfterReceive)erpAfterReceive(id);   /* ถามต่อ: รับกระจกเข้าสต็อก ERP เลยไหม (erp-link.js) */
   }finally{freeBusy();}
 }
+/* ปิดใบเป็น "รับของแล้ว" (ไม่ถาม ไม่ล็อก — คนเรียกจัดการเอง) → {ok} | {ok:false,msg}
+   ใช้ทั้งปุ่มสำรองข้างบน และกล่องรับเข้าสต็อก ERP หลังบวกสต็อกสำเร็จ (glass-order-erp.js) */
+async function ordCloseReceived(id){
+  const {data:fr,error:e0}=await sb.from('glass_pattern_orders').select('*').eq('id',id).limit(1);
+  if(e0)return {ok:false,msg:'อ่านใบ '+id+' ไม่ได้: '+dbErr(e0)};
+  const row=(fr||[])[0];
+  if(!row)return {ok:false,msg:await goneMsg('ใบ',id)};
+  if(row.status==='รับของแล้ว')return {ok:true,already:true};
+  if(row.status!=='ส่งแล้ว')return {ok:false,msg:'ใบ '+id+' สถานะ "'+row.status+'" แล้ว — กด "รับของแล้ว" ไม่ได้ (อาจถูกเดินสถานะจากเครื่องอื่น)'};
+  /* received_at:null ให้ trigger ประทับ now() ของเซิร์ฟเวอร์ · ล็อกสถานะเดิม + นับแถว */
+  const {data:upd,error}=await sb.from('glass_pattern_orders').update({status:'รับของแล้ว',received_at:null}).eq('id',id).eq('status','ส่งแล้ว').select('id');
+  if(error)return {ok:false,msg:'บันทึก "รับของแล้ว" ใบ '+id+' ไม่ได้: '+dbErr(error)};
+  if(!(upd||[]).length)return {ok:false,msg:'ใบ '+id+' ถูกเดินสถานะจากเครื่องอื่นระหว่างที่รอยืนยัน — ไม่ได้บันทึก ดูสถานะจริงที่เมนู 📜'};
+  return {ok:true};
+}
+window.ordCloseReceived=ordCloseReceived;
 
 /* ---------- 📷 รูปผังส่งไลน์ (PNG กว้าง 1080 px พื้นขาวทึบ · Canvas 2D · รูปละ 1 แพทเทิร์น รวมทุกสี) ----------
    วิธีวาด/บันทึก/คัดลอก/แชร์ ยกจากโปรเจกต์ "สร้างโปรแกรมคำนวนการตัดกระจก" (app.html ส่วน Canvas/แชร์) มาปรับให้วาดจาก layout ของทะเบียน
@@ -8976,6 +8989,6 @@ document.addEventListener('keydown',e=>{
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-glass_order.js?v=20261208-1"></script>
+<script src="help-glass_order.js?v=20261210-1"></script>
 </body>
 </html>

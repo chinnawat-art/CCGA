@@ -109,30 +109,39 @@ window.erpPullStock=async function(){
 };
 
 /* ---------- ② 🏭 รับเข้าสต็อก ERP (ใบ รับของแล้ว · ถามยืนยันทุกครั้ง) ---------- */
-let rcvRows=[],rcvId='';
-window.erpReceiveOrder=async function(id){
+let rcvRows=[],rcvId='',rcvPre=false;
+/* opt.pre=true (10/12/2569) = เรียกจากปุ่ม 📦 รับของแล้ว ของใบ "ส่งแล้ว": ตรวจจำนวน → ✅ = บวกสต็อก ERP แล้วปิดใบให้ในครั้งเดียว
+   "ยังไม่รับ"/ปิดกล่อง = ไม่มีอะไรเปลี่ยน ใบยังเป็น ส่งแล้ว (เดิมใบปิดก่อน ปิดกล่องทิ้งแล้วกระจกไม่เข้าสต็อก) */
+window.erpReceiveOrder=async function(id,opt){
+  const pre=!!(opt&&opt.pre);
   const o=orders.find(x=>x.id===id);
   if(!o)return toast('ไม่พบใบ '+id+' — กด 🔄 แล้วลองใหม่',true);
-  if(o.status!=='รับของแล้ว')return toast('⛔ รับเข้าสต็อก ERP ได้เฉพาะใบที่ "รับของแล้ว" (ใบ '+id+' เป็น "'+o.status+'")',true);
-  if(!window.erpCanReceive(o))return toast('⛔ ใบ '+id+' รับของก่อนวันเปิดใช้ระบบเชื่อม ('+ERP_LINK_START+') — ของอยู่ในยอดที่นับไว้แล้ว รับเข้า ERP ซ้ำไม่ได้',true);
-  if(!await session())return loginBox(function(){window.erpReceiveOrder(id);},'รับกระจกเข้าสต็อก ERP ต้องล็อกอินบัญชี ERP ที่มีสิทธิ์ "🪟 รับกระจกเข้าสต็อก"');
+  if(pre&&o.status!=='ส่งแล้ว')return toast('⛔ ใบ '+id+' สถานะ "'+o.status+'" — กด "รับของแล้ว" ได้เฉพาะใบที่ ส่งแล้ว',true);
+  if(!pre&&o.status!=='รับของแล้ว')return toast('⛔ รับเข้าสต็อก ERP ได้เฉพาะใบที่ "รับของแล้ว" (ใบ '+id+' เป็น "'+o.status+'")',true);
+  if(!pre&&!window.erpCanReceive(o))return toast('⛔ ใบ '+id+' รับของก่อนวันเปิดใช้ระบบเชื่อม ('+ERP_LINK_START+') — ของอยู่ในยอดที่นับไว้แล้ว รับเข้า ERP ซ้ำไม่ได้',true);
+  if(!await session())return loginBox(function(){window.erpReceiveOrder(id,opt);},'รับกระจกเข้าสต็อก ERP ต้องล็อกอินบัญชี ERP ที่มีสิทธิ์ "🪟 รับกระจกเข้าสต็อก"');
   let rc,items;
   try{
     const r=await client().rpc('rpc_glass_order_receipt',{p_ref:id});
     if(r.error)throw r.error;rc=r.data||{};
     items=await fetchGlass();
   }catch(e){
-    if(authErr(e)){erpUser=null;return loginBox(function(){window.erpReceiveOrder(id);},'session ERP หมดอายุ — ล็อกอินใหม่');}
+    if(authErr(e)){erpUser=null;return loginBox(function(){window.erpReceiveOrder(id,opt);},'session ERP หมดอายุ — ล็อกอินใหม่');}
     return toast('อ่านข้อมูลจาก ERP ไม่ได้: '+msgOf(e),true);
   }
   receipts[id]=rc.received?rc:{received:false};
+  /* ใบ ส่งแล้ว แต่ ERP รับเข้าไปแล้ว (เช่น บวกสต็อกสำเร็จแต่ปิดใบไม่ทัน) → ปิดใบอย่างเดียว ไม่บวกซ้ำ */
+  if(rc.received&&pre){
+    if(!confirm('ใบ '+id+' รับกระจกเข้าสต็อก ERP ไปแล้ว ('+(Number(rc.pieces)||0)+' ชิ้น) แต่ใบยังเป็น "ส่งแล้ว"\n\nปิดใบเป็น "รับของแล้ว" เลยไหม? (ไม่บวกสต็อกซ้ำ)'))return;
+    return closeAfterReceive(id,'📦 ปิดใบ '+id+' เป็น รับของแล้ว ✓');
+  }
   if(rc.received)
     return openModal('<h3>🏭 ใบ '+esc(id)+' รับเข้าสต็อก ERP แล้ว</h3>'+
       '<p style="margin:8px 0 0">รับเมื่อ <b>'+esc(new Date(rc.at).toLocaleString('th-TH',{hour12:false}))+'</b> โดย '+esc(rc.by||'-')+
       ' · '+(Number(rc.items)||0)+' รายการ รวม '+(Number(rc.pieces)||0)+' ชิ้น</p>'+
       '<p class="muted" style="margin:6px 0 0">ใบเดียวรับซ้ำไม่ได้ (ERP กันไว้) — ถ้ายอดผิด ให้แก้ในหน้าตรวจนับสต็อกของ ERP</p>'+
       '<div class="apbtns"><button class="ghost" data-nolock onclick="closeModal()">ปิด</button></div>');
-  rcvId=id;
+  rcvId=id;rcvPre=pre;
   rcvRows=(Array.isArray(o.after)?o.after:[]).filter(r=>Number(r.produced)>0).map(function(r){
     const p=pieces.find(x=>x.id===r.piece_id)||{};
     const cand=items.filter(it=>it.color===r.color&&GlassEngine.samePiece(it,p))
@@ -140,9 +149,20 @@ window.erpReceiveOrder=async function(id){
     return {name:p.name||(p.a_mm?pieceName(p.a_mm,p.b_mm):String(r.piece_id)),color:r.color,qty:Math.round(Number(r.produced)),
             code:cand.length?cand[0].code:'',onhand:cand.length?cand[0].qty:null};
   });
+  if(!rcvRows.length&&pre){
+    if(!confirm('ใบ '+id+' ไม่มีรายการชิ้นที่ได้ — ไม่มีกระจกให้รับเข้าสต็อก ERP\n\nปิดใบเป็น "รับของแล้ว" อย่างเดียว? (แก้/ยกเลิกไม่ได้อีก)'))return;
+    return closeAfterReceive(id,'📦 รับของใบ '+id+' แล้ว ✓ — ปิดใบ');
+  }
   if(!rcvRows.length)return toast('ใบ '+id+' ไม่มีรายการชิ้นที่ได้ (after ว่าง) — ไม่มีอะไรให้รับเข้า',true);
   const miss=rcvRows.filter(r=>!r.code).length;
-  openModal('<h3>🏭 รับกระจกเข้าสต็อก ERP — ใบ '+esc(id)+'</h3>'+
+  const head=pre
+    ?'<h3>📦 รับของ + รับเข้าสต็อก ERP — ใบ '+esc(id)+'</h3>'+
+      '<p style="margin:6px 0 0">'+(typeof ordSheetsOf==='function'?ordSheetsOf(o)+' แผ่น · ':'')+(typeof baht==='function'?baht(o.total_satang)+' บาท':'')+
+        (o.eta_date&&typeof thDate==='function'?' · นัดของเข้า '+esc(thDate(o.eta_date)):'')+
+        (typeof ordLate==='function'&&ordLate(o)?' <b style="color:var(--bad)">(เลยนัด '+ordLateDays(o)+' วัน)</b>':'')+'</p>'+
+      '<p style="margin:6px 0 0"><b>กด ✅ ครั้งเดียว = บวกกระจกเข้าสต็อก ERP + ปิดใบเป็น "รับของแล้ว"</b> · กด "ยังไม่รับ" = ไม่มีอะไรเปลี่ยน ใบยังเป็น "ส่งแล้ว"</p>'
+    :'<h3>🏭 รับกระจกเข้าสต็อก ERP — ใบ '+esc(id)+'</h3>';
+  openModal(head+
     '<p class="muted" style="margin:6px 0 0">ตัวเลขตั้งต้น = ชิ้นที่ได้ตามใบสั่ง · <b>ของมาไม่ครบ/แตก ให้แก้จำนวนก่อนยืนยัน</b> · ใส่ 0 = ไม่รับรายการนั้น</p>'+
     '<div class="tblwrap" style="max-height:52vh;margin-top:8px"><table><thead><tr><th>ชิ้นงาน</th><th>สี</th><th>รหัสใน ERP</th><th class="r">ยอด ERP ตอนนี้</th><th class="r">รับเข้า</th></tr></thead><tbody>'+
     rcvRows.map((r,i)=>'<tr'+(r.code?'':' style="background:rgba(220,38,38,.08)"')+'><td>'+esc(r.name)+'</td><td>'+esc(r.color)+'</td>'+
@@ -152,7 +172,7 @@ window.erpReceiveOrder=async function(id){
     '</tbody></table></div>'+
     (miss?'<p style="color:var(--bad);margin:6px 0 0">⚠ '+miss+' รายการไม่พบขนาด/สีนี้ใน ERP — เพิ่มรายการในหน้าจัดการสต็อกของ ERP ก่อน แล้วค่อยกดรับใหม่</p>':'')+
     '<p id="erpRcvErr" class="hidden" style="color:var(--bad);margin:6px 0 0"></p>'+
-    '<div class="apbtns"><button class="okbtn" data-nolock onclick="erpConfirmReceive()">✅ ยืนยันรับเข้าสต็อก ERP</button>'+
+    '<div class="apbtns"><button class="okbtn" data-nolock onclick="erpConfirmReceive()">'+(pre?'✅ ยืนยันรับของ + รับเข้าสต็อก ERP':'✅ ยืนยันรับเข้าสต็อก ERP')+'</button>'+
       '<button class="ghost" data-nolock onclick="closeModal()">ยังไม่รับ</button></div>');
 };
 window.erpConfirmReceive=async function(){
@@ -164,22 +184,41 @@ window.erpConfirmReceive=async function(){
     if(!/^\d+$/.test(raw))return show('จำนวนของ '+r.name+' '+r.color+' ต้องเป็นจำนวนเต็ม 0 ขึ้นไป');
     const q=Number(raw);if(q>0)list.push({product_code:r.code,qty:q});
   }
-  if(!list.length)return show('ไม่มีรายการที่จำนวนมากกว่า 0 — ยังไม่ได้รับอะไร');
+  if(!list.length)return show('ไม่มีรายการที่จำนวนมากกว่า 0 — ยังไม่ได้รับอะไร'+(rcvPre?' (ใบยังเป็น "ส่งแล้ว")':''));
   const total=list.reduce((s,x)=>s+x.qty,0);
-  if(!confirm('รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น จากใบ '+rcvId+'?\n\nใบเดียวรับได้ครั้งเดียว'))return;
+  if(!confirm(rcvPre
+    ?'รับของใบ '+rcvId+' + รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น?\n\nกดแล้ว: บวกยอดสต็อก ERP และปิดใบ (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'
+    :'รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น จากใบ '+rcvId+'?\n\nใบเดียวรับได้ครั้งเดียว'))return;
   if(!lockBusy())return;
   try{
     const {data,error}=await client().rpc('rpc_receive_glass_order',{p_ref:rcvId,p_items:list});
     if(error){
-      if(authErr(error)){erpUser=null;closeModal();return loginBox(function(){window.erpReceiveOrder(rcvId);},'session ERP หมดอายุ — ล็อกอินใหม่');}
+      if(authErr(error)){erpUser=null;closeModal();const rid=rcvId,rp=rcvPre;return loginBox(function(){window.erpReceiveOrder(rid,{pre:rp});},'session ERP หมดอายุ — ล็อกอินใหม่');}
       return show(error.code==='42501'?'บัญชี ERP นี้ไม่มีสิทธิ์ "🪟 รับกระจกเข้าสต็อก" — ให้ CEO เปิดสิทธิ์ในหน้าจัดการสมาชิกของ ERP':'รับเข้าไม่ได้: '+msgOf(error));
     }
     closeModal();
     receipts[rcvId]={received:true,at:new Date().toISOString(),by:erpUser&&erpUser.email,pieces:data&&data.pieces||total};
-    toast('🏭 รับเข้าสต็อก ERP แล้ว '+(data&&data.items||list.length)+' รายการ รวม '+(data&&data.pieces||total)+' ชิ้น ✓');
-    render();
+    const msg='🏭 รับเข้าสต็อก ERP แล้ว '+(data&&data.items||list.length)+' รายการ รวม '+(data&&data.pieces||total)+' ชิ้น ✓';
+    if(rcvPre){   /* บวกสต็อกสำเร็จแล้ว → ปิดใบต่อทันที (ขั้นเดียว) */
+      await closeOrderAfter(rcvId,'📦 รับของใบ '+rcvId+' แล้ว (ปิดใบ) · '+msg,
+        '✅ กระจกเข้าสต็อก ERP แล้ว แต่ปิดใบ '+rcvId+' ไม่สำเร็จ');
+    }else{toast(msg);render();}
   }finally{freeBusy();}
 };
+/* ปิดใบเป็น "รับของแล้ว" หลังรับเข้า ERP (ordCloseReceived อยู่ในหน้า glass_order.html) — ไม่ล็อกเอง คนเรียกล็อก */
+async function closeOrderAfter(id,okMsg,failHead){
+  if(typeof window.ordCloseReceived!=='function'){alert((failHead||'ปิดใบไม่สำเร็จ')+'\n\nหน้านี้เป็นรุ่นเก่า — รีเฟรชหน้า แล้วกด 📦 รับของแล้ว อีกครั้ง (ระบบไม่บวกสต็อกซ้ำ)');return false;}
+  let r;
+  try{r=await window.ordCloseReceived(id);}catch(e){r={ok:false,msg:msgOf(e)};}
+  try{if(typeof reload==='function')await reload();}catch(e){}
+  render();
+  if(!r.ok){alert((failHead||'ปิดใบไม่สำเร็จ')+'\n\n'+r.msg+'\n\nกด 📦 รับของแล้ว ที่ใบนี้อีกครั้งเพื่อปิดใบ — ระบบไม่บวกสต็อกซ้ำ');return false;}
+  toast(okMsg);return true;
+}
+async function closeAfterReceive(id,okMsg){
+  if(!lockBusy())return;
+  try{await closeOrderAfter(id,okMsg,'ปิดใบ '+id+' ไม่สำเร็จ');}finally{freeBusy();}
+}
 /* ---------- ป้ายในรายการ 📜: ใบที่รับของแล้ว (ตั้งแต่วันเปิดเชื่อม) รับเข้า ERP แล้วหรือยัง (เจ้าของขอ 26 ต.ค. 69) ----------
    เช็คกับ ERP ทีละใบ (rpc_glass_order_receipt) เก็บผลไว้ในหน้า · ยังไม่ล็อกอิน ERP = บอกให้ล็อกอินก่อน ไม่เดา */
 const receipts={};   /* id → {received, at, by, pieces} | 'checking' | 'error' */

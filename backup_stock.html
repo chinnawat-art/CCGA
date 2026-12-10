@@ -818,6 +818,14 @@
             gap: 0.25rem;
         }
 
+        .bk-req { color: #f87171; font-style: normal; }
+        .bk-reason-hint { color: var(--muted); font-weight: 400; font-size: 0.75rem; margin-left: 4px; }
+        .bk-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+        .bk-reason { border: 1px solid rgba(148,163,184,0.35); background: rgba(255,255,255,0.04); color: inherit;
+            border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+        .bk-reason:hover { border-color: var(--primary-bright, #60a5fa); }
+        .bk-reason.on { background: var(--primary, #2563eb); border-color: var(--primary, #2563eb); color: #fff; font-weight: 600; }
+        .bk-reason.need::after { content: ' ✍️'; font-size: 0.75rem; }
         .adjust-btn .adj-icon { font-size: 1.3rem; }
         .adjust-btn .adj-label { font-size: 0.75rem; opacity: 0.75; }
 
@@ -1313,9 +1321,15 @@
                     </div>
                 </div>
 
+                <!-- เหตุผล: บังคับเลือกทุกครั้งที่เปลี่ยนจำนวน (10/12/2569 — เหมือนหน้าจัดการสต็อก) -->
                 <div class="form-group">
-                    <label for="stockNotes">หมายเหตุของการปรับสต็อกครั้งนี้</label>
-                    <input type="text" id="stockNotes" maxlength="500" placeholder="เช่น สินค้าตัวอย่าง, สำรองสำหรับงานด่วน">
+                    <label>เหตุผล <em class="bk-req">*</em> <small class="bk-reason-hint">ต้องเลือกทุกครั้งที่เปลี่ยนจำนวน</small></label>
+                    <div class="bk-reasons" id="reasonChips"></div>
+                </div>
+
+                <div class="form-group">
+                    <label for="stockNotes" id="stockNotesLabel">รายละเอียดเพิ่มเติม (ไม่บังคับ)</label>
+                    <input type="text" id="stockNotes" maxlength="500" placeholder="เช่น สำรองสำหรับงานด่วน · เลขออเดอร์ที่เบิกไป">
                 </div>
 
                 <section class="edit-lot-section" aria-labelledby="editLotTitle">
@@ -1357,8 +1371,8 @@
 
                 <!-- Inputs for actor and notes -->
                 <div class="form-group">
-                    <label for="operatorName">ชื่อผู้ปฏิบัติการ (จำเป็นเมื่อปรับจำนวน)</label>
-                    <input type="text" id="operatorName" placeholder="ระบุชื่อของคุณ">
+                    <label for="operatorName">ชื่อคนทำรายการ (จำเป็นเมื่อปรับจำนวน)</label>
+                    <input type="text" id="operatorName" maxlength="60" placeholder="ชื่อเล่นก็ได้ (เครื่องนี้จะจำไว้ให้)">
                 </div>
 
                 <div class="modal-actions">
@@ -1480,6 +1494,6 @@
     <div id="toast"></div>
 
     <script src="sku_reference.js?v=20260710-1"></script>
-    <script src="backup_stock.js?v=20261107-1"></script>
+    <script src="backup_stock.js?v=20261210-1"></script>
 </body>
 </html>
