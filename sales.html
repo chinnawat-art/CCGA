@@ -774,7 +774,7 @@
             if (seq !== barSeq) return;
             const m = r2(cut * qty / 100), price = barSel.meter_price;
             $('barPlan').innerHTML = (r.ok ? '' : r.error === 'pick' ? '<div class="bad-txt">⛔ เศษที่เลือกสั้นกว่าที่ตัด</div>'
-                    : '<div class="bad-txt">⛔ เส้นไม่พอ: ขาดอีก ' + r.short + ' ท่อน (เส้นเต็มมี ' + num(barSel.full) + ' เส้น) — ให้เมย์/มายด์ลงยอดก่อน</div>')
+                    : '<div class="bad-txt">⛔ เส้นไม่พอ: ขาดอีก ' + r.short + ' ท่อน (เส้นเต็มมี ' + num(barSel.full) + ' เส้น) — ให้ฝ่ายสต๊อกลงยอดเส้นก่อน</div>')
                 + 'รวม <b>' + num(m) + ' ม.</b>' + (price != null ? ' × ฿' + baht(price) + '/ม. = ฿' + baht(r2(m * price)) + ' (ราคาหน้าร้าน)' : '')
                 + (r.opened ? ' · เปิดเส้นใหม่ ' + r.opened + ' เส้น' : '') + stepsHtml(r.steps, r.locations);
         } catch (e) { if (seq === barSeq) $('barPlan').innerHTML = '<span class="bad-txt">❌ ' + esc(errMsg(e)) + '</span>'; }

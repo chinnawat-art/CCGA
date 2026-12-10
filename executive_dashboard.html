@@ -166,6 +166,10 @@
       gap: 12px;
       margin-bottom: 14px;
     }
+    /* ซ่อนตัวเลขเงิน: เห็นเฉพาะ CEO / คนมีสิทธิ์ 💰 แดชบอร์ดผู้บริหาร (เงิน) — 10/12/2569 */
+    body.no-money .money { display: none !important; }
+    .money-off-note { display: none; }
+    body.no-money .money-off-note { display: block; color: #94a3b8; font-size: 0.85rem; margin: 0 0 10px; }
     .kpi {
       background: var(--card);
       border: 1px solid var(--border);
@@ -345,7 +349,7 @@
   </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
 </head>
-<body>
+<body class="no-money">
   <div class="app">
     <header class="topbar">
       <div class="brand">
@@ -356,7 +360,7 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="btn btn-ghost" id="btnMoneyPage">💰 หน้าเงิน</button>
+        <button class="btn btn-ghost money" id="btnMoneyPage">💰 หน้าเงิน</button>
         <button class="btn btn-primary" id="btnRefresh">🔄 รีเฟรช</button>
         <button class="btn" id="btnExport">📥 Export CSV</button>
       </div>
@@ -439,6 +443,7 @@
     </div>
 
     <main class="main">
+      <div class="money-off-note">🔒 หน้านี้ซ่อนตัวเลขเงินไว้ — ยอดขายเป็นบาทดูได้ที่ 💰 แดชบอร์ดผู้บริหาร (เงิน) สำหรับคนที่ได้รับสิทธิ์</div>
       <section class="kpis">
         <div class="kpi">
           <div class="kpi-label">รายการที่กรอง</div>
@@ -455,7 +460,7 @@
           <div class="kpi-value kpi-purple" id="kpiOrders">0</div>
           <div class="kpi-sub">ออเดอร์</div>
         </div>
-        <div class="kpi">
+        <div class="kpi money">
           <div class="kpi-label">ยอดขายรวม</div>
           <div class="kpi-value kpi-green" id="kpiRevenue">฿0</div>
           <div class="kpi-sub">รวม</div>
@@ -468,11 +473,11 @@
       </section>
 
       <section class="analytics-grid">
-        <div class="panel">
+        <div class="panel money">
           <div class="panel-title">ยอดขายรายเดือน</div>
           <div class="chart-wrap"><canvas id="chartMonth"></canvas></div>
         </div>
-        <div class="panel">
+        <div class="panel money">
           <div class="panel-title">ยอดขายรายวัน</div>
           <div class="chart-wrap"><canvas id="chartDay"></canvas></div>
         </div>
@@ -483,7 +488,7 @@
           <div class="summary-label">จำนวนสินค้าที่ขาย</div>
           <div class="summary-value" id="analyticsTotalQuantity">0<small>ชิ้น</small></div>
         </div>
-        <div class="summary-card">
+        <div class="summary-card money">
           <div class="summary-label">รวมรายได้</div>
           <div class="summary-value" id="analyticsTotalRevenue">฿0</div>
         </div>
@@ -491,7 +496,7 @@
           <div class="summary-label">จำนวนออเดอร์</div>
           <div class="summary-value" id="analyticsTotalOrders">0<small>ออเดอร์</small></div>
         </div>
-        <div class="summary-card">
+        <div class="summary-card money">
           <div class="summary-label">เฉลี่ยต่อออเดอร์</div>
           <div class="summary-value" id="analyticsAverageOrderValue">฿0</div>
         </div>
@@ -502,7 +507,7 @@
           <div class="panel-title">จำนวนสินค้ารายเดือน</div>
           <div class="chart-wrap"><canvas id="chartBusinessMonthlyQuantity"></canvas></div>
         </div>
-        <div class="panel">
+        <div class="panel money">
           <div class="panel-title">มูลค่ายอดขายรายเดือน</div>
           <div class="chart-wrap"><canvas id="chartBusinessMonthlyRevenue"></canvas></div>
         </div>
@@ -526,7 +531,7 @@
                   <th>แพลตฟอร์ม</th>
                   <th class="right">ออเดอร์</th>
                   <th class="right">จำนวน</th>
-                  <th class="right">ยอดขาย</th>
+                  <th class="right money">ยอดขาย</th>
                 </tr>
               </thead>
               <tbody id="analyticsPlatformRows"><tr><td colspan="4" class="empty">กำลังรอข้อมูล...</td></tr></tbody>
@@ -541,7 +546,7 @@
                 <tr>
                   <th>สินค้า / รูปแบบ</th>
                   <th class="right">จำนวน</th>
-                  <th class="right">ยอดขาย</th>
+                  <th class="right money">ยอดขาย</th>
                 </tr>
               </thead>
               <tbody id="analyticsVariantRows"><tr><td colspan="3" class="empty">กำลังรอข้อมูล...</td></tr></tbody>
@@ -562,7 +567,7 @@
                 <th>ค่า</th>
                 <th class="right">ออเดอร์</th>
                 <th class="right">จำนวน</th>
-                <th class="right">ยอดขาย</th>
+                <th class="right money">ยอดขาย</th>
               </tr>
             </thead>
             <tbody id="analyticsSpecRows"><tr><td colspan="5" class="empty">กำลังรอข้อมูล...</td></tr></tbody>
@@ -590,7 +595,7 @@
                 <th>กระจก</th>
                 <th>มุ้ง</th>
                 <th>จำนวน</th>
-                <th>มูลค่า</th>
+                <th class="money">มูลค่า</th>
                 <th>สถานะ</th>
               </tr>
             </thead>
@@ -683,7 +688,14 @@
     }
 
     // รายได้ไม่นับใบที่ยกเลิก (ผู้ใช้ยืนยัน ต.ค. 2569)
+    function canSeeMoney() {
+      return !!(window.auth && (window.auth.role === 'Ceo' || (window.auth.hasPermission && window.auth.hasPermission('executive_dashboard_money.html'))));
+    }
+    function syncMoneyMode() {
+      document.body.classList.toggle('no-money', !canSeeMoney());
+    }
     function rowRevenue(row) {
+      if (!canSeeMoney()) return 0;
       return row && row.status === 'cancelled' ? 0 : safeNumber(row && row.price);
     }
 
@@ -747,6 +759,7 @@
     }
 
     function applyFilters() {
+      syncMoneyMode();
       const platform = document.getElementById('fPlatform').value;
       const status = document.getElementById('fStatus').value;
       const product = document.getElementById('fProduct').value;
@@ -1068,26 +1081,26 @@
         variantMap[key].revenue += rowRevenue(row);
       });
 
-      const platformRows = Object.entries(platformMap).sort((a, b) => b[1].revenue - a[1].revenue);
+      const platformRows = Object.entries(platformMap).sort((a, b) => (b[1].revenue - a[1].revenue) || (b[1].quantity - a[1].quantity));
       const platformHtml = platformRows.length
         ? platformRows.map(([platform, stat]) => `
             <tr>
               <td>${platform}</td>
               <td class="right">${stat.orders.toLocaleString('th-TH')}</td>
               <td class="right">${stat.quantity.toLocaleString('th-TH')}</td>
-              <td class="right">฿${stat.revenue.toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
+              <td class="right money">฿${stat.revenue.toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
             </tr>
           `).join('')
         : '<tr><td colspan="4" class="empty">ไม่มีข้อมูล</td></tr>';
       document.getElementById('analyticsPlatformRows').innerHTML = platformHtml;
 
-      const variantRows = Object.values(variantMap).sort((a, b) => b.revenue - a.revenue).slice(0, 12);
+      const variantRows = Object.values(variantMap).sort((a, b) => (b.revenue - a.revenue) || (b.quantity - a.quantity)).slice(0, 12);
       const variantHtml = variantRows.length
         ? variantRows.map(row => `
             <tr>
               <td><strong>${row.product}</strong><span class="subtext">${row.detail}</span></td>
               <td class="right">${row.quantity.toLocaleString('th-TH')}</td>
-              <td class="right">฿${row.revenue.toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
+              <td class="right money">฿${row.revenue.toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
             </tr>
           `).join('')
         : '<tr><td colspan="3" class="empty">ไม่มีข้อมูล</td></tr>';
@@ -1116,7 +1129,7 @@
       });
 
       const rows = Object.values(specMap)
-        .sort((a, b) => b.revenue - a.revenue)
+        .sort((a, b) => (b.revenue - a.revenue) || (b.quantity - a.quantity))
         .slice(0, 18);
 
       const html = rows.length
@@ -1126,7 +1139,7 @@
               <td>${row.value}</td>
               <td class="right">${row.orders.toLocaleString('th-TH')}</td>
               <td class="right">${row.quantity.toLocaleString('th-TH')}</td>
-              <td class="right">฿${row.revenue.toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
+              <td class="right money">฿${row.revenue.toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
             </tr>
           `).join('')
         : '<tr><td colspan="5" class="empty">ไม่มีข้อมูล</td></tr>';
@@ -1162,7 +1175,7 @@
               <td>${row.glass_color || '-'}</td>
               <td>${row.mosquito_net || '-'}</td>
               <td>${safeNumber(row.quantity)}</td>
-              <td>฿${rowRevenue(row).toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
+              <td class="money">฿${rowRevenue(row).toLocaleString('th-TH', { maximumFractionDigits: 0 })}</td>
               <td><span class="badge ${statusClass(row.status)}">${statusLabel(row.status)}</span></td>
             </tr>
           `).join('')
@@ -1206,7 +1219,8 @@
 
     function exportCsv() {
       if (!filtered.length) return;
-      const headers = ['order_date', 'platform', 'product_name', 'product_code', 'size', 'pattern', 'quantity', 'price', 'status'];
+      const headers = ['order_date', 'platform', 'product_name', 'product_code', 'size', 'pattern', 'quantity', 'price', 'status']
+        .filter(h => h !== 'price' || canSeeMoney());
       const csv = [headers.join(',')].concat(filtered.map(row => headers.map(key => `"${String(row[key] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
@@ -1256,6 +1270,8 @@
       document.getElementById('fSearch').addEventListener('keydown', event => {
         if (event.key === 'Enter') applyFilters();
       });
+      // สิทธิ์โหลดเสร็จทีหลัง → วาดใหม่ให้ CEO / คนมีสิทธิ์ 💰 เห็นตัวเลขเงิน
+      window.addEventListener('auth-ready', () => { syncMoneyMode(); if (allData.length) applyFilters(); });
       loadData();
     });
   </script>

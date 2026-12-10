@@ -14,6 +14,42 @@ let searchQuery = '';
 let activeTab = 'stock';
 let currentEditProduct = null; // { product_code, product_name, quantity, reorder_point, unit, notes }
 let adjustMode = 'receive';    // 'receive' | 'issue'
+// เหตุผลปรับยอดสต็อกสำรอง — บังคับเลือกทุกครั้งที่เปลี่ยนจำนวน (10/12/2569 เหมือนหน้าจัดการสต็อก)
+// needNote = ต้องพิมพ์รายละเอียดด้วย · ข้อความเหตุผลไปเป็นหมายเหตุล็อต (ตอนรับเข้า) และอยู่ในประวัติ
+const BK_REASONS = {
+    receive: [
+        { key: 'produce', icon: '🏭', label: 'ผลิตเติมสต็อกสำรอง' },
+        { key: 'return',  icon: '↩️', label: 'ของคืนเข้าคลัง' },
+        { key: 'count',   icon: '🔢', label: 'นับจริงแล้วขาด (เพิ่มให้ตรง)' },
+        { key: 'correct', icon: '✏️', label: 'แก้ที่ลงผิด', needNote: true },
+        { key: 'other',   icon: '📝', label: 'อื่น ๆ', needNote: true }
+    ],
+    issue: [
+        { key: 'use',     icon: '📤', label: 'เบิกไปใช้/ขาย (ไม่ผ่านอนุมัติออเดอร์)', needNote: true },
+        { key: 'damage',  icon: '💥', label: 'ของเสีย/ชำรุด/หาย' },
+        { key: 'count',   icon: '🔢', label: 'นับจริงแล้วเกิน (ลดให้ตรง)' },
+        { key: 'correct', icon: '✏️', label: 'แก้ที่ลงผิด', needNote: true },
+        { key: 'other',   icon: '📝', label: 'อื่น ๆ', needNote: true }
+    ]
+};
+let bkReason = null;
+const BK_NAME_KEY = 'ccga_stock_entered_by';   // ใช้ชื่อเดียวกับหน้าจัดการสต็อก (เครื่องเดียวกันไม่ต้องพิมพ์ใหม่)
+function bkSavedName() { try { return localStorage.getItem(BK_NAME_KEY) || ''; } catch (e) { return ''; } }
+function bkSaveName(n) { try { localStorage.setItem(BK_NAME_KEY, n); } catch (e) {} }
+function bkReasonList() { return BK_REASONS[adjustMode] || BK_REASONS.receive; }
+function renderReasonChips() {
+    const box = document.getElementById('reasonChips');
+    if (!box) return;
+    box.innerHTML = bkReasonList().map(r =>
+        `<button type="button" class="bk-reason${r.needNote ? ' need' : ''}${bkReason === r.key ? ' on' : ''}" data-key="${r.key}">${r.icon} ${r.label}</button>`
+    ).join('');
+    const r = bkReasonList().find(x => x.key === bkReason);
+    const lbl = document.getElementById('stockNotesLabel');
+    if (lbl) lbl.innerHTML = r && r.needNote
+        ? 'รายละเอียด <em class="bk-req">*</em> <small class="bk-reason-hint">เหตุผลนี้ต้องพิมพ์' + (r.key === 'use' ? ' เช่น เลขออเดอร์ / ให้ใคร' : 'ว่าเกิดอะไรขึ้น') + '</small>'
+        : 'รายละเอียดเพิ่มเติม (ไม่บังคับ)';
+}
+function pickReason(key) { bkReason = key; renderReasonChips(); }
 let realtimeChannel = null;
 let currentUserSession = null;
 let currentApprovalOrder = null;
@@ -42,6 +78,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     document.getElementById('adjustForm').addEventListener('submit', handleAdjustSubmit);
+    document.getElementById('reasonChips')?.addEventListener('click', e => {
+        const b = e.target.closest('.bk-reason');
+        if (b) pickReason(b.dataset.key);
+    });
     await refreshBackupStockList();
     await refreshApprovalOrders();
     await loadMovementLogs();
@@ -857,7 +897,8 @@ async function openAdjustModal(productCode) {
     document.getElementById('unitInput').value = stock.unit || 'ชิ้น';
     document.getElementById('stockNotes').value = '';
     document.getElementById('deltaQty').value = '';
-    document.getElementById('operatorName').value = currentUserSession?.user?.email || '';
+    document.getElementById('operatorName').value = bkSavedName();
+    bkReason = null;
     document.getElementById('chkDeductBom').checked = false;
     currentEditLots = [];
     renderEditLotNotes(true);
@@ -957,6 +998,8 @@ function getChangedLotNotes() {
 
 function setAdjustMode(mode) {
     adjustMode = mode;
+    bkReason = null;
+    renderReasonChips();
     const btnReceive = document.getElementById('btnReceive');
     const btnIssue = document.getElementById('btnIssue');
     const deltaLabel = document.getElementById('deltaLabel');
@@ -1003,10 +1046,22 @@ async function handleAdjustSubmit(e) {
         return;
     }
 
-    if (delta > 0 && !operatorName) {
-        showToast('กรุณาระบุชื่อผู้ปฏิบัติการ', 'error');
+    const reasonDef = bkReasonList().find(r => r.key === bkReason) || null;
+    if (delta > 0 && !reasonDef) {
+        showToast('กรุณาเลือกเหตุผลของการ' + (adjustMode === 'receive' ? 'รับเข้า' : 'จ่ายออก'), 'error');
         return;
     }
+    if (delta > 0 && reasonDef.needNote && !notes) {
+        showToast('เหตุผล "' + reasonDef.label + '" ต้องพิมพ์รายละเอียดด้วย', 'error');
+        document.getElementById('stockNotes').focus();
+        return;
+    }
+    if (delta > 0 && !operatorName) {
+        showToast('กรุณาใส่ชื่อคนทำรายการ', 'error');
+        return;
+    }
+    const reasonFull = reasonDef ? (reasonDef.label + (notes ? ' · ' + notes : '')) : '';
+    if (delta > 0) bkSaveName(operatorName);
 
     const submitBtn = document.getElementById('submitBtn');
     submitBtn.disabled = true;
@@ -1023,7 +1078,7 @@ async function handleAdjustSubmit(e) {
                 p_product_code: product_code,
                 p_qty: delta,
                 p_operator: operatorName,
-                p_reason: notes || null
+                p_reason: reasonFull || null
             });
 
             if (error) throw error;
@@ -1049,12 +1104,11 @@ async function handleAdjustSubmit(e) {
             // Upsert backup stock quantity
             const { error: upsertErr } = await db
                 .from('production_backup_stock')
-                .upsert({ product_code, quantity: newQty, reorder_point: reorderPoint, unit, notes: notes || null, updated_at: new Date().toISOString() }, { onConflict: 'product_code' });
+                .upsert({ product_code, quantity: newQty, reorder_point: reorderPoint, unit, updated_at: new Date().toISOString() }, { onConflict: 'product_code' });
 
             if (upsertErr) throw upsertErr;
 
             // Write log
-            const reasonFull = notes || (adjustMode === 'receive' ? 'รับสินค้าสำเร็จรูปเข้าคลัง' : 'จ่ายออก / ใช้สินค้าสำรอง');
             const { error: logErr } = await db
                 .from('production_backup_stock_log')
                 .insert({
@@ -1074,7 +1128,7 @@ async function handleAdjustSubmit(e) {
         // Also save reorder_point & unit regardless of mode
         const { error: metadataError } = await db
             .from('production_backup_stock')
-            .upsert({ product_code, reorder_point: reorderPoint, unit, notes: notes || null }, { onConflict: 'product_code' });
+            .upsert({ product_code, reorder_point: reorderPoint, unit }, { onConflict: 'product_code' });   // ไม่แตะหมายเหตุสินค้า (เดิมเว้นว่าง = ล้างของเดิม)
         if (metadataError) throw metadataError;
 
         if (changedLotNotes.length > 0) {
