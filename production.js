@@ -888,7 +888,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             : '';
         const neverHtml = neverShort.length
             ? `<div class="components-never-note">
-                    <div>✂️ <b>${neverShort.length} รายการไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง) — ระบบเอาติ๊กออกให้แล้ว ไม่ต้องเลือกเหตุผล จดให้เองว่า "ตัดสด ไม่ตัดสต็อก"</div>
+                    <div>✂️ <b>${neverShort.length} รายการไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง) — ระบบเอาติ๊กออกให้แล้ว ไม่ต้องเลือกเหตุผล · ระบบส่งการ์ด 🟪 ไปแผนกจัดของ ให้ตัดแล้วบอกว่าตัดจากอะไร (หักชิ้นต้นทางให้)</div>
                     <button type="button" class="btn btn-secondary" id="componentsUntickNever" hidden>เอาติ๊กออก ${neverShort.length} รายการนี้อีกครั้ง</button>
                 </div>`
             : '';
@@ -946,7 +946,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                         </div>
                     </label>
                     <div class="component-skip" data-skip-key="${esc(c.row_key)}" hidden>
-                        ${c.never_stocked ? '<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ระบบจดให้ ไม่ต้องเลือกเหตุผล</span>' : ''}
+                        ${c.never_stocked ? '<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ระบบส่งการ์ด 🟪 ไปแผนกจัดของ ไม่ต้องเลือกเหตุผล</span>' : ''}
                         <span class="skip-ask">ข้ามชิ้นนี้เพราะ</span>
                         <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(SKIP_REASONS)}</select>
                         <select data-skip-from="${esc(c.row_key)}" aria-label="ตัดสด ตัดจากอะไร ${esc(c.component_product_code)}" hidden>${skipFromOptions(isGlassComponent(c))}</select>
