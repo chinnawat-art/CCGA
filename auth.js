@@ -112,6 +112,15 @@ const PERMISSION_PAGE_CATALOG = [
     ['damage_report.html', 'วัสดุเสียหาย', '⚠️'],
     ['user_management.html', 'จัดการสมาชิกและสิทธิ์', '🔐']
 ];
+// หมวดของเมนู (เจ้าของขอ 11/12/2569 · แบ่งหัวข้อแบบรูปตัวอย่าง) — หน้าที่ไม่อยู่ในหมวดไหน ไปอยู่ "อื่น ๆ" ท้ายสุด
+const PERMISSION_PAGE_GROUPS = [
+    ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
+    ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html']],
+    ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
+    ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'damage_report.html']],
+    ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],
+    ['ตั้งค่าระบบ', ['sku_manage.html', 'stock_bom_manage.html', 'user_management.html']]
+];
 
 async function checkAuth() {
     if (!supabaseClient) return;
@@ -500,6 +509,9 @@ function initPermissionNavigation(role, pagePermissions = []) {
             #permission-page-navigation .permission-nav-link:hover { background:rgba(59,130,246,.12); border-color:rgba(59,130,246,.3); }
             #permission-page-navigation .permission-nav-link.active { background:#2563eb; border-color:#60a5fa; color:#fff; font-weight:700; }
             #permission-page-navigation .permission-nav-icon { width:24px; text-align:center; }
+            #permission-page-navigation .permission-nav-group, #permission-side-nav .permission-nav-group { padding:12px 10px 4px; color:var(--muted-strong,#94a3b8); font-size:.74rem; font-weight:700; letter-spacing:.02em; }
+            #permission-page-navigation .permission-nav-title + .permission-nav-pin + .permission-nav-group, #permission-page-navigation .permission-nav-title + .permission-nav-group, #permission-side-nav .permission-side-head + .permission-nav-group { padding-top:2px; }
+            .permission-nav-link .permission-nav-label { flex:1 1 auto; min-width:0; }
             @media (max-width:640px) { #permission-page-navigation { top:auto; right:12px; bottom:76px; } #permission-page-navigation .permission-nav-panel { top:auto; bottom:52px; max-height:58vh; } }
             /* เมนูปักค้างด้านซ้าย (จอกว้าง ≥1100px · เจ้าของขอ 11/12/2569) — กด « ซ่อนได้ จำต่อเครื่อง */
             :root { --perm-nav-w:236px; }
@@ -508,9 +520,9 @@ function initPermissionNavigation(role, pagePermissions = []) {
             #permission-side-nav .permission-side-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:2px 4px 8px; }
             #permission-side-nav .permission-nav-title { padding:0; color:var(--muted-strong,#94a3b8); font-size:.76rem; font-weight:600; }
             #permission-side-nav .permission-side-hide { border:1px solid var(--border-strong,#334155); background:transparent; color:var(--text-main,#f8fafc); border-radius:8px; padding:3px 8px; font:600 .74rem 'Kanit',sans-serif; cursor:pointer; white-space:nowrap; }
-            #permission-side-nav .permission-nav-link { display:flex; align-items:center; gap:9px; padding:8px 10px; margin:1px 0; border:1px solid transparent; border-radius:10px; color:var(--text-main,#f8fafc); text-decoration:none; font-size:.86rem; line-height:1.3; }
+            #permission-side-nav .permission-nav-link { display:flex; align-items:center; gap:10px; padding:9px 10px 9px 12px; margin:2px 0; border:1px solid transparent; border-radius:12px; color:var(--text-main,#f8fafc); text-decoration:none; font-size:.9rem; line-height:1.3; }
             #permission-side-nav .permission-nav-link:hover { background:rgba(59,130,246,.12); border-color:rgba(59,130,246,.3); }
-            #permission-side-nav .permission-nav-link.active { background:#2563eb; border-color:#60a5fa; color:#fff; font-weight:700; }
+            #permission-side-nav .permission-nav-link.active { background:#2563eb; border-color:#2563eb; color:#fff; font-weight:700; box-shadow:0 6px 16px rgba(37,99,235,.35); }
             #permission-side-nav .permission-nav-icon { width:22px; flex:0 0 22px; text-align:center; }
             #permission-page-navigation .permission-nav-pin { display:block; width:100%; margin:0 0 6px; padding:8px 10px; border:1px dashed #60a5fa; border-radius:10px; background:transparent; color:var(--text-main,#f8fafc); font:600 .82rem 'Kanit',sans-serif; cursor:pointer; text-align:left; }
             body.perm-nav-pinned { margin-left:var(--perm-nav-w) !important; }
@@ -518,6 +530,11 @@ function initPermissionNavigation(role, pagePermissions = []) {
             body.perm-nav-pinned #bar.bar { left:var(--perm-nav-w) !important; }  /* แถบปุ่มติดขอบล่าง หน้า alu_order / big_sheet / glass_recut */
             body.perm-nav-pinned #pwa-install-btn, body.perm-nav-pinned .hm-ui.hm-fab, body.perm-nav-pinned .hm-hint { left:calc(var(--perm-nav-w) + 14px) !important; }
             @media print { #permission-side-nav { display:none !important; } body.perm-nav-pinned { margin-left:0 !important; } }
+            /* ตัวเลขงานรอบนเมนู (เจ้าของขอ 11/12/2569): ขาย = ออเดอร์ออนไลน์รอทำ · ฝ่ายผลิต = ใบรอผลิต */
+            .permission-nav-link .permission-nav-badge { flex:0 0 auto; margin-left:auto; min-width:26px; height:26px; box-sizing:border-box; padding:0 7px; display:inline-grid; place-items:center; border-radius:99px; background:#fde2e7; color:#be123c; font-size:.78rem; font-weight:700; box-shadow:0 1px 3px rgba(15,23,42,.12); }
+            .permission-nav-link.active .permission-nav-badge { background:#fff; color:#1d4ed8; }
+            #permission-page-navigation .permission-nav-alert { display:inline-grid; place-items:center; min-width:24px; height:24px; padding:0 7px; border-radius:99px; background:#dc2626; color:#fff; font-size:.75rem; font-weight:700; }
+            #permission-page-navigation .permission-nav-alert[hidden] { display:none; }
         `;
         document.head.appendChild(style);
     }
@@ -531,7 +548,7 @@ function initPermissionNavigation(role, pagePermissions = []) {
     toggle.type = 'button';
     toggle.className = 'permission-nav-toggle';
     toggle.setAttribute('aria-expanded', 'false');
-    toggle.innerHTML = `<span>☰ หน้าที่เข้าถึง</span><span class="permission-nav-count">${allowedPages.length + (showGlassOrder ? 1 : 0)}</span>`;
+    toggle.innerHTML = `<span>☰ หน้าที่เข้าถึง</span><span class="permission-nav-count">${allowedPages.length + (showGlassOrder ? 1 : 0)}</span><span class="permission-nav-alert" hidden></span>`;
 
     const panel = document.createElement('div');
     panel.className = 'permission-nav-panel';
@@ -541,21 +558,44 @@ function initPermissionNavigation(role, pagePermissions = []) {
     title.textContent = 'เมนูตามสิทธิ์ที่ CEO กำหนด';
     panel.appendChild(title);
 
-    allowedPages.forEach(([pageKey, label, icon]) => {
+    const addGroupHead = text => {
+        const head = document.createElement('div');
+        head.className = 'permission-nav-group';
+        head.textContent = text;
+        panel.appendChild(head);
+    };
+    const grouped = new Set(PERMISSION_PAGE_GROUPS.flatMap(([, keys]) => keys));
+    const allowedByKey = new Map(allowedPages.map(item => [item[0], item]));
+    const ordered = [];
+    PERMISSION_PAGE_GROUPS.forEach(([groupName, keys]) => {
+        const items = keys.map(k => allowedByKey.get(k)).filter(Boolean);
+        if (items.length) ordered.push([groupName, items]);
+    });
+    const others = allowedPages.filter(([k]) => !grouped.has(k));
+    if (others.length) ordered.push(['อื่น ๆ', others]);
+    ordered.forEach(([groupName, items]) => {
+        addGroupHead(groupName);
+        items.forEach(addPageLink);
+    });
+
+    function addPageLink([pageKey, label, icon]) {
         const link = document.createElement('a');
         link.href = pageKey;
         link.className = `permission-nav-link${pageKey === currentPage ? ' active' : ''}`;
+        link.dataset.page = pageKey;
         if (pageKey === currentPage) link.setAttribute('aria-current', 'page');
         const iconElement = document.createElement('span');
         iconElement.className = 'permission-nav-icon';
         iconElement.textContent = icon;
         const labelElement = document.createElement('span');
+        labelElement.className = 'permission-nav-label';
         labelElement.textContent = label;
         link.append(iconElement, labelElement);
         panel.appendChild(link);
-    });
+    }
 
     if (showGlassOrder) {
+        addGroupHead('แอปอื่น');
         const link = document.createElement('a');
         link.href = GLASS_ORDER_URL;
         link.target = '_blank';
@@ -615,7 +655,7 @@ function initPermissionNavigation(role, pagePermissions = []) {
     hideBtn.textContent = '« ซ่อน';
     head.append(sideTitle, hideBtn);
     side.appendChild(head);
-    panel.querySelectorAll('.permission-nav-link').forEach(link => side.appendChild(link.cloneNode(true)));
+    panel.querySelectorAll('.permission-nav-group, .permission-nav-link').forEach(el => side.appendChild(el.cloneNode(true)));
     document.body.appendChild(side);
 
     const pinBtn = document.createElement('button');
@@ -640,6 +680,57 @@ function initPermissionNavigation(role, pagePermissions = []) {
     if (wideScreen.addEventListener) wideScreen.addEventListener('change', applyPin);
     else if (wideScreen.addListener) wideScreen.addListener(applyPin);
     applyPin();
+    refreshMenuBadges();
+}
+
+// ─── ตัวเลขงานรอบนเมนูตามสิทธิ์ (เจ้าของขอ 11/12/2569) ───
+// ขายหน้าร้าน/ขายส่ง = ออเดอร์ออนไลน์รอยืนยัน + สลิปรอตรวจ · ฝ่ายผลิต = ใบรอผลิตที่บัญชีนี้มองเห็น
+// ฐานข้อมูลตัดสินสิทธิ์เอง (rpc_menu_badges · menu-badges-20261211.sql) · ส่งกลับแค่ตัวเลข
+// ถามฐานข้อมูลไม่เกินทุก 1 นาทีต่อแท็บ (จำไว้ใน sessionStorage) · เปิดหน้าค้างไว้ = เช็คเองทุก 2 นาที
+const MENU_BADGE_PAGES = { 'sales.html': 'ออเดอร์ออนไลน์รอยืนยัน/สลิปรอตรวจ', 'production.html': 'ใบรอผลิต' };
+function paintMenuBadges(res) {
+    let total = 0;
+    Object.keys(MENU_BADGE_PAGES).forEach(k => { total += Math.max(0, Number(res && res[k]) || 0); });
+    document.querySelectorAll('.permission-nav-link[data-page]').forEach(link => {
+        const key = link.dataset.page;
+        const n = MENU_BADGE_PAGES[key] ? Math.max(0, Number(res && res[key]) || 0) : 0;
+        let badge = link.querySelector('.permission-nav-badge');
+        if (!n) { if (badge) badge.remove(); return; }
+        if (!badge) { badge = document.createElement('span'); badge.className = 'permission-nav-badge'; link.appendChild(badge); }
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.title = MENU_BADGE_PAGES[key] + ' ' + n.toLocaleString('th-TH') + ' ใบ';
+    });
+    const alert = document.querySelector('#permission-page-navigation .permission-nav-alert');
+    if (alert) {
+        alert.hidden = !total;
+        alert.textContent = total ? '🔔 ' + (total > 99 ? '99+' : total) : '';
+        alert.title = total ? 'งานรอ ' + total.toLocaleString('th-TH') + ' ใบ' : '';
+    }
+}
+async function refreshMenuBadges() {
+    try {
+        const wanted = Object.keys(MENU_BADGE_PAGES).some(k => document.querySelector('.permission-nav-link[data-page="' + k + '"]'));
+        if (!wanted) return;
+        if (!window.__ccgaMenuBadgeTimer) {
+            window.__ccgaMenuBadgeTimer = setInterval(() => { if (!document.hidden) refreshMenuBadges(); }, 2 * 60 * 1000);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMenuBadges(); });
+        }
+        const CACHE = 'ccga.menuBadges.cache';
+        let res = null;
+        try {
+            const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
+            if (c && Date.now() - c.t < 60 * 1000) res = c.res;
+        } catch (e) {}
+        if (!res) {
+            const { data, error } = await supabaseClient.rpc('rpc_menu_badges');
+            if (error) return;   // ยังไม่ได้รัน SQL หรือเน็ตหลุด → ไม่มีตัวเลข (เมนูใช้ได้ตามเดิม)
+            res = data || {};
+            try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), res: res })); } catch (e) {}
+        }
+        paintMenuBadges(res);
+    } catch (e) {
+        console.warn('menu badges:', e);
+    }
 }
 
 async function redirectBasedOnRole(user, role = null, pagePermissions = null) {
