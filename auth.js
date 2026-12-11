@@ -517,6 +517,7 @@ function initPermissionNavigation(role, pagePermissions = []) {
             :root { --perm-nav-w:236px; }
             #permission-side-nav { position:fixed; left:0; top:0; bottom:0; width:var(--perm-nav-w); z-index:900; overflow-y:auto; box-sizing:border-box; padding:12px 10px 18px; background:var(--bg-card,var(--surface,#111827)); border-right:1px solid var(--border-strong,#334155); box-shadow:4px 0 18px rgba(2,6,23,.12); font-family:'Kanit',sans-serif; }
             #permission-side-nav[hidden] { display:none !important; }
+            #permission-page-navigation .permission-nav-pin[hidden] { display:none !important; }
             #permission-side-nav .permission-side-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:2px 4px 8px; }
             #permission-side-nav .permission-nav-title { padding:0; color:var(--muted-strong,#94a3b8); font-size:.76rem; font-weight:600; }
             #permission-side-nav .permission-side-hide { border:1px solid var(--border-strong,#334155); background:transparent; color:var(--text-main,#f8fafc); border-radius:8px; padding:3px 8px; font:600 .74rem 'Kanit',sans-serif; cursor:pointer; white-space:nowrap; }
