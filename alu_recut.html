@@ -127,6 +127,26 @@
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
                 max-width:calc(100vw - 32px); text-align:center; white-space:pre-line; }
+        /* มูลค่าเป็นเงิน (เห็นเฉพาะ CEO) */
+        .pill.mny { background: rgba(124,58,237,.13); color:#7c3aed; }
+        .money { border-color: rgba(124,58,237,.35); }
+        .money-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center; }
+        .money-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin:10px 0; }
+        .money-kpis div { border-radius:12px; padding:9px 10px; background: rgba(124,58,237,.07); text-align:center; }
+        .money-kpis b { display:block; font-size:1.25rem; line-height:1.3; color:#7c3aed; }
+        .money-kpis span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .money details { margin-top:8px; }
+        .money summary { cursor:pointer; font-weight:600; font-size:.88rem; color:#7c3aed; padding:4px 0; }
+        .money .tbl { overflow-x:auto; max-height:420px; overflow-y:auto; }
+        .money table { width:100%; border-collapse:collapse; font-size:.84rem; }
+        .money th, .money td { padding:5px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:right; white-space:nowrap; }
+        .money th { font-weight:600; color: var(--muted-strong,#64748b); font-size:.76rem; position:sticky; top:0; background: var(--surface,#fff); }
+        .money th:first-child, .money td:first-child { text-align:left; }
+        .money td input { width:86px; font:600 .88rem 'Kanit',sans-serif; text-align:right; padding:4px 6px;
+                          border:1px solid var(--border-strong,#cbd5e1); border-radius:8px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .money td input.chg { border-color:#7c3aed; background: rgba(124,58,237,.08); }
+        .money-line { margin-top:6px; font-size:.84rem; color:#7c3aed; font-weight:600; }
+        @media (max-width:560px) { .money-kpis { grid-template-columns:1fr 1fr; } }
         #printArea { display:none; }
         @media print {
             @page { size: A4; margin: 10mm; }
@@ -159,6 +179,8 @@
             <div class="kpi"><b id="kPlan" style="color:#16a34a">-</b><span>แนะนำให้ตัด (ท่อน)</span></div>
             <div class="kpi"><b id="kPending">-</b><span>ใบสั่งตัดรอตัด</span></div>
         </div>
+
+        <div class="card money" id="moneyBox" style="display:none;"></div>
 
         <div class="tabs">
             <button type="button" class="tab on" data-tab="sug">💡 แนะนำ</button>
@@ -259,6 +281,7 @@
     let rules = { allowed: [], cross: false, kerf: 0.5, profiles: {}, updated_by: null, updated_at: null };
     let sugs = [], leftovers = [], unmet = [];
     let busy = false, ruleDraft = null, gainCache = null;
+    let isCeo = false, costs = null, costRows = [], costNote = '';   // มูลค่าเป็นเงิน — เฉพาะ CEO
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -330,11 +353,210 @@
                   profiles: data.profiles || {}, updated_by: data.updated_by, updated_at: data.updated_at };
     }
 
+    // ───────── 💰 มูลค่าเป็นเงิน (เห็นเฉพาะ CEO · เจ้าของสั่ง 11/12/2569 — แบบเดียวกับหน้าตัดกระจก) ─────────
+    // ราคา = บาท/เมตร ของเส้นโรงงาน (alu_profile_costs · อ่าน/แก้ผ่าน rpc ที่เช็ค CEO เท่านั้น)
+    // มูลค่าท่อน = ความยาว (ม.) × บาท/ม. ของเส้นนั้น · ชิ้น → เส้น ใช้แผนผังเดียวกับแท็บ 📏 หน้าสั่งตัดอลู (rules.profiles)
+    const UNION_KEY = { BOX: 'กล่องก้าน', SASH: 'กรอบบาน', BEAD: 'คิ้ว', SIDE: 'แนวตั้ง', TOP: 'แนวนอน', NET: 'กรอบมุ้ง', B: 'ดำ', W: 'ขาว' };
+    const UNION_RE = /^ALU-UNION-(?:(BOX|SASH|BEAD)-(SIDE|TOP)|(NET))-([BW])(?:-[0-9]+(?:\.[0-9]+)?)?$/;
+    // ยูเนี่ยน ALU-UNION-BOX-SIDE-B-114 → กุญแจในแผนผัง "UNION-กล่องก้าน แนวตั้ง-ดำ"
+    function mapKey(group) {
+        const u = UNION_RE.exec(group || '');
+        if (!u) return group;
+        return 'UNION-' + (u[3] ? UNION_KEY.NET : UNION_KEY[u[1]] + ' ' + UNION_KEY[u[2]]) + '-' + UNION_KEY[u[4]];
+    }
+    function groupName(g) {   // ชื่อคนอ่าน: SLWD-ขวางบน-ขาว → หน้าต่าง ขวางบน ขาว · ยูเนี่ยน → ยูเนี่ยน กล่องก้าน แนวตั้ง ดำ
+        const k = mapKey(g);
+        if (k !== g) return 'ยูเนี่ยน ' + k.slice(7).replace(/-/g, ' ');
+        const p = A.parse(g + '-1');
+        return p ? p.kind + ' ' + p.part + ' ' + p.color : g;
+    }
+    function profileOf(code) {
+        const p = A.parse(code);
+        return p ? rules.profiles[mapKey(p.group)] || null : null;
+    }
+    async function loadCosts() {
+        costs = null; costRows = []; costNote = '';
+        if (!isCeo) return;
+        try {
+            const { data, error } = await db.rpc('rpc_alu_profile_costs');
+            if (error) throw error;
+            costRows = Array.isArray(data) ? data : [];
+            const m = {};
+            costRows.forEach(r => { const v = Number(r.baht_per_m); if (v > 0) m[r.profile_code] = v; });
+            if (Object.keys(m).length) costs = m;
+            else costNote = 'ยังไม่มีราคาอลู — ใส่ราคาต่อเมตรในตาราง "✏️ ราคาต่อเมตร" ด้านล่าง';
+        } catch (e) {
+            costRows = null;   // โหลดไม่ได้ = ไม่โชว์ตารางแก้ราคา (กดบันทึกไปก็ไม่ผ่าน)
+            costNote = /rpc_alu_profile_costs|schema cache|function/i.test(String(e.message || e))
+                ? 'ฐานข้อมูลยังไม่ได้ติดตั้งราคาอลู (alu-recut-money-20261211.sql)' : 'โหลดราคาอลูไม่สำเร็จ: ' + (e.message || e);
+        }
+    }
+    function pieceBaht(code) {
+        if (!costs) return null;
+        const pr = profileOf(code), v = pr ? costs[pr] : null, len = lenOf(code);
+        return v > 0 && len > 0 ? len / 100 * v : null;
+    }
+    function baht(n) { return '฿' + Math.round(Number(n) || 0).toLocaleString('th-TH'); }
+    // list = [[รหัส, จำนวน]] → { sum: บาท, noPrice: จำนวนท่อนที่ไม่มีราคา }
+    function valueOf(list) {
+        let sum = 0, noPrice = 0;
+        list.forEach(([code, q]) => {
+            q = Number(q) || 0;
+            if (q <= 0) return;
+            const v = pieceBaht(code);
+            if (v == null) noPrice += q; else sum += v * q;
+        });
+        return { sum, noPrice };
+    }
+    function moneyTag(code, qty) {
+        if (!costs || !(qty > 0)) return '';
+        return pieceBaht(code) == null ? ' <span class="pill gry">ไม่มีราคา</span>' : ' <span class="pill mny">≈ ' + baht(valueOf([[code, qty]]).sum) + '</span>';
+    }
+    // แผนตัด 1 แบบ: ใช้ท่อนเกินไปเท่าไหร่ → ได้ชิ้นที่ขาด (ไม่ต้องสั่งโรงงาน) เท่าไหร่
+    function lineValue(x, pieces) {
+        return { used: valueOf([[x.source, pieces]]), got: valueOf(x.outputs.map(o => [o.code, o.per_piece * pieces])) };
+    }
+    function lineMoneyText(x) {
+        const v = lineValue(x, x.pieces);
+        return '💰 ใช้ท่อนเกิน ≈ ' + baht(v.used.sum) + ' → ได้ชิ้นที่ขาด ≈ ' + baht(v.got.sum) + ' (ไม่ต้องสั่งโรงงาน)';
+    }
+    // ใบสั่งตัด: ตัดเสร็จ = ยอดจริง (รวมขนาดนอกแผน) · รอตัด = ตามแผน
+    function jobValue(j) {
+        const lines = Array.isArray(j.lines) ? j.lines : [];
+        const done = j.status === 'done' && Array.isArray(j.done_lines) ? j.done_lines : null;
+        const src = [], out = [];
+        lines.forEach((l, i) => {
+            const d = done ? (done[i] || {}) : null;
+            src.push([l.source, d ? d.pieces_used : l.pieces]);
+            if (d) (d.outputs || []).forEach(x => out.push([x.code, x.qty]));
+            else (l.outputs || []).forEach(o => out.push([o.code, (Number(o.per_piece) || 0) * (Number(l.pieces) || 0)]));
+        });
+        return { used: valueOf(src), got: valueOf(out) };
+    }
+    function jobMoneyHtml(j) {
+        if (!costs || j.status === 'cancelled') return '';
+        const v = jobValue(j);
+        return '<div class="money-line">💰 ' + (j.status === 'done' ? 'ตัดได้จริง' : 'ถ้าตัดครบตามใบ') + ': ได้ชิ้นที่ขาด ≈ ' + baht(v.got.sum)
+            + ' (ไม่ต้องสั่งโรงงาน) · ใช้ท่อนเกินไป ≈ ' + baht(v.used.sum)
+            + (v.got.noPrice || v.used.noPrice ? ' <span class="meta">· เส้นที่ไม่มีราคาไม่นับ</span>' : '') + '</div>';
+    }
+    // ตารางราคาต่อเมตร (แก้ได้ · CEO) — ทุกเส้นที่อยู่ในแผนผัง + เส้นที่มีราคาอยู่แล้ว
+    function priceEditorHtml() {
+        if (!costRows) return '';
+        const used = {};
+        Object.entries(rules.profiles || {}).forEach(([g, p]) => { (used[p] = used[p] || []).push(g); });
+        const row = {};
+        costRows.forEach(r => { row[r.profile_code] = r; });
+        const codes = [...new Set(Object.keys(used).concat(Object.keys(row)))].sort();
+        if (!codes.length) return '';
+        const last = costRows.filter(r => r.updated_at).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+        return '<details id="priceEd"><summary>✏️ ราคาต่อเมตร (' + codes.length + ' เส้น · แก้ได้)</summary>'
+            + '<div class="tbl"><table><tr><th>เส้น</th><th>ใช้กับชิ้น</th><th>บาท/ม.</th></tr>'
+            + codes.map(c => {
+                const r = row[c] || {}, v = r.baht_per_m != null ? Number(r.baht_per_m) : '';
+                const g = (used[c] || []).map(groupName);
+                return '<tr><td><b>' + esc(c) + '</b><div class="meta">' + esc(r.name || '') + '</div></td>'
+                    + '<td style="text-align:left;white-space:normal;min-width:160px;"><span class="meta">' + esc(g.slice(0, 4).join(' · ') + (g.length > 4 ? ' · +' + (g.length - 4) : '') || '-') + '</span>'
+                    + (r.note ? '<div class="meta" style="font-size:.72rem;">' + esc(r.note) + '</div>' : '') + '</td>'
+                    + '<td><input type="text" inputmode="decimal" data-cost="' + esc(c) + '" data-orig="' + esc(String(v)) + '" data-name="' + esc(r.name || g[0] || '') + '" value="' + esc(String(v)) + '" placeholder="ไม่มีราคา"></td></tr>';
+            }).join('')
+            + '</table></div>'
+            + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">'
+            + '<button type="button" class="btn btn-ok" id="btnCostSave" disabled>💾 บันทึกราคา</button>'
+            + '<span class="meta" id="costHint">ราคา = บาท/เมตร ของชิ้นที่ใช้จริง (รวมส่วนเศษตัดแล้ว) · เว้นว่าง = ไม่มีราคา ไม่นับเงิน'
+            + (last ? ' · แก้ล่าสุด ' + fmtDate(last.updated_at) + ' · ' + esc(last.updated_by || '-') : '') + '</span></div>'
+            + '</details>';
+    }
+    function renderMoney() {
+        const box = document.getElementById('moneyBox');
+        if (!isCeo) { box.style.display = 'none'; return; }
+        box.style.display = '';
+        const wasOpen = { sum: !!(document.getElementById('valByGroup') || {}).open, ed: !!(document.getElementById('priceEd') || {}).open };
+        const head = '<div class="money-head"><b>💰 มูลค่าอลู</b><span class="pill gry">🔒 เห็นเฉพาะ CEO</span></div>';
+        let body = '';
+        if (!costs) {
+            body = '<div class="meta" style="margin-top:6px;">' + esc(costNote || 'ยังไม่มีราคาอลู') + '</div>';
+        } else {
+            const allowed = new Set(rules.allowed);
+            let tQty = 0, tExc = 0, tExcA = 0, noQty = 0, noExc = 0;
+            const groups = {};
+            stats.forEach(x => {
+                const v = pieceBaht(x.code);
+                if (v == null) { noQty += x.qty; noExc += x.excess; return; }
+                tQty += v * x.qty; tExc += v * x.excess;
+                const ok = allowed.has(x.piece);
+                if (ok) tExcA += v * x.excess;
+                const g = groups[x.group] = groups[x.group] || { group: x.group, ok, qty: 0, exc: 0, vQty: 0, vExc: 0 };
+                g.qty += x.qty; g.exc += x.excess; g.vQty += v * x.qty; g.vExc += v * x.excess;
+            });
+            const plan = sugs.reduce((a, x) => { const v = lineValue(x, x.maxPieces); a.u += v.used.sum; a.g += v.got.sum; return a; }, { u: 0, g: 0 });
+            const done = jobs.filter(j => j.status === 'done');
+            const saved = done.reduce((a, j) => a + jobValue(j).got.sum, 0);
+            const rows = Object.values(groups).filter(g => g.qty > 0).sort((a, b) => b.vExc - a.vExc || b.vQty - a.vQty);
+            body = '<div class="money-kpis">'
+                + '<div><b>' + baht(tQty) + '</b><span>อลูทั้งหมดในสต็อก</span></div>'
+                + '<div><b>' + baht(tExc) + '</b><span>ส่วนที่เกิน' + (tQty > 0 ? ' (' + Math.round(tExc / tQty * 100) + '% ของทั้งหมด)' : '') + '</span></div>'
+                + '<div><b>' + baht(tExcA) + '</b><span>เกินในชิ้นที่ตัดลงได้ (' + num(rules.allowed.length) + ' ชนิด)</span></div>'
+                + '<div><b>' + baht(plan.g) + '</b><span>ตัดตามที่แนะนำ ได้ชิ้นที่ขาด (ใช้ท่อนเกิน ' + baht(plan.u) + ')</span></div>'
+                + '<div><b>' + baht(saved) + '</b><span>ตัดเสร็จแล้ว ได้ชิ้นที่ไม่ต้องสั่ง (' + num(done.length) + ' ใบ)</span></div>'
+                + '</div>'
+                + '<details id="valByGroup"><summary>📊 แยกตามชิ้น (' + rows.length + ' รายการ · เรียงตามมูลค่าที่เกิน)</summary>'
+                + '<div class="tbl"><table><tr><th>ชิ้น</th><th>ตัดลงได้</th><th>ในสต็อก (ท่อน)</th><th>มูลค่า</th><th>เกิน (ท่อน)</th><th>มูลค่าที่เกิน</th></tr>'
+                + rows.map(g => '<tr><td><b>' + esc(groupName(g.group)) + '</b></td><td>' + (g.ok ? '✅' : '<span class="meta">ห้ามตัด</span>') + '</td>'
+                    + '<td>' + num(g.qty) + '</td><td>' + baht(g.vQty) + '</td><td>' + num(g.exc) + '</td><td>' + (g.exc > 0 ? '<b>' + baht(g.vExc) + '</b>' : '-') + '</td></tr>').join('')
+                + '</table></div></details>'
+                + '<div class="meta" style="margin-top:8px;">คิดจาก ความยาวท่อน × ราคาต่อเมตรของเส้นนั้น · "เกิน" ตามเกณฑ์ ⚙️ ด้านล่าง (เก็บไว้ใช้ ' + settings().keepDays + ' วัน)'
+                + (noQty ? ' · อีก ' + num(noQty) + ' ท่อน (เกิน ' + num(noExc) + ') เป็นเส้นที่ยังไม่มีราคา ไม่นับรวม' : '') + '</div>';
+        }
+        box.innerHTML = head + body + priceEditorHtml();
+        if (wasOpen.sum && document.getElementById('valByGroup')) document.getElementById('valByGroup').open = true;
+        if (wasOpen.ed && document.getElementById('priceEd')) document.getElementById('priceEd').open = true;
+    }
+    function onCostInput() {
+        const ins = [...document.querySelectorAll('#moneyBox [data-cost]')];
+        let n = 0, bad = false;
+        ins.forEach(i => {
+            const v = i.value.trim(), chg = v !== i.dataset.orig && !(v !== '' && i.dataset.orig !== '' && Number(v) === Number(i.dataset.orig));
+            i.classList.toggle('chg', chg);
+            if (chg) n++;
+            if (v !== '' && !(/^[0-9]{1,5}(\.[0-9]{1,3})?$/.test(v) && Number(v) <= 10000)) bad = true;
+        });
+        const b = document.getElementById('btnCostSave');
+        if (b) { b.disabled = !n || bad || busy; b.textContent = n ? '💾 บันทึกราคา (' + n + ' เส้น)' : '💾 บันทึกราคา'; }
+        const h = document.getElementById('costHint');
+        if (h) {
+            if (h.dataset.base == null) h.dataset.base = h.textContent;
+            h.textContent = bad ? '⚠️ ราคาต้องเป็นตัวเลข 0–10,000 (ทศนิยมไม่เกิน 3 ตำแหน่ง)' : h.dataset.base;
+        }
+    }
+    async function saveCosts(btn) {
+        const rows = [...document.querySelectorAll('#moneyBox [data-cost]')].filter(i => i.classList.contains('chg'))
+            .map(i => ({ profile_code: i.dataset.cost, baht_per_m: i.value.trim(), name: i.dataset.name || null }));
+        if (!rows.length) return;
+        const cleared = rows.filter(r => r.baht_per_m === '').map(r => r.profile_code);
+        if (!confirm('บันทึกราคาอลู ' + rows.length + ' เส้น?' + (cleared.length ? '\nเส้นที่เว้นว่าง (' + cleared.join(', ') + ') จะไม่มีราคา ไม่นับเงิน' : ''))) return;
+        busy = true; btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+        try {
+            const { data, error } = await db.rpc('rpc_alu_profile_costs_save', { p_rows: rows });
+            if (error) throw error;
+            toast('✅ บันทึกราคาแล้ว ' + ((data && data.changed) || 0) + ' เส้น');
+            await loadCosts();
+            renderMoney();
+            renderSugs();
+            renderJobs();
+            const ed = document.getElementById('priceEd');
+            if (ed) ed.open = true;
+        } catch (e) {
+            toast('❌ บันทึกราคาไม่สำเร็จ: ' + (e.message || e), 6000);
+            btn.disabled = false; btn.textContent = '💾 บันทึกราคา';
+        } finally { busy = false; }
+    }
+
     async function loadAll() {
         const s = settings();
         document.getElementById('sugList').innerHTML = '<div class="empty">กำลังโหลดยอดอลูและออเดอร์ย้อนหลัง...</div>';
         try {
-            await Promise.all([loadItems(), loadDemand(s.histDays), loadJobs(), loadRules()]);
+            await Promise.all([loadItems(), loadDemand(s.histDays), loadJobs(), loadRules(), loadCosts()]);
         } catch (e) {
             const msg = esc(e.message || e);
             document.getElementById('sugList').innerHTML = '<div class="empty">❌ โหลดข้อมูลไม่สำเร็จ: ' + msg
@@ -365,6 +587,7 @@
             renderSettings();
             renderSugs();
             renderKpis();
+            renderMoney();
             if (document.getElementById('tabRules').style.display !== 'none') renderRules();
         }, 30);
     }
@@ -424,7 +647,7 @@
                     + '<div class="meta">' + esc(g.src) + (st.loc ? ' · <span class="loc">📍 ' + esc(st.loc) + '</span>' : '') + '</div>'
                     + '<div class="meta">มี <b>' + num(st.qty) + '</b> ท่อน · ' + esc(daysText(st)) + ' · เก็บไว้ ' + num(st.keep) + ' ท่อน'
                     + (st.reserved ? ' · จองในใบอื่น ' + num(st.reserved) : '') + '</div></div>'
-                    + '<div style="text-align:right"><span class="pill amb">เกิน ' + num(st.excess) + ' ท่อน</span>'
+                    + '<div style="text-align:right"><span class="pill amb">เกิน ' + num(st.excess) + ' ท่อน</span>' + moneyTag(g.src, st.excess)
                     + '<div class="meta" style="margin-top:4px;">แนะนำตัด ' + num(total) + ' ท่อน · ' + g.lines.length + ' แบบ</div>'
                     + (canAct ? '<button type="button" class="btn" style="margin-top:6px;" data-pick="' + esc(g.src) + '">☑️ เลือกทั้งท่อนนี้</button>' : '')
                     + '</div></div>'
@@ -466,6 +689,7 @@
             + (canAct ? '<input type="number" min="1" step="1" inputmode="numeric" data-pieces="' + x.idx + '" value="' + x.pieces + '">'
                       : '<b>' + x.pieces + '</b>')
             + '<span>ท่อน</span><span class="meta">(แนะนำ ' + x.maxPieces + ')</span></div>'
+            + (costs ? '<div class="money-line" data-mline="' + x.idx + '">' + esc(lineMoneyText(x)) + '</div>' : '')
             + '<div class="warn" data-warn="' + x.idx + '"></div>'
             + '</div></div>';
     }
@@ -493,7 +717,9 @@
         if (tg) tg.style.bottom = (bar.offsetHeight + 12) + 'px';   // ปุ่มโหมดสว่าง/มืด ไม่ทับแถบล่าง
         const pieces = on.reduce((a, x) => a + x.pieces, 0);
         const got = on.reduce((a, x) => a + x.outputs.reduce((b, o) => b + o.per_piece * x.pieces, 0), 0);
-        document.getElementById('barText').textContent = on.length ? 'เลือก ' + on.length + ' แบบ · ใช้ ' + num(pieces) + ' ท่อน → ได้ ' + num(got) + ' ชิ้น' : 'ยังไม่ได้เลือกแบบตัด';
+        let gotBaht = '';
+        if (costs && on.length) gotBaht = ' · มูลค่า ≈ ' + baht(on.reduce((a, x) => a + lineValue(x, x.pieces).got.sum, 0));
+        document.getElementById('barText').textContent = on.length ? 'เลือก ' + on.length + ' แบบ · ใช้ ' + num(pieces) + ' ท่อน → ได้ ' + num(got) + ' ชิ้น' + gotBaht : 'ยังไม่ได้เลือกแบบตัด';
         const bad = checkSources();
         document.querySelectorAll('[data-warn]').forEach(el => {
             const x = sugs[Number(el.dataset.warn)];
@@ -569,6 +795,7 @@
                     + '<button type="button" class="btn btn-bad" data-cancel="' + j.id + '">❌ ยกเลิกใบ</button>' : '')
                 + '</div></div>'
                 + lines.map((l, i) => jobLineHtml(l, i, j)).join('')
+                + jobMoneyHtml(j)
                 + '<div class="done-slot"></div></div>';
         }).join('');
     }
@@ -859,6 +1086,7 @@
         if (!db) { document.getElementById('sugList').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
         const perms = window.auth.pagePermissions || [];
         canAct = window.auth.role === 'Ceo' || perms.some(p => p.page_key === 'action_alu_recut' && p.can_access === true);
+        isCeo = window.auth.role === 'Ceo';
         if (!canAct) {
             document.querySelector('.sub').insertAdjacentHTML('beforeend', '<br><span class="pill gry">👁️ ดูอย่างเดียว — สร้างใบ/กดตัดเสร็จ ต้องมีสิทธิ์ "✂️ ตัดอลูมิเนียมส่วนเกิน"</span>');
             document.getElementById('btnAll').style.display = document.getElementById('btnNone').style.display = 'none';
@@ -920,6 +1148,8 @@
             const n = parseInt(s.value, 10);
             x.pieces = Number.isInteger(n) && n > 0 ? n : 0;
             s.closest('.line').querySelectorAll('.tot').forEach(t => { t.textContent = num(Number(t.dataset.per) * x.pieces); });
+            const ml = s.closest('.line').querySelector('[data-mline]');
+            if (ml) ml.textContent = lineMoneyText(x);
             updateBar();
         });
 
@@ -939,6 +1169,9 @@
                 if (j) showLen(slot, j, i);
             }
         });
+        const moneyBox = document.getElementById('moneyBox');
+        moneyBox.addEventListener('input', e => { if (e.target.closest('[data-cost]')) onCostInput(); });
+        moneyBox.addEventListener('click', e => { const b = e.target.closest('#btnCostSave'); if (b) saveCosts(b); });
         document.getElementById('jobList').addEventListener('input', onDoneInput);
         document.getElementById('jobList').addEventListener('change', onDoneInput);
 
