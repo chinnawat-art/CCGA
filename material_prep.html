@@ -2224,7 +2224,7 @@
                         } catch (e) { console.warn('custom_cut_list', e); customCutMap[o.id] = null; }
                     }));
                     // ช่องเก็บบานของงานที่ใช้บานเก็บ — บอกพนักงานว่าต้องไปหยิบบานที่ช่องไหน
-                    // บานอาจมาจาก SKU คู่ที่ต่างแค่มุ้ง (ใบงานจด sku ไว้) → ดูช่องเก็บของ SKU ที่หยิบจริง
+                    // บานอาจมาจาก SKU คู่ที่ต่างแค่มุ้ง / มุ้งรุ่นเดียวกัน (ใบงานจด sku ไว้) → ดูช่องเก็บของ SKU ที่หยิบจริง
                     const panelSkus = [...new Set(data.flatMap(o => (orderPanelsListMap[o.id] || []).map(p => p.sku || o.product_code)).filter(Boolean))];
                     if (panelSkus.length) {
                         const { data: ps, error: psErr } = await db.from('panel_stock')
@@ -3062,7 +3062,7 @@
             const rows = list.map(p => {
                 const loc = panelLocMap[(p.sku || group.orderSku) + '|' + p.type];
                 return `<li><b>${escHtml(PREP_PANEL_LABEL[p.type] || p.type)} × ${Number(p.qty) || 0}</b>${loc ? ` <span class="panel-pick-loc">📍 ${escHtml(loc)}</span>` : ''}`
-                    + (p.sku ? ` <small>(บานของ ${escHtml(p.sku)} · ต่างแค่มุ้ง)</small>` : '') + `</li>`;
+                    + (p.sku ? ` <small>(${p.type === 'net' ? 'มุ้งของ ' + escHtml(p.sku) + ' · มุ้งรุ่นเดียวกัน' : 'บานของ ' + escHtml(p.sku) + ' · ต่างแค่มุ้ง'})</small>` : '') + `</li>`;
             }).join('');
             return `<div class="panel-pick-box">
                 <div class="panel-pick-label">🪟 งานนี้เบิกบานเก็บ — ไปหยิบบานจากชั้นเก็บบาน</div>

@@ -47,10 +47,30 @@
     }
 
     // SKU คู่ที่ต่างแค่มุ้ง (N ↔ X) เฉพาะ SLWD/SLD · บานกระจกเหมือนกันทุกชิ้น ใช้สต๊อกบานร่วมกันได้
-    // (บานมุ้งต้อง SKU ตรงกัน) · ตรงกับ panel_glass_twin ในฐานข้อมูล (เจ้าของสั่ง 04/12/2569)
+    // (บานมุ้งใช้ตามรุ่นมุ้ง ดู netKey) · ตรงกับ panel_glass_twin ในฐานข้อมูล (เจ้าของสั่ง 04/12/2569)
     function glassTwin(sku) {
         var m = String(sku || '').match(/^((?:SLWD|SLD)\dP\d{4}[A-Z]{2})([NX])(.*)$/);
         return m ? m[1] + (m[2] === 'N' ? 'X' : 'N') + m[3] : null;
+    }
+
+    // รุ่นมุ้ง (เจ้าของสั่ง 11/12/2569): มุ้งแยกกันแค่ "ขนาด + สีกรอบ" (ไม่เกี่ยวสีกระจก / รุ่นล็อก / ลาย)
+    //   SLWD2P1005BCNL0 → SLWD2P1005B · บานกระทุ้ง ANWD1P / บานเปิด CMWDL1P / CMWDR1P ขนาดเดียวกันใช้แทนกัน → UNION0604B
+    //   ไม่มีมุ้ง = null · ตรงกับ panel_net_key ในฐานข้อมูล · บานมุ้งหยิบจาก SKU อื่นที่รุ่นมุ้งเดียวกันได้
+    function netKey(sku) {
+        var s = String(sku || ''), m = s.match(/^((?:SLWD|SLD)\dP\d{4}[A-Z])[A-Z]N/);
+        if (m) return m[1];
+        m = s.match(/^(?:ANWD|CMWDL|CMWDR)1P(\d{4}[A-Z])[A-Z]N/);
+        return m ? 'UNION' + m[1] : null;
+    }
+
+    // ชื่อรุ่นมุ้งที่คนอ่านรู้เรื่อง: 'SLWD2P1005B' → 'มุ้งหน้าต่าง 2 บาน 100×50 กรอบดำ' (ขนาดเลข 4 หลัก = กว้าง/สูง ×10 ซม.)
+    var FRAME_COLOR = { W: 'ขาว', B: 'ดำ' };
+    function netLabel(key) {
+        var k = String(key || ''), m = k.match(/^(SLWD|SLD)(\d)P(\d{2})(\d{2})([A-Z])$/), kind;
+        if (m) kind = (m[1] === 'SLD' ? 'มุ้งประตู ' : 'มุ้งหน้าต่าง ') + m[2] + ' บาน';
+        else if ((m = k.match(/^(UNION)()(\d{2})(\d{2})([A-Z])$/))) kind = 'มุ้งบานกระทุ้ง/บานเปิด';
+        else return k;
+        return kind + ' ' + (Number(m[3]) * 10) + '×' + (Number(m[4]) * 10) + ' กรอบ' + (FRAME_COLOR[m[5]] || 'สี ' + m[5]);
     }
 
     // จำนวนบานแต่ละประเภทต่อ 1 ชุด · null = สินค้านี้เก็บบานไม่ได้
@@ -127,7 +147,9 @@
                 + '<div class="pp-name">🕸️ บานมุ้ง</div>'
                 + '<div class="pp-side">ชุดละ ' + lay.net + ' บาน</div>'
                 + (netInner == null ? '<div class="pp-extra">—</div>' : netInner)
-                + '</div><div class="pp-netnote">มุ้งใช้ได้ทุกตำแหน่ง ไม่ต้องดูซ้าย/ขวา</div></div>';
+                + '</div><div class="pp-netnote">มุ้งใช้ได้ทุกตำแหน่ง ไม่ต้องดูซ้าย/ขวา'
+                + (netKey(sku) ? '<br>รุ่นมุ้ง: <b>' + esc(netLabel(netKey(sku))) + '</b> · ใช้แทนกันได้ทุก SKU ที่ขนาด + สีกรอบเดียวกัน' : '')
+                + '</div></div>';
         }
         return '<div class="pp">'
             + '<div class="pp-photo" data-pp-img="' + esc(sku) + '"><div class="pp-nophoto">🖼️</div><span>รูปสินค้า</span></div>'
@@ -156,5 +178,5 @@
     }
 
     window.PanelPicker = { positions: positions, html: html, loadPhotos: loadPhotos, TILE: TILE,
-        family: family, hasNet: hasNet, layout: layout, glassTwin: glassTwin };
+        family: family, hasNet: hasNet, layout: layout, glassTwin: glassTwin, netKey: netKey, netLabel: netLabel };
 })();
