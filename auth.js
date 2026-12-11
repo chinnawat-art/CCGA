@@ -687,7 +687,7 @@ function initPermissionNavigation(role, pagePermissions = []) {
 // ─── ตัวเลขงานรอบนเมนูตามสิทธิ์ (เจ้าของขอ 11/12/2569) ───
 // ขายหน้าร้าน/ขายส่ง = ออเดอร์ออนไลน์รอยืนยัน + สลิปรอตรวจ · ฝ่ายผลิต = ใบรอผลิตที่บัญชีนี้มองเห็น
 // ฐานข้อมูลตัดสินสิทธิ์เอง (rpc_menu_badges · menu-badges-20261211.sql) · ส่งกลับแค่ตัวเลข
-// ถามฐานข้อมูลไม่เกินทุก 1 นาทีต่อแท็บ (จำไว้ใน sessionStorage) · เปิดหน้าค้างไว้ = เช็คเองทุก 2 นาที
+// เช็คทุก 30 วินาทีขณะเปิดหน้าอยู่ (เจ้าของขอ 11/12 · เดิม 2 นาที) · เปลี่ยนหน้าภายใน 25 วิ ใช้ตัวเลขที่จำไว้ (sessionStorage) · พับจอ = หยุดเช็ค
 const MENU_BADGE_PAGES = { 'sales.html': 'ออเดอร์ออนไลน์รอยืนยัน/สลิปรอตรวจ', 'production.html': 'ใบรอผลิต' };
 function paintMenuBadges(res) {
     let total = 0;
@@ -713,14 +713,14 @@ async function refreshMenuBadges() {
         const wanted = Object.keys(MENU_BADGE_PAGES).some(k => document.querySelector('.permission-nav-link[data-page="' + k + '"]'));
         if (!wanted) return;
         if (!window.__ccgaMenuBadgeTimer) {
-            window.__ccgaMenuBadgeTimer = setInterval(() => { if (!document.hidden) refreshMenuBadges(); }, 2 * 60 * 1000);
+            window.__ccgaMenuBadgeTimer = setInterval(() => { if (!document.hidden) refreshMenuBadges(); }, 30 * 1000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMenuBadges(); });
         }
         const CACHE = 'ccga.menuBadges.cache';
         let res = null;
         try {
             const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
-            if (c && Date.now() - c.t < 60 * 1000) res = c.res;
+            if (c && Date.now() - c.t < 25 * 1000) res = c.res;
         } catch (e) {}
         if (!res) {
             const { data, error } = await supabaseClient.rpc('rpc_menu_badges');
