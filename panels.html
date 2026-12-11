@@ -577,7 +577,12 @@
         let code;
         try { code = await pickNetSku(k, loc); }
         catch (e) { btn.disabled = false; toast('❌ หารหัสในรุ่นมุ้งไม่ได้: ' + (e.message || e), 6000); return; }
-        if (!code) { btn.disabled = false; toast('❌ ไม่มีรหัสว่างในรุ่นนี้ ให้ใช้ช่องเก็บเดียวกับมุ้งที่มีอยู่', 6000); return; }
+        if (!code) {
+            btn.disabled = false;
+            const locs = [...new Set(rows.filter(r => r.panel_type === 'net' && netKeyOf(r.product_code) === k && r.storage_location).map(r => r.storage_location))].sort();
+            toast('❌ ไม่มีรหัสว่างในรุ่นนี้ ให้ใช้ช่องเก็บเดียวกับมุ้งที่มีอยู่' + (locs.length ? ' · ช่องที่มี: ' + locs.join(', ') : ''), 7000);
+            return;
+        }
         const cur = rows.find(r => r.product_code === code && r.panel_type === 'net');
         const sz = measure ? netSizes[k] : null;
         const fullReason = measure ? reason + ' · วัดได้ ' + fmtLen(mi.w) + '×' + fmtLen(mi.h) + ' ซม.' : reason;
