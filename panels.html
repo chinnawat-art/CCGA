@@ -75,6 +75,14 @@
         .sec-head { font-weight:700; margin:14px 0 8px; padding-top:10px; border-top:2px solid var(--border-strong,#e2e8f0); }
         .sku.net-model { border-color:#0f766e; background: rgba(15,118,110,.05); }
         .net-under { font-size:.82rem; }
+        #addForm .how { font-size:.85rem; margin-top:8px; padding:8px 11px; border-radius:10px; background: rgba(15,118,110,.08); border:1px solid rgba(15,118,110,.3); }
+        #mResult { margin-top:8px; font-size:.88rem; }
+        #addForm .m-pick { display:flex; gap:8px; align-items:flex-start; min-width:0; width:100%; font-weight:400; cursor:pointer; margin-top:6px;
+               padding:8px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); }
+        #addForm .m-pick:has(input:checked) { border-color:#0f766e; background: rgba(15,118,110,.1); }
+        #addForm .m-pick input { flex:0 0 auto; margin:3px 0 0; padding:0; }
+        .m-warn { margin-top:6px; padding:7px 10px; border-radius:10px; background: rgba(217,119,6,.1); border:1px solid rgba(217,119,6,.4); color:#b45309; }
+        #mDone { margin-top:8px; }
         .ok { color:#16a34a; } .bad { color:#dc2626; }
         .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
@@ -111,6 +119,7 @@
                 <div class="f mode-row" role="radiogroup" aria-label="วิธีเพิ่ม">
                     <label class="mode"><input type="radio" name="addMode" value="sku" checked> ใส่ SKU</label>
                     <label class="mode"><input type="radio" name="addMode" value="net"> 🕸️ มุ้งตามรุ่น (ไม่รู้ SKU)</label>
+                    <label class="mode"><input type="radio" name="addMode" value="measure"> 📏 วัดขนาดมุ้ง (ไม่รู้รุ่น)</label>
                 </div>
                 <div id="modeSku">
                     <div class="f"><label for="addSku">SKU อ้างอิง *</label><input id="addSku" type="text" placeholder="เช่น SLWD4P2011WGNL0" autocomplete="off" style="text-transform:uppercase"></div>
@@ -124,6 +133,21 @@
                     <div class="f"><label for="netColor">สีกรอบ *</label><select id="netColor" disabled><option value="">— เลือกขนาดก่อน —</option></select></div>
                     <div id="netInfo" class="meta"></div>
                     <div class="f"><label for="netQty">จำนวนมุ้ง *</label><input id="netQty" class="num" type="number" min="0" step="1" value="0" inputmode="numeric"><span class="meta">บาน</span></div>
+                </div>
+                <div id="modeMeasure" hidden>
+                    <div class="meta" style="margin-top:6px;">มุ้งที่ไม่รู้ขนาด / รุ่น (เช่น มุ้งในโรงงานที่ไม่มีป้าย) — วัดความยาวกรอบแล้วระบบหารุ่นที่ตรงให้ · บันทึกแล้วลงผืนต่อไปได้เลย</div>
+                    <div class="f"><label for="mType">ชนิดมุ้ง *</label><select id="mType"><option value="">— เลือก —</option>
+                        <option value="slide">มุ้งบานเลื่อน (หน้าต่าง / ประตู)</option><option value="union">มุ้งบานกระทุ้ง / บานเปิด</option></select></div>
+                    <div class="f"><label for="mColor">สีกรอบ *</label><select id="mColor" disabled><option value="">— เลือกชนิดก่อน —</option></select></div>
+                    <div id="mHow" class="how" hidden></div>
+                    <div class="f"><label for="mW">ความยาวที่วัด *</label>
+                        <input id="mW" class="num" type="number" min="1" max="300" step="0.1" inputmode="decimal" placeholder="กว้าง" aria-label="ด้านกว้าง (ซม.)">
+                        <span>×</span>
+                        <input id="mH" class="num" type="number" min="1" max="300" step="0.1" inputmode="decimal" placeholder="สูง" aria-label="ด้านสูง (ซม.)">
+                        <span class="meta">ซม. (กว้าง × สูง)</span></div>
+                    <div id="mResult"></div>
+                    <div class="f"><label for="mQty">จำนวน *</label><input id="mQty" class="num" type="number" min="1" step="1" value="1" inputmode="numeric"><span class="meta">ผืน (ขนาดเดียวกันทั้งหมด)</span></div>
+                    <div id="mDone" class="meta"></div>
                 </div>
                 <div class="f"><label for="addLoc">ช่องเก็บ</label><input id="addLoc" type="text" maxlength="20" placeholder="P01 (ไม่บังคับ)" style="text-transform:uppercase"></div>
                 <div class="f"><label for="addReason">เหตุผล *</label><input id="addReason" type="text" maxlength="200" placeholder="เช่น บานเหลือจากงานผลิต / นับคลังเจอเพิ่ม"></div>
@@ -349,10 +373,16 @@
     // ── เพิ่มมุ้งตามรุ่น (ไม่รู้ SKU): ชนิด → ขนาด → สีกรอบ · เก็บไว้ใต้รหัสในรุ่นนั้นให้เอง ──
     function addMode() { return (document.querySelector('input[name="addMode"]:checked') || {}).value || 'sku'; }
     function setAddMode() {
-        const net = addMode() === 'net';
-        document.getElementById('modeSku').hidden = net;
-        document.getElementById('modeNet').hidden = !net;
-        if (net) fillNetGroups();
+        const mode = addMode();
+        document.getElementById('modeSku').hidden = mode !== 'sku';
+        document.getElementById('modeNet').hidden = mode !== 'net';
+        document.getElementById('modeMeasure').hidden = mode !== 'measure';
+        if (mode === 'net') fillNetGroups();
+        if (mode === 'measure') {
+            const r = document.getElementById('addReason');
+            if (!r.value.trim()) r.value = 'มุ้งที่มีในโรงงาน (วัดขนาด)';
+            openMeasure();
+        }
     }
     function fillNetGroups() {
         const g = document.getElementById('netGroup'), info = document.getElementById('netInfo');
@@ -424,12 +454,123 @@
         const used = new Set(have.map(r => r.product_code));
         return (await skusOfNetKey(k)).find(s => !used.has(s)) || null;
     }
+    // ── 📏 วัดขนาดมุ้ง (ห้องทดสอบเสนอ 11/12): มุ้งในโรงงานไม่รู้ขนาด → วัดความยาวกรอบ แล้วหารุ่นที่ความยาวตัดตรง ──
+    //   ความยาวตัดของแต่ละรุ่นมาจาก BOM (rpc_panel_net_sizes) · โหลดเฉพาะตอนเปิดโหมดนี้
+    //   ไม่พบรุ่นที่ต่างไม่เกิน 1 ซม. ทั้ง 2 ด้าน = บันทึกไม่ได้ ให้วัดใหม่ · หมุน 90° ถือเป็นคนละรุ่น (บอกเป็นคำใบ้เท่านั้น)
+    const M_TOL = 1.0;          // ซม. ต่อด้าน
+    const M_CLOSE = 0.5;        // รุ่นที่ต่างกันไม่ถึงนี้ = ตลับเมตรแยกไม่ออก
+    const M_HOW = {
+        slide: '📏 วัดเฉพาะ<b>ชิ้นอลูมิเนียมตรง</b> ไม่รวมมุมพลาสติก / ล้อ (= ความยาวตัดในระบบ)'
+            + '<br>• <b>ด้านสูง = ด้านที่มีมือจับ</b> · ด้านกว้าง = อีกด้าน · วัดผิดด้านจะได้คนละรุ่น',
+        union: '📏 วัดเฉพาะ<b>ชิ้นอลูมิเนียมตรง</b> ไม่รวมมุม (= ความยาวตัดในระบบ)'
+            + '<br>• <b>ด้านกว้าง = แนวนอน</b> ตอนติดกับบาน · ด้านสูง = แนวตั้ง'
+    };
+    let netSizes;               // key → { w, h } · undefined = ยังไม่โหลด · null = โหลดไม่ได้
+    let mDoneList = [];
+    function mTypeOf(k) { const p = netParts(k); return p ? (p.group === 'UNION' ? 'union' : 'slide') : null; }
+    function fmtLen(l) { return String(Math.round(Number(l) * 10) / 10); }
+    function fmtMm(d) { const mm = Math.round(d * 10); return mm === 0 ? 'ตรง' : (mm > 0 ? '+' : '−') + Math.abs(mm) + ' มม.'; }
+    async function openMeasure() {
+        const res = document.getElementById('mResult');
+        if (netSizes === undefined) {
+            res.className = 'meta'; res.textContent = 'กำลังโหลดขนาดมุ้งทุกรุ่น...';
+            const { data, error } = await db.rpc('rpc_panel_net_sizes');
+            netSizes = null;
+            if (!error && Array.isArray(data)) {
+                netSizes = {};
+                data.forEach(m => { if (m && m.key && Number(m.w) > 0 && Number(m.h) > 0) netSizes[m.key] = { w: Number(m.w), h: Number(m.h) }; });
+            }
+        }
+        const t = document.getElementById('mType');
+        if (!netSizes || !netModels) {
+            t.disabled = true;
+            res.className = 'bad'; res.textContent = '❌ โหลดขนาดมุ้งไม่ได้ (ฐานข้อมูลยังไม่อัปเดต) — ยังใช้วิธีวัดไม่ได้';
+            return;
+        }
+        t.disabled = false;
+        fillMeasureColors();
+    }
+    function fillMeasureColors() {
+        const type = document.getElementById('mType').value, c = document.getElementById('mColor'), how = document.getElementById('mHow');
+        how.hidden = !type; how.innerHTML = type ? M_HOW[type] : '';
+        const prev = c.value;
+        const colors = type && netSizes ? [...new Set(Object.keys(netSizes).filter(k => mTypeOf(k) === type).map(k => netParts(k).color))].sort() : [];
+        c.disabled = !colors.length;
+        c.innerHTML = '<option value="">' + (type ? '— เลือก —' : '— เลือกชนิดก่อน —') + '</option>'
+            + colors.map(x => '<option value="' + x + '">' + esc(FRAME_COLOR[x] || 'สี ' + x) + '</option>').join('');
+        if (colors.includes(prev)) c.value = prev;
+        showMeasure();
+    }
+    function measureInput() {
+        const type = document.getElementById('mType').value, color = document.getElementById('mColor').value;
+        const w = Number(document.getElementById('mW').value), h = Number(document.getElementById('mH').value);
+        return { type, color, w, h, ok: !!(type && color && w > 0 && h > 0 && w <= 300 && h <= 300) };
+    }
+    // รุ่นที่ตรงกับขนาดที่วัด (ต่างไม่เกิน M_TOL ทั้ง 2 ด้าน) เรียงจากใกล้สุด
+    function measureMatches(mi, swap) {
+        if (!netSizes || !mi.ok) return [];
+        const w = swap ? mi.h : mi.w, h = swap ? mi.w : mi.h;
+        return Object.keys(netSizes).filter(k => mTypeOf(k) === mi.type && netParts(k).color === mi.color)
+            .map(k => { const s = netSizes[k]; const dw = w - s.w, dh = h - s.h; return { k, s, dw, dh, d: Math.max(Math.abs(dw), Math.abs(dh)), sum: Math.abs(dw) + Math.abs(dh) }; })
+            .sort((a, b) => a.d - b.d || a.sum - b.sum || (a.k < b.k ? -1 : 1));
+    }
+    function netHave(k) { return rows.filter(r => r.panel_type === 'net' && netKeyOf(r.product_code) === k).reduce((s, r) => s + r.quantity, 0); }
+    function showMeasure() {
+        const res = document.getElementById('mResult'), mi = measureInput();
+        if (!netSizes) return;
+        if (!mi.ok) { res.className = 'meta'; res.textContent = mi.type && mi.color ? 'ใส่ความยาวที่วัดได้ทั้ง 2 ด้าน (ซม.)' : ''; return; }
+        const all = measureMatches(mi, false), hits = all.filter(x => x.d <= M_TOL);
+        const picked = measureKey();
+        if (!hits.length) {
+            const near = all[0], flip = measureMatches(mi, true).filter(x => x.d <= M_TOL)[0];
+            res.className = '';
+            res.innerHTML = '<div class="bad">❌ ไม่พบรุ่นที่ตรง (ต่างไม่เกิน 1 ซม. ทั้ง 2 ด้าน) — ให้วัดใหม่ · ห้ามเลือกรุ่นที่ไม่ตรง</div>'
+                + (flip ? '<div class="m-warn">🔄 ถ้าสลับ กว้าง ↔ สูง จะตรงกับ <b>' + esc(netLabelOf(flip.k)) + '</b> (ความยาวตัด ' + fmtLen(flip.s.w) + ' × ' + fmtLen(flip.s.h)
+                    + ') — ตรวจว่าวัดถูกด้านไหม' + (mi.type === 'slide' ? ' (ด้านสูง = ด้านที่มีมือจับ)' : '') + '</div>' : '')
+                + (near && !flip ? '<div class="meta" style="margin-top:4px;">ใกล้สุดคือ ' + esc(netLabelOf(near.k)) + ' ความยาวตัด ' + fmtLen(near.s.w) + ' × ' + fmtLen(near.s.h)
+                    + ' ซม. (ต่าง ' + (Math.round(near.d * 10) / 10) + ' ซม.)</div>' : '');
+            return;
+        }
+        const close = hits.length > 1 && hits.some((x, i) => i > 0 && Math.abs(x.s.w - hits[0].s.w) < M_CLOSE && Math.abs(x.s.h - hits[0].s.h) < M_CLOSE);
+        const sel = hits.length === 1 ? hits[0].k : (hits.some(x => x.k === picked) ? picked : '');
+        res.className = '';
+        res.innerHTML = '<div class="ok">✅ พบ ' + hits.length + ' รุ่นที่ตรง' + (hits.length > 1 ? ' — เลือก 1 รุ่น' : '') + '</div>'
+            + (close ? '<div class="m-warn">⚠️ มีหลายรุ่นขนาดใกล้กันมาก (ต่างกันไม่ถึง 5 มม.) ตลับเมตรแยกไม่ออก — ดูว่ามุ้งนี้มาจากบานแบบไหน (2 บาน / 3 บาน / ประตู) ถ้าไม่แน่ใจให้ถามหัวหน้าก่อนเลือก</div>' : '')
+            + hits.map(x => {
+                const m = netModels && netModels[x.k], have = netHave(x.k);
+                return '<label class="m-pick"><input type="radio" name="mPick" value="' + esc(x.k) + '"' + (x.k === sel ? ' checked' : '') + '>'
+                    + '<span><b>' + esc(netLabelOf(x.k)) + '</b><br><span class="meta">ความยาวตัด ' + fmtLen(x.s.w) + ' × ' + fmtLen(x.s.h) + ' ซม.'
+                    + ' · ต่าง กว้าง ' + fmtMm(x.dw) + ' สูง ' + fmtMm(x.dh)
+                    + (m ? ' · ใช้กับ ' + m.n.toLocaleString('th-TH') + ' รหัส' : '') + (have ? ' · ในสต๊อก ' + have + ' ผืน' : '') + '</span></span></label>';
+            }).join('');
+    }
+    function measureKey() {
+        const r = document.querySelector('input[name="mPick"]:checked');
+        return r && netSizes && netSizes[r.value] && netModels && netModels[r.value] ? r.value : '';
+    }
+    function resetMeasure(all) {
+        ['mW', 'mH'].forEach(id => { document.getElementById(id).value = ''; });
+        document.getElementById('mQty').value = '1';
+        if (all) {
+            document.getElementById('mType').value = '';
+            mDoneList = [];
+            document.getElementById('mDone').innerHTML = '';
+            fillMeasureColors();
+        } else showMeasure();
+    }
+
     async function saveAddNet(btn) {
-        const k = selectedNetKey();
+        const measure = addMode() === 'measure';
+        const k = measure ? measureKey() : selectedNetKey();
         const loc = normalizeLoc(document.getElementById('addLoc').value) || null;
         const reason = document.getElementById('addReason').value.trim();
-        const raw = document.getElementById('netQty').value.trim(), qty = parseInt(raw, 10);
-        if (!k) { toast('กรุณาเลือกชนิด ขนาด และสีกรอบของมุ้ง'); return; }
+        const raw = document.getElementById(measure ? 'mQty' : 'netQty').value.trim(), qty = parseInt(raw, 10);
+        const mi = measure ? measureInput() : null;
+        if (!k) { toast(measure ? 'วัดขนาดแล้วเลือกรุ่นที่ตรงก่อน (ไม่พบรุ่นที่ตรง = ให้วัดใหม่)' : 'กรุณาเลือกชนิด ขนาด และสีกรอบของมุ้ง'); return; }
+        if (measure) {   // กันแก้ตัวเลขหลังเลือกแล้ว: รุ่นที่เลือกต้องยังอยู่ในรายการที่ตรง
+            const hit = measureMatches(mi, false).find(x => x.k === k);
+            if (!hit || hit.d > M_TOL) { toast('ขนาดที่วัดไม่ตรงกับรุ่นที่เลือกแล้ว — เลือกใหม่'); showMeasure(); return; }
+        }
         if (!Number.isInteger(qty) || qty <= 0 || String(qty) !== raw) { toast('จำนวนมุ้งต้องเป็นเลข 1 ขึ้นไป'); return; }
         if (reason.length < 3) { toast('กรุณาใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
         btn.disabled = true;
@@ -438,15 +579,28 @@
         catch (e) { btn.disabled = false; toast('❌ หารหัสในรุ่นมุ้งไม่ได้: ' + (e.message || e), 6000); return; }
         if (!code) { btn.disabled = false; toast('❌ ไม่มีรหัสว่างในรุ่นนี้ ให้ใช้ช่องเก็บเดียวกับมุ้งที่มีอยู่', 6000); return; }
         const cur = rows.find(r => r.product_code === code && r.panel_type === 'net');
+        const sz = measure ? netSizes[k] : null;
+        const fullReason = measure ? reason + ' · วัดได้ ' + fmtLen(mi.w) + '×' + fmtLen(mi.h) + ' ซม.' : reason;
         if (!confirm('เพิ่มมุ้งเข้าสต๊อก\n\nรุ่นมุ้ง: ' + netLabelOf(k) + '\nใช้ได้กับ ' + netModels[k].n.toLocaleString('th-TH') + ' รหัส (เก็บไว้ใต้รหัส ' + code + ')'
+            + (measure ? '\nวัดได้ ' + fmtLen(mi.w) + ' × ' + fmtLen(mi.h) + ' ซม. · ความยาวตัดรุ่นนี้ ' + fmtLen(sz.w) + ' × ' + fmtLen(sz.h) + ' ซม.' : '')
             + '\n• บานมุ้ง × ' + qty
-            + '\nช่องเก็บ ' + (loc || (cur && cur.storage_location) || '— ยังไม่ระบุ —') + '\nเหตุผล: ' + reason)) { btn.disabled = false; return; }
-        const { error } = await db.rpc('rpc_adjust_panel_stock', { p_product_code: code, p_panel_type: 'net', p_delta: qty, p_reason: reason, p_location: loc });
+            + '\nช่องเก็บ ' + (loc || (cur && cur.storage_location) || '— ยังไม่ระบุ —') + '\nเหตุผล: ' + fullReason)) { btn.disabled = false; return; }
+        const { error } = await db.rpc('rpc_adjust_panel_stock', { p_product_code: code, p_panel_type: 'net', p_delta: qty, p_reason: fullReason, p_location: loc });
         btn.disabled = false;
         if (error) { toast('❌ ' + error.message, 7000); loadStock(); loadLog(); return; }
         toast('✅ เพิ่มมุ้งแล้ว ' + qty + ' บาน · ' + netLabelOf(k), 4500);
-        resetAdd(true);
-        loadStock();
+        if (measure) {   // ลงต่อเนื่อง: ฟอร์มยังเปิด เก็บชนิด สีกรอบ ช่องเก็บ เหตุผลไว้ ล้างแค่ขนาด
+            mDoneList.push({ k, qty, loc: loc || (cur && cur.storage_location) || '', code });
+            const total = mDoneList.reduce((s, d) => s + d.qty, 0);
+            document.getElementById('mDone').innerHTML = '🧾 ลงแล้วรอบนี้ ' + total + ' ผืน:<br>'
+                + mDoneList.map((d, i) => (i + 1) + ') ' + esc(netLabelOf(d.k)) + ' × ' + d.qty + (d.loc ? ' 📍' + esc(d.loc) : '') + ' <span class="meta">(' + esc(d.code) + ')</span>').join('<br>');
+            await loadStock();
+            resetMeasure(false);
+            document.getElementById('mW').focus();
+        } else {
+            resetAdd(true);
+            loadStock();
+        }
         loadLog();
     }
 
@@ -470,7 +624,7 @@
     }
 
     async function saveAdd(btn) {
-        if (addMode() === 'net') return saveAddNet(btn);
+        if (addMode() === 'net' || addMode() === 'measure') return saveAddNet(btn);
         const code = addSkuOk;
         const loc = normalizeLoc(document.getElementById('addLoc').value) || null;
         const reason = document.getElementById('addReason').value.trim();
@@ -511,6 +665,7 @@
         document.getElementById('skuInfo').textContent = 'พิมพ์ SKU แล้วกด Enter หรือคลิกช่องถัดไป ระบบจะเช็คกับทะเบียนสินค้า';
         document.getElementById('netQty').value = '0';
         if (document.getElementById('netGroup').options.length > 1) { document.getElementById('netGroup').value = ''; fillNetSizes(); }
+        resetMeasure(true);
         if (hide) document.getElementById('addForm').style.display = 'none';
     }
 
@@ -525,6 +680,9 @@
         document.getElementById('netGroup').addEventListener('change', fillNetSizes);
         document.getElementById('netSize').addEventListener('change', fillNetColors);
         document.getElementById('netColor').addEventListener('change', showNetInfo);
+        document.getElementById('mType').addEventListener('change', fillMeasureColors);
+        document.getElementById('mColor').addEventListener('change', showMeasure);
+        ['mW', 'mH'].forEach(id => document.getElementById(id).addEventListener('input', showMeasure));
         document.getElementById('q').addEventListener('input', render);
         document.getElementById('fam').addEventListener('change', render);
         document.getElementById('list').addEventListener('click', e => {
@@ -539,7 +697,7 @@
         document.getElementById('btnAddToggle').addEventListener('click', () => {
             const f = document.getElementById('addForm');
             f.style.display = f.style.display === 'block' ? 'none' : 'block';
-            if (f.style.display === 'block') document.getElementById('addSku').focus();
+            if (f.style.display === 'block') { setAddMode(); if (addMode() === 'sku') document.getElementById('addSku').focus(); }
         });
         document.getElementById('btnAddCancel').addEventListener('click', () => resetAdd(true));
         document.getElementById('btnAddSave').addEventListener('click', e => saveAdd(e.currentTarget));
