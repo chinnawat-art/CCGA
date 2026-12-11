@@ -103,6 +103,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['backup_stock.html', 'สต็อกสำรอง', '🗄️'],
     ['bar_stock.html', 'สต็อกเส้น (ตัดขาย/เศษ)', '🧱'],
     ['glass_recut.html', 'ตัดกระจกส่วนเกิน', '✂️'],
+    ['alu_recut.html', 'ตัดอลูมิเนียมส่วนเกิน', '✂️'],
     ['big_sheet.html', 'ตัดแผ่นใหญ่ 96×72', '📐'],
     ['factory_screen.html', 'จอโรงงานสด', '📺'],
     ['glass_order.html', 'สั่งกระจก', '🧾'],
@@ -118,7 +119,7 @@ const PERMISSION_PAGE_GROUPS = [
     ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html']],
     ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
     ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'damage_report.html']],
-    ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],
+    ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'alu_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],
     ['ตั้งค่าระบบ', ['sku_manage.html', 'stock_bom_manage.html', 'user_management.html']]
 ];
 
