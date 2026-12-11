@@ -469,6 +469,8 @@ const GLASS_ORDER_URL = 'https://glass-order.pages.dev/glass/app.html';
 
 function initPermissionNavigation(role, pagePermissions = []) {
     document.getElementById('permission-page-navigation')?.remove();
+    document.getElementById('permission-side-nav')?.remove();
+    document.body.classList.remove('perm-nav-pinned');
 
     const grantedPages = new Set(
         pagePermissions
@@ -499,6 +501,23 @@ function initPermissionNavigation(role, pagePermissions = []) {
             #permission-page-navigation .permission-nav-link.active { background:#2563eb; border-color:#60a5fa; color:#fff; font-weight:700; }
             #permission-page-navigation .permission-nav-icon { width:24px; text-align:center; }
             @media (max-width:640px) { #permission-page-navigation { top:auto; right:12px; bottom:76px; } #permission-page-navigation .permission-nav-panel { top:auto; bottom:52px; max-height:58vh; } }
+            /* เมนูปักค้างด้านซ้าย (จอกว้าง ≥1100px · เจ้าของขอ 11/12/2569) — กด « ซ่อนได้ จำต่อเครื่อง */
+            :root { --perm-nav-w:236px; }
+            #permission-side-nav { position:fixed; left:0; top:0; bottom:0; width:var(--perm-nav-w); z-index:900; overflow-y:auto; box-sizing:border-box; padding:12px 10px 18px; background:var(--bg-card,var(--surface,#111827)); border-right:1px solid var(--border-strong,#334155); box-shadow:4px 0 18px rgba(2,6,23,.12); font-family:'Kanit',sans-serif; }
+            #permission-side-nav[hidden] { display:none !important; }
+            #permission-side-nav .permission-side-head { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:2px 4px 8px; }
+            #permission-side-nav .permission-nav-title { padding:0; color:var(--muted-strong,#94a3b8); font-size:.76rem; font-weight:600; }
+            #permission-side-nav .permission-side-hide { border:1px solid var(--border-strong,#334155); background:transparent; color:var(--text-main,#f8fafc); border-radius:8px; padding:3px 8px; font:600 .74rem 'Kanit',sans-serif; cursor:pointer; white-space:nowrap; }
+            #permission-side-nav .permission-nav-link { display:flex; align-items:center; gap:9px; padding:8px 10px; margin:1px 0; border:1px solid transparent; border-radius:10px; color:var(--text-main,#f8fafc); text-decoration:none; font-size:.86rem; line-height:1.3; }
+            #permission-side-nav .permission-nav-link:hover { background:rgba(59,130,246,.12); border-color:rgba(59,130,246,.3); }
+            #permission-side-nav .permission-nav-link.active { background:#2563eb; border-color:#60a5fa; color:#fff; font-weight:700; }
+            #permission-side-nav .permission-nav-icon { width:22px; flex:0 0 22px; text-align:center; }
+            #permission-page-navigation .permission-nav-pin { display:block; width:100%; margin:0 0 6px; padding:8px 10px; border:1px dashed #60a5fa; border-radius:10px; background:transparent; color:var(--text-main,#f8fafc); font:600 .82rem 'Kanit',sans-serif; cursor:pointer; text-align:left; }
+            body.perm-nav-pinned { margin-left:var(--perm-nav-w) !important; }
+            body.perm-nav-pinned #permission-page-navigation { display:none !important; }
+            body.perm-nav-pinned #bar.bar { left:var(--perm-nav-w) !important; }  /* แถบปุ่มติดขอบล่าง หน้า alu_order / big_sheet / glass_recut */
+            body.perm-nav-pinned #pwa-install-btn, body.perm-nav-pinned .hm-ui.hm-fab, body.perm-nav-pinned .hm-hint { left:calc(var(--perm-nav-w) + 14px) !important; }
+            @media print { #permission-side-nav { display:none !important; } body.perm-nav-pinned { margin-left:0 !important; } }
         `;
         document.head.appendChild(style);
     }
@@ -569,6 +588,58 @@ function initPermissionNavigation(role, pagePermissions = []) {
 
     navigation.append(toggle, panel);
     document.body.appendChild(navigation);
+
+    // ── เมนูปักค้างด้านซ้าย (เจ้าของขอ 11/12/2569) ──
+    // จอกว้าง ≥1100px = ปักไว้ด้านซ้ายเป็นค่าเริ่ม · กด « ซ่อน = กลับเป็นปุ่ม ☰ แบบเดิม (จำต่อเครื่อง) · มือถือ/จอแคบ = ปุ่ม ☰ เหมือนเดิม
+    // จอโรงงาน (ทีวี) ไม่ปัก
+    const PIN_KEY = 'ccga_perm_nav_pinned';
+    const NO_PIN_PAGES = ['factory_screen.html'];
+    const wideScreen = window.matchMedia('(min-width:1100px)');
+    const canPinHere = !NO_PIN_PAGES.includes(currentPage);
+    const pinPref = () => { try { return localStorage.getItem(PIN_KEY) !== '0'; } catch (_) { return true; } };
+    const setPinPref = on => { try { localStorage.setItem(PIN_KEY, on ? '1' : '0'); } catch (_) {} };
+
+    const side = document.createElement('aside');
+    side.id = 'permission-side-nav';
+    side.setAttribute('aria-label', 'เมนูตามสิทธิ์ (ปักด้านซ้าย)');
+    side.hidden = true;
+    const head = document.createElement('div');
+    head.className = 'permission-side-head';
+    const sideTitle = document.createElement('div');
+    sideTitle.className = 'permission-nav-title';
+    sideTitle.textContent = 'เมนูตามสิทธิ์ที่ CEO กำหนด';
+    const hideBtn = document.createElement('button');
+    hideBtn.type = 'button';
+    hideBtn.className = 'permission-side-hide';
+    hideBtn.title = 'ซ่อนเมนูด้านซ้าย (กลับเป็นปุ่ม ☰ หน้าที่เข้าถึง มุมขวาบน)';
+    hideBtn.textContent = '« ซ่อน';
+    head.append(sideTitle, hideBtn);
+    side.appendChild(head);
+    panel.querySelectorAll('.permission-nav-link').forEach(link => side.appendChild(link.cloneNode(true)));
+    document.body.appendChild(side);
+
+    const pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'permission-nav-pin';
+    pinBtn.textContent = '📌 ปักเมนูนี้ไว้ด้านซ้ายจอ';
+    panel.insertBefore(pinBtn, panel.children[1] || null);
+
+    const applyPin = () => {
+        const on = canPinHere && wideScreen.matches && pinPref();
+        document.body.classList.toggle('perm-nav-pinned', on);
+        side.hidden = !on;
+        pinBtn.hidden = !(canPinHere && wideScreen.matches);
+        if (on) {
+            closePanel();
+            const active = side.querySelector('.permission-nav-link.active');
+            if (active && active.offsetTop > side.clientHeight - 60) side.scrollTop = active.offsetTop - side.clientHeight / 2;
+        }
+    };
+    hideBtn.addEventListener('click', () => { setPinPref(false); applyPin(); });
+    pinBtn.addEventListener('click', event => { event.stopPropagation(); setPinPref(true); applyPin(); });
+    if (wideScreen.addEventListener) wideScreen.addEventListener('change', applyPin);
+    else if (wideScreen.addListener) wideScreen.addListener(applyPin);
+    applyPin();
 }
 
 async function redirectBasedOnRole(user, role = null, pagePermissions = null) {

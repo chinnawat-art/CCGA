@@ -249,7 +249,8 @@ select option {
 
 .sku-image-preview span { font-size: 1.6rem; }
 .sku-image-preview img { width: 100%; height: 100%; display: block; object-fit: contain; }
-.sku-image-controls { display: grid; gap: 0.5rem; }
+.sku-image-controls { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); min-width: 0; }  /* ช่องเลือกไฟล์ไม่ดันหน้าล้นขวา (11/12/2569 · ตอนปักเมนูซ้าย) */
+.sku-image-controls input[type="file"] { max-width: 100%; min-width: 0; box-sizing: border-box; }
 .sku-image-controls input[type="file"] { padding: 0.65rem; background: var(--input-bg); }
 .sku-image-controls small { color: var(--muted-strong); }
 
