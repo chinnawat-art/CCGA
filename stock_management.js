@@ -1582,7 +1582,9 @@ function renderLogs() {
         issueLogBody.innerHTML = logNoteRow(rOut.note, 6) + issues.map(l => {
             const dateStr  = new Date(l.created_at).toLocaleString('th-TH', { hour12: false });
             const dispatcher = l.dispatched_by || '—';
-            const producer   = l.operator || '—';
+            // แถวที่ถูกย้อน (ขึ้นต้น "คืนสต็อกแล้ว") ช่องนี้ยังเป็นคนกดเริ่มผลิต/เริ่มงานเดิม ไม่ใช่คนย้อน (เจ้าของถาม 11/12 ใบ 193/11)
+            const reverted   = /^คืนสต็อกแล้ว/.test(String(l.reason || ''));
+            const producer   = (l.operator || '—') + (reverted ? '<br><small style="color:#d97706;">คนกดเริ่ม · ไม่ใช่คนย้อน</small>' : '');
             const reason     = l.reason || '—';
             return `
             <tr>

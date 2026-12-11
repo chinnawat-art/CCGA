@@ -2978,13 +2978,19 @@ async function updateStatus(id, newStatus, btnEl) {
             const returnedStatus = await performReturn(order);
             if (returnedStatus) {
                 updatePayload.stock_deducted = false;
+                // 11/12/2569 เจ้าของ (ใบ 193/11): ป้ายเดิมไม่บอกว่าใครย้อน → ประวัติจ่ายออกอ่านเหมือนคนเริ่มผลิตเป็นคนย้อน
+                //   ใส่ชื่อคนย้อน + เวลา · ต้องขึ้นต้นด้วย "คืนสต็อกแล้ว" (ด่านล็อกสต็อกยอมให้แก้เหตุผลเป็นข้อความนี้เท่านั้น)
+                //   ไม่ทับแถวที่ติดป้ายไปแล้วจากการย้อนรอบก่อน (ไม่งั้นชื่อคนย้อนรอบแรกหาย)
+                const who = (await currentActor()).email || 'ไม่ทราบชื่อ';
+                const when = new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
                 await db
                     .from('stock_movement_log')
                     .update({
-                        reason: `คืนสต็อกแล้ว | source: production-return-marked | order_id: ${id} | order_number: ${order?.order_number || '-'} | sku: ${order?.product_code || '-'} | old_reason_contains: ID ออเดอร์: ${id}`
+                        reason: `คืนสต็อกแล้ว — ย้อนโดย ${who} ${when} (แถวนี้คือที่ตัดตอนเริ่มผลิต · ชื่อช่องผู้ผลิต = คนกดเริ่มผลิต ไม่ใช่คนย้อน) | source: production-return-marked | order_id: ${id} | order_number: ${order?.order_number || '-'} | sku: ${order?.product_code || '-'} | old_reason_contains: ID ออเดอร์: ${id}`
                     })
                     .eq('dispatched', false)
-                    .like('reason', `%ID ออเดอร์: ${id}%`);
+                    .like('reason', `%ID ออเดอร์: ${id}%`)
+                    .not('reason', 'like', 'คืนสต็อกแล้ว%');
             }
         }
 
