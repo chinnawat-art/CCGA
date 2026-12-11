@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261211-3"></script>
-    <script src="alu-cut-plan.js?v=20261211-1"></script>
+    <script src="alu-cut-plan.js?v=20261211-2"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -137,9 +137,10 @@
         .pat .c { flex:1 1 200px; min-width:0; font-family:ui-monospace,Consolas,monospace; }
         .pat .w { flex:0 0 auto; font-size:.8rem; color: var(--muted-strong,#64748b); }
         .fitbox { margin-top:6px; }
-        .fitbox .fitbtn { border-color:#0d9488; color:#0d9488; font-weight:700; }
-        .fitopt { border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; padding:8px 10px; margin-top:8px; background: var(--surface,#fff); }
-        .fitopt.on { border-color:#0d9488; box-shadow:0 0 0 2px rgba(13,148,136,.18); }
+        .fitbox .fitbtn { border-color:#0d9488; color:#0d9488; font-weight:700; margin-top:4px; }
+        .fitbox .fitkeep { font-size:.8rem; padding:3px 10px; min-height:0; margin-top:4px; }
+        .fitlog { margin:0 0 8px; }
+        .fitlog summary { cursor:pointer; }
         .fiton { color:#0d9488; font-weight:600; }
         .pill.fitpill { background:rgba(13,148,136,.14); color:#0d9488; }
         .barviz { display:flex; height:9px; border-radius:4px; overflow:hidden; margin:2px 0 4px 72px; background: rgba(100,116,139,.18); }
@@ -396,13 +397,14 @@
     // ล็อตเส้นที่เลือกทีละใบ (เส้นเดียวกันแต่ละล็อตยาวไม่เท่ากัน เช่น P022 6.1 m ↔ P-034 5.9 m) · id ใบ → { ตระกูลเส้น: รหัส } · จำต่อเครื่อง
     let planLot = {};
     try { planLot = JSON.parse(localStorage.getItem('ccga_alu_plan_lot') || '{}') || {}; } catch (e) { planLot = {}; }
-    // 🎯 จัดให้ลงตัว (11/12/2569): รื้อแบบตัดทั้งเส้นใหม่ จับคู่ขนาดขายดีของเส้นเดียวกัน + ยอมตัดขนาดในใบเกินที่สั่ง ไม่เกินพอใช้ FILL_DAYS วัน
-    //   แบบที่เลือกทีละใบทีละเส้น · id ใบ → { รหัสเส้น: 'same'|'plus1'|'best' } · จำต่อเครื่อง (แบบเดียวกับล็อต) · ใช้ตอนกด ▶️ เริ่มตัดจากเครื่องนี้
-    let planFit = {};
-    try { planFit = JSON.parse(localStorage.getItem('ccga_alu_plan_fit') || '{}') || {}; } catch (e) { planFit = {}; }
-    let fitView = null;              // { id, code } = เส้นที่เปิดดูทางเลือก 🎯 อยู่
-    const fitMemo = new Map();       // โจทย์ (ข้อความ) → ผล fitOptions · ใบใหญ่คิด ~1 วิ ไม่ต้องคิดซ้ำตอนวาดใหม่
-    const FIT_OPT = { same: ['🟰', 'เส้นเท่าเดิม'], plus1: ['➕', 'เพิ่ม 1 เส้น'], best: ['🏆', 'เศษน้อยสุด'] };
+    // 🎯 จัดให้ลงตัว (11/12/2569 · เจ้าของเคาะ: ระบบจัดเองทุกเส้น ไม่ต้องกด): รื้อแบบตัดทั้งเส้นใหม่ จับคู่ขนาดขายดีของเส้นเดียวกัน
+    //   + ตัดขนาดในใบเกินที่สั่งได้ · ไม่ต่ำกว่าที่สั่ง · ได้เพิ่มไม่เกินพอใช้ FILL_DAYS วัน · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อเส้น (เศษต้องลด ≥1 จุด และเส้นเต็มเหลือพอ)
+    //   ใบที่กด "ใช้จำนวนเดิม" (alu_orders.fit_off) = ไม่จัด · ฐานข้อมูลจดว่าใครกด (alu_order_fit_log)
+    const fitMemo = new Map();       // โจทย์ (ข้อความ) → ผล fitAuto · ไม่ต้องคิดซ้ำตอนวาดใหม่
+    const baseCache = new Map();     // id ใบ → แบบปกติ (ไม่จัดให้ลงตัว) · ใช้จองเส้นเต็มของใบที่รอตัด
+    const FIT_OPT = { same: ['🎯', 'เส้นเท่าเดิม'], plus1: ['🎯', 'เพิ่ม 1 เส้น'] };
+    let fitLog = [], fitLogOk = false, fitLogOpen = false;
+    document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('fitlog')) fitLogOpen = e.target.open; }, true); // ประวัติกด "ใช้จำนวนเดิม" / "กลับมาจัดให้ลงตัว" (ล่าสุดก่อน)
     let lineEdit = null;             // ที่แก้ค้างในแท็บเส้นโรงงาน { prof: Map(code→row), map: Map(key→code|''), added: [] }
     // เส้นเต็มที่ฝากโรงงาน (alu-bars-step1.sql) · โหลดไม่ได้ = แท็บอื่นใช้ได้ตามเดิม
     let canBarRecv = false, canBarAdj = false, barBusy = false, canCut = false;
@@ -510,6 +512,12 @@
             .order('created_at', { ascending: false }).limit(300);
         if (error) throw error;
         orders = data || [];
+        planCache.clear(); baseCache.clear();   // ใบเปลี่ยน = เส้นเต็มที่ใบอื่นจองเปลี่ยน → จัดให้ลงตัวใหม่
+        try {
+            const r = await db.from('alu_order_fit_log').select('*').order('at', { ascending: false }).limit(300);
+            if (r.error) throw r.error;
+            fitLog = r.data || []; fitLogOk = true;
+        } catch (e) { fitLog = []; fitLogOk = false; }   // ยังไม่รัน alu-fit-auto.sql = ไม่มีประวัติ (หน้าอื่นใช้ได้ตามเดิม)
     }
     // ค่าเส้นโหลดไม่ได้ (ยังไม่รัน step2) → หน้าอื่นใช้ได้ตามเดิม แค่จัดเส้นไม่ได้
     async function loadCut() {
@@ -711,7 +719,7 @@
         if (!barLive() || !window.AluCutPlan || !cut.ready) return { ok: true, skip: true, short: [], lots: {} };
         const used = new Map(), usedBy = new Map();
         orders.filter(o => o.status === 'open' && !o.cut_status).forEach(o => {
-            planOrder(o).groups.forEach(g => {
+            planOrder(o, true).groups.forEach(g => {
                 if (!g.res.ok || !(g.res.bars > 0)) return;
                 used.set(g.prof.code, (used.get(g.prof.code) || 0) + g.res.bars);
                 if (!usedBy.has(g.prof.code)) usedBy.set(g.prof.code, []);
@@ -720,9 +728,9 @@
         });
         const free = code => barHave(code) - (used.get(code) || 0);
         const tmpId = '__new__';
-        delete planLot[tmpId]; planCache.delete(tmpId);
-        const r = planOrder({ id: tmpId, alu_order_lines: list.map((x, i) => ({ line_no: i + 1, product_code: x.code, qty: x.qty, received_qty: 0 })) });
-        planCache.delete(tmpId);
+        delete planLot[tmpId]; baseCache.delete(tmpId);
+        const r = planOrder({ id: tmpId, alu_order_lines: list.map((x, i) => ({ line_no: i + 1, product_code: x.code, qty: x.qty, received_qty: 0 })) }, true);
+        baseCache.delete(tmpId);
         const short = [], lots = {};
         r.groups.forEach(g => {
             const pcs = g.items.reduce((a, it) => a + it.l.qty, 0);
@@ -919,12 +927,21 @@
     }
     // ตัวกรอง/ช่องชื่องานตัด โผล่เมื่อเริ่มใช้ยอดเส้นเต็มแล้ว หรือมีใบที่เริ่มตัดแล้ว
     function cutFilterOn() { return barLive() || orders.some(o => o.cut_status); }
+    // ประวัติกด "ใช้จำนวนเดิม" (เจ้าของดูว่ามีคนใช้ไหม ก่อนเอาปุ่มออก)
+    function fitLogHtml() {
+        if (!fitLogOk) return '';
+        const offs = fitLog.filter(x => x.fit_off).length;
+        return '<details class="fitlog"' + (fitLogOpen ? ' open' : '') + '><summary class="meta">🎯 จัดให้ลงตัวอัตโนมัติ · ประวัติกด "ใช้จำนวนเดิม" ' + num(offs) + ' ครั้ง' + (fitLog.length > offs ? ' · กลับมาจัดให้ลงตัว ' + num(fitLog.length - offs) + ' ครั้ง' : '') + '</summary>'
+            + (fitLog.length ? fitLog.slice(0, 100).map(x => '<div class="meta">• ' + fmtDate(x.at, true) + ' · ' + esc(x.order_no || '-') + ' · ' + (x.fit_off ? '↩ ใช้จำนวนเดิม' : '🎯 กลับมาจัดให้ลงตัว') + ' · ' + esc(x.entered_by || '-') + '</div>').join('')
+                : '<div class="meta">ยังไม่มีใครกด</div>') + '</details>';
+    }
     function renderOrders() {
         const box = document.getElementById('orderList');
         document.getElementById('fCut').style.display = cutFilterOn() ? '' : 'none';
         document.getElementById('oNameBox').style.display = canCut && cutFilterOn() ? 'flex' : 'none';
         document.getElementById('cutNote').innerHTML = canCut && !barLive() && bars.ready
             ? '<div class="meta" style="margin:0 0 8px;">🪚 ปุ่มเริ่มตัด/ตัดเสร็จ/ส่งแล้ว จะโผล่หลังกด ▶️ เริ่มใช้ยอดเส้นเต็ม ที่แท็บ 🧱 (วันเปลี่ยนระบบ)</div>' : '';
+        document.getElementById('cutNote').innerHTML += fitLogHtml();
         const list = shownOrders();
         if (!list.length) {
             box.innerHTML = '<div class="empty">' + (cutFilterOn() && document.getElementById('fCut').value ? 'ไม่มีใบในสถานะงานตัดนี้' : document.getElementById('fStatus').value === 'wait' ? 'ไม่มีใบที่รอของ' : 'ไม่มีใบสั่งตัด') + '</div>';
@@ -1182,8 +1199,9 @@
         if (!f) return [p];
         return cut.profiles.filter(x => lotUsable(x) && profFam(x) === f).sort((a, b) => a.bar_mm - b.bar_mm || natCmp(a.code, b.code));
     }
-    function lotSig(id) { return JSON.stringify(planLot[id] || {}) + '|' + JSON.stringify(planFit[id] || {}) + '|' + (fitView && fitView.id === id ? fitView.code : ''); }
-    function planFresh(id) { const c = planCache.get(id); return !!(c && c.ver === cutVer && c.fill === planFill && c.lot === lotSig(id)); }
+    function lotSig(id) { return JSON.stringify(planLot[id] || {}); }
+    function fitOffOf(id) { const o = orders.find(x => x.id === id); return !!(o && o.fit_off); }
+    function planFresh(id, C) { const c = (C || planCache).get(id); return !!(c && c.ver === cutVer && c.fill === planFill && c.lot === lotSig(id) && c.off === fitOffOf(id)); }
     // ท่อนที่ตัดเพิ่มจากเศษ (ขนาดอื่นที่ใกล้หมด) ในใบที่เริ่มตัดแล้วแต่ยังไม่ได้รับเข้า → ยังไม่อยู่ในสต็อก/ยอดรอของ ต้องหักเอง กันตัดซ้ำ
     function fillTransit(exceptId) {
         const m = new Map();
@@ -1241,18 +1259,47 @@
                 extras: [...pool.keys()].filter(mm => !dem.has(mm) && sum(mm) > 0).map(mm => ({ len: mm, max: sum(mm) })) }
         };
     }
-    // ทางเลือก 🎯 ของเส้นนี้ (เทียบกับแบบปกติที่โชว์อยู่ = g.res ตอนเรียก)
-    function fitOptionsFor(g, inOrder, transit) {
+    // 🎯 ของเส้นนี้ (เทียบกับแบบปกติที่โชว์อยู่ = g.res ตอนเรียก) → { opts: { ok, same, plus1 }, pool }
+    function fitAutoFor(g, inOrder, transit) {
         const P = fitPlanInput(g, inOrder, transit);
         const inp = Object.assign({}, P.input, { current: { wasteMm: g.res.wasteMm, patternCount: g.res.patternCount, wastePct: g.res.wastePct } });
         const k = JSON.stringify(inp);
         let opts = fitMemo.get(k);
         if (!opts) {
-            opts = window.AluCutPlan.fitOptions ? window.AluCutPlan.fitOptions(inp) : { ok: false, errors: ['ตัวจัดเส้นเป็นรุ่นเก่า — รีเฟรชหน้า'] };
+            opts = window.AluCutPlan.fitAuto ? window.AluCutPlan.fitAuto(inp) : { ok: false, errors: ['ตัวจัดเส้นเป็นรุ่นเก่า — รีเฟรชหน้า'] };
             fitMemo.set(k, opts);
-            if (fitMemo.size > 30) fitMemo.delete(fitMemo.keys().next().value);
+            if (fitMemo.size > 300) fitMemo.delete(fitMemo.keys().next().value);
         }
         return { opts, pool: P.pool };
+    }
+    // เส้นเต็มที่ใบนี้ใช้ได้ โดยไม่แย่งใบอื่นที่รอตัด (คิดแบบปกติของใบอื่น) และเหลือไม่ต่ำกว่าขั้นต่ำ · ยังไม่เริ่มใช้ยอดเส้นเต็ม = null (ไม่เพิ่มเส้น)
+    function fitRoom(o, prof) {
+        if (!barLive()) return null;
+        const st = bars.stock[prof.code], min = st ? Number(st.bar_min) || 0 : 0;
+        let used = 0;
+        orders.forEach(x => {
+            if (x.id === o.id || x.status !== 'open' || x.cut_status) return;
+            planOrder(x, true).groups.forEach(g => { if (g.prof.code === prof.code && g.res.ok) used += g.res.bars; });
+        });
+        return barHave(prof.code) - used - min;
+    }
+    // จัดให้ลงตัวเอง: +1 เส้น (เศษลด ≥1 จุด + เส้นเต็มเหลือพอ) → ไม่งั้นเส้นเท่าเดิมที่ได้ท่อนเพิ่ม → ไม่งั้นแบบปกติ
+    function autoFit(o, g, inOrder, transit) {
+        const F = fitAutoFor(g, inOrder, transit), O = F.opts;
+        if (!O || !O.ok) return;
+        let key = null;
+        if (O.plus1) {
+            const room = fitRoom(o, g.prof);
+            if (room !== null && O.plus1.bars <= room) key = 'plus1';
+            else g.fitNo = { pct: O.plus1.wastePct, bars: O.plus1.bars, room };
+        }
+        if (!key && O.same) key = 'same';
+        if (!key) return;
+        const pick = O[key];
+        g.fit = { key, base: { bars: g.res.bars, wastePct: g.res.wastePct, wasteMm: g.res.wasteMm, patternCount: g.res.patternCount } };
+        g.fillPcs = fitAlloc(pick, F.pool);
+        g.res = Object.assign({}, pick, { extra: [] });
+        if (g.fillPcs.some(x => !((F.pool.get(x.len) || []).find(y => y.code === x.code) || {}).confirmed)) g.guess = true;
     }
     // ท่อนที่ได้เพิ่ม (ตามยาว) → แจกให้รหัส: ใกล้หมดก่อน ไม่เกินเพดานแต่ละรหัส
     function fitAlloc(res, pool) {
@@ -1269,8 +1316,9 @@
         return out;
     }
     // ใบ 1 ใบ → แยกตามเส้นของโรงงาน (ชิ้นที่ใช้เส้นเดียวกันจัดรวมกัน) → จัดเส้นทีละเส้น · จำผลไว้จนกว่าค่าเส้น/ตัวเลือกจะเปลี่ยน
-    function planOrder(o) {
-        if (planFresh(o.id)) return planCache.get(o.id).res;
+    function planOrder(o, noFit) {
+        const C = noFit ? baseCache : planCache;
+        if (planFresh(o.id, C)) return C.get(o.id).res;
         const groups = new Map(), unmapped = [], picks = planLot[o.id] || {};
         linesOf(o).forEach(l => {
             if (!(l.qty > 0)) return;   // รายการ "ได้เพิ่ม" ไม่ใช่ของที่สั่ง
@@ -1320,21 +1368,10 @@
                 });
                 if (g.fillPcs.some(f => !(cand.find(c => c.code === f.code) || {}).confirmed)) g.guess = true;
             }
-            // 🎯 เลือกแบบให้ลงตัวไว้ / เปิดดูทางเลือกอยู่ → คิดทางเลือก · ที่เลือกไว้ใช้แทนแบบปกติ (ท่อนได้เพิ่มทุกท่อนผูกรหัส → รับของ/กันตัดซ้ำแบบเดียวกับเติมเศษ)
-            const want = (planFit[o.id] || {})[g.prof.code], look = !!(fitView && fitView.id === o.id && fitView.code === g.prof.code);
-            g.fit = null; g.fitLost = null; g.fitOpts = null;
-            if (g.res.ok && (want || look)) {
-                const F = fitOptionsFor(g, inOrder, planFill ? transit : (trAll || (trAll = fillTransit(o.id))));
-                g.fitOpts = F;
-                const pick = want && F.opts.ok ? F.opts[want] : null;
-                if (want && !pick) g.fitLost = want;
-                if (pick) {
-                    g.fit = { key: want, base: { bars: g.res.bars, wastePct: g.res.wastePct, patternCount: g.res.patternCount } };
-                    g.fillPcs = fitAlloc(pick, F.pool);
-                    g.res = Object.assign({}, pick, { extra: [] });
-                    if (g.fillPcs.some(f => !((F.pool.get(f.len) || []).find(x => x.code === f.code) || {}).confirmed)) g.guess = true;
-                }
-            }
+            // 🎯 จัดให้ลงตัวเอง (ใบที่ยังไม่เริ่มตัด · ไม่ได้กด "ใช้จำนวนเดิม") · ท่อนได้เพิ่มทุกท่อนผูกรหัส → รับของ/กันตัดซ้ำแบบเดียวกับเติมเศษ
+            g.fit = null; g.fitNo = null;
+            if (!noFit && g.res.ok && o.status === 'open' && !o.cut_status && !o.fit_off)
+                autoFit(o, g, inOrder, planFill ? transit : (trAll || (trAll = fillTransit(o.id))));
             return g;
         };
         // ล็อตที่เลิกสั่ง เหลือไม่พอทั้งใบ → ใช้ล็อตที่ยังสั่งแทน (เส้นที่เหลือเก็บไว้ให้ใบที่ใช้น้อยกว่า · ไม่แบ่งครึ่งใบ)
@@ -1352,7 +1389,7 @@
             return g;
         });
         const res = { groups: out, unmapped, bars: out.reduce((a, g) => a + (g.res.ok ? g.res.bars : 0), 0), guess: out.some(g => g.guess) };
-        planCache.set(o.id, { ver: cutVer, fill: planFill, lot: lotSig(o.id), res });
+        C.set(o.id, { ver: cutVer, fill: planFill, lot: lotSig(o.id), off: fitOffOf(o.id), res });
         return res;
     }
     // แถบเส้น: หัวเส้น (เทา) · ท่อน (สีตามขนาด) · เศษ (พื้น)
@@ -1368,8 +1405,10 @@
         const groups = (s.groups || []).map(g => ({
             prof: { code: g.code, name: g.name || '', color: g.color || '', bar_mm: Number(g.bar_mm), bundle: Number(g.bundle) || 1 },
             parts: g.parts || [], guess: false, mapped: new Set([g.code]), fillPcs: g.fillers || [],
-            fit: g.fit && FIT_OPT[g.fit.key] ? { key: g.fit.key, base: { bars: Number(g.fit.base_bars) || 0, wastePct: g.fit.base_waste_pct != null ? g.fit.base_waste_pct : '-' } } : null,
+            fit: g.fit && FIT_OPT[g.fit.key] ? { key: g.fit.key, base: { bars: Number(g.fit.base_bars) || 0, wastePct: g.fit.base_waste_pct != null ? g.fit.base_waste_pct : '-',
+                   wasteMm: g.fit.base_waste_mm != null ? Number(g.fit.base_waste_mm) : null } } : null,
             res: { ok: true, bars: Number(g.bars) || 0, patternCount: (g.patterns || []).length, wastePct: g.waste_pct != null ? g.waste_pct : '-',
+                   wasteMm: (g.patterns || []).reduce((a, p) => a + (Number(p.bars) || 0) * (Number(p.waste_mm) || 0), 0),
                    patterns: (g.patterns || []).map(p => ({ bars: p.bars, cuts: p.cuts || [], wasteMm: p.waste_mm || 0 })), extra: g.extra || [], errors: [] }
         }));
         const unmapped = (s.unmapped || []).map(u => ({ l: { product_code: u.product_code, qty: u.qty }, p: parse(u.product_code), why: u.why || '' }));
@@ -1385,44 +1424,43 @@
                 patterns: g.res.patterns.map(p => ({ bars: p.bars, cuts: p.cuts.map(c => ({ len: c.len, count: c.count })), waste_mm: p.wasteMm })),
                 extra: g.res.extra.map(e => ({ len: e.len, count: e.count })),
                 fillers: (g.fillPcs || []).map(x => Object.assign({ code: x.code, len: x.len, count: x.count }, x.fit ? { fit: true } : {})),
-                fit: g.fit ? { key: g.fit.key, base_bars: g.fit.base.bars, base_waste_pct: g.fit.base.wastePct } : null
+                fit: g.fit ? { key: g.fit.key, base_bars: g.fit.base.bars, base_waste_pct: g.fit.base.wastePct, base_waste_mm: g.fit.base.wasteMm } : null
             })),
             unmapped: r.unmapped.map(u => ({ product_code: u.l.product_code, qty: u.l.qty, why: u.why }))
         };
     }
     function fillN(r, fit) { return r.groups.reduce((a, g) => a + (g.fillPcs || []).reduce((b, x) => b + (!!x.fit === !!fit ? x.count : 0), 0), 0); }
-    // 🎯 ช่องในหน้าจัดเส้น: สถานะแบบที่เลือก + ปุ่ม + ทางเลือก 3 ทาง (เปิดดูทีละเส้น)
-    function fitHtml(o, g) {
-        const code = g.prof.code, look = !!(fitView && fitView.id === o.id && fitView.code === code);
-        let h = '<div class="fitbox">';
-        if (g.fit) h += '<div class="meta fiton">🎯 ใช้แบบให้ลงตัว: <b>' + FIT_OPT[g.fit.key].join(' ') + '</b> · แบบปกติ ' + num(g.fit.base.bars) + ' เส้น เศษ ' + g.fit.base.wastePct + '% → '
-            + num(g.res.bars) + ' เส้น เศษ ' + g.res.wastePct + '% (จำไว้ในเครื่องนี้ ใช้ตอนกด ▶️ เริ่มตัดจากเครื่องนี้)</div>';
-        if (g.fitLost) h += '<div class="meta" style="color:#d97706;font-weight:600;">⚠️ แบบ 🎯 ' + esc(FIT_OPT[g.fitLost] ? FIT_OPT[g.fitLost][1] : g.fitLost) + ' ที่เลือกไว้ใช้ไม่ได้แล้ว (ยอดสต็อก/รายการเปลี่ยน) — ตอนนี้ใช้แบบปกติ · กด 🎯 เลือกใหม่</div>';
-        h += '<div class="toolbar" style="margin:4px 0 0;"><button type="button" class="btn fitbtn" data-act="fitShow" data-id="' + o.id + '" data-code="' + esc(code) + '">' + (look ? '▲ ปิดทางเลือก 🎯' : '🎯 จัดให้ลงตัว') + '</button>'
-            + (g.fit || g.fitLost ? '<button type="button" class="btn" data-act="fitOff" data-id="' + o.id + '" data-code="' + esc(code) + '">↩ กลับแบบเดิม</button>' : '') + '</div>';
-        if (look && g.fitOpts) {
-            const O = g.fitOpts.opts, have = barLive() ? barHave(code) : null;
-            const base = g.fit ? g.fit.base : { bars: g.res.bars, wastePct: g.res.wastePct };
-            h += '<div class="meta">รื้อแบบตัดเส้นนี้ใหม่: จับคู่ขนาดในใบกับขนาดอื่นของเส้นเดียวกันที่ยังขายอยู่ + ตัดขนาดในใบเกินที่สั่งได้ · <b>ไม่ต่ำกว่าที่สั่ง</b>'
-                + ' · ได้เพิ่มไม่เกินพอใช้ ' + (FILL_DAYS / 30) + ' เดือน (หักที่มี รอของ และตัดเพิ่มใบอื่นที่ยังไม่รับแล้ว) · ขนาดที่ไม่มีคนสั่งไม่ตัด</div>';
-            if (!O.ok) h += '<div class="warn">❌ ' + esc((O.errors || []).join(' · ')) + '</div>';
-            else {
-                const ks = ['same', 'plus1', 'best'].filter(k => O[k]);
-                if (!ks.length) h += '<div class="meta"><b>ไม่มีแบบที่ดีกว่าแบบปกติ</b> — เส้นนี้ลงตัวดีแล้ว หรือไม่มีขนาดขายดีให้จับคู่</div>';
-                ks.forEach(k => {
-                    const R = O[k], add = fitAlloc(R, g.fitOpts.pool), pcs = add.reduce((a, x) => a + x.count, 0), on = !!(g.fit && g.fit.key === k);
-                    h += '<div class="fitopt' + (on ? ' on' : '') + '"><div class="pgrp-head"><b>' + FIT_OPT[k].join(' ') + '</b><span class="meta"><b>' + bundleText(R.bars, g.prof.bundle) + '</b>'
-                        + (R.bars !== base.bars ? ' (' + (R.bars > base.bars ? '+' : '') + num(R.bars - base.bars) + ')' : '') + ' · เศษ <b>' + R.wastePct + '%</b> (แบบปกติ ' + base.wastePct + '%) · ' + num(R.patternCount) + ' แบบ</span></div>'
-                        + R.patterns.map(pt => '<div class="pat"><span class="x">' + num(pt.bars) + ' เส้น</span><span class="c">' + cutsText(pt.cuts) + '</span><span class="w">เศษ ' + num(pt.wasteMm) + ' มม./เส้น</span></div>').join('')
-                        + '<div class="meta over">ได้เพิ่ม ' + num(pcs) + ' ท่อน: ' + esc(add.map(fillText).join(' · ')) + '</div>'
-                        + (have !== null && R.bars > have ? '<div class="pshort">🧱 โรงงานมี ' + num(have) + ' เส้น ไม่พอแบบนี้ (ขาด ' + num(R.bars - have) + ')</div>' : '')
-                        + (on ? '<div class="meta fiton">✅ ใช้แบบนี้อยู่</div>'
-                            : '<button type="button" class="btn btn-main" data-act="fitUse" data-id="' + o.id + '" data-code="' + esc(code) + '" data-key="' + k + '" style="margin-top:4px;">✅ ใช้แบบนี้</button>')
-                        + '</div>';
-                });
-            }
+    // 🎯 สรุปทั้งใบ: แบบปกติ → แบบให้ลงตัว (เศษรวม % · เส้นเต็ม · ท่อนได้เพิ่ม) · ไม่มีเส้นไหนจัดได้ = null
+    function fitSum(r) {
+        let b0 = 0, b1 = 0, w0 = 0, w1 = 0, l0 = 0, l1 = 0, n = 0, k = 0;
+        r.groups.forEach(g => {
+            if (!g.res.ok) return;
+            const L = Number(g.prof.bar_mm) || 0, B = g.fit && g.fit.base.wasteMm != null ? g.fit.base : g.res;
+            b0 += B.bars; w0 += Number(B.wasteMm) || 0; l0 += B.bars * L;
+            b1 += g.res.bars; w1 += Number(g.res.wasteMm) || 0; l1 += g.res.bars * L;
+            if (g.fit) { k++; n += (g.fillPcs || []).reduce((a, x) => a + (x.fit ? x.count : 0), 0); }
+        });
+        const pct = (w, l) => l ? Math.round(w / l * 1000) / 10 : 0;
+        return k ? { k, b0, b1, p0: pct(w0, l0), p1: pct(w1, l1), n } : null;
+    }
+    function fitSumText(S) { return 'เศษ ' + S.p0 + '% → ' + S.p1 + '% · เส้นเต็ม ' + num(S.b0) + ' → ' + num(S.b1) + ' เส้น · ได้ท่อนเพิ่ม ' + num(S.n) + ' ท่อน'; }
+    function fitLast(id) { return fitLog.find(x => x.order_id === id) || null; }
+    function canFitSet() { return canOrder || canCut; }
+    function fitBoxHtml(o, r) {
+        if (r.snap) {
+            const S = fitSum(r);
+            return S ? '<div class="fitbox meta fiton">🎯 ใบตัดนี้จัดให้ลงตัวแล้ว (ตอนกดเริ่มตัด): ' + fitSumText(S) + '</div>' : '';
         }
-        return h + '</div>';
+        if (o.status !== 'open' || o.cut_status) return '';
+        const L = fitLast(o.id), who = L ? ' — กดโดย ' + esc(byName(L.entered_by)) + ' ' + fmtDate(L.at, true) : '';
+        if (o.fit_off) return '<div class="fitbox"><div class="meta" style="color:#d97706;font-weight:600;">↩ ใบนี้ใช้จำนวนเดิม (ระบบไม่จัดให้ลงตัว)' + who + '</div>'
+            + (canFitSet() ? '<button type="button" class="btn fitbtn" data-act="fitAuto" data-id="' + o.id + '">🎯 กลับมาจัดให้ลงตัว</button>' : '') + '</div>';
+        const S = fitSum(r);
+        if (!S) return '';
+        return '<div class="fitbox"><div class="meta fiton">🎯 ระบบจัดให้ลงตัวแล้ว ' + num(S.k) + ' เส้น: ' + fitSumText(S) + '</div>'
+            + '<div class="meta">จับคู่ขนาดในใบกับขนาดขายดีของเส้นเดียวกัน · ไม่ต่ำกว่าที่สั่ง · ท่อนเพิ่มไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน'
+            + ' · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อเส้น (เมื่อเศษลด ≥1 จุด และเส้นเต็มเหลือพอ ไม่แย่งใบที่รอตัด)</div>'
+            + (canFitSet() ? '<button type="button" class="btn fitkeep" data-act="fitKeep" data-id="' + o.id + '">↩ ใช้จำนวนเดิม</button>' : '') + '</div>';
     }
     // ท่อน 🎯 ตามใบตัด (ใบที่เริ่มตัดแล้ว) ที่ยังไม่ได้รับ · รหัส → ท่อน
     function fitLeftMap(o) {
@@ -1438,8 +1476,10 @@
         const fs = [];
         ((o.cut_plan && o.cut_plan.groups) || []).forEach(g => (g.fillers || []).forEach(f => { if (f.fit) fs.push(f); }));
         if (fs.length) return '<div class="meta over" style="margin-top:6px;">🎯 ให้ลงตัว (ตามใบตัด · เกินที่สั่ง): ' + esc(fs.map(fillText).join(' · ')) + '</div>';
-        if (!o.cut_status && Object.keys(planFit[o.id] || {}).length) return '<div class="meta over" style="margin-top:6px;">🎯 เลือกแบบให้ลงตัวไว้ในเครื่องนี้ — กด 🧮 จัดเส้น ดูรายละเอียด</div>';
-        return '';
+        if (o.cut_status || o.status !== 'open') return '';
+        if (o.fit_off) { const L = fitLast(o.id); return '<div class="meta" style="margin-top:6px;color:#d97706;">↩ ใบนี้ใช้จำนวนเดิม (ไม่จัดให้ลงตัว)' + (L ? ' · กดโดย ' + esc(byName(L.entered_by)) + ' ' + fmtDate(L.at, true) : '') + '</div>'; }
+        const c = planFresh(o.id) ? planCache.get(o.id).res : null, S = c ? fitSum(c) : null;   // คิดไว้แล้วเท่านั้น (ไม่คิดใหม่ตอนวาดการ์ด)
+        return S ? '<div class="meta over" style="margin-top:6px;">🎯 ระบบจัดให้ลงตัว: ' + fitSumText(S) + ' — ดูใน 🧮 จัดเส้น</div>' : '';
     }
     function byName(s) { return String(s || '-').replace(/\s*\([^()]*@[^()]*\)\s*$/, ''); }   // "เมย์ (admin@…)" → "เมย์"
     function planHtml(o) {
@@ -1453,6 +1493,7 @@
             + '<div class="meta">หัวเส้น ' + PLAN_TRIM + ' มม. + ใบตัด ' + PLAN_KERF + ' มม./ท่อน (เหมือนแอปโรงงาน) · ขนาดเป็น มม. ตัดทศนิยมทิ้ง'
             + '<br>อ่านว่า "12 เส้น : 812×4 + 912×3" = ตัด 12 เส้น แต่ละเส้นได้ 812 มม. 4 ท่อน และ 912 มม. 3 ท่อน</div>'
             + (snap ? '' : '<label class="meta" style="display:flex;gap:6px;align-items:center;margin-top:4px;cursor:pointer;"><input type="checkbox" data-planfill' + (planFill ? ' checked' : '') + '> ♻️ เศษที่ยังยาวพอ ตัดเป็นท่อนเพิ่ม — ขนาดในใบก่อน · แล้วขนาดอื่นของเส้นเดียวกันที่ใกล้หมด · ยังเหลือ → ขนาดที่ยังขายอยู่ จนพอใช้ ' + (FILL_DAYS / 30) + ' เดือน แล้วถึง ' + Math.round(FILL_MAX_DAYS / 30.4) + ' เดือน (ไม่เพิ่มเส้น)</label>');
+        h += fitBoxHtml(o, r);
         if (r.guess) h += '<div class="meta" style="color:#d97706;font-weight:600;">⚠️ บางชิ้นระบบเดาให้ว่าตัดจากเส้นไหน (ยังไม่มีคนยืนยัน) — ตรวจที่แท็บ 📏 เส้นโรงงาน</div>';
         // ยังไม่เริ่มตัด + เริ่มใช้ยอดเส้นเต็มแล้ว → บอกว่าโรงงานมีกี่เส้น + เตือนเส้นไม่พอ
         const live = !snap && barLive();
@@ -1462,7 +1503,7 @@
         r.groups.forEach(g => {
             const R = g.res, have = live ? barHave(g.prof.code) : null;
             h += '<div class="pgrp"><div class="pgrp-head"><b>' + esc(g.prof.code + ' ' + g.prof.name) + (g.guess ? ' <span class="pill amb">⚠️ เดา</span>' : '')
-                + (g.fit ? ' <span class="pill fitpill">🎯 ' + FIT_OPT[g.fit.key][1] + '</span>' : '') + '</b>'
+                + (g.fit ? ' <span class="pill fitpill">🎯 ให้ลงตัว' + (g.fit.key === 'plus1' ? ' +1 เส้น' : '') + '</span>' : '') + '</b>'
                 + (R.ok ? '<span class="meta">เส้น ' + num(g.prof.bar_mm) + ' มม. · <b>' + bundleText(R.bars, g.prof.bundle) + '</b> · ' + num(R.patternCount) + ' แบบ · เศษ ' + R.wastePct + '%</span>' : '') + '</div>'
                 + '<div class="meta">' + esc(g.parts.join(' · ')) + '</div>';
             if (!snap && g.drain) h += '<div class="meta over">♻️ ล็อตนี้เลิกสั่งแล้ว — ใช้เส้นที่เหลือที่โรงงานให้หมดก่อน</div>';
@@ -1481,11 +1522,11 @@
                     + '<span class="w">เศษ ' + num(pt.wasteMm) + ' มม./เส้น</span></div>' + patBar(pt, Number(g.prof.bar_mm));
             });
             if (R.extra.length) h += '<div class="meta over">ได้เกินที่สั่ง (ใช้เศษให้เป็นท่อน ไม่เพิ่มเส้น): ' + R.extra.map(e => e.len + ' มม. +' + num(e.count)).join(' · ') + '</div>';
+            if (g.fit) h += '<div class="meta fiton">🎯 แบบปกติ ' + num(g.fit.base.bars) + ' เส้น เศษ ' + g.fit.base.wastePct + '% → ' + num(R.bars) + ' เส้น เศษ ' + R.wastePct + '%</div>';
+            if (!snap && g.fitNo) h += '<div class="meta">🎯 เพิ่ม 1 เส้น เศษจะเหลือ ' + g.fitNo.pct + '% แต่เส้นเต็มเหลือไม่พอ (ไม่แย่งใบที่รอตัด · ไม่ให้ต่ำกว่าขั้นต่ำ) — ใช้แบบไม่เพิ่มเส้น</div>';
             if ((g.fillPcs || []).length) h += g.fit
-                ? '<div class="meta over">🎯 ได้เพิ่ม (ให้ลงตัว · เกินที่สั่ง ไม่เกินพอใช้ ' + (FILL_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(fillText).join(' · ')) + '</div>'
+                ? '<div class="meta over">🎯 ได้เพิ่ม (ให้ลงตัว · เกินที่สั่ง ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ให้ลงตัว)').join(' · ')) + '</div>'
                 : '<div class="meta over">♻️ ตัดเพิ่มจากเศษ (ไม่ได้อยู่ในใบ · ใกล้หมดก่อน แล้วขนาดที่ยังขายอยู่): ' + esc(g.fillPcs.map(fillText).join(' · ')) + '</div>';
-            if (snap && g.fit) h += '<div class="meta">🎯 ใช้แบบให้ลงตัว: ' + FIT_OPT[g.fit.key].join(' ') + ' (แบบปกติ ' + num(g.fit.base.bars) + ' เส้น เศษ ' + g.fit.base.wastePct + '%)</div>';
-            if (!snap && o.status === 'open') h += fitHtml(o, g);
             h += '</div>';
         });
         if (r.unmapped.length) h += '<div class="pgrp"><div class="warn">❓ จัดเส้นไม่ได้ ' + num(r.unmapped.length) + ' รายการ (ไม่รวมในยอดเส้น)</div>'
@@ -1501,6 +1542,8 @@
         const r = planFor(o), out = ['แบบตัดใบ ' + o.order_no + ' (' + fmtDate(o.created_at) + ') · หัวเส้น ' + PLAN_TRIM + ' + ใบตัด ' + PLAN_KERF + ' มม./ท่อน'];
         if (r.snap) out.push('เริ่มตัด ' + fmtDate(o.cut_started_at, true) + ' · ' + byName(o.cut_started_by));
         if (o.factory_ref) out.push('เลขใบโรงงาน: ' + o.factory_ref);
+        const S = fitSum(r);
+        if (S) out.push('🎯 จัดให้ลงตัว: ' + fitSumText(S));
         r.groups.forEach(g => {
             const R = g.res;
             out.push('');
@@ -1508,7 +1551,7 @@
             if (!R.ok) { out.push('❌ ' + R.errors.join(' · ')); return; }
             R.patterns.forEach(pt => out.push('• ' + num(pt.bars) + ' เส้น: ' + cutsText(pt.cuts) + ' (เศษ ' + num(pt.wasteMm) + ')'));
             if (R.extra.length) out.push('  ได้เกินที่สั่ง: ' + R.extra.map(e => e.len + ' +' + e.count).join(', '));
-            if ((g.fillPcs || []).length) out.push((g.fit ? '  🎯 ให้ลงตัว ได้เพิ่ม: ' : '  ตัดเพิ่มจากเศษ: ') + g.fillPcs.map(fillText).join(', '));
+            if ((g.fillPcs || []).length) out.push((g.fit ? '  🎯 ได้เพิ่ม (ให้ลงตัว): ' : '  ตัดเพิ่มจากเศษ: ') + g.fillPcs.map(fillText).join(', '));
         });
         if (r.unmapped.length) { out.push(''); out.push('จัดเส้นไม่ได้: ' + r.unmapped.map(u => (u.p ? label(u.l.product_code) : u.l.product_code) + ' ×' + u.l.qty).join(', ')); }
         out.push(''); out.push('รวม ' + num(r.bars) + ' เส้น');
@@ -1534,6 +1577,7 @@
             '<h1>ใบตัดอลูมิเนียม ' + esc(o.order_no) + (snap ? '' : ' <span style="font-size:12pt;">(ร่าง — ยังไม่กดเริ่มตัด)</span>') + '</h1>'
             + '<div class="pm">CG Alu Tech · สั่ง ' + fmtDate(o.created_at) + ' โดย ' + esc(o.created_by || '-') + (o.factory_ref ? ' · เลขใบโรงงาน ' + esc(o.factory_ref) : '')
             + ' · หัวเส้น ' + PLAN_TRIM + ' มม. + ใบตัด ' + PLAN_KERF + ' มม./ท่อน<br>'
+            + (fitSum(r) ? '🎯 จัดให้ลงตัว: ' + fitSumText(fitSum(r)) + '<br>' : '')
             + (snap ? '<b>เริ่มตัด ' + fmtDate(o.cut_started_at, true) + ' · ' + esc(byName(o.cut_started_by)) + ' · หักเส้นเต็มแล้ว ' + num(r.bars) + ' เส้น</b>'
                     : 'ยังไม่หักเส้นเต็ม — กด ▶️ เริ่มตัด ในระบบก่อนลงมือตัด แล้วพิมพ์ใหม่') + (o.note ? ' · หมายเหตุ: ' + esc(o.note) : '') + '</div>'
             + '<table><tr><th>#</th><th class="n">เส้น</th><th>ตัด (มม. × ท่อนต่อเส้น)</th><th class="n">ได้ (ท่อน)</th><th class="n">เศษ/เส้น</th><th>✓</th></tr>'
@@ -1590,6 +1634,40 @@
         await Promise.all([loadOrders(), loadBars()]);
         compute(); renderOrders(); renderBars();
     }
+    // ↩ ใช้จำนวนเดิม / 🎯 กลับมาจัดให้ลงตัว (ต่อใบ · ฐานข้อมูลจดว่าใครกด เมื่อไร)
+    function fitName() {
+        const el = document.getElementById('oName');
+        if (el && el.offsetParent !== null) return barNameVal('oName');
+        let v = '';
+        try { v = localStorage.getItem('ccga_alu_bar_name') || ''; } catch (e) {}
+        v = String(prompt('ชื่อคนกด (ระบบจดไว้ว่าใครกด)', v) || '').trim();
+        if (!v) return '';
+        if (v.length > 60) { toast('ชื่อยาวเกินไป (ไม่เกิน 60 ตัว)'); return ''; }
+        try { localStorage.setItem('ccga_alu_bar_name', v); } catch (e) {}
+        return v;
+    }
+    async function fitSet(o, off, btn) {
+        if (busy || !canFitSet() || o.status !== 'open' || o.cut_status) return;
+        const c = planFresh(o.id) ? planCache.get(o.id).res : null, S = c ? fitSum(c) : null;
+        const name = fitName();
+        if (!name) return;
+        if (!confirm(off
+            ? '↩ ใช้จำนวนเดิม ใบ ' + o.order_no + '\nระบบจะไม่จัดให้ลงตัว (ตัดตามที่สั่ง + เติมเศษแบบเดิม)' + (S ? '\nตอนนี้จัดให้ลงตัว: ' + fitSumText(S) : '') + '\n\nระบบจดชื่อ ' + name + ' ไว้ · กดกลับมาจัดให้ลงตัวได้ก่อนเริ่มตัด\nยืนยัน?'
+            : '🎯 กลับมาจัดให้ลงตัว ใบ ' + o.order_no + '\nระบบจะจัดแบบตัดใหม่ให้เศษน้อยลงเอง\n\nระบบจดชื่อ ' + name + ' ไว้ · ยืนยัน?')) return;
+        busy = true; btn.disabled = true; const t0 = btn.textContent; btn.textContent = '⏳ กำลังบันทึก...';
+        try {
+            const { data, error } = await db.rpc('rpc_alu_order_fit', { p_id: o.id, p_off: off, p_entered_by: name });
+            if (error) throw error;
+            toast(data && data.status === 'same' ? 'ใบนี้' + (off ? 'ใช้จำนวนเดิม' : 'จัดให้ลงตัว') + 'อยู่แล้ว' : off ? '↩ ใบ ' + o.order_no + ' ใช้จำนวนเดิมแล้ว (จดชื่อ ' + name + ')' : '🎯 ใบ ' + o.order_no + ' กลับมาจัดให้ลงตัวแล้ว', 5000);
+            await loadOrders();
+            if (formOpen && formOpen.id === o.id && formOpen.mode === 'plan') formOpen.ready = false;
+            renderOrders();
+            if (formOpen && formOpen.id === o.id && formOpen.mode === 'plan') setTimeout(() => { if (formOpen && formOpen.id === o.id) { formOpen.ready = true; renderOrders(); } }, 40);
+        } catch (e) {
+            const m = String((e && (e.message || e.details)) || e || '');
+            toast(/rpc_alu_order_fit|schema cache|Could not find/i.test(m) ? '❌ ฐานข้อมูลยังไม่ได้ติดตั้งส่วนนี้ (alu-fit-auto.sql)' : '❌ บันทึกไม่สำเร็จ: ' + errText(e), 8000);
+        } finally { busy = false; btn.disabled = false; btn.textContent = t0; }
+    }
     async function startCut(o, btn) {
         if (busy || !canCutStart(o)) return;
         const name = barNameVal('oName');
@@ -1613,7 +1691,8 @@
         if (!confirm('▶️ เริ่มตัดใบ ' + o.order_no + ' (คนกด: ' + name + ')\n' + lines.slice(0, 20).join('\n') + (lines.length > 20 ? '\n• ... อีก ' + (lines.length - 20) + ' เส้น' : '')
             + '\nรวม ' + num(r.bars) + ' เส้น — หักจากเส้นเต็มที่โรงงานทันที'
             + (fillN(r) ? '\n♻️ ตัดเพิ่มจากเศษ (ขนาดอื่นของเส้นเดียวกัน) ' + num(fillN(r)) + ' ท่อน — ไม่เพิ่มเส้น · รับเข้าตอนรับของ' : '')
-            + (fillN(r, true) ? '\n🎯 ให้ลงตัว ' + r.groups.filter(g => g.fit).map(g => g.prof.code + ' ' + FIT_OPT[g.fit.key][1]).join(' · ') + ': ได้เพิ่ม ' + num(fillN(r, true)) + ' ท่อน (เกินที่สั่ง) · รับเข้าตอนรับของ' : '')
+            + (fitSum(r) ? '\n🎯 จัดให้ลงตัว: ' + fitSumText(fitSum(r)) + ' (เกินที่สั่ง · รับเข้าตอนรับของ)' : '')
+            + (o.fit_off ? '\n↩ ใบนี้ใช้จำนวนเดิม (ไม่จัดให้ลงตัว)' : '')
             + (r.guess ? '\n\n⚠️ บางชิ้นยังไม่มีคนยืนยันว่าตัดจากเส้นไหน (ระบบเดา)' : '')
             + (r.unmapped.length ? '\n\n⚠️ จัดเส้นไม่ได้ ' + r.unmapped.length + ' รายการ — ไม่อยู่ในใบตัด ไม่หักเส้น' : '')
             + '\n\nยืนยัน?')) return;
@@ -2409,26 +2488,7 @@
             } else if (act === 'planCopy') {
                 copyText(planText(o)).then(ok => toast(ok ? '📋 คัดลอกแบบตัดใบ ' + o.order_no + ' แล้ว — วางในไลน์หรือใช้ลงแอปโรงงาน' : '❌ คัดลอกไม่ได้ ลองใช้ปุ่มพิมพ์แทน', 4000));
             } else if (act === 'planPrint') printPlan(o);
-            else if (act === 'fitShow' || act === 'fitUse' || act === 'fitOff') {
-                // 🎯 เปิด/ปิดทางเลือก · ใช้แบบ · กลับแบบเดิม (จำต่อเครื่อง เหมือนล็อตเส้น)
-                const code = b.dataset.code || '';
-                if (act === 'fitShow') fitView = fitView && fitView.id === id && fitView.code === code ? null : { id, code };
-                else {
-                    const m = Object.assign({}, planFit[id] || {}), k = b.dataset.key;
-                    if (act === 'fitUse' && FIT_OPT[k]) m[code] = k; else delete m[code];
-                    if (Object.keys(m).length) planFit[id] = m; else delete planFit[id];
-                    Object.keys(planFit).map(Number).sort((x, y) => y - x).slice(100).forEach(x => delete planFit[x]);   // จำแค่ 100 ใบล่าสุด
-                    try { localStorage.setItem('ccga_alu_plan_fit', JSON.stringify(planFit)); } catch (x) {}
-                    if (act === 'fitUse') fitView = null;
-                    toast(act === 'fitUse' ? '🎯 เส้น ' + code + ' ใช้แบบ "' + FIT_OPT[k][1] + '" แล้ว — จำไว้ในเครื่องนี้ กด ▶️ เริ่มตัดจากเครื่องนี้' : '↩ เส้น ' + code + ' กลับเป็นแบบปกติแล้ว', 5000);
-                }
-                if (!formOpen || formOpen.id !== id || formOpen.mode !== 'plan') { renderOrders(); return; }
-                const show = () => { const t = document.querySelector('#ord-' + id + ' [data-act="fitShow"][data-code="' + CSS.escape(code) + '"]'); if (t) t.closest('.pgrp').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
-                formOpen.ready = planFresh(id);
-                if (formOpen.ready) { renderOrders(); show(); return; }
-                b.disabled = true; b.textContent = '⏳ กำลังคิด...';   // ใบใหญ่บนมือถืออาจ 2–3 วินาที
-                setTimeout(() => { if (formOpen && formOpen.id === id && formOpen.mode === 'plan') { formOpen.ready = true; renderOrders(); show(); } }, 40);
-            }
+            else if (act === 'fitKeep' || act === 'fitAuto') fitSet(o, act === 'fitKeep', b);
             else if (act === 'formClose') { formOpen = null; renderOrders(); }
             else if (act === 'recvAll' || act === 'recvZero') {
                 const card = document.getElementById('ord-' + id);
@@ -2543,6 +2603,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261211-1"></script>
+<script src="help-alu_order.js?v=20261211-2"></script>
 </body>
 </html>
