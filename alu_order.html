@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261211-3"></script>
-    <script src="alu-cut-plan.js?v=20261211-2"></script>
+    <script src="alu-cut-plan.js?v=20261211-3"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -222,7 +222,7 @@
                     <label>🔴 เตือนเมื่อพอใช้ไม่ถึง (วัน) <input type="number" inputmode="numeric" min="1" max="365" data-set="alert_days"></label>
                     <label>สั่งให้พอใช้ (วัน) <input type="number" inputmode="numeric" min="1" max="720" data-set="target_days"></label>
                 </div>
-                <div class="meta" style="margin-top:8px;">ควรสั่ง = ใช้ต่อวัน × สั่งให้พอใช้ − ที่มีในสต็อก − ที่สั่งแล้วรอของ · ตัวอย่าง: ใช้วันละ 2 ท่อน สั่งให้พอใช้ 45 วัน = 90 ท่อน มีอยู่ 20 = ควรสั่ง 70
+                <div class="meta" style="margin-top:8px;">ควรสั่ง = ใช้ต่อวัน × สั่งให้พอใช้ − ที่มีในสต็อก − ที่สั่งแล้วรอของ (รวมท่อนเพิ่ม ♻️/🎯 ที่โรงงานตัดให้แล้วยังไม่ได้รับ) · ตัวอย่าง: ใช้วันละ 2 ท่อน สั่งให้พอใช้ 45 วัน = 90 ท่อน มีอยู่ 20 = ควรสั่ง 70
                     <br>เกณฑ์ใช้ร่วมทุกเครื่อง + ใช้กับป้ายเตือนทุกหน้า (เลือกว่าเตือนใคร ที่หน้า "จัดการสมาชิก" → ติ๊ก 🔔 อลูมิเนียมบานเลื่อนใกล้หมด)</div>
                 <div class="toolbar" style="margin-top:10px;margin-bottom:0;">
                     <button type="button" class="btn btn-main" id="btnSetSave">💾 บันทึกเกณฑ์</button>
@@ -398,7 +398,7 @@
     let planLot = {};
     try { planLot = JSON.parse(localStorage.getItem('ccga_alu_plan_lot') || '{}') || {}; } catch (e) { planLot = {}; }
     // 🎯 จัดให้ลงตัว (11/12/2569 · เจ้าของเคาะ: ระบบจัดเองทุกเส้น ไม่ต้องกด): รื้อแบบตัดทั้งเส้นใหม่ จับคู่ขนาดขายดีของเส้นเดียวกัน
-    //   + ตัดขนาดในใบเกินที่สั่งได้ · ไม่ต่ำกว่าที่สั่ง · ได้เพิ่มไม่เกินพอใช้ FILL_DAYS วัน · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อเส้น (เศษต้องลด ≥1 จุด และเส้นเต็มเหลือพอ)
+    //   + ตัดขนาดในใบเกินที่สั่งได้ · ไม่ต่ำกว่าที่สั่ง · ได้เพิ่มไม่เกินพอใช้ FILL_DAYS วัน · จัดใหม่เมื่อเศษลด ≥0.5 จุด · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อรุ่นเส้น (เศษต้องลด ≥1 จุด และเส้นเต็มเหลือพอ)
     //   ใบที่กด "ใช้จำนวนเดิม" (alu_orders.fit_off) = ไม่จัด · ฐานข้อมูลจดว่าใครกด (alu_order_fit_log)
     const fitMemo = new Map();       // โจทย์ (ข้อความ) → ผล fitAuto · ไม่ต้องคิดซ้ำตอนวาดใหม่
     const baseCache = new Map();     // id ใบ → แบบปกติ (ไม่จัดให้ลงตัว) · ใช้จองเส้นเต็มของใบที่รอตัด
@@ -573,17 +573,22 @@
         const A = set.alert_days, T = set.target_days;
         byCode = {};
         planCache.clear();   // ท่อนเติมเศษใช้ยอดแนะนำ — คิดใหม่ทุกครั้งที่ยอดเปลี่ยน
+        // ท่อนเพิ่ม (♻️ เติมเศษ / 🎯 ให้ลงตัว) ในใบที่เริ่มตัดแล้ว ยังไม่ได้รับ → นับเป็นรอของในแท็บต้องสั่ง กันสั่งซ้ำ (ห้องทดสอบ 11/12)
+        //   ตัวจัดเส้นใช้ยอดเดิม (sug0/days0 ไม่รวม) เพราะหักท่อนค้างที่โรงงานแยกเองอยู่แล้ว
+        const trAll = fillTransit();
         rows = stats.map(s => {
             const p = parse(s.product_code);
             if (!p) return null;
             const win = Math.max(Number(s.window_days) || 1, 1);
             const dem = Math.max(0, Number(s.demand) || 0), daily = dem / win;
             const qty = Math.max(0, Number(s.quantity) || 0), on = Math.max(0, Number(s.on_order) || 0), have = qty + on;
+            const tr = trAll.get(s.product_code) || 0, hv = have + tr;
             // เทียบแบบคูณไขว้ (have × วัน < ใช้ × เกณฑ์) กันเศษทศนิยม เช่น พอใช้ 45 วันพอดีกลายเป็น 44.999
-            const days = dem > 0 ? have * win / dem : Infinity;
-            const st = !(dem > 0) ? 'none' : have * win < dem * A ? 'low' : have * win < dem * T ? 'top' : 'ok';
-            const sug = dem > 0 ? Math.max(0, Math.ceil((dem * T - have * win) / win - 1e-9)) : 0;
-            const r = Object.assign({ code: s.product_code, name: s.product_name, loc: s.storage_location || '', qty, on, have, daily, days, st, sug, win }, p);
+            const dd = h => dem > 0 ? h * win / dem : Infinity, sg = h => dem > 0 ? Math.max(0, Math.ceil((dem * T - h * win) / win - 1e-9)) : 0;
+            const days = dd(hv), sug = sg(hv);
+            const st = !(dem > 0) ? 'none' : hv * win < dem * A ? 'low' : hv * win < dem * T ? 'top' : 'ok';
+            const r = Object.assign({ code: s.product_code, name: s.product_name, loc: s.storage_location || '', qty, on, tr, have, daily, days, st, sug, win,
+                                      days0: dd(have), sug0: sg(have) }, p);
             byCode[r.code] = r;
             return r;
         }).filter(Boolean);
@@ -608,15 +613,16 @@
         fc.value = colors.includes(cur) ? cur : '';
     }
     function stPill(r) {
-        if (r.st === 'low') return r.qty + r.on <= 0 ? '<span class="pill red">🔴 หมดแล้ว</span>' : '<span class="pill red">🔴 ใกล้หมด</span>';
+        if (r.st === 'low') return r.qty + r.on + r.tr <= 0 ? '<span class="pill red">🔴 หมดแล้ว</span>' : '<span class="pill red">🔴 ใกล้หมด</span>';
         if (r.st === 'top') return '<span class="pill amb">🟡 ควรเติม</span>';
         if (r.st === 'ok') return '<span class="pill grn">✅ พอใช้</span>';
         return '<span class="pill gry">ไม่มีออเดอร์ใช้ช่วงนี้</span>';
     }
+    function onText(r) { return r.on + r.tr ? ' · รอของ ' + num(r.on + r.tr) + (r.tr ? ' (ท่อนเพิ่มที่โรงงานตัดให้ ' + num(r.tr) + ')' : '') : ''; }
     function useText(r) {
-        if (!(r.daily > 0)) return 'มี ' + num(r.qty) + (r.on ? ' · รอของ ' + num(r.on) : '') + ' · ไม่มีออเดอร์ใช้ใน ' + Math.round(r.win) + ' วันที่ผ่านมา';
+        if (!(r.daily > 0)) return 'มี ' + num(r.qty) + onText(r) + ' · ไม่มีออเดอร์ใช้ใน ' + Math.round(r.win) + ' วันที่ผ่านมา';
         const d = r.days >= 999 ? '999+' : Math.floor(r.days);
-        return 'มี ' + num(r.qty) + (r.on ? ' · รอของ ' + num(r.on) : '') + ' · ใช้ ~' + num(Math.round(r.daily * 30)) + ' ท่อน/เดือน · พอใช้ ' + d + ' วัน'
+        return 'มี ' + num(r.qty) + onText(r) + ' · ใช้ ~' + num(Math.round(r.daily * 30)) + ' ท่อน/เดือน · พอใช้ ' + d + ' วัน'
             + (r.sug > 0 ? ' · ระบบแนะนำ ' + num(r.sug) : '');
     }
 
@@ -1223,13 +1229,13 @@
         const upto = (r, d) => r.daily > 0 ? Math.max(0, Math.ceil(r.daily * d - r.have - 1e-9)) : 0;
         rows.forEach(r => {
             if (inOrder.has(r.code) || !(r.len > 0)) return;
-            const c2 = r.sug, c1 = Math.max(c2, upto(r, FILL_DAYS)), c0 = Math.max(c1, upto(r, FILL_MAX_DAYS));
+            const c2 = r.sug0, c1 = Math.max(c2, upto(r, FILL_DAYS)), c0 = Math.max(c1, upto(r, FILL_MAX_DAYS));
             if (!(c0 > 0)) return;
             const m = mapRow(r.model, r.part, r.color), mp = m && m.profile_code ? profByCode(m.profile_code) : null;
             if (!mp || !(mp.code === prof.code || (fam && profFam(mp) === fam))) return;
             const tr = transit.get(r.code) || 0;
             const k2 = Math.max(0, c2 - tr), k1 = Math.max(0, c1 - tr), max = Math.max(0, c0 - tr);
-            if (max > 0) out.push({ code: r.code, mm: cutMm(r), max, t: [max - k1, k1 - k2, k2], days: r.days, confirmed: !!m.confirmed });
+            if (max > 0) out.push({ code: r.code, mm: cutMm(r), max, t: [max - k1, k1 - k2, k2], days: r.days0, confirmed: !!m.confirmed });
         });
         return out.sort((a, b) => a.days - b.days || natCmp(a.code, b.code));
     }
@@ -1244,7 +1250,7 @@
         g.items.forEach(it => {
             const code = it.l.product_code, r = byCode[code];
             dem.set(it.mm, (dem.get(it.mm) || 0) + it.l.qty);
-            put(it.mm, { code, cap: Math.max(0, upto(r, FILL_DAYS) - (transit.get(code) || 0)), days: r ? r.days : Infinity, confirmed: true });
+            put(it.mm, { code, cap: Math.max(0, upto(r, FILL_DAYS) - (transit.get(code) || 0)), days: r ? r.days0 : Infinity, confirmed: true });
         });
         fillCands(g.prof, inOrder, transit).filter(c => !dem.has(c.mm)).forEach(c => {
             const cap = c.t[1] + c.t[2];
@@ -1283,7 +1289,7 @@
         });
         return barHave(prof.code) - used - min;
     }
-    // จัดให้ลงตัวเอง: +1 เส้น (เศษลด ≥1 จุด + เส้นเต็มเหลือพอ) → ไม่งั้นเส้นเท่าเดิมที่ได้ท่อนเพิ่ม → ไม่งั้นแบบปกติ
+    // จัดให้ลงตัวเอง: +1 เส้น (เศษลด ≥1 จุด + เส้นเต็มเหลือพอ) → ไม่งั้นเส้นเท่าเดิมที่ได้ท่อนเพิ่ม (เศษลด ≥0.5 จุด) → ไม่งั้นแบบปกติ
     function autoFit(o, g, inOrder, transit) {
         const F = fitAutoFor(g, inOrder, transit), O = F.opts;
         if (!O || !O.ok) return;
@@ -1433,17 +1439,21 @@
     // 🎯 สรุปทั้งใบ: แบบปกติ → แบบให้ลงตัว (เศษรวม % · เส้นเต็ม · ท่อนได้เพิ่ม) · ไม่มีเส้นไหนจัดได้ = null
     function fitSum(r) {
         let b0 = 0, b1 = 0, w0 = 0, w1 = 0, l0 = 0, l1 = 0, n = 0, k = 0;
+        const codes = [];
         r.groups.forEach(g => {
             if (!g.res.ok) return;
             const L = Number(g.prof.bar_mm) || 0, B = g.fit && g.fit.base.wasteMm != null ? g.fit.base : g.res;
             b0 += B.bars; w0 += Number(B.wasteMm) || 0; l0 += B.bars * L;
             b1 += g.res.bars; w1 += Number(g.res.wasteMm) || 0; l1 += g.res.bars * L;
-            if (g.fit) { k++; n += (g.fillPcs || []).reduce((a, x) => a + (x.fit ? x.count : 0), 0); }
+            if (g.fit) { k++; codes.push(g.prof.code); n += (g.fillPcs || []).reduce((a, x) => a + (x.fit ? x.count : 0), 0); }
         });
         const pct = (w, l) => l ? Math.round(w / l * 1000) / 10 : 0;
-        return k ? { k, b0, b1, p0: pct(w0, l0), p1: pct(w1, l1), n } : null;
+        return k ? { k, codes, b0, b1, p0: pct(w0, l0), p1: pct(w1, l1), n } : null;
     }
-    function fitSumText(S) { return 'เศษ ' + S.p0 + '% → ' + S.p1 + '% · เส้นเต็ม ' + num(S.b0) + ' → ' + num(S.b1) + ' เส้น · ได้ท่อนเพิ่ม ' + num(S.n) + ' ท่อน'; }
+    function fitGainTxt(k, d) { const F = window.AluCutPlan && AluCutPlan.FIT; return String(F && F[k] != null ? F[k] : d); }
+    // รุ่นเส้นที่จัดให้ลงตัว (ไม่เกิน 4 รหัส) — ห้องทดสอบ 11/12: "1 เส้น" อ่านแล้วนึกว่าเส้นเต็ม 1 เส้น
+    function fitCodesText(S) { const c = S.codes || []; return 'รุ่นเส้น ' + c.slice(0, 4).join(', ') + (c.length > 4 ? ' +อีก ' + (c.length - 4) + ' รุ่น' : ''); }
+    function fitSumText(S) { return fitCodesText(S) + ' · เศษ ' + S.p0 + '% → ' + S.p1 + '% · เส้นเต็ม ' + num(S.b0) + ' → ' + num(S.b1) + ' เส้น · ได้ท่อนเพิ่ม ' + num(S.n) + ' ท่อน'; }
     function fitLast(id) { return fitLog.find(x => x.order_id === id) || null; }
     function canFitSet() { return canOrder || canCut; }
     function fitBoxHtml(o, r) {
@@ -1457,9 +1467,9 @@
             + (canFitSet() ? '<button type="button" class="btn fitbtn" data-act="fitAuto" data-id="' + o.id + '">🎯 กลับมาจัดให้ลงตัว</button>' : '') + '</div>';
         const S = fitSum(r);
         if (!S) return '';
-        return '<div class="fitbox"><div class="meta fiton">🎯 ระบบจัดให้ลงตัวแล้ว ' + num(S.k) + ' เส้น: ' + fitSumText(S) + '</div>'
+        return '<div class="fitbox"><div class="meta fiton">🎯 ระบบจัดให้ลงตัวแล้ว: ' + fitSumText(S) + '</div>'
             + '<div class="meta">จับคู่ขนาดในใบกับขนาดขายดีของเส้นเดียวกัน · ไม่ต่ำกว่าที่สั่ง · ท่อนเพิ่มไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน'
-            + ' · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อเส้น (เมื่อเศษลด ≥1 จุด และเส้นเต็มเหลือพอ ไม่แย่งใบที่รอตัด)</div>'
+            + ' · จัดใหม่เฉพาะรุ่นเส้นที่เศษลด ≥' + fitGainTxt('sameGain', 0.5) + ' จุด · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อรุ่นเส้น (เมื่อเศษลด ≥' + fitGainTxt('minGain', 1) + ' จุด และเส้นเต็มเหลือพอ ไม่แย่งใบที่รอตัด)</div>'
             + (canFitSet() ? '<button type="button" class="btn fitkeep" data-act="fitKeep" data-id="' + o.id + '">↩ ใช้จำนวนเดิม</button>' : '') + '</div>';
     }
     // ท่อน 🎯 ตามใบตัด (ใบที่เริ่มตัดแล้ว) ที่ยังไม่ได้รับ · รหัส → ท่อน
@@ -2603,6 +2613,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261211-2"></script>
+<script src="help-alu_order.js?v=20261211-3"></script>
 </body>
 </html>
