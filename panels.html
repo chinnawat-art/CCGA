@@ -518,7 +518,12 @@
     function showMeasure() {
         const res = document.getElementById('mResult'), mi = measureInput();
         if (!netSizes) return;
-        if (!mi.ok) { res.className = 'meta'; res.textContent = mi.type && mi.color ? 'ใส่ความยาวที่วัดได้ทั้ง 2 ด้าน (ซม.)' : ''; return; }
+        if (!mi.ok) {
+            const tooBig = mi.w > 300 || mi.h > 300;
+            res.className = tooBig ? 'bad' : 'meta';
+            res.textContent = !(mi.type && mi.color) ? '' : tooBig ? '❌ ความยาวเกิน 300 ซม. — ตรวจตัวเลขอีกครั้ง (หน่วยเป็น ซม.)' : 'ใส่ความยาวที่วัดได้ทั้ง 2 ด้าน (ซม.)';
+            return;
+        }
         const all = measureMatches(mi, false), hits = all.filter(x => x.d <= M_TOL);
         const picked = measureKey();
         if (!hits.length) {
