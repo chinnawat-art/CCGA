@@ -686,9 +686,10 @@ function initPermissionNavigation(role, pagePermissions = []) {
 
 // ─── ตัวเลขงานรอบนเมนูตามสิทธิ์ (เจ้าของขอ 11/12/2569) ───
 // ขายหน้าร้าน/ขายส่ง = ออเดอร์ออนไลน์รอยืนยัน + สลิปรอตรวจ · ฝ่ายผลิต = ใบรอผลิตที่บัญชีนี้มองเห็น
+// จัดเตรียมวัสดุ = การ์ด ✂️ งานตัดสดที่รอตัด (นับแบบเดียวกับหัวการ์ดในหน้า · เจ้าของขอ 11/12 · menu-badges-fresh-cut-20261211.sql)
 // ฐานข้อมูลตัดสินสิทธิ์เอง (rpc_menu_badges · menu-badges-20261211.sql) · ส่งกลับแค่ตัวเลข
 // เช็คทุก 30 วินาทีขณะเปิดหน้าอยู่ (เจ้าของขอ 11/12 · เดิม 2 นาที) · เปลี่ยนหน้าภายใน 25 วิ ใช้ตัวเลขที่จำไว้ (sessionStorage) · พับจอ = หยุดเช็ค
-const MENU_BADGE_PAGES = { 'sales.html': 'ออเดอร์ออนไลน์รอยืนยัน/สลิปรอตรวจ', 'production.html': 'ใบรอผลิต' };
+const MENU_BADGE_PAGES = { 'sales.html': ['ออเดอร์ออนไลน์รอยืนยัน/สลิปรอตรวจ', 'ใบ'], 'production.html': ['ใบรอผลิต', 'ใบ'], 'material_prep.html': ['งานตัดสดค้าง', 'การ์ด'] };
 function paintMenuBadges(res) {
     let total = 0;
     Object.keys(MENU_BADGE_PAGES).forEach(k => { total += Math.max(0, Number(res && res[k]) || 0); });
@@ -699,13 +700,13 @@ function paintMenuBadges(res) {
         if (!n) { if (badge) badge.remove(); return; }
         if (!badge) { badge = document.createElement('span'); badge.className = 'permission-nav-badge'; link.appendChild(badge); }
         badge.textContent = n > 99 ? '99+' : String(n);
-        badge.title = MENU_BADGE_PAGES[key] + ' ' + n.toLocaleString('th-TH') + ' ใบ';
+        badge.title = MENU_BADGE_PAGES[key][0] + ' ' + n.toLocaleString('th-TH') + ' ' + MENU_BADGE_PAGES[key][1];
     });
     const alert = document.querySelector('#permission-page-navigation .permission-nav-alert');
     if (alert) {
         alert.hidden = !total;
         alert.textContent = total ? '🔔 ' + (total > 99 ? '99+' : total) : '';
-        alert.title = total ? 'งานรอ ' + total.toLocaleString('th-TH') + ' ใบ' : '';
+        alert.title = total ? 'งานรอรวม ' + total.toLocaleString('th-TH') + ' รายการ' : '';
     }
 }
 async function refreshMenuBadges() {
