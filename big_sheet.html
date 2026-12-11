@@ -17,7 +17,8 @@
     <script src="config.js"></script>
     <script src="auth.js?v=20261211-3"></script>
     <script src="glass-recut-engine.js?v=20261205-1"></script>
-    <script src="big-sheet-engine.js?v=20261208-1"></script>
+    <script src="big-sheet-engine.js?v=20261211-1"></script>
+    <script src="offcut-cutdown.js?v=20261211-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -78,6 +79,9 @@
         .sbtn small { display:block; font-weight:400; font-size:.78rem; color: var(--muted-strong,#64748b); }
         .sbtn.on { border-color:#2563eb; background: rgba(37,99,235,.08); }
         .sbtn.on[data-src="stock"] { border-color:#d97706; background: rgba(217,119,6,.08); }
+        .sbtn.on[data-src="off"] { border-color:#0d9488; background: rgba(13,148,136,.08); }
+        .offno { display:inline-block; padding:1px 8px; border:2px dashed #0d9488; border-radius:8px; color:#0f766e; font-weight:700; }
+        .pill.tea { background: rgba(13,148,136,.14); color:#0f766e; }
         .picks { margin:4px 0 12px; }
         .pick { display:flex; gap:10px; align-items:center; padding:8px 10px; margin-bottom:6px; cursor:pointer; flex-wrap:wrap;
                 border:2px solid var(--border-strong,#e2e8f0); border-radius:12px; }
@@ -164,8 +168,9 @@
     <div class="shell">
         <a href="stock_management.html" class="back">← กลับหน้าจัดการสต็อก</a>
         <h1>📐 ตัดแผ่นใหญ่ 96×72</h1>
-        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) แล้วเติมที่ว่างด้วยขนาดในสต็อกที่ใกล้หมด (สีเดียวกัน)<br>
-            ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ขนาดสต็อกเพิ่ม · ชิ้นลูกค้าจดว่าตัดแล้ว · ที่เหลือคือเศษทิ้ง<br>
+        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) · <b>ไม่เติมสต็อก</b> — ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็น <b>♻️ แผ่นเศษ</b> (ระบบให้เลข เขียนบนแผ่น) · เล็กกว่านั้นคือเศษทิ้ง<br>
+            ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ชิ้นลูกค้าจดว่าตัดแล้ว · แผ่นเศษขึ้นทะเบียน ♻️<br>
+            มีชิ้นที่ต้องตัด → ลอง <b>♻️ แผ่นเศษ</b> ก่อนเปิดแผ่นใหญ่ · แผ่นเศษเก็บครบ 7 วันไม่มีงานใช้ ระบบจัดผังลงขนาดสต็อกให้เอง (ขนาดใกล้หมดก่อน) แล้วขึ้นการ์ดที่จอแผนกจัดของ<br>
             ชิ้นเล็ก ไม่อยากเปิดแผ่นใหญ่ → เลือก <b>🟨 แผ่นในสต็อก</b> ระบบหาแผ่นหน้าต่าง/ประตูที่ตัดแล้วเหลือเศษน้อยสุดให้ · ตัดเสร็จหักแผ่นนั้นเอง</p>
 
         <div id="user-display-area"></div>
@@ -175,6 +180,7 @@
         <div class="tabs">
             <button type="button" class="tab on" data-tab="plan">✂️ จัดผัง</button>
             <button type="button" class="tab" data-tab="jobs">📋 ใบตัด <span class="n" id="nPending">0</span></button>
+            <button type="button" class="tab" data-tab="off">♻️ แผ่นเศษ <span class="n" id="nOff">0</span></button>
         </div>
 
         <!-- ───────── แท็บจัดผัง ───────── -->
@@ -184,6 +190,7 @@
                 <div class="colors" id="colorBtns"></div>
                 <div class="srcmode" id="srcMode">
                     <button type="button" class="sbtn on" data-src="big">🟦 แผ่นใหญ่ 96×72<small>ตัดได้จริง 2438×1828 มม. · ชิ้นเยอะ/ชิ้นใหญ่</small></button>
+                    <button type="button" class="sbtn" data-src="off">♻️ แผ่นเศษที่เก็บไว้<small>ใช้แผ่นเศษก่อนเปิดแผ่นใหญ่ · ระบบเลือกแผ่นเล็กสุดที่วางชิ้นได้ครบ</small></button>
                     <button type="button" class="sbtn" data-src="stock">🟨 แผ่นในสต็อก (หน้าต่าง/ประตู)<small>ชิ้นเล็ก ไม่ต้องเปิดแผ่นใหญ่ · ระบบเลือกแผ่นที่เหลือเศษน้อยสุดให้</small></button>
                 </div>
                 <div id="otherColors"></div>
@@ -219,12 +226,13 @@
             <details class="card set" id="setBox">
                 <summary>⚙️ ตั้งค่าการจัดผัง <span class="meta" id="setSummary"></span></summary>
                 <div class="set-grid">
-                    <label>เติมที่ว่างด้วยขนาดที่ใกล้หมด <input type="checkbox" id="sFill" style="width:22px;height:22px;"></label>
+                    <label>เติมที่ว่างด้วยขนาดที่ใกล้หมด (เฉพาะ 🟨 แผ่นในสต็อก) <input type="checkbox" id="sFill" style="width:22px;height:22px;"></label>
                     <label>เศษขอบที่ต้องหักทิ้ง กว้างอย่างน้อย (มม.) <input type="number" class="num" id="sStrip" min="0" max="100" step="1" inputmode="decimal"></label>
                     <label>ตัดขอบแผ่นทิ้งรอบด้าน (มม.) <input type="number" class="num" id="sTrim" min="0" max="50" step="1" inputmode="decimal"></label>
                     <label>กระจกยาวเกินแผ่นนิดเดียว ลดให้พอดีแผ่นได้ไม่เกิน (มม.) <input type="number" class="num" id="sShrink" min="0" max="2" step="1" inputmode="numeric"></label>
-                    <label>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="50" step="1"></label>
-                    <label>ที่ว่างเหลือ เติมขนาดที่ขายอยู่ได้ถึง (วัน) <input type="number" class="num" id="sFillDays" min="0" max="365" step="1"></label>
+                    <!-- ♻️ 11/12/2569 เจ้าของเคาะ: แผ่นใหญ่ไม่เติมสต็อก → ไม่มีเปิดแผ่นเพิ่มเพื่อเติม (ซ่อนไว้ ค่า = 0 เสมอ) -->
+                    <label hidden>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="0" step="1"></label>
+                    <label>ที่ว่างเหลือ เติมขนาดที่ขายอยู่ได้ถึง (วัน) · ใช้กับ 🟨 และตอนระบบลงขนาดแผ่นเศษ <input type="number" class="num" id="sFillDays" min="0" max="365" step="1"></label>
                 </div>
                 <div class="meta" style="margin-top:6px;">เศษขอบ: ถ้าตัดแล้วเหลือขอบบางกว่านี้จะหักไม่ออก (เคยเจอขอบ 4 มม. ในใบ RC-0005) ระบบจะไม่จัดแบบนั้น · ตัดชิดพอดี (เหลือ 0) ได้เสมอ<br>
                     ลดให้พอดีแผ่น: ด้านสั้นของแผ่นตัดได้ 1828 มม. กระจกที่ยาวเกินไม่เกินค่านี้ (เช่น กระจกประตูสูง 1830) ระบบตัด 1828 ให้วางตั้งเต็มแผ่นได้ · ในผังเขียน "(ลด 2 มม.)" กำกับ · ใส่ 0 = ไม่ลด · ลดได้ไม่เกิน 2 มม.<br>
@@ -247,6 +255,14 @@
                     <button type="button" class="btn" id="btnReload">🔄 โหลดใหม่</button>
                 </div>
                 <div id="jobList"><div class="empty">กำลังโหลด...</div></div>
+            </div>
+        </div>
+
+        <!-- ───────── แท็บแผ่นเศษ ♻️ (11/12/2569) ───────── -->
+        <div id="tabOff" style="display:none;">
+            <div class="card">
+                <div class="meta" style="margin-bottom:8px;">แผ่นเศษจากการตัดแผ่นใหญ่ — เขียนเลขบนแผ่นทุกแผ่น · ใช้ได้ที่ปุ่ม ♻️ แผ่นเศษ ในแท็บจัดผัง · <b>เก็บครบ 7 วันไม่มีงานใช้ ระบบจัดผังลงขนาดสต็อกให้เอง</b> (ขึ้นการ์ดที่จอแผนกจัดของ · ยกเลิกใบลงขนาด = เก็บต่ออีก 7 วัน)</div>
+                <div id="offList"><div class="empty">กำลังโหลด...</div></div>
             </div>
         </div>
     </div>
@@ -279,7 +295,10 @@
     let result = null, resultErr = '', planTimer = null;
     let busy = false, loaded = false;
     // ตัดจาก (เมย์ขอ · เจ้าของสั่ง 09/12): 'big' = แผ่นใหญ่ 96×72 · 'stock' = แผ่นในสต็อก (กระจกบานเลื่อนสีเดียวกัน)
+    //   'off' = ♻️ แผ่นเศษที่เก็บไว้ (11/12/2569)
     let srcMode = 'big', srcPick = '', srcCands = [];
+    // ♻️ แผ่นเศษ (เจ้าของเคาะ 11/12/2569): แผ่นใหญ่/แผ่นเศษ ไม่เติมสต็อก · ที่ว่างที่ตัดเป็นขนาดสต็อกได้ = เก็บเป็นแผ่นเศษ
+    let offcuts = [], offErr = '', offHint = [];
 
     const $ = id => document.getElementById(id);
     function esc(s) {
@@ -323,15 +342,28 @@
     function reserved(c) { const b = bigItem(c); return b ? jobs.filter(j => j.status === 'pending' && j.source === b.product_code).reduce((a, j) => a + (Number(j.sheets) || 0), 0) : 0; }
     function avail(c) { const b = bigItem(c); return b ? (Number(b.quantity) || 0) - reserved(c) : 0; }
     function isBig(code) { return /^BIG-/.test(String(code || '')); }
+    // ── ♻️ แผ่นเศษ ──
+    function isOffJob(j) { return j && j.offcut_id != null; }
+    function offById(id) { return offcuts.find(o => o.id === id); }
+    // แผ่นเศษที่มีใบรอตัดจองอยู่ (1 แผ่น = 1 ใบ)
+    function offJob(id) { return jobs.find(j => j.status === 'pending' && j.offcut_id === id); }
+    function offFree(c) { return offcuts.filter(o => o.status === 'stock' && o.color === c && !offJob(o.id)); }
+    // ขนาดสต็อกสีนี้ (ไว้ตัดสินว่าที่ว่างไหนเก็บเป็นแผ่นเศษได้ — ต้องตัดเป็นขนาดสต็อกได้อย่างน้อย 1 ขนาด · ฐานตรวจซ้ำ)
+    function offSizes(c) { return stats.filter(x => x.color === c).map(x => ({ w: x.a, h: x.b })); }
+    function offSize(o) { return f2(o.width_cm) + '×' + f2(o.height_cm); }
+    function ageDays(v) { return v ? Math.floor((Date.now() - new Date(v).getTime()) / 864e5) : 0; }
+    function offPcs(list) { return (Array.isArray(list) ? list : []).reduce((a, o) => a + (Number(o.qty) || 0), 0); }
+    function offListText(list) { return (Array.isArray(list) ? list : []).filter(o => Number(o.qty) > 0).map(o => f2(o.w) + '×' + f2(o.h) + (Number(o.qty) > 1 ? ' ×' + o.qty : '')).join(' · '); }
     // แผ่นตั้งต้นของใบ → ข้อความ: "แผ่นใหญ่" / "แผ่นหน้าต่าง 429.8×1300"
     function srcText(code) {
         if (isBig(code)) return 'แผ่นใหญ่';
+        if (/^ศ-/.test(String(code || ''))) return 'แผ่นเศษ ' + code;
         const p = G.parse(code);
         return p ? 'แผ่น' + p.kind + ' ' + mmSize(p) : String(code || '-');
     }
     // แผ่นในสต็อกที่ยังว่าง = ยอด − ที่จองในใบรอตัด (หน้า 📐 + หน้า ✂️)
     function srcAvail(code) { const st = statBy[code]; return st ? st.qty - st.reserved : 0; }
-    function resAvail(r) { return r.stock ? srcAvail(r.source) : avail(r.color); }
+    function resAvail(r) { return r.off ? 1 : r.stock ? srcAvail(r.source) : avail(r.color); }
     function custLines(c) { return pend.lines.filter(l => l.color === c); }
     function prodLines(c) { return prod.filter(x => x.color === c); }
     function piecesOf(jobId) { return pieces.filter(p => p.job_id === jobId).sort((a, b) => a.id - b.id); }
@@ -380,6 +412,15 @@
             pieces = r.data || [];
         }
     }
+    // ♻️ ทะเบียนแผ่นเศษ: ที่เก็บอยู่ทั้งหมด + ที่ปิดแล้ว 40 แผ่นล่าสุด · ยังไม่รัน SQL = ว่าง (หน้าใช้แบบเดิมได้)
+    async function loadOffcuts() {
+        offErr = '';
+        try {
+            const r1 = await fetchAll(() => db.from('glass_offcuts').select('*').eq('status', 'stock').order('id'));
+            const r2 = await db.from('glass_offcuts').select('*').neq('status', 'stock').order('closed_at', { ascending: false }).limit(40);
+            offcuts = r1.concat(r2.error ? [] : (r2.data || []));
+        } catch (e) { offcuts = []; offErr = e.message || String(e); }
+    }
     async function loadPending() {
         const { data, error } = await db.rpc('rpc_big_sheet_pending');
         if (error) throw error;
@@ -415,7 +456,7 @@
     async function loadAll() {
         busy = true;
         try {
-            await Promise.all([loadItems(), loadDemand(), loadRecutPending(), loadJobs(), loadPending()]);
+            await Promise.all([loadItems(), loadDemand(), loadRecutPending(), loadJobs(), loadPending(), loadOffcuts()]);
         } catch (e) {
             busy = false;
             $('resBox').innerHTML = '<div class="empty">❌ โหลดข้อมูลไม่สำเร็จ: ' + esc(e.message || e) + '</div>';
@@ -426,6 +467,13 @@
         computeStats();
         renderAll();
         runPlan();
+        autoCutdown();
+    }
+    // ♻️ แผ่นเศษเก็บครบ 7 วันไม่มีงานใช้ → ระบบจัดผังลงขนาดให้ (offcut-cutdown.js · เครื่องไหนเปิดก่อนก็สร้าง ฐานกันซ้ำ)
+    async function autoCutdown() {
+        if (!canAct || !window.OffcutCutdown || offErr) return;
+        const made = await window.OffcutCutdown.run({ db, pending: jobs.filter(j => j.status === 'pending') });
+        if (made > 0) { toast('♻️ แผ่นเศษครบ 7 วัน ' + made + ' แผ่น — ระบบสร้างใบลงขนาดสต็อกให้แล้ว (ขึ้นที่จอแผนกจัดของ)', 6000); loadAll(); }
     }
 
     // ───────── หน้าจัดผัง ─────────
@@ -440,8 +488,13 @@
         }).join('')
             + '<div class="kpi"><b style="color:#ea580c">' + num(custN) + '</b><span>ชิ้นลูกค้ารอตัด</span></div>'
             + '<div class="kpi"><b>' + num(pj) + '</b><span>ใบตัดรอตัด</span></div>'
-            + (flagN() ? '<div class="kpi"><b style="color:#dc2626">' + num(flagN()) + '</b><span>⚠️ แผนกจัดของแจ้งตัดไม่ตรงรูป (ดูแท็บ 📋)</span></div>' : '');
+            + (flagN() ? '<div class="kpi"><b style="color:#dc2626">' + num(flagN()) + '</b><span>⚠️ แผนกจัดของแจ้งตัดไม่ตรงรูป (ดูแท็บ 📋)</span></div>' : '')
+            + (offErr ? '' : (() => {
+                const st = offcuts.filter(o => o.status === 'stock'), due = st.filter(o => new Date(o.due_at) <= new Date()).length;
+                return '<div class="kpi"><b style="color:#0d9488">' + num(st.length) + '</b><span>♻️ แผ่นเศษเก็บอยู่' + (due ? ' (ครบ 7 วัน ' + due + ')' : '') + '</span></div>';
+            })());
         $('nPending').textContent = pj + (flagN() ? ' · ⚠️' + flagN() : '');
+        $('nOff').textContent = offErr ? '-' : offcuts.filter(o => o.status === 'stock').length;
     }
     function renderColors() {
         $('colorBtns').innerHTML = COLORS.map(c => {
@@ -535,15 +588,15 @@
         $('sExtra').value = extraSheets;
         const rs = recutSettings(), fd = fillDaysOf(rs);
         $('sFillDays').value = rs.fillDays;
-        $('setRule').innerHTML = 'เติมก่อน: ขนาดที่พอใช้ไม่ถึง ' + rs.targetDays + ' วัน → เติมให้พอใช้ถึง ' + rs.keepDays + ' วัน (อย่างน้อย ' + rs.minKeep + ' แผ่น) — เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน<br>'
-            + (fd > rs.keepDays ? 'ที่ว่างที่ยังเหลือ: เติมขนาดที่ขายอยู่ได้ถึง <b>' + fd + ' วัน</b> แทนการทิ้งเป็นเศษ (ไม่มีที่เก็บเศษกระจก) · หน้า ✂️ จะไม่นับส่วนนี้ว่า "เกิน"'
+        $('setRule').innerHTML = '🟦 แผ่นใหญ่ / ♻️ แผ่นเศษ: <b>ไม่เติมสต็อก</b> — ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็นแผ่นเศษ (เจ้าของเคาะ 11/12/2569) · ครบ 7 วันไม่มีงานใช้ ระบบลงขนาดให้ตามเกณฑ์ด้านล่าง<br>'
+            + 'เติมก่อน (🟨 และตอนลงขนาดแผ่นเศษ): ขนาดที่พอใช้ไม่ถึง ' + rs.targetDays + ' วัน → เติมให้พอใช้ถึง ' + rs.keepDays + ' วัน (อย่างน้อย ' + rs.minKeep + ' แผ่น) — เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน<br>'
+            + (fd > rs.keepDays ? 'ที่ว่างที่ยังเหลือ: เติมขนาดที่ขายอยู่ได้ถึง <b>' + fd + ' วัน</b> · หน้า ✂️ จะไม่นับส่วนนี้ว่า "เกิน"'
                 : 'ที่ว่างที่ยังเหลือ: ไม่เติมเกิน ' + rs.keepDays + ' วัน (ใส่วันมากกว่า ' + rs.keepDays + ' ถ้าอยากให้เติมเผื่อขนาดที่ขายอยู่)');
-        $('setSummary').textContent = '· ' + (s.fill ? 'เติมขนาดใกล้หมด' + (fd > rs.keepDays ? ' (ขายอยู่ถึง ' + fd + ' วัน)' : '') : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
-            + (Number(s.shrink) > 0 ? ' · ลดให้พอดีแผ่น ≤ ' + toMm(s.shrink) + ' มม.' : ' · ไม่ลดให้พอดีแผ่น')
-            + (extraSheets ? ' · เปิดเพิ่ม ' + extraSheets + ' แผ่น' : '');
+        $('setSummary').textContent = '· แผ่นใหญ่ไม่เติม เก็บแผ่นเศษ · 🟨 ' + (s.fill ? 'เติมขนาดใกล้หมด' + (fd > rs.keepDays ? ' (ขายอยู่ถึง ' + fd + ' วัน)' : '') : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
+            + (Number(s.shrink) > 0 ? ' · ลดให้พอดีแผ่น ≤ ' + toMm(s.shrink) + ' มม.' : ' · ไม่ลดให้พอดีแผ่น');
     }
     function renderAll() {
-        renderKpis(); renderColors(); renderCust(); renderManual(); renderNeeds(); renderSettings(); renderJobs(); renderBar();
+        renderKpis(); renderColors(); renderCust(); renderManual(); renderNeeds(); renderSettings(); renderJobs(); renderOffcuts(); renderBar();
     }
 
     // ───────── จัดผัง ─────────
@@ -576,15 +629,32 @@
         // ชั้น 1 เติมปกติ (ถึง keepDays) · ชั้น 2 ที่ว่างที่ยังเหลือ เติมขนาดที่ขายอยู่ได้ถึง fillDays (สำคัญน้อยสุด = ใช้เมื่อไม่มีอะไรลงแล้ว)
         const fill = [];
         // แผ่นในสต็อก (กระจกบานเลื่อน) เติมได้เฉพาะกระจกบานเลื่อน · บานกระทุ้ง/บานเปิดแยก (เก็บจุดที่ 2)
-        if (s.fill) stats.filter(x => x.color === color && !excluded.has(x.code) && (x.room > 0 || x.roomMax > 0)
-                                   && (srcMode !== 'stock' || x.group === 'SLIDE')).forEach(x => {
+        // ♻️ แผ่นใหญ่ / แผ่นเศษ ไม่เติม (เจ้าของเคาะ 11/12/2569 "ไม่เติมเลย เก็บเป็นแผ่นเศษทั้งหมด") → เติมเฉพาะ 🟨
+        const doFill = !!s.fill && srcMode === 'stock';
+        if (doFill) stats.filter(x => x.color === color && !excluded.has(x.code) && (x.room > 0 || x.roomMax > 0)
+                                   && x.group === 'SLIDE').forEach(x => {
             const nq = needQty[x.code] || 0;
             const cap1 = Math.max(0, x.room - nq);
             const cap2 = Math.max(0, (x.roomMax || 0) - nq) - cap1;
             if (cap1 > 0) fill.push({ key: x.code, w: x.a, h: x.b, cap: cap1, wt: x.need > 0 ? 1 : 0.35 });
             if (cap2 > 0) fill.push({ key: x.code + EXT, code: x.code, w: x.a, h: x.b, cap: cap2, wt: 0.2 });
         });
-        return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, shrink: Number(s.shrink) || 0, fill: !!s.fill, extraSheets } };
+        return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, shrink: Number(s.shrink) || 0, fill: doFill, extraSheets: 0 } };
+    }
+    // ♻️ แผ่นเศษที่วางชิ้นเหล่านี้ได้ครบใน 1 แผ่น · เรียงแผ่นเล็กสุดก่อน (ใช้แผ่นเศษให้หมด เก็บแผ่นใหญ่ไว้)
+    function offSettings(inp) { return Object.assign({}, inp.settings, { trim: 0, shrink: 0, fill: false, extraSheets: 0 }); }
+    function offCands(inp) {
+        if (!inp.must.length) return [];
+        const set = offSettings(inp), sizes = offSizes(color), out = [];
+        offFree(color).forEach(o => {
+            const sheet = { a: Number(o.width_cm), b: Number(o.height_cm) };
+            let P;
+            try { P = B.plan({ sheet, settings: set, must: inp.must, fill: [], offcutSizes: sizes }); }
+            catch (e) { return; }   // มีชิ้นที่ใหญ่กว่าแผ่นนี้
+            out.push({ o, sheet, P, ok: P.sheets.length === 1, area: sheet.a * sheet.b });
+        });
+        out.sort((p, q) => (q.ok - p.ok) || (p.area - q.area) || (p.o.id - q.o.id));
+        return out;
     }
     function schedulePlan() {
         clearTimeout(planTimer);
@@ -594,13 +664,35 @@
         if (!loaded) return;
         const inp = buildInput();
         if (srcMode === 'stock') { runStockPlan(inp); return; }
-        srcCands = [];
-        if (!inp.must.length && !extraSheets) { result = null; resultErr = ''; renderResult(); renderBar(); return; }
+        if (srcMode === 'off') { runOffPlan(inp); return; }
+        srcCands = []; offHint = [];
+        if (!inp.must.length) { result = null; resultErr = ''; renderResult(); renderBar(); return; }
         try {
-            const plan = B.plan({ sheet: B.SHEET, settings: inp.settings, must: inp.must, fill: inp.fill });
+            const plan = B.plan({ sheet: B.SHEET, settings: inp.settings, must: inp.must, fill: [], offcutSizes: offErr ? [] : offSizes(color) });
             const big = bigItem(color);
             result = { plan, meta: inp.meta, needQty: inp.needQty, color, source: big ? big.product_code : '', sheet: B.SHEET, stock: false };
             resultErr = '';
+            try { offHint = offCands(inp).filter(c => c.ok); } catch (e) { offHint = []; }   // มีแผ่นเศษที่วางได้ → บอกให้ใช้ก่อน
+        } catch (e) { result = null; resultErr = e.message || String(e); }
+        renderResult(); renderBar();
+    }
+    // ── ♻️ ตัดจากแผ่นเศษ ── แผ่นเศษ 1 แผ่นต่อใบ · ไม่ตัดขอบ ไม่ลดชิ้น · ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ = แผ่นเศษใหม่
+    function runOffPlan(inp) {
+        srcCands = []; offHint = [];
+        if (!inp.must.length) { result = null; resultErr = ''; renderResult(); renderBar(); return; }
+        try {
+            srcCands = offCands(inp);
+            const pick = srcCands.find(c => String(c.o.id) === srcPick && c.ok) || srcCands.find(c => c.ok);
+            if (!pick) {
+                result = null;
+                resultErr = offErr ? 'ยังใช้แผ่นเศษไม่ได้ (ยังไม่ได้รัน SQL แผ่นเศษ)'
+                    : !offFree(color).length ? 'ไม่มีแผ่นเศษกระจก' + color + 'ที่ว่างอยู่ — ใช้ 🟦 แผ่นใหญ่'
+                    : 'แผ่นเศษกระจก' + color + 'ที่มี วางชิ้นเหล่านี้ไม่ครบใน 1 แผ่น — ใช้ 🟦 แผ่นใหญ่ หรือลดชิ้นที่ติ๊ก';
+            } else {
+                srcPick = String(pick.o.id);
+                result = { plan: pick.P, meta: inp.meta, needQty: inp.needQty, color, source: pick.o.offcut_no, offcut: pick.o, sheet: pick.sheet, stock: false, off: true };
+                resultErr = '';
+            }
         } catch (e) { result = null; resultErr = e.message || String(e); }
         renderResult(); renderBar();
     }
@@ -646,7 +738,24 @@
         } catch (e) { result = null; resultErr = e.message || String(e); }
         renderResult(); renderBar();
     }
+    function offPicksHtml() {
+        const top = srcCands.slice(0, 8);
+        return '<div class="meta" style="margin-bottom:4px;">♻️ <b>เลือกแผ่นเศษที่จะตัด</b> — เรียงจากแผ่นเล็กสุดที่วางชิ้นได้ครบ · หาแผ่นที่เขียนเลขนี้</div><div class="picks">'
+            + top.map(c => {
+                const on = result && result.off && result.offcut.id === c.o.id, age = ageDays(c.o.created_at);
+                return '<label class="pick' + (on ? ' on' : '') + (c.ok ? '' : ' bad') + '" data-pick="' + c.o.id + '">'
+                    + '<input type="radio" name="srcPick" ' + (on ? 'checked ' : '') + (c.ok ? '' : 'disabled ') + 'value="' + c.o.id + '">'
+                    + '<div class="grow"><span class="offno">' + esc(c.o.offcut_no) + '</span> <b>' + offSize(c.o) + ' มม.</b>'
+                    + (c.o.location ? ' <span class="pill gry">📍 ' + esc(c.o.location) + '</span>' : '')
+                    + (c.ok ? '' : ' <span class="pill red">วางไม่ครบใน 1 แผ่น</span>')
+                    + '<div class="meta">เก็บมา ' + age + ' วัน · ชิ้นที่ต้องได้ใช้เนื้อ ' + pct(c.P.util)
+                    + (c.ok && c.P.offcuts.length ? ' · เหลือเป็นแผ่นเศษใหม่ ' + offPcs(c.P.offcuts) + ' แผ่น' : '') + '</div></div></label>';
+            }).join('')
+            + (srcCands.length > top.length ? '<div class="meta">+ อีก ' + (srcCands.length - top.length) + ' แผ่นที่ใหญ่กว่านี้</div>' : '')
+            + '</div>';
+    }
     function picksHtml() {
+        if (srcMode === 'off') return srcCands.length ? offPicksHtml() : '';
         if (srcMode !== 'stock' || !srcCands.length) return '';
         const top = srcCands.slice(0, 8);
         return '<div class="meta" style="margin-bottom:4px;">🟨 <b>เลือกแผ่นที่จะตัด</b> — เรียงจากแผ่นที่ตัดแล้วเหลือเศษน้อยสุด · ขนาดที่สต็อกขาดอยู่แล้วไว้ท้าย</div><div class="picks">'
@@ -666,6 +775,7 @@
             + '</div>';
     }
     function labelOf(r) {
+        if (r.kind === 'o') return '♻️ แผ่นเศษ\n' + f2(r.w) + '×' + f2(r.h);
         const sk = B.shrinkText(r);   // ชิ้นที่ระบบลดให้พอดีแผ่น → เขียนขนาดที่ตัดจริง + "(ลด 2 มม.)"
         if (r.kind === 'c') return r.key + '\n' + f2(r.w) + '×' + f2(r.h) + (sk ? '\n' + sk : '');
         return sk ? f2(r.w) + '×' + f2(r.h) + '\n' + sk : sizeOf(r.key);
@@ -685,37 +795,59 @@
     }
     function legendHtml() {
         return '<div class="legend"><span><i style="background:#ea580c"></i>ชิ้นลูกค้า (ตัวอักษร)</span><span><i style="background:#2563eb"></i>ขนาดที่ต้องได้</span>'
-            + '<span><i style="background:#16a34a"></i>เติมเข้าสต็อก</span><span><i style="background:rgba(148,163,184,.5)"></i>เศษทิ้ง</span></div>';
+            + '<span><i style="background:#16a34a"></i>เติมเข้าสต็อก</span><span><i style="background:#0d9488"></i>♻️ เก็บเป็นแผ่นเศษ (เส้นประ)</span><span><i style="background:rgba(148,163,184,.5)"></i>เศษทิ้ง</span></div>';
+    }
+    // ตารางแผ่นเศษที่จะเก็บ (ผังใหม่ / ใบตัด)
+    function offTableHtml(list) {
+        const ls = (Array.isArray(list) ? list : []).filter(o => Number(o.qty) > 0);
+        if (!ls.length) return '';
+        return '<h2 style="margin-top:12px;">♻️ แผ่นเศษที่จะเก็บ</h2><div class="tbl"><table class="t"><tr><th>ขนาด (มม.)</th><th>จำนวน</th></tr>'
+            + ls.map(o => '<tr><td><b>' + f2(o.w) + '×' + f2(o.h) + '</b></td><td>' + o.qty + '</td></tr>').join('') + '</table></div>'
+            + '<div class="meta" style="margin-top:4px;">ตัดเสร็จแล้วระบบให้เลขแผ่นเศษ (ศ-xxxx) → เขียนเลขบนแผ่น · ครบ 7 วันไม่มีงานใช้ ระบบจัดผังลงขนาดให้เอง</div>';
     }
     function renderResult() {
         const box = $('resBox');
-        const stockHead = srcMode === 'stock' ? '<h2>4) ผังตัด — กระจก' + esc(color) + ' จากแผ่นในสต็อก</h2>' + picksHtml() : '';
+        const stockHead = srcMode === 'stock' ? '<h2>4) ผังตัด — กระจก' + esc(color) + ' จากแผ่นในสต็อก</h2>' + picksHtml()
+            : srcMode === 'off' ? '<h2>4) ผังตัด — กระจก' + esc(color) + ' จาก ♻️ แผ่นเศษ</h2>' + picksHtml() : '';
         if (resultErr) { box.innerHTML = stockHead + '<div class="empty warn">⚠️ ' + esc(resultErr) + '</div>'; return; }
         if (!result) {
             box.innerHTML = srcMode === 'stock'
                 ? '<div class="empty">🟨 ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะหาแผ่นหน้าต่าง/ประตูในสต็อก (สีเดียวกัน) ที่ตัดแล้วเหลือเศษน้อยสุดให้</div>'
-                : '<div class="empty">ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด หรือใส่ "เปิดแผ่นเพิ่มเพื่อเติมสต็อก" ใน ⚙️ แล้วระบบจะจัดผังให้'
-                + (demandErr ? '<br><span class="warn">เติมขนาดใกล้หมดใช้ไม่ได้: ' + esc(demandErr) + ' (บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย)</span>' : '') + '</div>';
+                : srcMode === 'off' ? '<div class="empty">♻️ ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะหาแผ่นเศษกระจก' + esc(color) + 'ที่เล็กสุดที่วางชิ้นได้ครบให้ · มีแผ่นเศษสีนี้ว่าง ' + offFree(color).length + ' แผ่น</div>'
+                : '<div class="empty">ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะจัดผังให้ · ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็น ♻️ แผ่นเศษ</div>';
             return;
         }
         const P = result.plan, n = P.sheets.length, a = resAvail(result);
         const custPcs = result.meta.reduce((s, m) => s + m.qty, 0);
         const codes = Object.keys(P.counts).filter(k => !isLetter(k));
         const stockPcs = codes.reduce((s, c) => s + P.counts[c], 0);
-        let h = (result.stock ? stockHead : '<h2>4) ผังตัด — กระจก' + esc(result.color) + '</h2>')
+        const offN = offPcs(P.offcuts), offU = P.offUtil || 0;
+        let h = (result.stock || result.off ? stockHead : '<h2>4) ผังตัด — กระจก' + esc(result.color) + '</h2>')
             + '<div class="res-kpis">'
-            + '<div><b style="color:' + (n > a ? '#dc2626' : '#2563eb') + '">' + n + '</b><span>' + (result.stock ? 'ใช้' + esc(srcText(result.source)) : 'ใช้แผ่นใหญ่') + ' (ว่าง ' + num(a) + ')</span></div>'
+            + '<div><b style="color:' + (n > a ? '#dc2626' : '#2563eb') + '">' + n + '</b><span>' + (result.off ? 'ใช้แผ่นเศษ ' + esc(result.source) : result.stock ? 'ใช้' + esc(srcText(result.source)) + ' (ว่าง ' + num(a) + ')' : 'ใช้แผ่นใหญ่ (ว่าง ' + num(a) + ')') + '</span></div>'
             + '<div><b style="color:#ea580c">' + custPcs + '</b><span>ชิ้นลูกค้า</span></div>'
-            + '<div><b style="color:#16a34a">' + stockPcs + '</b><span>ชิ้นเข้าสต็อก</span></div>'
+            + (stockPcs || result.stock ? '<div><b style="color:#16a34a">' + stockPcs + '</b><span>ชิ้นเข้าสต็อก</span></div>' : '')
+            + (result.stock ? '' : '<div><b style="color:#0d9488">' + offN + '</b><span>♻️ แผ่นเศษเก็บไว้ (' + pct(offU) + ')</span></div>')
             + '<div><b>' + pct(P.util) + '</b><span>ใช้เนื้อกระจก</span></div>'
-            + '<div><b style="color:#64748b">' + pct(Math.max(0, 1 - P.util)) + '</b><span>เศษทิ้ง</span></div></div>';
+            + '<div><b style="color:#64748b">' + pct(Math.max(0, 1 - P.util - offU)) + '</b><span>เศษทิ้ง</span></div></div>';
         if (n > a) h += '<div class="warn" style="margin-bottom:8px;">⚠️ ' + (result.stock ? esc(srcText(result.source)) : 'แผ่นใหญ่' + esc(result.color)) + 'ว่าง ' + a + ' แผ่น ไม่พอ ' + n + ' แผ่น — ลงยอดแผ่นจริงในหน้า 📦 จัดการสต็อกก่อน' + (result.stock ? '' : ' (ค้น BIG)') + '</div>';
+        if (!result.stock && !result.off && offHint.length) {
+            const c = offHint[0];
+            h += '<div class="warn" style="margin-bottom:8px;color:#0f766e;">♻️ มีแผ่นเศษ <span class="offno">' + esc(c.o.offcut_no) + '</span> ' + offSize(c.o) + ' มม.'
+                + (offHint.length > 1 ? ' (และอีก ' + (offHint.length - 1) + ' แผ่น)' : '') + ' ที่วางชิ้นเหล่านี้ได้ครบ — ไม่ต้องเปิดแผ่นใหญ่ <button type="button" class="btn btn-sm" data-useoff="1">♻️ ใช้แผ่นเศษ</button></div>';
+        }
+        if (result.off) {
+            const o = result.offcut;
+            h += '<div class="meta" style="margin-bottom:8px;">♻️ ใบตัดจะบอกช่างว่า <b>หยิบแผ่นเศษ ' + esc(o.offcut_no) + ' สี' + esc(result.color) + ' ' + offSize(o) + ' มม.</b>'
+                + (o.location ? ' (ที่ ' + esc(o.location) + ')' : '') + ' — ตัดเสร็จระบบปิดแผ่นเศษนี้เอง · ไม่ตัดขอบ ไม่ลดชิ้นให้พอดีแผ่น</div>';
+        }
         if (result.stock) {
             const it = byCode[result.source] || {};
             h += '<div class="meta" style="margin-bottom:8px;">🟨 ใบตัดจะบอกช่างว่า <b>หยิบ' + esc(srcText(result.source)) + ' สี' + esc(result.color) + ' × ' + n + ' แผ่น</b>'
                 + (it.storage_location ? ' (ช่อง ' + esc(it.storage_location) + ')' : '') + ' — ตัดเสร็จระบบหักแผ่นนี้เอง · แผ่นในสต็อกไม่ตัดขอบ ไม่ลดชิ้นให้พอดีแผ่น</div>';
         }
-        if (demandErr) h += '<div class="warn" style="margin-bottom:8px;">เติมขนาดใกล้หมดใช้ไม่ได้: บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย</div>';
+        if (demandErr && result.stock) h += '<div class="warn" style="margin-bottom:8px;">เติมขนาดใกล้หมดใช้ไม่ได้: บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย</div>';
+        if (offErr && !result.stock) h += '<div class="warn" style="margin-bottom:8px;">♻️ ยังเก็บแผ่นเศษไม่ได้ (ยังไม่ได้รัน SQL แผ่นเศษ) — ที่ว่างเป็นเศษทิ้งไปก่อน</div>';
         const shr = Object.keys(P.shrunk || {}).filter(k => P.counts[k] > 0);   // เฉพาะที่อยู่ในผังจริง
         if (shr.length) h += '<div class="meta" style="margin-bottom:8px;">✂️ ลดให้พอดีแผ่น ' + shr.length + ' ขนาด (ยาวเกินด้านสั้นของแผ่นไม่เกิน ' + toMm(P.settings.shrink) + ' มม. → ตัดเท่าแผ่น วางตั้งได้): '
             + shr.map(k => { const x = P.shrunk[k]; return (isLetter(k) ? '<b>' + esc(k) + '</b> ' : '') + f2(x.ow) + '×' + f2(x.oh) + ' → <b>' + f2(x.w) + '×' + f2(x.h) + '</b>'; }).join(' · ')
@@ -744,7 +876,8 @@
             const extN = rows.reduce((a, r) => a + r.ext, 0);
             if (extN) h += '<div class="meta" style="margin-top:4px;">เผื่อขายดี ' + extN + ' ชิ้น = ที่ว่างที่เหลือในแผ่น เติมขนาดที่ขายอยู่ให้พอใช้ไม่เกิน ' + fillDaysOf(recutSettings()) + ' วัน แทนการทิ้งเป็นเศษ · ไม่อยากได้ขนาดไหนกด ✕ ไม่เอา · ปรับวันใน ⚙️</div>';
         }
-        if (excluded.size) {
+        if (!result.stock) h += offTableHtml(P.offcuts);
+        if (excluded.size && result.stock) {
             h += '<div class="meta" style="margin-top:8px;">ไม่เติม: ' + [...excluded].filter(c => (statBy[c] || {}).color === result.color).map(c => esc(sizeOf(c))
                 + ' <button type="button" class="btn btn-sm" data-incl="' + esc(c) + '">↩️</button>').join(' · ') + '</div>';
         }
@@ -763,7 +896,9 @@
         const P = result.plan, n = P.sheets.length, a = resAvail(result);
         const custPcs = result.meta.reduce((s, m) => s + m.qty, 0);
         const stockPcs = Object.keys(P.counts).filter(k => !isLetter(k)).reduce((s, c) => s + P.counts[c], 0);
-        $('barText').textContent = 'กระจก' + result.color + ' ' + (result.stock ? '· ' + srcText(result.source) + ' × ' : '') + n + ' แผ่น · ลูกค้า ' + custPcs + ' ชิ้น · เข้าสต็อก ' + stockPcs + ' ชิ้น';
+        const offN = offPcs(P.offcuts);
+        $('barText').textContent = 'กระจก' + result.color + ' ' + (result.off ? '· แผ่นเศษ ' + result.source : (result.stock ? '· ' + srcText(result.source) + ' × ' : '') + n + ' แผ่น')
+            + ' · ลูกค้า ' + custPcs + ' ชิ้น' + (stockPcs ? ' · เข้าสต็อก ' + stockPcs + ' ชิ้น' : '') + (offN ? ' · ♻️ เก็บแผ่นเศษ ' + offN : '');
         const bad = result.meta.find(m => !m.sale_line_id && !m.label);
         $('barSub').textContent = !canAct ? 'ดูอย่างเดียว — สร้างใบต้องมีสิทธิ์ "📐 ตัดแผ่นใหญ่"'
             : n > a ? '⚠️ ' + (result.stock ? srcText(result.source) : 'แผ่นใหญ่') + 'ว่าง ' + a + ' แผ่น ไม่พอ'
@@ -774,15 +909,21 @@
 
     async function createJob() {
         if (!result || busy) return;
-        const r = result, P = r.plan, big = r.source ? byCode[r.source] : null;
-        if (!big) { toast(r.stock ? 'ไม่พบแผ่นที่เลือกในสต็อก — กด 🔄 โหลดใหม่' : 'ไม่พบรหัสแผ่นใหญ่สี' + r.color); return; }
+        const r = result, P = r.plan, big = r.off ? null : r.source ? byCode[r.source] : null;
+        if (!big && !r.off) { toast(r.stock ? 'ไม่พบแผ่นที่เลือกในสต็อก — กด 🔄 โหลดใหม่' : 'ไม่พบรหัสแผ่นใหญ่สี' + r.color); return; }
         const bad = r.meta.find(m => !m.sale_line_id && !m.label);
         if (bad) { toast('ชิ้น ' + bad.letter + ' ต้องใส่ชื่อลูกค้า/หมายเหตุ'); return; }
-        const note = prompt('สร้างใบตัดกระจก' + r.color + (r.stock ? ' จาก' + srcText(r.source) + (big.storage_location ? ' (ช่อง ' + big.storage_location + ')' : '') + ' × ' : ' ') + P.sheets.length + ' แผ่น\nหมายเหตุ (ไม่ใส่ก็ได้):', '');
+        const offN = offPcs(P.offcuts);
+        const note = prompt('สร้างใบตัดกระจก' + r.color + (r.off ? ' จากแผ่นเศษ ' + r.source + ' (' + offSize(r.offcut) + ' มม.)' + (r.offcut.location ? ' ที่ ' + r.offcut.location : '')
+            : (r.stock ? ' จาก' + srcText(r.source) + (big.storage_location ? ' (ช่อง ' + big.storage_location + ')' : '') + ' × ' : ' ') + P.sheets.length + ' แผ่น')
+            + (offN ? '\n♻️ เก็บแผ่นเศษ ' + offN + ' แผ่น' : '') + '\nหมายเหตุ (ไม่ใส่ก็ได้):', '');
         if (note === null) return;
         const rd = v => Math.round(v * 100) / 100;
         const payload = {
-            color: r.color, source: big.product_code, sheets: P.sheets.length, sheet: r.sheet || B.SHEET,
+            color: r.color, source: r.off ? r.offcut.offcut_no : big.product_code, sheets: P.sheets.length, sheet: r.sheet || B.SHEET,
+            // ♻️ แผ่นเศษที่จะเก็บ (ซม. ด้านยาวก่อน) · ตัดจากแผ่นเศษ = offcut_id (ฐานล็อกแผ่นนั้นให้ใบนี้)
+            offcuts: (P.offcuts || []).map(o => ({ w: rd(o.w), h: rd(o.h), qty: o.qty })),
+            ...(r.off ? { offcut_id: r.offcut.id } : {}),
             settings: { minStrip: P.settings.minStrip, trim: P.settings.trim, shrink: P.settings.shrink },
             // ow/oh = ขนาดเดิมของชิ้นที่ระบบลดให้พอดีแผ่น (w/h = ขนาดตัดจริง) · จอแผนกจัดของ/ใบพิมพ์ใช้เขียน "(ลด 2 มม.)"
             layouts: P.layouts.map(l => ({ count: l.count, util: Math.round(l.util * 1000) / 1000,
@@ -817,7 +958,10 @@
             const s = jobSummary(j), shr = shrunkOfJob(j);
             const st = (j.status === 'pending' && j.prep_note ? '<span class="pill red">⚠️ แผนกจัดของแจ้ง</span> ' : '') + (j.status === 'pending' ? '<span class="pill amb">⏳ รอตัด</span>' : j.status === 'done' ? '<span class="pill grn">✅ ตัดเสร็จ</span>' : '<span class="pill gry">❌ ยกเลิก</span>');
             let h = '<div class="job" data-job="' + j.id + '"><div class="job-head"><div><span class="job-no">' + esc(j.job_no) + '</span> ' + st
-                + '<div class="meta">กระจก' + esc(j.color) + ' · ' + (isBig(j.source) ? '' : '<b style="color:#d97706">🟨 จาก' + esc(srcText(j.source)) + '</b>' + ((byCode[j.source] || {}).storage_location ? ' (ช่อง ' + esc(byCode[j.source].storage_location) + ')' : '') + ' × ') + j.sheets + ' แผ่น · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-')
+                + '<div class="meta">กระจก' + esc(j.color) + ' · ' + (isOffJob(j) ? '<b style="color:#0f766e">♻️ ' + (j.cutdown ? 'ลงขนาดแผ่นเศษ (เก็บครบ 7 วัน · ระบบจัดผัง)' : 'จากแผ่นเศษ') + '</b> <span class="offno">' + esc(j.source) + '</span>'
+                    + (j.sheet && j.sheet.a ? ' ' + f2(j.sheet.a) + '×' + f2(j.sheet.b) + ' มม.' : '') + ((offById(j.offcut_id) || {}).location ? ' (ที่ ' + esc(offById(j.offcut_id).location) + ')' : '')
+                    : (isBig(j.source) ? '' : '<b style="color:#d97706">🟨 จาก' + esc(srcText(j.source)) + '</b>' + ((byCode[j.source] || {}).storage_location ? ' (ช่อง ' + esc(byCode[j.source].storage_location) + ')' : '') + ' × ') + j.sheets + ' แผ่น')
+                + ' · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-')
                 + (j.note ? ' · ' + esc(j.note) : '') + '</div></div><div class="job-actions">'
                 + '<button type="button" class="btn" data-print="' + j.id + '">🖨️ พิมพ์</button>'
                 + '<button type="button" class="btn" data-view="' + j.id + '">👁️ ผัง</button>'
@@ -832,9 +976,12 @@
             if (s.outs.length) h += '<li>เข้าสต็อก ' + s.stockPcs + ' ชิ้น (' + s.outs.length + ' ขนาด)'
                 + (s.outs.some(o => shr[o.code]) ? ' · ลดให้พอดีแผ่น: ' + s.outs.filter(o => shr[o.code]).map(o => { const p = G.parse(o.code); return esc(sizeOf(o.code)) + (p ? cutNote(shr[o.code], p.a, p.b) : ''); }).join(' · ') : '')
                 + '</li>';
+            if (offPcs(j.offcuts) && j.status === 'pending') h += '<li style="color:#0f766e;">♻️ เก็บแผ่นเศษ ' + offPcs(j.offcuts) + ' แผ่น: ' + offListText(j.offcuts) + ' มม.</li>';
             if (j.status === 'done' && j.done) {
                 const d = j.done, got = (d.outputs || []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
                 h += '<li>ตัดเสร็จ ' + fmtDate(j.done_at) + ' โดย ' + (d.by_prep ? esc(d.by_prep) + ' (แผนกจัดของ · ตัดครบตามรูป)' : esc(j.done_by || '-')) + ' · ใช้ ' + d.sheets_used + ' แผ่น · เข้าสต็อกจริง ' + got + ' ชิ้น</li>';
+                const made = Array.isArray(d.offcuts_made) ? d.offcuts_made : [];
+                if (made.length) h += '<li style="color:#0f766e;">♻️ ได้แผ่นเศษ ' + made.length + ' แผ่น: ' + made.map(o => '<span class="offno">' + esc(o.no) + '</span> ' + f2(o.w) + '×' + f2(o.h)).join(' · ') + ' มม.</li>';
             }
             if (j.status === 'cancelled') h += '<li>ยกเลิก ' + fmtDate(j.cancelled_at) + ' โดย ' + esc(j.cancelled_by || '-') + (j.cancel_reason ? ' · ' + esc(j.cancel_reason) : '') + '</li>';
             h += '</ul><div class="view-slot"></div><div class="done-slot"></div></div>';
@@ -859,8 +1006,10 @@
         const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
         const big = byCode[j.source], shr = shrunkOfJob(j);
         let h = '<div class="done-form" data-dj="' + j.id + '"><b>✅ บันทึกตัดเสร็จ ' + esc(j.job_no) + '</b> <span class="meta">ใส่ตามที่ตัดได้จริง (ชิ้นแตก = ใส่น้อยลง)</span>'
-            + '<div class="row">ใช้' + esc(srcText(j.source)) + ' จริง <input type="number" class="num" data-used min="0" max="999" value="' + j.sheets + '" inputmode="numeric"> แผ่น'
-            + '<span class="meta">(ในใบ ' + j.sheets + ' · มีในสต็อก ' + num(big ? big.quantity : 0) + ')</span><span class="meta" data-usedwarn></span></div>';
+            + (isOffJob(j)
+                ? '<div class="row">ใช้แผ่นเศษ <span class="offno">' + esc(j.source) + '</span> 1 แผ่น <input type="hidden" data-used value="1"><span class="meta" data-usedwarn></span></div>'
+                : '<div class="row">ใช้' + esc(srcText(j.source)) + ' จริง <input type="number" class="num" data-used min="0" max="999" value="' + j.sheets + '" inputmode="numeric"> แผ่น'
+                + '<span class="meta">(ในใบ ' + j.sheets + ' · มีในสต็อก ' + num(big ? big.quantity : 0) + ')</span><span class="meta" data-usedwarn></span></div>');
         if (ps.length) {
             h += '<h3>ชิ้นลูกค้า</h3>' + ps.map(p => '<div class="row"><span class="letter">' + esc(p.letter) + '</span><div class="grow"><span class="size">' + f2(p.width_cm) + ' × ' + f2(p.height_cm) + '</span>' + cutNote(shr[p.letter], p.width_cm, p.height_cm) + ''
                 + '<div class="meta">' + esc(p.label || '') + '</div></div>ตัดได้ <input type="number" class="num" data-cut="' + p.id + '" data-w="' + p.width_cm + '" data-h="' + p.height_cm
@@ -871,6 +1020,9 @@
             + '<div class="toolbar"><select data-xsel style="flex:1 1 220px;min-width:0;"><option value="">➕ ได้ขนาดอื่นนอกแผน…</option>'
             + optCodes(j, outs.map(o => o.code)).map(o => '<option value="' + esc(o.code) + '">' + esc(o.p.kind + ' ' + mmSize(o.p)) + '</option>').join('')
             + '</select><button type="button" class="btn btn-sm" data-xadd>➕ เพิ่ม</button></div>'
+            + (offOk(j) ? '<h3>♻️ แผ่นเศษที่เก็บไว้</h3><div data-offs>' + (Array.isArray(j.offcuts) ? j.offcuts : []).map(o => offRowHtml(o.w, o.h, o.qty, true)).join('') + '</div>'
+                + '<div class="toolbar"><button type="button" class="btn btn-sm" data-oadd>➕ แผ่นเศษนอกแผน</button></div>'
+                + '<div class="meta">ใส่ 0 = ไม่ได้เก็บ (แตก/เล็กเกิน) · แผ่นเศษต้องตัดเป็นขนาดสต็อกได้ ไม่งั้นทิ้ง · บันทึกแล้วระบบให้เลข ให้เขียนเลขบนแผ่น</div>' : '')
             + '<div class="row"><span class="area meta" data-area></span></div>'
             + '<div class="toolbar"><button type="button" class="btn btn-ok" data-save="' + j.id + '">💾 บันทึกตัดเสร็จ</button>'
             + '<button type="button" class="btn" data-close>ปิด</button></div></div>';
@@ -883,6 +1035,30 @@
             + 'ได้จริง <input type="number" class="num" data-oq min="0" max="9999" value="' + val + '" inputmode="numeric"> ชิ้น'
             + (plan == null ? '<button type="button" class="btn btn-sm btn-bad" data-xdel>✕</button>' : '') + '</div>';
     }
+    // ใบที่เก็บแผ่นเศษได้: จากแผ่นใหญ่ / จากแผ่นเศษ (ไม่ใช่ใบลงขนาด · ไม่ใช่ 🟨) · ยังไม่รัน SQL = ไม่มี
+    function offOk(j) { return !offErr && !j.cutdown && (isBig(j.source) || isOffJob(j)); }
+    function offRowHtml(w, h, qty, plan) {
+        return '<div class="row" data-off>' + (plan
+            ? '<div class="grow">♻️ <b>' + f2(w) + '×' + f2(h) + '</b> มม. <span class="meta">(แผน ' + qty + ')</span><input type="hidden" data-ow value="' + w + '"><input type="hidden" data-oh value="' + h + '"></div>'
+            : '<div class="grow">♻️ <input type="number" class="num w" data-owm min="1" max="2440" step="0.5" placeholder="กว้าง" inputmode="decimal"> × <input type="number" class="num w" data-ohm min="1" max="2440" step="0.5" placeholder="สูง" inputmode="decimal"> มม. <span class="pill amb">นอกแผน</span></div>')
+            + 'เก็บจริง <input type="number" class="num" data-oqn min="0" max="99" value="' + (plan ? qty : 1) + '" inputmode="numeric"> แผ่น'
+            + (plan ? '' : '<button type="button" class="btn btn-sm btn-bad" data-odel>✕</button>') + '</div>';
+    }
+    // อ่านแถวแผ่นเศษในฟอร์มตัดเสร็จ → [{w, h, qty}] ซม. · ผิด = null
+    function offRowsOf(form) {
+        const out = [];
+        for (const r of form.querySelectorAll('[data-off]')) {
+            const q = intOf(r.querySelector('[data-oqn]'));
+            let w, h;
+            if (r.querySelector('[data-ow]')) { w = Number(r.querySelector('[data-ow]').value); h = Number(r.querySelector('[data-oh]').value); }
+            else { w = Number(r.querySelector('[data-owm]').value) / 10; h = Number(r.querySelector('[data-ohm]').value) / 10; }
+            if (!(q >= 0)) return null;
+            if (q === 0) continue;
+            if (!(w > 0 && h > 0)) return null;
+            out.push({ w: Math.round(Math.max(w, h) * 100) / 100, h: Math.round(Math.min(w, h) * 100) / 100, qty: q });
+        }
+        return out;
+    }
     function intOf(el) { const n = Number(el.value); return Number.isInteger(n) && n >= 0 ? n : NaN; }
     function updateDone(form) {
         const j = jobs.find(x => x.id === Number(form.dataset.dj));
@@ -891,6 +1067,7 @@
         let area = 0;
         form.querySelectorAll('[data-out]').forEach(r => { const p = G.parse(r.dataset.out), q = intOf(r.querySelector('[data-oq]')); if (p && q > 0) area += q * p.a * p.b; });
         form.querySelectorAll('[data-cut]').forEach(i => { const q = intOf(i); if (q > 0) area += q * Number(i.dataset.w) * Number(i.dataset.h); });
+        (offRowsOf(form) || []).forEach(o => { area += o.qty * o.w * o.h; });
         const cap = (used > 0 ? used : 0) * S.a * S.b, el = form.querySelector('[data-area]');
         const u = cap > 0 ? area / cap : (area > 0 ? 9 : 0);
         el.textContent = 'ใช้เนื้อกระจก ' + pct(u) + ' ของ ' + (used || 0) + ' แผ่น' + (u > 1.0001 ? ' — เกินแผ่นที่ใช้ ตรวจจำนวนอีกครั้ง' : '');
@@ -920,17 +1097,25 @@
             short += max - q;
             pcs.push({ id: Number(i.dataset.cut), qty_cut: q });
         }
+        const offs = form.querySelector('[data-offs]') ? offRowsOf(form) : [];
+        if (!offs) { toast('แผ่นเศษ: ใส่ขนาด (มม.) และจำนวนเป็นเลขเต็ม 0 ขึ้นไป'); return; }
         if (form.querySelector('[data-area]').classList.contains('bad')) { toast('ชิ้นรวมกันใหญ่กว่าแผ่นที่ใช้ — ตรวจจำนวนอีกครั้ง'); return; }
         const msgs = [];
         if (used > j.sheets) msgs.push('ใช้แผ่นเกินใบ ' + (used - j.sheets) + ' แผ่น');
         if (short) msgs.push('ชิ้นลูกค้าขาด ' + short + ' ชิ้น (จะกลับไปรอตัด)');
-        if (!confirm('บันทึกตัดเสร็จ ' + j.job_no + '?\n' + (isBig(j.source) ? 'แผ่นใหญ่' + j.color : srcText(j.source) + ' สี' + j.color) + ' −' + used + ' แผ่น · เข้าสต็อก ' + outputs.reduce((a, o) => a + o.qty, 0) + ' ชิ้น'
+        if (!confirm('บันทึกตัดเสร็จ ' + j.job_no + '?\n' + (isOffJob(j) ? 'ใช้แผ่นเศษ ' + j.source + ' (ปิดแผ่นนี้)' : (isBig(j.source) ? 'แผ่นใหญ่' + j.color : srcText(j.source) + ' สี' + j.color) + ' −' + used + ' แผ่น') + ' · เข้าสต็อก ' + outputs.reduce((a, o) => a + o.qty, 0) + ' ชิ้น'
+            + (offPcs(offs) ? ' · ♻️ เก็บแผ่นเศษ ' + offPcs(offs) + ' แผ่น' : '')
             + (msgs.length ? '\n⚠️ ' + msgs.join(' · ') : ''))) return;
         btn.disabled = true;
-        const { data, error } = await db.rpc('rpc_big_sheet_complete', { p_id: id, p_done: { sheets_used: used, outputs, pieces: pcs } });
+        const done = { sheets_used: used, outputs, pieces: pcs };
+        if (form.querySelector('[data-offs]')) done.offcuts = offs;   // ส่งเฉพาะใบที่เก็บแผ่นเศษได้ (ไม่ส่ง = ใช้ตามใบ)
+        const { data, error } = await db.rpc('rpc_big_sheet_complete', { p_id: id, p_done: done });
         btn.disabled = false;
         if (error) { toast('❌ บันทึกไม่สำเร็จ: ' + error.message, 7000); return; }
-        toast('✅ ' + data.job_no + ' ตัดเสร็จ — ' + srcText(j.source) + ' −' + data.sheets + ' · เข้าสต็อก ' + data.pieces + ' ชิ้น · ชิ้นลูกค้า ' + data.customer + ' ชิ้น', 6000);
+        toast('✅ ' + data.job_no + ' ตัดเสร็จ — ' + (isOffJob(j) ? 'ใช้แผ่นเศษ ' + j.source : srcText(j.source) + ' −' + data.sheets) + ' · เข้าสต็อก ' + data.pieces + ' ชิ้น · ชิ้นลูกค้า ' + data.customer + ' ชิ้น', 6000);
+        const made = Array.isArray(data.offcuts) ? data.offcuts : [];
+        if (made.length) alert('♻️ เขียนเลขบนแผ่นเศษ (ใบ ' + data.job_no + '):\n\n' + made.map(o => o.no + '  =  ' + f2(o.w) + ' × ' + f2(o.h) + ' มม.').join('\n')
+            + '\n\nวางที่ชั้นแผ่นเศษ · ใส่ที่เก็บได้ที่แท็บ ♻️ แผ่นเศษ');
         await loadAll();
     }
     async function cancelJob(id) {
@@ -948,11 +1133,13 @@
         const ps = piecesOf(j.id), outs = Array.isArray(j.outputs) ? j.outputs : [];
         const big = byCode[j.source], shr = shrunkOfJob(j);
         const outNote = code => { const p = G.parse(code); return p ? cutNote(shr[code], p.a, p.b, true) : ''; };
-        const fromStock = !isBig(j.source);
-        document.getElementById('printArea').innerHTML = '<h1>📐 ใบตัดกระจก' + (fromStock ? 'จากแผ่นในสต็อก ' : 'แผ่นใหญ่ ') + esc(j.job_no) + ' — กระจก' + esc(j.color) + '</h1>'
-            + '<div class="pm">' + (fromStock
+        const offJ = isOffJob(j), fromStock = !isBig(j.source) && !offJ, oc = offJ ? offById(j.offcut_id) : null;
+        document.getElementById('printArea').innerHTML = '<h1>📐 ใบตัดกระจก' + (offJ ? (j.cutdown ? 'ลงขนาดแผ่นเศษ ' : 'จากแผ่นเศษ ') : fromStock ? 'จากแผ่นในสต็อก ' : 'แผ่นใหญ่ ') + esc(j.job_no) + ' — กระจก' + esc(j.color) + '</h1>'
+            + '<div class="pm">' + (offJ
+                ? 'หยิบ<b>แผ่นเศษ ' + esc(j.source) + ' สี' + esc(j.color) + (j.sheet && j.sheet.a ? ' ' + f2(j.sheet.a) + '×' + f2(j.sheet.b) + ' มม.' : '') + '</b> (หาเลขที่เขียนบนแผ่น)' + (oc && oc.location ? ' · ที่ ' + esc(oc.location) : '')
+                : fromStock
                 ? 'เบิก<b>' + esc(srcText(j.source)) + ' มม. สี' + esc(j.color) + ' × ' + j.sheets + ' แผ่น</b> (รหัส ' + esc(j.source) + ') · <b>หยิบขนาดนี้เท่านั้น</b>'
-                : 'เบิกแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) <b>' + j.sheets + ' แผ่น</b>') + (big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
+                : 'เบิกแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) <b>' + j.sheets + ' แผ่น</b>') + (!offJ && big && big.storage_location ? ' · ช่อง ' + esc(big.storage_location) : '')
             + ' · สร้าง ' + fmtDate(j.created_at) + ' โดย ' + esc(j.created_by || '-') + (j.note ? ' · ' + esc(j.note) : '')
             + ' · หน่วย มม. · ตัดตรงทะลุแผ่นทีละเส้น · ตัวอักษร = ชิ้นลูกค้า</div>'
             + (j.layouts || []).map((l, i) => '<div class="pl"><div class="plh">แบบที่ ' + (i + 1) + ' · ตัด ' + l.count + ' แผ่น</div>'
@@ -964,9 +1151,55 @@
             + (outs.length ? '<table><tr><th>เข้าสต็อก (ขนาด)</th><th>จำนวน</th><th>ได้จริง</th></tr>'
                 + outs.map(o => '<tr><td>' + esc(kindOf(o.code)) + ' ' + esc(sizeOf(o.code)) + outNote(o.code) + '</td><td>' + o.qty + '</td><td style="min-width:16mm"></td></tr>').join('')
                 + '</table>' : '')
+            + (offPcs(j.offcuts) ? '<table><tr><th>♻️ แผ่นเศษเก็บไว้ (มม.) — ตัดเสร็จระบบให้เลข เขียนเลขบนแผ่น</th><th>จำนวน</th><th>เลขที่ได้</th></tr>'
+                + j.offcuts.filter(o => Number(o.qty) > 0).map(o => '<tr><td>' + f2(o.w) + ' × ' + f2(o.h) + '</td><td>' + o.qty + '</td><td style="min-width:30mm"></td></tr>').join('')
+                + '</table>' : '')
             + '<div style="font-size:11pt;">ใช้แผ่นจริง ______ แผ่น · แตก/เสีย ______ ชิ้น</div>'
             + '<div class="sign"><div>ผู้ตัด ____________________</div><div>ผู้ตรวจ ____________________</div><div>วันที่ ____________</div></div>';
         setTimeout(() => window.print(), 60);
+    }
+
+    // ───────── ♻️ ทะเบียนแผ่นเศษ ─────────
+    function renderOffcuts() {
+        const box = $('offList');
+        if (!box) return;
+        if (offErr) { box.innerHTML = '<div class="empty">♻️ ยังไม่เปิดใช้ — ต้องรัน SQL แผ่นเศษก่อน (glass-offcut-20261211.sql)</div>'; return; }
+        const now = Date.now();
+        const st = offcuts.filter(o => o.status === 'stock').sort((a, b) => COLORS.indexOf(a.color) - COLORS.indexOf(b.color) || new Date(a.due_at) - new Date(b.due_at));
+        const closed = offcuts.filter(o => o.status !== 'stock');
+        const stText = { used: '✂️ ตัดใช้แล้ว', cutdown: '♻️ ลงขนาดแล้ว', discard: '🗑️ ทิ้ง' };
+        const jobNo = id => (jobs.find(j => j.id === id) || {}).job_no || '';
+        let h = st.length ? '<div class="tbl"><table class="t"><tr><th>เลข</th><th>สี</th><th>ขนาด (มม.)</th><th>ที่เก็บ</th><th>เก็บมา</th><th>สถานะ</th><th></th></tr>'
+            + st.map(o => {
+                const pj = offJob(o.id), due = new Date(o.due_at).getTime() <= now;
+                const left = Math.ceil((new Date(o.due_at).getTime() - now) / 864e5);
+                return '<tr data-oid="' + o.id + '"><td style="text-align:left;"><span class="offno">' + esc(o.offcut_no) + '</span></td><td>' + esc(o.color) + '</td><td><b>' + offSize(o) + '</b></td>'
+                    + '<td>' + (o.location ? esc(o.location) : '<span class="meta">-</span>') + '</td><td>' + ageDays(o.created_at) + ' วัน</td>'
+                    + '<td style="white-space:normal;">' + (pj ? '<span class="pill ' + (pj.cutdown ? 'tea' : 'amb') + '">' + (pj.cutdown ? '♻️ ใบลงขนาด ' : '✂️ ใบตัด ') + esc(pj.job_no) + ' รอตัด</span>'
+                        : due ? '<span class="pill red">ครบ 7 วัน — รอระบบลงขนาด</span>' : '<span class="meta">ลงขนาดอีก ' + left + ' วัน (' + fmtDate(o.due_at) + ')</span>') + '</td>'
+                    + '<td style="white-space:nowrap;">' + (canAct ? '<button type="button" class="btn btn-sm" data-oloc="' + o.id + '">📍 ที่เก็บ</button>'
+                        + (pj ? '' : '<button type="button" class="btn btn-sm btn-bad" data-odis="' + o.id + '">🗑️ ทิ้ง</button>') : '') + '</td></tr>';
+            }).join('') + '</table></div>'
+            : '<div class="empty">ยังไม่มีแผ่นเศษเก็บอยู่ — ตัดแผ่นใหญ่แล้วที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ จะขึ้นที่นี่</div>';
+        if (closed.length) h += '<details style="margin-top:12px;"><summary class="meta">ปิดแล้วล่าสุด ' + closed.length + ' แผ่น</summary><div class="tbl"><table class="t"><tr><th>เลข</th><th>สี</th><th>ขนาด (มม.)</th><th>ปิดเมื่อ</th><th>สถานะ</th></tr>'
+            + closed.map(o => '<tr><td style="text-align:left;"><span class="offno">' + esc(o.offcut_no) + '</span></td><td>' + esc(o.color) + '</td><td>' + offSize(o) + '</td><td>' + fmtDate(o.closed_at) + '</td>'
+                + '<td style="white-space:normal;">' + (stText[o.status] || esc(o.status)) + (o.used_job_id && jobNo(o.used_job_id) ? ' · ' + esc(jobNo(o.used_job_id)) : '') + (o.close_note ? ' · ' + esc(o.close_note) : '')
+                + (o.closed_by ? ' <span class="meta">(' + esc(String(o.closed_by).split('@')[0]) + ')</span>' : '') + '</td></tr>').join('')
+            + '</table></div></details>';
+        box.innerHTML = h;
+    }
+    async function offSet(id, kind) {
+        const o = offById(id);
+        if (!o) return;
+        const v = kind === 'location'
+            ? prompt('ที่เก็บแผ่นเศษ ' + o.offcut_no + ' (' + offSize(o) + ' มม.) เช่น ชั้นแผ่นเศษ C2:', o.location || '')
+            : prompt('ทิ้งแผ่นเศษ ' + o.offcut_no + ' (' + offSize(o) + ' มม.) — ไม่ลงขนาด ไม่เข้าสต็อก\nเหตุผล (ต้องใส่ เช่น แตก / บิ่น):', '');
+        if (v === null) return;
+        if (kind === 'discard' && v.trim().length < 3) { toast('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
+        const { error } = await db.rpc('rpc_offcut_set', { p_id: id, p_action: kind, p_text: v.trim() });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast(kind === 'location' ? '📍 บันทึกที่เก็บ ' + o.offcut_no + ' แล้ว' : '🗑️ ทิ้งแผ่นเศษ ' + o.offcut_no + ' แล้ว');
+        await loadAll();
     }
 
     async function skipLine(lineId) {
@@ -987,7 +1220,9 @@
         document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
         $('tabPlan').style.display = t === 'plan' ? '' : 'none';
         $('tabJobs').style.display = t === 'jobs' ? '' : 'none';
+        $('tabOff').style.display = t === 'off' ? '' : 'none';
         if (t === 'jobs') renderJobs();
+        if (t === 'off') renderOffcuts();
         renderBar();
     }
 
@@ -1120,6 +1355,11 @@
             srcPick = p.dataset.pick; runPlan();
         });
         $('resBox').addEventListener('click', e => {
+            if (e.target.closest('[data-useoff]')) {   // ♻️ มีแผ่นเศษที่วางได้ → สลับไปใช้แผ่นเศษ
+                srcMode = 'off'; srcPick = '';
+                $('srcMode').querySelectorAll('[data-src]').forEach(x => x.classList.toggle('on', x.dataset.src === srcMode));
+                runPlan(); return;
+            }
             const x = e.target.closest('[data-excl]');
             if (x) { excluded.add(x.dataset.excl); runPlan(); }
             const i = e.target.closest('[data-incl]');
@@ -1148,6 +1388,14 @@
                 updateDone(form);
             }
             if (b.hasAttribute('data-xdel')) { const form = b.closest('.done-form'); b.closest('[data-out]').remove(); updateDone(form); }
+            if (b.hasAttribute('data-oadd')) { const form = b.closest('.done-form'); form.querySelector('[data-offs]').insertAdjacentHTML('beforeend', offRowHtml(0, 0, 1, false)); updateDone(form); }
+            if (b.hasAttribute('data-odel')) { const form = b.closest('.done-form'); b.closest('[data-off]').remove(); updateDone(form); }
+        });
+        $('offList').addEventListener('click', e => {
+            const l = e.target.closest('[data-oloc]');
+            if (l) offSet(Number(l.dataset.oloc), 'location');
+            const d = e.target.closest('[data-odis]');
+            if (d) offSet(Number(d.dataset.odis), 'discard');
         });
         const onDone = e => { const form = e.target.closest('.done-form'); if (form) updateDone(form); };
         jl.addEventListener('input', onDone);

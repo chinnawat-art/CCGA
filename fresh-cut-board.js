@@ -200,8 +200,11 @@
     const srcKind = code => (/^SLD-/.test(String(code || '')) ? 'ประตู' : /^SLWD-/.test(String(code || '')) ? 'หน้าต่าง' : '');
     function sheetCard(s) {
         const big = isBigSrc(s.source);
-        const top = topRow((big ? '🟦 กระจก · ตัดจากแผ่นใหญ่' : '🟨 กระจก · ตัดจากแผ่นในสต็อก') + ' · ใบ ' + esc(s.job_no), s.created_at);
-        const g = glassOf(s.source);
+        // ♻️ แผ่นเศษ (11/12/2569): ใบที่ตัดจากแผ่นเศษ / ใบลงขนาดแผ่นเศษที่เก็บครบ 7 วัน (ระบบจัดผังให้)
+        const off = s.offcut_id != null, cut = off && !!s.cutdown;
+        const top = topRow((off ? (cut ? '♻️ กระจก · ลงขนาดแผ่นเศษ (เก็บครบ 7 วัน)' : '♻️ กระจก · ตัดจากแผ่นเศษ')
+            : big ? '🟦 กระจก · ตัดจากแผ่นใหญ่' : '🟨 กระจก · ตัดจากแผ่นในสต็อก') + ' · ใบ ' + esc(s.job_no), s.created_at);
+        const g = off ? null : glassOf(s.source);
         const sheet = s.sheet && s.sheet.a ? s.sheet : (g ? { a: g.a, b: g.b } : null);
         // ขนาดที่ตัดได้จริง = ปัดลงเป็น มม. (72 นิ้ว = 1828 ไม่ใช่ 1829 · เจ้าของยืนยัน 08/12) · รหัส BIG เขียน 243.8x182.9 (ปัด ซม.) จึงใช้ขนาดแผ่นในใบก่อน
         const mmDown = cm => Math.floor(Number(cm) * 10 + 1e-6);
@@ -210,7 +213,9 @@
         const lays = Array.isArray(s.layouts) ? s.layouts : [];
         // ชิ้นที่ออฟฟิศให้ระบบลดให้พอดีแผ่น (rect มีขนาดเดิม ow/oh) → ตัดตามขนาดในรูป + "(ลด 2 มม.)"
         const shrinkTxt = r => (B() && B().shrinkText ? B().shrinkText(r) : '');
-        const label = r => (r.kind === 'c' ? (r.key ? r.key + '\n' : '') : '') + mmTxt(r.w) + '×' + mmTxt(r.h) + (shrinkTxt(r) ? '\n' + shrinkTxt(r) : '');
+        const label = r => (r.kind === 'o' ? '♻️ เก็บเป็นแผ่นเศษ\n' : r.kind === 'c' ? (r.key ? r.key + '\n' : '') : '') + mmTxt(r.w) + '×' + mmTxt(r.h) + (shrinkTxt(r) ? '\n' + shrinkTxt(r) : '');
+        const offPlan = (Array.isArray(s.offcuts) ? s.offcuts : []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
+        const hasOffRect = lays.some(l => (l.rects || []).some(r => r.kind === 'o'));
         const shr = {};
         lays.forEach(l => (l.rects || []).forEach(r => { if (r.ow > 0 && !shr[r.key]) shr[r.key] = r; }));
         const cutTxt = p => {
@@ -219,22 +224,27 @@
         };
         const ps = Array.isArray(s.pieces) ? s.pieces : [];
         const outs = (Array.isArray(s.outputs) ? s.outputs : []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
-        const short = Number(s.source_qty) < Number(s.sheets);
-        const what = big ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source);
-        let h = '<div class="fcb-card ' + (big ? 'blu' : 'yel') + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html + jobBar(ps)
-            + '<div class="fcb-who">📐 ออฟฟิศจัดผังให้แล้ว' + (s.created_by ? ' (' + esc(String(s.created_by).split('@')[0]) + ')' : '') + '</div>'
-            + '<div class="fcb-take">หยิบ <b>' + what + ' ' + esc(s.color) + ' ' + size + '</b> × ' + num(s.sheets) + ' แผ่น'
-            + (s.source_loc ? ' <span class="fcb-loc">📍 ' + esc(s.source_loc) + '</span>' : '') + '</div>'
-            + (big ? '' : '<div class="fcb-warn">⚠️ หยิบ' + what + 'ขนาด ' + size + ' เท่านั้น — ออฟฟิศเลือกแผ่นที่ตัดแล้วเหลือเศษน้อยสุดไว้ให้ อย่าเอาแผ่นใหญ่กว่ามาตัด</div>')
+        const short = !off && Number(s.source_qty) < Number(s.sheets);
+        const what = off ? 'แผ่นเศษ ' + esc(s.source) : big ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source);
+        const loc = off ? s.offcut_loc : s.source_loc;
+        let h = '<div class="fcb-card ' + (off ? 'tea' : big ? 'blu' : 'yel') + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html + jobBar(ps)
+            + '<div class="fcb-who">' + (cut ? '♻️ ระบบจัดผังลงขนาดให้ (แผ่นเศษเก็บครบ 7 วัน ไม่มีงานใช้) — ขนาดที่สต็อกใกล้หมดก่อน'
+                : '📐 ออฟฟิศจัดผังให้แล้ว' + (s.created_by ? ' (' + esc(String(s.created_by).split('@')[0]) + ')' : '')) + '</div>'
+            + '<div class="fcb-take">หยิบ <b>' + what + ' ' + esc(s.color) + ' ' + size + '</b>' + (off ? '' : ' × ' + num(s.sheets) + ' แผ่น')
+            + (loc ? ' <span class="fcb-loc">📍 ' + esc(loc) + '</span>' : '') + '</div>'
+            + (off ? '<div class="fcb-warn">⚠️ หาแผ่นที่เขียนเลข <b>' + esc(s.source) + '</b> ไว้ — วัดให้ได้ ' + size + ' ก่อนตัด</div>'
+                : big ? '' : '<div class="fcb-warn">⚠️ หยิบ' + what + 'ขนาด ' + size + ' เท่านั้น — ออฟฟิศเลือกแผ่นที่ตัดแล้วเหลือเศษน้อยสุดไว้ให้ อย่าเอาแผ่นใหญ่กว่ามาตัด</div>')
             + (short ? '<div class="fcb-warn">⚠️ ในระบบมี' + what + 'ขนาดนี้แค่ ' + num(s.source_qty) + ' แผ่น — ถ้ามีจริงมากกว่านี้ แจ้งออฟฟิศให้ลงยอดก่อน</div>' : '')
             + lays.map((l, i) => '<div class="fcb-pic">' + (lays.length > 1 || Number(l.count) > 1 ? '<div class="fcb-pich">แบบที่ ' + (i + 1) + ' · ตัดแบบนี้ ' + num(l.count) + ' แผ่น</div>' : '')
                 + (sheet ? sheetSvg(sheet, l.rects || [], label) : '') + '</div>').join('')
             + '<div class="fcb-legend2"><span><i style="background:#ea580c"></i>ชิ้นที่ต้องส่ง (ตัวอักษร)</span><span><i style="background:#2563eb"></i>ขนาดที่สต็อกขาด</span>'
-            + '<span><i style="background:#16a34a"></i>เติมเผื่อขายดี</span><span>พื้นเทา = เศษทิ้ง</span><span>หน่วย มม.</span></div>'
+            + '<span><i style="background:#16a34a"></i>เติมเข้าสต็อก</span>' + (hasOffRect ? '<span><i style="background:#0d9488"></i>♻️ เก็บเป็นแผ่นเศษ (เส้นประ)</span>' : '')
+            + '<span>พื้นเทา = เศษทิ้ง</span><span>หน่วย มม.</span></div>'
             + (ps.length ? '<div class="fcb-meta">ชิ้นที่ต้องส่ง: ' + ps.map(p => '<b>' + esc(p.letter) + '</b> ' + mmTxt(p.w) + '×' + mmTxt(p.h) + cutTxt(p) + ' ×' + num(p.qty)
                 + (p.production_number ? ' (ใบงาน ' + esc(p.production_number) + ')' : (p.label ? ' (' + esc(p.label) + ')' : ''))).join(' · ') + '</div>' : '')
             + (outs ? '<div class="fcb-meta">เข้าสต็อก ' + num(outs) + ' ชิ้น (ระบบเพิ่มยอดให้ตอนกดตัดครบ)</div>' : '')
-            + (s.note ? '<div class="fcb-meta">📝 ' + esc(s.note) + '</div>' : '');
+            + (offPlan ? '<div class="fcb-meta">♻️ เก็บแผ่นเศษ ' + num(offPlan) + ' แผ่น — กดตัดครบแล้วระบบให้เลข <b>เขียนเลขบนแผ่น</b> แล้ววางที่ชั้นแผ่นเศษ</div>' : '')
+            + (s.note && !cut ? '<div class="fcb-meta">📝 ' + esc(s.note) + '</div>' : '');
         if (s.prep_note) {
             h += '<div class="fcb-flag">⚠️ แจ้งออฟฟิศแล้ว: ' + esc(s.prep_note) + '<small> — ' + esc(String(s.prep_note_by || '').replace(/ \(.*\)$/, '')) + '</small>'
                 + '<div>รอออฟฟิศลงยอดที่ตัดได้จริงที่หน้า 📐</div></div>'
@@ -419,7 +429,7 @@
         const late = cards.filter(c => hoursAgo(c.t) >= LATE_H).length;
         box.innerHTML = '<div class="fcb-head">✂️ งานตัดสด — ดูรูปบนจอแล้วตัดตามได้เลย <span class="fcb-n">' + cards.length + '</span>'
             + (late ? ' <span class="fcb-n late">🟥 ค้างเกิน ' + LATE_H + ' ชม. ' + late + '</span>' : '')
-            + '<div class="fcb-legend">ออฟฟิศเลือกทางตัดมาให้แล้ว — หยิบตามที่บอก → ตัดตามรูป → กด ✅ · 🟦 กระจกแผ่นใหญ่ · 🟧 อลูเส้นเต็ม · 🟨 ชิ้นที่ใหญ่กว่า · 🟪 ไม่เคยมีในสต็อก (ตัดแล้วบอกว่าตัดจากอะไร) · 🟥 ค้างนาน · ตัวเลขในรูป = มม.</div></div>'
+            + '<div class="fcb-legend">ออฟฟิศเลือกทางตัดมาให้แล้ว — หยิบตามที่บอก → ตัดตามรูป → กด ✅ · 🟦 กระจกแผ่นใหญ่ · ♻️ กระจกแผ่นเศษ · 🟧 อลูเส้นเต็ม · 🟨 ชิ้นที่ใหญ่กว่า · 🟪 ไม่เคยมีในสต็อก (ตัดแล้วบอกว่าตัดจากอะไร) · 🟥 ค้างนาน · ตัวเลขในรูป = มม.</div></div>'
             + '<div class="fcb-grid">' + cards.map(c => c.html).join('') + '</div>';
     }
 
@@ -444,7 +454,15 @@
             busy = false;
             render();
             if (again) { again = false; load(); }
+            else autoCutdown();
         }
+    }
+
+    // ♻️ แผ่นเศษเก็บครบ 7 วันไม่มีงานใช้ → ระบบจัดผังลงขนาดสต็อก แล้วขึ้นการ์ดที่จอนี้ (offcut-cutdown.js · เช็คทุก 5 นาที · ฐานกันสร้างซ้ำ)
+    async function autoCutdown() {
+        if (!window.OffcutCutdown || !seesSite1() || !canDo()) return;
+        const made = await window.OffcutCutdown.run({ db: db(), pending: sheets });
+        if (made > 0) load();
     }
 
     // ── รายการชิ้นในสต็อก (🟨) ──
@@ -504,6 +522,21 @@
                 err('❌ ' + (e?.message || e));
             }
         });
+    }
+
+    // ♻️ ตัดเสร็จแล้วได้แผ่นเศษ → บอกเลขให้เขียนบนแผ่น (ค้างจอจนกดรับทราบ)
+    function showOffcutNos(jobNo, made) {
+        closeModal();
+        const wrap = document.createElement('div');
+        wrap.id = 'fcbModal';
+        wrap.className = 'fcb-modal';
+        wrap.innerHTML = '<div class="fcb-box" role="dialog" aria-modal="true"><h3>♻️ เขียนเลขบนแผ่นเศษ · ใบ ' + esc(jobNo) + '</h3>'
+            + '<div class="fcb-info">ใช้ปากกาเขียนเลขบนแผ่น แล้ววางที่ชั้นแผ่นเศษ (หน่วย มม.)<div class="fcb-offnos">'
+            + made.map(o => '<div><b>' + esc(o.no) + '</b> = ' + mmTxt(o.w) + ' × ' + mmTxt(o.h) + '</div>').join('') + '</div>'
+            + '<small>ครบ 7 วันไม่มีงานใช้ ระบบจะจัดผังลงขนาดสต็อกให้เอง</small></div>'
+            + '<div class="fcb-mact"><button type="button" class="fcb-btn ok big" data-fcm="close">✍️ เขียนเลขแล้ว</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', ev => { if (ev.target.closest('[data-fcm="close"]')) closeModal(); });
     }
 
     async function doneFresh(j, args, name) {
@@ -725,16 +758,24 @@
         if (act === 'bsdone' || act === 'bsnote') {
             const s = sheets.find(x => String(x.id) === String(b.dataset.sid));
             if (!s) return;
+            const off = s.offcut_id != null;
+            const offPlan = (Array.isArray(s.offcuts) ? s.offcuts : []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
             if (act === 'bsdone') return openAsk({
                 title: '✅ ตัดครบตามรูป · ใบ ' + esc(s.job_no),
-                body: 'ใช้' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source)) + ' ' + esc(s.color)
-                    + (isBigSrc(s.source) ? '' : (g => g ? ' ' + mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.' : '')(glassOf(s.source))) + ' <b>' + num(s.sheets) + ' แผ่น</b> และได้ทุกชิ้นตามรูปครบ<br>ระบบจะหัก' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่นนั้น') + ' เพิ่มชิ้นเข้าสต็อก และปิดงานของฝ่ายผลิตให้เอง'
+                body: (off ? 'ใช้แผ่นเศษ <b>' + esc(s.source) + '</b> ' + esc(s.color) + (s.sheet && s.sheet.a ? ' ' + mmTxt(s.sheet.a) + '×' + mmTxt(s.sheet.b) + ' มม.' : '')
+                        + ' และได้ทุกชิ้นตามรูปครบ<br>ระบบจะปิดแผ่นเศษนี้ เพิ่มชิ้นเข้าสต็อก และปิดงานของฝ่ายผลิตให้เอง'
+                    : 'ใช้' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source)) + ' ' + esc(s.color)
+                    + (isBigSrc(s.source) ? '' : (g => g ? ' ' + mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.' : '')(glassOf(s.source))) + ' <b>' + num(s.sheets) + ' แผ่น</b> และได้ทุกชิ้นตามรูปครบ<br>ระบบจะหัก' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่นนั้น') + ' เพิ่มชิ้นเข้าสต็อก และปิดงานของฝ่ายผลิตให้เอง')
+                    + (offPlan ? '<br>♻️ เก็บแผ่นเศษ ' + num(offPlan) + ' แผ่น — กดแล้วระบบให้เลข ให้เขียนเลขบนแผ่น' : '')
                     + '<br><small>ถ้ามีชิ้นแตก/ไม่ครบ ให้กด "ยกเลิก" แล้วกด ⚠️ แจ้งออฟฟิศแทน</small>',
                 okText: '✅ ยืนยัน ตัดครบ',
                 onOk: async name => {
                     const { data, error } = await db().rpc('rpc_big_sheet_done_as_planned', { p_id: Number(s.id), p_name: name });
                     if (error) throw error;
-                    return '✅ ' + (data?.job_no || s.job_no) + ' ตัดครบ — ' + (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source)) + ' −' + num(data?.sheets) + ' · เข้าสต็อก ' + num(data?.pieces) + ' ชิ้น';
+                    const made = Array.isArray(data?.offcuts) ? data.offcuts : [];
+                    if (made.length) setTimeout(() => showOffcutNos(data?.job_no || s.job_no, made), 60);   // หลังกล่องยืนยันปิด
+                    return '✅ ' + (data?.job_no || s.job_no) + ' ตัดครบ — ' + (off ? 'ใช้แผ่นเศษ ' + s.source : (isBigSrc(s.source) ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source)) + ' −' + num(data?.sheets))
+                        + ' · เข้าสต็อก ' + num(data?.pieces) + ' ชิ้น' + (made.length ? ' · ♻️ แผ่นเศษ ' + made.length + ' แผ่น' : '');
                 }
             });
             return openAsk({
@@ -823,6 +864,11 @@
 .fcb-card.yel { border-color: #ca8a04; background: rgba(202,138,4,.08); }
 .fcb-card.pur { border-color: #7c3aed; background: rgba(124,58,237,.07); }
 .fcb-card.pur .fcb-who { color: #6d28d9; background: rgba(124,58,237,.12); }
+.fcb-card.tea { border-color: #0d9488; background: rgba(13,148,136,.07); }
+.fcb-card.tea .fcb-who { color: #0f766e; background: rgba(13,148,136,.12); }
+.fcb-card.tea .fcb-tag { color: #0f766e; }
+.fcb-offnos { display: grid; gap: 6px; margin: 10px 0; font-size: 1.25rem; }
+.fcb-offnos b { display: inline-block; min-width: 92px; padding: 2px 10px; border: 2px dashed #0d9488; border-radius: 8px; color: #0f766e; }
 .fcb-card.wait { opacity: .9; }
 .fcb-card.late { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220,38,38,.25); }
 .fcb-top { display: flex; justify-content: space-between; gap: 6px; font-size: .84rem; font-weight: 700; }

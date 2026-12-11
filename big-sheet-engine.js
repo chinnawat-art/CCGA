@@ -15,7 +15,8 @@
     // กระจกที่ยาวเกินด้านสั้นของแผ่น (72 นิ้ว = ตัดได้ 1828 มม.) นิดเดียว → ตัดเท่าด้านสั้น ให้วางตั้งเต็มแผ่นได้
     // เมย์ขอ 08/12/2569 (กระจกประตูสูง 1830 → ตัด 1828) · เจ้าของเคาะ "ลดได้ไม่เกิน 2 มม."
     var SHRINK_MAX = 2;   // มม.
-    var KIND = { c: 'ชิ้นลูกค้า', n: 'ขนาดที่ต้องได้', f: 'เติมเข้าสต็อก' };
+    var KIND = { c: 'ชิ้นลูกค้า', n: 'ขนาดที่ต้องได้', f: 'เติมเข้าสต็อก', o: 'แผ่นเศษเก็บไว้' };
+    var OFF_KEY = '♻️';   // key ของแผ่นเศษในผัง (ไม่ใช่ตัวอักษรชิ้นลูกค้า · ไม่ใช่รหัสสต็อก)
 
     function upMM(cm) { return Math.ceil(Number(cm) * 10 - 0.01); }
     function downMM(cm) { return Math.floor(Number(cm) * 10 + 0.01); }
@@ -96,15 +97,17 @@
         }
     }
 
-    function packMust(W, H, pieces, ms) {
-        var best = null;
+    // keep(F) = ที่ว่างนี้เก็บเป็นแผ่นเศษได้ไหม (♻️ โหมดเก็บแผ่นเศษ) · ไม่ส่ง = แบบเดิม
+    function packMust(W, H, pieces, ms, keep) {
+        var best = null, tol = keep ? W * H * 0.02 : 0;   // ♻️ เก็บแผ่นเศษได้มากกว่าเกิน 2% ของแผ่น ถึงยอมแตกเป็นหลายแผ่นเล็ก
         for (var a = 0; a < SORTS.length; a++) for (var b = 0; b < FITS.length; b++) for (var c = 0; c < SPLITS.length; c++) {
             var r = packOnce(W, H, pieces, ms, SORTS[a], FITS[b], SPLITS[c]);
             if (!r) continue;
-            // ใช้แผ่นน้อยสุดก่อน · เท่ากัน = ที่ว่างรวมเป็นก้อนใหญ่ (เติมขนาดอื่นได้มากกว่า)
-            var frag = 0;
-            r.forEach(function (sh) { sh.free.forEach(function (F) { frag += (F.w * F.h) * (F.w * F.h); }); });
-            if (!best || r.length < best.sheets.length || (r.length === best.sheets.length && frag > best.frag)) best = { sheets: r, frag: frag };
+            // ใช้แผ่นน้อยสุดก่อน · ♻️ เท่ากัน = เก็บแผ่นเศษได้มากสุด (เศษทิ้งน้อยสุด) · เท่ากัน = ที่ว่างรวมเป็นก้อนใหญ่ (เติมขนาดอื่นได้มากกว่า)
+            var frag = 0, kept = 0;
+            r.forEach(function (sh) { sh.free.forEach(function (F) { frag += (F.w * F.h) * (F.w * F.h); if (keep && keep(F)) kept += F.w * F.h; }); });
+            if (!best || r.length < best.sheets.length
+                || (r.length === best.sheets.length && (kept > best.kept + tol || (kept >= best.kept - tol && frag > best.frag)))) best = { sheets: r, frag: frag, kept: kept };
         }
         return best ? best.sheets : null;
     }
@@ -254,9 +257,13 @@
         });
         if (pieces.length > 400) throw new Error('ชิ้นที่ต้องได้เยอะเกิน 400 ชิ้นต่อใบ — แบ่งเป็นหลายใบ');
 
+        // ♻️ แผ่นเศษ: ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้อย่างน้อย 1 ขนาด (ใช้ตอนไม่เติม · ดูด้านล่าง)
+        var offMM = s.fill === false && Array.isArray(input.offcutSizes) ? input.offcutSizes.map(function (z) { return { w: upMM(z.w), h: upMM(z.h) }; })
+            .filter(function (z) { return z.w > 0 && z.h > 0; }) : [];
+        function keepOff(F) { return offMM.some(function (z) { return (z.w <= F.w && z.h <= F.h) || (z.h <= F.w && z.w <= F.h); }); }
         var sheets = [];
         if (pieces.length) {
-            sheets = packMust(W, H, pieces, ms);
+            sheets = packMust(W, H, pieces, ms, offMM.length ? keepOff : null);
             if (!sheets) throw new Error('วางชิ้นลงแผ่นไม่ได้ (ลองลดขอบเศษขั้นต่ำ)');
         }
         var extra = Math.max(0, Math.min(50, Math.floor(Number(s.extraSheets) || 0)));
@@ -275,10 +282,15 @@
             if (fillMM.length && sheets.length) fillSheets(sheets, fillMM, ms, Math.max(1, s.maxFill || 30));
         }
 
+        // ♻️ แผ่นเศษ (เจ้าของเคาะ 11/12/2569): ไม่เติมขนาดสต็อก → ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้อย่างน้อย 1 ขนาด = เก็บเป็นแผ่นเศษ
+        //   input.offcutSizes = [{w, h}] ซม. (ขนาดสต็อกสีเดียวกัน) · ใช้เฉพาะตอนไม่เติม (ที่ว่างในผัง = ชิ้นที่เหลือจริงหลังตัดตรงทะลุ)
+        //   ที่ว่างที่เล็กกว่าทุกขนาด = เศษทิ้ง
+        if (offMM.length) sheets.forEach(function (sh) { sh.off = sh.free.filter(keepOff); });
+
         // ผลลัพธ์เป็น ซม.
-        var sheetArea = sheet.a * sheet.b, totalArea = 0, counts = {}, fillCounts = {};
+        var sheetArea = sheet.a * sheet.b, totalArea = 0, counts = {}, fillCounts = {}, offArea = 0, offAgg = {};
         var out = sheets.map(function (sh) {
-            var area = 0;
+            var area = 0, oa = 0;
             var rects = sh.rects.map(function (r) {
                 var key = r.p ? r.p.key : r.fill, kind = r.p ? r.p.kind : 'f';
                 var rl = real[key] || { w: r.w / 10, h: r.h / 10 };
@@ -291,9 +303,16 @@
                 var sk = shrunk[key];
                 if (sk) { o.ow = rotated ? sk.oh : sk.ow; o.oh = rotated ? sk.ow : sk.oh; }   // ขนาดเดิม (แนวเดียวกับ w/h) = ชิ้นนี้ถูกลดให้พอดีแผ่น
                 return o;
-            }).sort(function (p, q) { return p.y - q.y || p.x - q.x; });
+            }).concat((sh.off || []).map(function (F) {
+                var o = { x: (F.x + trim) / 10, y: (F.y + trim) / 10, w: F.w / 10, h: F.h / 10, key: OFF_KEY, kind: 'o' };
+                var a = Math.max(o.w, o.h), b = Math.min(o.w, o.h), k = a + 'x' + b;
+                oa += o.w * o.h;
+                (offAgg[k] = offAgg[k] || { w: a, h: b, qty: 0 }).qty++;
+                return o;
+            })).sort(function (p, q) { return p.y - q.y || p.x - q.x; });
             totalArea += area;
-            return { rects: rects, util: area / sheetArea };
+            offArea += oa;
+            return { rects: rects, util: area / sheetArea, offUtil: oa / sheetArea };
         });
 
         // จับแผ่นที่ผังเหมือนกันเป็นแบบเดียว (พิมพ์สั้นลง)
@@ -302,7 +321,7 @@
             var sig = sh.rects.map(function (r) { return [r.x, r.y, r.w, r.h, r.key].join(','); }).join(';');
             var same = layouts.find(function (l) { return l.sig === sig; });
             if (same) same.count++;
-            else layouts.push({ sig: sig, count: 1, rects: sh.rects, util: sh.util });
+            else layouts.push({ sig: sig, count: 1, rects: sh.rects, util: sh.util, offUtil: sh.offUtil });
         });
         layouts.forEach(function (l) { delete l.sig; });
 
@@ -310,6 +329,9 @@
             sheets: out, layouts: layouts, counts: counts, fillCounts: fillCounts,
             area: totalArea, sheetArea: sheetArea,
             util: out.length ? totalArea / (sheetArea * out.length) : 0,
+            // ♻️ แผ่นเศษที่จะเก็บ [{w, h, qty}] ซม. (ด้านยาวก่อน) · offUtil = สัดส่วนเนื้อกระจกที่เก็บเป็นแผ่นเศษ
+            offcuts: Object.keys(offAgg).map(function (k) { return offAgg[k]; }).sort(function (p, q) { return q.w * q.h - p.w * p.h; }),
+            offUtil: out.length ? offArea / (sheetArea * out.length) : 0,
             shrunk: shrunk,
             settings: { minStrip: s.minStrip, trim: s.trim, shrink: shrink / 10 }
         };
@@ -335,14 +357,15 @@
         sheet = sheet || SHEET;
         var maxW = opts.width || 520, sc = maxW / sheet.a;
         var W = sheet.a * sc, H = sheet.b * sc, print = !!opts.print;
-        var col = { c: '#ea580c', n: '#2563eb', f: '#16a34a' };
+        var col = { c: '#ea580c', n: '#2563eb', f: '#16a34a', o: '#0d9488' };
         var parts = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ' + (W + 2).toFixed(1) + ' ' + (H + 2).toFixed(1) + '" width="' + (W + 2).toFixed(1) + '" height="' + (H + 2).toFixed(1) + '" style="max-width:100%;height:auto">',
             '<rect x="0" y="0" width="' + W.toFixed(1) + '" height="' + H.toFixed(1) + '" fill="' + (print ? '#fff' : 'rgba(148,163,184,.22)') + '" stroke="' + (print ? '#000' : '#64748b') + '" stroke-dasharray="5 3"/>'];
         (rects || []).forEach(function (r) {
             var c = col[r.kind] || '#64748b';
             var x = r.x * sc, y = r.y * sc, w = r.w * sc, h = r.h * sc;
-            var fill = print ? (r.kind === 'c' ? '#d4d4d4' : '#f2f2f2') : c + '2e';
-            parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + (print ? '#000' : c) + '" stroke-width="' + (r.kind === 'c' ? 2.2 : 1.3) + '"/>');
+            // ♻️ แผ่นเศษเก็บไว้ = เส้นประ พื้นอ่อน (ไม่ใช่ชิ้นที่ต้องได้)
+            var fill = print ? (r.kind === 'c' ? '#d4d4d4' : r.kind === 'o' ? '#fff' : '#f2f2f2') : c + (r.kind === 'o' ? '1a' : '2e');
+            parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + (print ? '#000' : c) + '" stroke-width="' + (r.kind === 'c' ? 2.2 : r.kind === 'o' ? 1.8 : 1.3) + '"' + (r.kind === 'o' ? ' stroke-dasharray="7 4"' : '') + '/>');
             var label = opts.labelOf ? opts.labelOf(r) : mm(r.w) + '×' + mm(r.h);
             var lines = String(label).split('\n');
             var longest = Math.max.apply(null, lines.map(function (t) { return t.length; }));
@@ -358,7 +381,7 @@
         return parts.join('');
     }
 
-    var api = { SHEET: SHEET, DEFAULTS: DEFAULTS, KIND: KIND, SHRINK_MAX: SHRINK_MAX, plan: plan, svg: svg, letter: letter, fmt: fmt, mm: mm,
+    var api = { SHEET: SHEET, DEFAULTS: DEFAULTS, KIND: KIND, OFF_KEY: OFF_KEY, SHRINK_MAX: SHRINK_MAX, plan: plan, svg: svg, letter: letter, fmt: fmt, mm: mm,
                 shrinkText: shrinkText, cutSize: cutSize,
                 _packMust: packMust, _fillRect: fillRect, _okStrip: okStrip, _upMM: upMM, _downMM: downMM };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
