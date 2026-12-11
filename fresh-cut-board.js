@@ -183,14 +183,21 @@
     const roLine = '<div class="fcb-ro">ดูอย่างเดียว (ไม่มีสิทธิ์จ่ายวัสดุ)</div>';
     const jobRef = j => esc(j.production_number || '-') + (j.order_number ? ' <small>#' + esc(j.order_number) + '</small>' : '');
     // แถบเลขใบงาน + เลขออเดอร์ ตัวใหญ่ใต้หัวการ์ด (เจ้าของขอ 11/12/2569: เลขออเดอร์เดิมตัวเล็กอยู่ท้ายการ์ด หายาก)
+    // + SKU สินค้าของใบงาน + SKU ชิ้นส่วน/วัสดุใน BOM (เจ้าของขอ 11/12/2569) · ใบงานเดียวกันหลายชิ้น = รวมเป็นแถวเดียว
     function jobBar(list) {
-        const seen = new Set(), rows = [];
+        const map = new Map();
         (list || []).forEach(j => {
-            const pn = j && j.production_number, on = j && j.order_number, k = (pn || '') + '|' + (on || '');
-            if ((!pn && !on) || seen.has(k)) return;
-            seen.add(k);
-            rows.push('<span class="fcb-chip">📄 ใบงาน <b>' + esc(pn || '-') + '</b>' + (on ? '<span class="fcb-ord">ออเดอร์ <b>#' + esc(on) + '</b></span>' : '') + '</span>');
+            if (!j) return;
+            const pn = j.production_number, on = j.order_number, sku = j.product_code, part = j.item_code;
+            if (!pn && !on && !sku) return;
+            const k = (pn || '') + '|' + (on || '') + '|' + (sku || '');
+            if (!map.has(k)) map.set(k, { pn, on, sku, parts: [] });
+            if (part && !map.get(k).parts.includes(part)) map.get(k).parts.push(part);
         });
+        const rows = [...map.values()].map(r => '<span class="fcb-chip">📄 ใบงาน <b>' + esc(r.pn || '-') + '</b>'
+            + (r.on ? '<span class="fcb-ord">ออเดอร์ <b>#' + esc(r.on) + '</b></span>' : '')
+            + (r.sku ? '<span class="fcb-sku">📦 สินค้า <b>' + esc(r.sku) + '</b></span>' : '')
+            + (r.parts.length ? '<span class="fcb-part">🔩 ชิ้นส่วน/วัสดุ (BOM) <b>' + r.parts.map(esc).join(', ') + '</b></span>' : '') + '</span>');
         return rows.length ? '<div class="fcb-job">' + rows.join('') + '</div>' : '';
     }
 
@@ -336,7 +343,7 @@
             + '<div class="fcb-what">' + esc(j.item_name || j.item_code) + (size ? ' <small>(' + esc(size) + ')</small>' : '') + ' <b>× ' + num(left) + '</b>'
             + (doneN ? ' <small>(ทำแล้ว ' + num(doneN) + ' จาก ' + num(j.need) + ')</small>' : '') + '</div>'
             + hint
-            + '<div class="fcb-meta">รหัส ' + esc(j.item_code) + ' · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
+            + '<div class="fcb-meta">ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
             + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
             + '<ol class="fcb-steps">'
             + '<li>ตัดชิ้นนี้ ' + num(left) + ' ชิ้น จาก' + (glass ? 'แผ่นที่ใหญ่กว่า หรือเศษ' : 'ท่อนที่ยาวกว่า เส้นเต็ม หรือเศษ') + ' ส่งให้ฝ่ายผลิต</li>'
@@ -392,8 +399,8 @@
             + '<div class="fcb-what">' + esc(j.item_name || j.item_code) + ' <b>× ' + num(left) + '</b>'
             + (doneN ? ' <small>(ทำแล้ว ' + num(doneN) + ' จาก ' + num(j.need) + ')</small>' : '')
             + (Number(j.planned_qty) ? ' <small>(อยู่ในใบ ' + esc(j.bs_job_no || '📐') + ' แล้ว ' + num(j.planned_qty) + ')</small>' : '') + '</div>'
-            + '<div class="fcb-meta">รหัส ' + esc(j.item_code) + (j.location ? ' · 📍 ' + esc(j.location) : '')
-            + ' · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
+            + '<div class="fcb-meta">' + (j.location ? '📍 ' + esc(j.location) + ' · ' : '')   // รหัสชิ้นส่วนอยู่แถบบนแล้ว (🔩)
+            + 'ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
             + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
             + '<ol class="fcb-steps">' + steps(j, pk).map(s => '<li>' + s + '</li>').join('') + '</ol>'
             + (canDo() || !rawGlass ? '<div class="fcb-act">' + acts.join('') + '</div>' : '')
@@ -879,7 +886,11 @@
 .fcb-chip b { font-size: 1.15rem; }
 .fcb-ord { color: #fde68a; flex-basis: 100%; }
 .fcb-ord b { letter-spacing: .03em; overflow-wrap: anywhere; }
-@media print { .fcb-chip { background: #fff; color: #000; border: 2px solid #000; } .fcb-ord { color: #000; } }
+.fcb-sku, .fcb-part { flex-basis: 100%; font-size: .88rem; overflow-wrap: anywhere; }
+.fcb-sku { color: #a5f3fc; }
+.fcb-part { color: #bbf7d0; }
+.fcb-sku b, .fcb-part b { font-size: 1rem; letter-spacing: .02em; }
+@media print { .fcb-chip { background: #fff; color: #000; border: 2px solid #000; } .fcb-ord, .fcb-sku, .fcb-part { color: #000; } }
 .fcb-who { align-self: flex-start; font-size: .8rem; color: #1d4ed8; background: rgba(37,99,235,.1); border-radius: 6px; padding: 2px 8px; }
 .fcb-take { background: rgba(148,163,184,.16); border-radius: 10px; padding: 7px 10px; font-size: 1.05rem; line-height: 1.5; word-break: break-word; }
 .fcb-take b { font-size: 1.12rem; }
