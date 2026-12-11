@@ -182,6 +182,17 @@
     const printBtn = '<button type="button" class="fcb-btn ghost sm" data-fc="print">🖨 พิมพ์</button>';
     const roLine = '<div class="fcb-ro">ดูอย่างเดียว (ไม่มีสิทธิ์จ่ายวัสดุ)</div>';
     const jobRef = j => esc(j.production_number || '-') + (j.order_number ? ' <small>#' + esc(j.order_number) + '</small>' : '');
+    // แถบเลขใบงาน + เลขออเดอร์ ตัวใหญ่ใต้หัวการ์ด (เจ้าของขอ 11/12/2569: เลขออเดอร์เดิมตัวเล็กอยู่ท้ายการ์ด หายาก)
+    function jobBar(list) {
+        const seen = new Set(), rows = [];
+        (list || []).forEach(j => {
+            const pn = j && j.production_number, on = j && j.order_number, k = (pn || '') + '|' + (on || '');
+            if ((!pn && !on) || seen.has(k)) return;
+            seen.add(k);
+            rows.push('<span class="fcb-chip">📄 ใบงาน <b>' + esc(pn || '-') + '</b>' + (on ? '<span class="fcb-ord">ออเดอร์ <b>#' + esc(on) + '</b></span>' : '') + '</span>');
+        });
+        return rows.length ? '<div class="fcb-job">' + rows.join('') + '</div>' : '';
+    }
 
     // 🟦 ใบ 📐 ที่ออฟฟิศจัดผังแล้ว
     // ใบจากแผ่นในสต็อก (เมย์ขอ 09/12): ออฟฟิศเลือกแผ่นหน้าต่าง/ประตูที่เหลือเศษน้อยสุดให้ → การ์ดสีเหลือง บอกขนาดชัด ห้ามหยิบแผ่นอื่น
@@ -210,7 +221,7 @@
         const outs = (Array.isArray(s.outputs) ? s.outputs : []).reduce((a, o) => a + (Number(o.qty) || 0), 0);
         const short = Number(s.source_qty) < Number(s.sheets);
         const what = big ? 'แผ่นใหญ่' : 'แผ่น' + srcKind(s.source);
-        let h = '<div class="fcb-card ' + (big ? 'blu' : 'yel') + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html
+        let h = '<div class="fcb-card ' + (big ? 'blu' : 'yel') + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html + jobBar(ps)
             + '<div class="fcb-who">📐 ออฟฟิศจัดผังให้แล้ว' + (s.created_by ? ' (' + esc(String(s.created_by).split('@')[0]) + ')' : '') + '</div>'
             + '<div class="fcb-take">หยิบ <b>' + what + ' ' + esc(s.color) + ' ' + size + '</b> × ' + num(s.sheets) + ' แผ่น'
             + (s.source_loc ? ' <span class="fcb-loc">📍 ' + esc(s.source_loc) + '</span>' : '') + '</div>'
@@ -240,7 +251,7 @@
         const top = topRow('🟧 อลูมิเนียม · ตัดจากเส้นเต็ม', g.created_at);
         const P = g.plan, lens = new Map();
         g.list.forEach(j => lens.set(mmInt(j.cut_len_cm), (lens.get(mmInt(j.cut_len_cm)) || 0) + leftOf(j)));
-        let h = '<div class="fcb-card org' + (top.late ? ' late' : '') + '" data-card="' + g.key + '">' + top.html
+        let h = '<div class="fcb-card org' + (top.late ? ' late' : '') + '" data-card="' + g.key + '">' + top.html + jobBar(g.list)
             + '<div class="fcb-who">📏 ระบบจัดเส้นให้แล้ว (หัวเส้น ' + P.trim + ' · ใบเลื่อย ' + P.kerf + ' มม.)</div>'
             + '<div class="fcb-take">หยิบ <b>เส้นเต็ม ' + esc(g.name || g.prof) + '</b> <small>(' + esc(g.prof) + ')</small> ยาว ' + num(g.barLen) + ' มม. × <b>' + num(P.bars) + ' เส้น</b></div>'
             + '<div class="fcb-into">ตัดเป็น ' + [...lens.entries()].sort((a, b) => b[0] - a[0]).map(([l, q]) => '<b>' + l + ' มม. × ' + num(q) + ' ท่อน</b>').join(' · ') + ' ส่งฝ่ายผลิต</div>'
@@ -274,7 +285,7 @@
         }
         const t = glass ? glassOf(j.item_code) : null;
         const into = glass ? mmTxt(t.a) + '×' + mmTxt(t.b) + ' มม.' : mmInt(String(j.item_code).match(ALU_RE)[2]) + ' มม.';
-        let h = '<div class="fcb-card yel' + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html
+        let h = '<div class="fcb-card yel' + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html + jobBar([j])
             + '<div class="fcb-who">⭐ ระบบเลือก' + unit + 'ที่ใกล้ขนาดที่สุดให้แล้ว' + (pk.skipped ? ' (ข้ามที่ใช้ไม่ได้ ' + pk.skipped + ' อัน)' : '') + '</div>'
             + '<div class="fcb-take">หยิบ <b>' + esc(s.product_name || s.product_code) + '</b> <small>(' + esc(s.size) + ')</small> × ' + num(pk.take) + ' ' + unit
             + (s.storage_location ? ' <span class="fcb-loc">📍 ' + esc(s.storage_location) + '</span>' : '') + '</div>'
@@ -283,7 +294,7 @@
             + '<div class="fcb-pic">' + pic + '</div>'
             + (pk.cut < leftOf(j) ? '<div class="fcb-warn">⚠️ ในระบบมีแค่ ' + num(s.quantity) + ' ' + unit + ' ได้ ' + num(pk.cut) + ' จาก ' + num(leftOf(j)) + ' ชิ้น — ที่เหลือกด "ตัดไม่ครบ" ด้านล่าง</div>' : '')
             + (!glass ? '<div class="fcb-warn">⚠️ ดูก่อนว่าท่อนนี้ยังไม่เจาะ/บาก — ถ้าเจาะแล้วกด "ใช้ไม่ได้ → เลือกท่อนอื่น"</div>' : '')
-            + '<div class="fcb-meta">ใบงาน ' + jobRef(j) + ' · ' + esc(j.item_name || j.item_code) + (j.note ? ' · 📝 ' + esc(j.note) : '') + '</div>';
+            + '<div class="fcb-meta">' + esc(j.item_name || j.item_code) + (j.note ? ' · 📝 ' + esc(j.note) : '') + '</div>';
         if (canDo()) {
             h += '<div class="fcb-act"><button type="button" class="fcb-btn ok big" data-fc="bigdone" data-id="' + esc(j.id) + '">✅ ตัดเสร็จ</button>'
                 + '<button type="button" class="fcb-btn ghost" data-fc="skipsrc" data-id="' + esc(j.id) + '">' + unit + 'นี้ใช้ไม่ได้ → เลือก' + unit + 'อื่น</button>' + printBtn + '</div>'
@@ -310,12 +321,12 @@
                 + (near.length > 2 ? ' <small>(+อีก ' + (near.length - 2) + ' ขนาด)</small>' : '') + '</div>'
             : (near ? '<div class="fcb-meta">ในระบบไม่มี' + unit + (glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'รุ่น/สีเดียวกันที่ยาวกว่า') + ' — ตัดจาก'
                 + (glass ? 'แผ่นใหญ่ หรือเศษ' : 'เส้นเต็ม หรือเศษ') + '</div>' : '');
-        let h = '<div class="fcb-card pur' + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html
+        let h = '<div class="fcb-card pur' + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html + jobBar([j])
             + '<div class="fcb-who">✋ ตัดจากที่มีได้เลย — ตัดเสร็จแล้วกด ✅ บอกระบบว่าตัดจากอะไร</div>'
             + '<div class="fcb-what">' + esc(j.item_name || j.item_code) + (size ? ' <small>(' + esc(size) + ')</small>' : '') + ' <b>× ' + num(left) + '</b>'
             + (doneN ? ' <small>(ทำแล้ว ' + num(doneN) + ' จาก ' + num(j.need) + ')</small>' : '') + '</div>'
             + hint
-            + '<div class="fcb-meta">ใบงาน ' + jobRef(j) + ' · รหัส ' + esc(j.item_code) + ' · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
+            + '<div class="fcb-meta">รหัส ' + esc(j.item_code) + ' · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
             + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
             + '<ol class="fcb-steps">'
             + '<li>ตัดชิ้นนี้ ' + num(left) + ' ชิ้น จาก' + (glass ? 'แผ่นที่ใหญ่กว่า หรือเศษ' : 'ท่อนที่ยาวกว่า เส้นเต็ม หรือเศษ') + ' ส่งให้ฝ่ายผลิต</li>'
@@ -366,12 +377,12 @@
             }
         }
         acts.push(printBtn);
-        const h = '<div class="fcb-card ' + t.cls + (top.late ? ' late' : '') + (rawGlass ? ' wait' : '') + '" data-card="j' + esc(j.id) + '">' + top.html
+        const h = '<div class="fcb-card ' + t.cls + (top.late ? ' late' : '') + (rawGlass ? ' wait' : '') + '" data-card="j' + esc(j.id) + '">' + top.html + jobBar([j])
             + (rawGlass ? '<div class="fcb-who">⏳ รอออฟฟิศจัดผัง</div>' : '')
             + '<div class="fcb-what">' + esc(j.item_name || j.item_code) + ' <b>× ' + num(left) + '</b>'
             + (doneN ? ' <small>(ทำแล้ว ' + num(doneN) + ' จาก ' + num(j.need) + ')</small>' : '')
             + (Number(j.planned_qty) ? ' <small>(อยู่ในใบ ' + esc(j.bs_job_no || '📐') + ' แล้ว ' + num(j.planned_qty) + ')</small>' : '') + '</div>'
-            + '<div class="fcb-meta">ใบงาน ' + jobRef(j) + ' · รหัส ' + esc(j.item_code) + (j.location ? ' · 📍 ' + esc(j.location) : '')
+            + '<div class="fcb-meta">รหัส ' + esc(j.item_code) + (j.location ? ' · 📍 ' + esc(j.location) : '')
             + ' · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
             + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
             + '<ol class="fcb-steps">' + steps(j, pk).map(s => '<li>' + s + '</li>').join('') + '</ol>'
@@ -518,7 +529,7 @@
         wrap.className = 'fcb-modal';
         wrap.innerHTML = '<div class="fcb-box" role="dialog" aria-modal="true">'
             + '<h3>' + (shelfOnly ? '🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว' : '✏️ ใส่จำนวนเอง') + '</h3>'
-            + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + '</div>'
+            + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '') + '</div>'
             + (shelfOnly ? '<div class="fcb-info">ไม่ต้องตัดแล้ว (เช่น ชิ้นอยู่ที่ฝ่ายผลิตแล้ว) = ใส่ 0 แล้วเขียนเหตุผลในหมายเหตุ</div>' : '')
             + (shelfOnly ? '' : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
             + '<label>หยิบชิ้นสำเร็จจากชั้น (ชิ้น) <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? shelfStart(j) : 0) + '" inputmode="numeric"></label>'
@@ -600,7 +611,7 @@
         wrap.id = 'fcbModal';
         wrap.className = 'fcb-modal';
         wrap.innerHTML = '<div class="fcb-box" role="dialog" aria-modal="true"><h3>✅ ตัดเสร็จ — ตัดจากอะไร?</h3>'
-            + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(left) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-')
+            + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(left) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '')
             + (glass && j.cut_from !== 'raw' ? '<br><small>ตัดจากแผ่นใหญ่ ใช้ปุ่ม 🟦 ส่งให้ออฟฟิศจัดผัง บนการ์ดแทน</small>' : '') + '</div>'
             + '<div class="fcb-from">' + opts.map(o => '<label class="fcb-opt"><input type="radio" name="fcbFrom" value="' + o[0] + '">'
                 + '<span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>').join('') + '</div>'
@@ -762,7 +773,7 @@
         if (act === 'nsdone') return openFrom(j);
         if (act === 'nsbig') return openAsk({
             title: '🟦 ตัดจากแผ่นใหญ่ → ส่งให้ออฟฟิศจัดผัง',
-            body: esc(j.item_name || j.item_code) + ' × ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-')
+            body: esc(j.item_name || j.item_code) + ' × ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '')
                 + '<br>การ์ดนี้จะไปรอออฟฟิศจัดผังที่หน้า 📐 — <b>ยังไม่ต้องตัด</b> รอรูปตัดขึ้นบนจอนี้'
                 + '<br><small>ระบบหักแผ่นใหญ่ตอนกด ✅ ตัดครบตามรูป (เหมือนการ์ด 🟦 อื่น)</small>',
             okText: '🟦 ยืนยัน ใช้แผ่นใหญ่',
@@ -785,7 +796,7 @@
             return openAsk({
                 title: '✅ ตัดเสร็จ',
                 body: 'หยิบ <b>' + esc(pk.s.product_name || pk.s.product_code) + '</b> ' + num(pk.take) + ' ' + unit + ' → ตัดได้ <b>' + num(pk.cut) + ' ชิ้น</b> ส่งฝ่ายผลิตแล้ว'
-                    + '<br>ระบบจะหัก' + unit + 'นั้น ' + num(pk.take) + ' ' + unit + ' · ใบงาน ' + esc(j.production_number || '-')
+                    + '<br>ระบบจะหัก' + unit + 'นั้น ' + num(pk.take) + ' ' + unit + ' · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '')
                     + '<br><small>หยิบ' + unit + 'อื่นมา? กด "ยกเลิก" แล้วกด "ใช้ไม่ได้ → เลือก' + unit + 'อื่น" หรือ "ใส่จำนวนเอง"</small>',
                 okText: '✅ ยืนยัน ตัดเสร็จ',
                 onOk: async name => {
@@ -817,6 +828,12 @@
 .fcb-top { display: flex; justify-content: space-between; gap: 6px; font-size: .84rem; font-weight: 700; }
 .fcb-card.blu .fcb-tag { color: #1d4ed8; } .fcb-card.org .fcb-tag { color: #c2410c; } .fcb-card.yel .fcb-tag { color: #a16207; } .fcb-card.pur .fcb-tag { color: #6d28d9; }
 .fcb-card.late .fcb-age { color: #dc2626; }
+.fcb-job { display: flex; flex-wrap: wrap; gap: 6px; }
+.fcb-chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; background: #0f172a; color: #fff; border-radius: 8px; padding: 5px 11px; font-size: .95rem; line-height: 1.35; max-width: 100%; box-sizing: border-box; }
+.fcb-chip b { font-size: 1.15rem; }
+.fcb-ord { color: #fde68a; flex-basis: 100%; }
+.fcb-ord b { letter-spacing: .03em; overflow-wrap: anywhere; }
+@media print { .fcb-chip { background: #fff; color: #000; border: 2px solid #000; } .fcb-ord { color: #000; } }
 .fcb-who { align-self: flex-start; font-size: .8rem; color: #1d4ed8; background: rgba(37,99,235,.1); border-radius: 6px; padding: 2px 8px; }
 .fcb-take { background: rgba(148,163,184,.16); border-radius: 10px; padding: 7px 10px; font-size: 1.05rem; line-height: 1.5; word-break: break-word; }
 .fcb-take b { font-size: 1.12rem; }
