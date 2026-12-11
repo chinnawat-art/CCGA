@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261211-3"></script>
-    <script src="panel-picker.js?v=20261204-1"></script>
+    <script src="panel-picker.js?v=20261211-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -66,7 +66,15 @@
         #addForm input, #addForm select { font-family:inherit; font-size:.95rem; padding:9px 11px; flex:1 1 180px; min-width:0;
                border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         #addForm input.num { flex:0 0 90px; text-align:center; }
-        #skuInfo { font-size:.85rem; margin-top:6px; min-height:1.2em; }
+        #skuInfo, #netInfo { font-size:.85rem; margin-top:6px; min-height:1.2em; }
+        .mode-row { gap:6px !important; }
+        #addForm .mode-row .mode { min-width:0; flex:0 1 auto; white-space:nowrap; font-weight:600; display:flex; gap:6px; align-items:center; cursor:pointer;
+               padding:7px 12px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); }
+        #addForm .mode-row .mode:has(input:checked) { border-color:#2563eb; background: rgba(37,99,235,.12); color:#1d4ed8; }
+        #addForm .mode-row .mode input { flex:0 0 auto; margin:0; padding:0; }
+        .sec-head { font-weight:700; margin:14px 0 8px; padding-top:10px; border-top:2px solid var(--border-strong,#e2e8f0); }
+        .sku.net-model { border-color:#0f766e; background: rgba(15,118,110,.05); }
+        .net-under { font-size:.82rem; }
         .ok { color:#16a34a; } .bad { color:#dc2626; }
         .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
@@ -79,7 +87,8 @@
     <div class="shell">
         <a href="returns.html" class="back">← ไปหน้าของตีกลับ (เก็บบานเข้าสต๊อก)</a>
         <h1>🪟 สต๊อกบาน</h1>
-        <p class="sub">บานที่ยังดีจากของตีกลับ แยกบานตาย / บานเลื่อน · ใช้กับงานใหม่ SKU เดียวกันได้ ทำแค่กรอบ + บานที่ขาด</p>
+        <p class="sub">บานที่ยังดีจากของตีกลับ แยกบานตาย / บานเลื่อน · ใช้กับงานใหม่ SKU เดียวกันได้ ทำแค่กรอบ + บานที่ขาด
+            · 🕸️ บานมุ้งใช้ได้กับทุก SKU ที่ขนาด + สีกรอบเดียวกัน (ไม่ต้องตรงสีกระจก / รุ่นล็อก)</p>
 
         <div id="user-display-area"></div>
 
@@ -99,9 +108,23 @@
             </div>
             <div id="addForm">
                 <div style="font-weight:700;">➕ เพิ่มบานเข้าสต๊อก <span class="meta">(เช่น บานเหลือจากงานผลิต · ของตีกลับให้บันทึกที่หน้าของตีกลับ)</span></div>
-                <div class="f"><label for="addSku">SKU อ้างอิง *</label><input id="addSku" type="text" placeholder="เช่น SLWD4P2011WGNL0" autocomplete="off" style="text-transform:uppercase"></div>
-                <div id="skuInfo" class="meta">พิมพ์ SKU แล้วกด Enter หรือคลิกช่องถัดไป ระบบจะเช็คกับทะเบียนสินค้า</div>
-                <div id="addTypes"><div class="f"><label>จำนวนบาน *</label><span class="meta">— ใส่ SKU ก่อน —</span></div></div>
+                <div class="f mode-row" role="radiogroup" aria-label="วิธีเพิ่ม">
+                    <label class="mode"><input type="radio" name="addMode" value="sku" checked> ใส่ SKU</label>
+                    <label class="mode"><input type="radio" name="addMode" value="net"> 🕸️ มุ้งตามรุ่น (ไม่รู้ SKU)</label>
+                </div>
+                <div id="modeSku">
+                    <div class="f"><label for="addSku">SKU อ้างอิง *</label><input id="addSku" type="text" placeholder="เช่น SLWD4P2011WGNL0" autocomplete="off" style="text-transform:uppercase"></div>
+                    <div id="skuInfo" class="meta">พิมพ์ SKU แล้วกด Enter หรือคลิกช่องถัดไป ระบบจะเช็คกับทะเบียนสินค้า</div>
+                    <div id="addTypes"><div class="f"><label>จำนวนบาน *</label><span class="meta">— ใส่ SKU ก่อน —</span></div></div>
+                </div>
+                <div id="modeNet" hidden>
+                    <div class="meta" style="margin-top:6px;">มุ้งที่ไม่รู้ว่ามาจาก SKU ไหน (มุ้งในโรงงาน / ของตีกลับที่ไม่มีใบ) — เลือกชนิด ขนาด สีกรอบ ระบบเก็บไว้ใต้รหัสในรุ่นนั้นให้เอง</div>
+                    <div class="f"><label for="netGroup">ชนิดมุ้ง *</label><select id="netGroup"><option value="">— เลือก —</option></select></div>
+                    <div class="f"><label for="netSize">ขนาด (กว้าง×สูง) *</label><select id="netSize" disabled><option value="">— เลือกชนิดก่อน —</option></select></div>
+                    <div class="f"><label for="netColor">สีกรอบ *</label><select id="netColor" disabled><option value="">— เลือกขนาดก่อน —</option></select></div>
+                    <div id="netInfo" class="meta"></div>
+                    <div class="f"><label for="netQty">จำนวนมุ้ง *</label><input id="netQty" class="num" type="number" min="0" step="1" value="0" inputmode="numeric"><span class="meta">บาน</span></div>
+                </div>
                 <div class="f"><label for="addLoc">ช่องเก็บ</label><input id="addLoc" type="text" maxlength="20" placeholder="P01 (ไม่บังคับ)" style="text-transform:uppercase"></div>
                 <div class="f"><label for="addReason">เหตุผล *</label><input id="addReason" type="text" maxlength="200" placeholder="เช่น บานเหลือจากงานผลิต / นับคลังเจอเพิ่ม"></div>
                 <div class="f" style="justify-content:flex-end;">
@@ -118,9 +141,8 @@
                     <option value="SLWD4P">หน้าต่าง 4 บาน</option>
                     <option value="SLD2P">ประตู 2 บาน</option>
                     <option value="SLD4P">ประตู 4 บาน</option>
-                    <option value="ANWD1P">บานกระทุ้ง (มุ้ง)</option>
-                    <option value="CMWDL1P">บานเปิดซ้าย (มุ้ง)</option>
-                    <option value="CMWDR1P">บานเปิดขวา (มุ้ง)</option>
+                    <option value="UNION">บานกระทุ้ง/บานเปิด (มุ้ง)</option>
+                    <option value="NET">🕸️ บานมุ้งทุกรุ่น</option>
                 </select>
             </div>
             <div id="list"><div class="empty">กำลังโหลด...</div></div>
@@ -152,6 +174,27 @@
         return v ? new Date(v).toLocaleString('th-TH', { hour12:false, day:'2-digit', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '-';
     }
     function panelFamily(sku) { return (window.PanelPicker && PanelPicker.family(sku)) || null; }
+    // ตัวกรองรุ่น: บานกระทุ้ง/บานเปิดรวมเป็นกลุ่มเดียว (ใช้มุ้งแทนกันได้)
+    function famKey(sku) { const f = panelFamily(sku); return /^(ANWD|CMWDL|CMWDR)1P$/.test(f || '') ? 'UNION' : f; }
+
+    // ── รุ่นมุ้ง (เจ้าของสั่ง 11/12/2569): มุ้งแยกกันแค่ขนาด + สีกรอบ · ตรงกับ panel_net_key ในฐานข้อมูล ──
+    function netKeyOf(sku) { return window.PanelPicker && PanelPicker.netKey ? PanelPicker.netKey(sku) : null; }
+    function netLabelOf(key) { return window.PanelPicker && PanelPicker.netLabel ? PanelPicker.netLabel(key) : key; }
+    const NET_GROUP_LABEL = { SLWD2P: 'มุ้งหน้าต่าง 2 บาน', SLWD3P: 'มุ้งหน้าต่าง 3 บาน', SLWD4P: 'มุ้งหน้าต่าง 4 บาน',
+                              SLD2P: 'มุ้งประตู 2 บาน', SLD4P: 'มุ้งประตู 4 บาน', UNION: 'มุ้งบานกระทุ้ง/บานเปิด' };
+    const FRAME_COLOR = { W: 'ขาว', B: 'ดำ' };
+    function netParts(key) {   // 'SLWD2P1005B' → { group:'SLWD2P', size:'1005', color:'B' }
+        const m = String(key || '').match(/^(UNION|(?:SLWD|SLD)\dP)(\d{4})([A-Z])$/);
+        return m ? { group: m[1], size: m[2], color: m[3] } : null;
+    }
+    function sizeText(size) { return (Number(size.slice(0, 2)) * 10) + '×' + (Number(size.slice(2)) * 10) + ' ซม.'; }
+    let netModels = null;      // key → { n: ใช้ได้กับกี่รหัส, sku: รหัสตัวแทน } · null = ยังโหลดไม่ได้
+    async function loadNetModels() {
+        const { data, error } = await db.rpc('rpc_panel_net_models');
+        if (error || !Array.isArray(data)) { netModels = null; return; }
+        netModels = {};
+        data.forEach(m => { if (m && m.key) netModels[m.key] = { n: Number(m.n) || 0, sku: m.sku }; });
+    }
     function normalizeLoc(v) {
         return String(v || '').replace(/\s+/g, '').toUpperCase().replace(/^([A-Z]+)-?0*(\d{1,3})$/, (m, a, b) => a + b.padStart(2, '0'));
     }
@@ -181,15 +224,35 @@
         document.getElementById('kNet').textContent = rows.filter(r => r.panel_type === 'net').reduce((s, r) => s + r.quantity, 0);
         document.getElementById('kNoLoc').textContent = rows.filter(r => !r.storage_location).reduce((s, r) => s + r.quantity, 0);
 
-        const shown = rows.filter(r => (!fam || panelFamily(r.product_code) === fam)
-            && (!q || r.product_code.toLowerCase().includes(q) || String(names[r.product_code] || '').toLowerCase().includes(q)
-                   || String(r.storage_location || '').toLowerCase().includes(q)));
+        const shown = rows.filter(r => {
+            const nk = r.panel_type === 'net' ? netKeyOf(r.product_code) : null;
+            if (fam === 'NET' ? r.panel_type !== 'net' : (fam && famKey(r.product_code) !== fam)) return false;
+            return !q || [r.product_code, names[r.product_code], r.storage_location, nk, nk && netLabelOf(nk)]
+                .some(v => String(v || '').toLowerCase().includes(q));
+        });
         const box = document.getElementById('list');
         if (!shown.length) { box.innerHTML = '<div class="empty">' + (rows.length ? 'ไม่พบตามที่ค้นหา' : 'ยังไม่มีบานในสต๊อก<br><small>เก็บบานได้จากหน้าของตีกลับ → เลือก เสียหาย → 🪟 เก็บบานที่ดี</small>') + '</div>'; return; }
 
-        const bySku = {};
-        shown.forEach(r => { (bySku[r.product_code] = bySku[r.product_code] || []).push(r); });
-        box.innerHTML = Object.keys(bySku).sort().map(code => {
+        // บานกระจก: แยกตาม SKU · บานมุ้ง: รวมตามรุ่นมุ้ง (SKU ไหนก็ใช้แทนกันได้ในรุ่นเดียวกัน)
+        const bySku = {}, byNet = {};
+        shown.forEach(r => {
+            const nk = r.panel_type === 'net' ? netKeyOf(r.product_code) : null;
+            if (nk) (byNet[nk] = byNet[nk] || []).push(r);
+            else (bySku[r.product_code] = bySku[r.product_code] || []).push(r);
+        });
+        const rowHtml = (r, under) => {
+            const code = r.product_code, key = esc(code) + '|' + r.panel_type;
+            return '<div class="ps-row"><div><span class="pill">' + (PANEL_LABEL[r.panel_type] || r.panel_type) + '</span> '
+                + (r.storage_location ? '<span class="loc">📍 ' + esc(r.storage_location) + '</span>' : '<span class="meta">ยังไม่ระบุช่อง</span>')
+                + (under ? '<div class="meta net-under">เก็บไว้ใต้รหัส <b>' + esc(code) + '</b>' + (names[code] ? ' · ' + esc(names[code]) : '') + '</div>' : '')
+                + '<div class="meta">อัปเดต ' + fmtDate(r.updated_at) + '</div></div>'
+                + '<div class="ps-actions"><span class="ps-qty">' + r.quantity + '</span>'
+                + '<button class="btn" data-act="minus" data-key="' + key + '" title="ลด 1 บาน เช่น บานในสต๊อกเสีย">−1</button>'
+                + '<button class="btn" data-act="plus" data-key="' + key + '" title="เพิ่ม 1 บาน">+1</button>'
+                + '<button class="btn" data-act="set" data-key="' + key + '" data-qty="' + r.quantity + '" title="ใส่จำนวนที่นับได้จริง">✏️ ปรับยอด</button>'
+                + '<button class="btn" data-act="move" data-key="' + key + '" title="ย้ายช่องเก็บ">📍 ย้าย</button></div></div>';
+        };
+        const skuHtml = Object.keys(bySku).sort().map(code => {
             const layout = panelLayout(code) || {};
             const set = PANEL_ORDER.filter(t => layout[t]).map(t => PANEL_LABEL[t] + ' ' + layout[t]).join(' + ');
             return '<div class="sku"><div class="sku-head"><div>'
@@ -197,18 +260,23 @@
                 + (names[code] ? '<div class="meta">' + esc(names[code]) + '</div>' : '')
                 + (set ? '<div class="meta">1 ชุดใช้: ' + set + '</div>' : '')
                 + '</div></div>'
-                + bySku[code].sort((a, b) => PANEL_ORDER.indexOf(a.panel_type) - PANEL_ORDER.indexOf(b.panel_type)).map(r =>
-                    '<div class="ps-row"><div><span class="pill">' + (PANEL_LABEL[r.panel_type] || r.panel_type) + '</span> '
-                    + (r.storage_location ? '<span class="loc">📍 ' + esc(r.storage_location) + '</span>' : '<span class="meta">ยังไม่ระบุช่อง</span>')
-                    + '<div class="meta">อัปเดต ' + fmtDate(r.updated_at) + '</div></div>'
-                    + '<div class="ps-actions"><span class="ps-qty">' + r.quantity + '</span>'
-                    + '<button class="btn" data-act="minus" data-key="' + esc(code) + '|' + r.panel_type + '" title="ลด 1 บาน เช่น บานในสต๊อกเสีย">−1</button>'
-                    + '<button class="btn" data-act="plus" data-key="' + esc(code) + '|' + r.panel_type + '" title="เพิ่ม 1 บาน">+1</button>'
-                    + '<button class="btn" data-act="set" data-key="' + esc(code) + '|' + r.panel_type + '" data-qty="' + r.quantity + '" title="ใส่จำนวนที่นับได้จริง">✏️ ปรับยอด</button>'
-                    + '<button class="btn" data-act="move" data-key="' + esc(code) + '|' + r.panel_type + '" title="ย้ายช่องเก็บ">📍 ย้าย</button></div></div>'
-                ).join('')
+                + bySku[code].sort((a, b) => PANEL_ORDER.indexOf(a.panel_type) - PANEL_ORDER.indexOf(b.panel_type)).map(r => rowHtml(r, false)).join('')
                 + '</div>';
         }).join('');
+        const netHtml = Object.keys(byNet).sort().map(k => {
+            const list = byNet[k].sort((a, b) => a.product_code < b.product_code ? -1 : 1);
+            const total = list.reduce((s, r) => s + r.quantity, 0);
+            const m = netModels && netModels[k];
+            return '<div class="sku net-model"><div class="sku-head"><div>'
+                + '<div class="sku-code">🕸️ ' + esc(netLabelOf(k)) + '</div>'
+                + '<div class="meta">รุ่นมุ้ง ' + esc(k) + (m ? ' · ใช้ได้กับ ' + m.n.toLocaleString('th-TH') + ' รหัส' : '')
+                + ' · ไม่ต้องตรงสีกระจก / รุ่นล็อก</div>'
+                + '</div><span class="pill">รวม ' + total + ' บาน</span></div>'
+                + list.map(r => rowHtml(r, true)).join('')
+                + '</div>';
+        }).join('');
+        box.innerHTML = skuHtml
+            + (netHtml ? (skuHtml ? '<div class="sec-head">🕸️ บานมุ้ง — แยกตามรุ่นมุ้ง (ขนาด + สีกรอบ)</div>' : '') + netHtml : '');
     }
 
     async function loadLog() {
@@ -272,8 +340,114 @@
         if (error || !data) { info.className = 'bad'; info.textContent = '❌ ไม่พบ SKU ' + code + ' ในทะเบียนสินค้า'; return; }
         names[code] = data.name || '';
         addSkuOk = code;
-        info.className = 'ok'; info.textContent = '✅ ' + (data.name || code) + ' · 1 ชุดใช้: ' + PANEL_ORDER.filter(t => layout[t]).map(t => PANEL_LABEL[t] + ' ' + layout[t]).join(' + ');
+        const nk = netKeyOf(code), nm = nk && netModels && netModels[nk];
+        info.className = 'ok'; info.textContent = '✅ ' + (data.name || code) + ' · 1 ชุดใช้: ' + PANEL_ORDER.filter(t => layout[t]).map(t => PANEL_LABEL[t] + ' ' + layout[t]).join(' + ')
+            + (nk ? ' · 🕸️ มุ้งรุ่น ' + netLabelOf(nk) + (nm ? ' (ใช้ได้กับ ' + nm.n.toLocaleString('th-TH') + ' รหัส)' : '') : '');
         renderAddTypes(layout);
+    }
+
+    // ── เพิ่มมุ้งตามรุ่น (ไม่รู้ SKU): ชนิด → ขนาด → สีกรอบ · เก็บไว้ใต้รหัสในรุ่นนั้นให้เอง ──
+    function addMode() { return (document.querySelector('input[name="addMode"]:checked') || {}).value || 'sku'; }
+    function setAddMode() {
+        const net = addMode() === 'net';
+        document.getElementById('modeSku').hidden = net;
+        document.getElementById('modeNet').hidden = !net;
+        if (net) fillNetGroups();
+    }
+    function fillNetGroups() {
+        const g = document.getElementById('netGroup'), info = document.getElementById('netInfo');
+        if (!netModels) {
+            g.innerHTML = '<option value="">— ยังใช้ไม่ได้ —</option>'; g.disabled = true;
+            info.className = 'bad'; info.textContent = '❌ โหลดรายการรุ่นมุ้งไม่ได้ (ฐานข้อมูลยังไม่อัปเดต) — ให้ใช้แบบ "ใส่ SKU" ไปก่อน';
+            return;
+        }
+        if (g.options.length > 1) return;   // เติมไว้แล้ว
+        const groups = [...new Set(Object.keys(netModels).map(k => (netParts(k) || {}).group).filter(Boolean))];
+        const order = Object.keys(NET_GROUP_LABEL);
+        groups.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        g.disabled = false;
+        g.innerHTML = '<option value="">— เลือก —</option>' + groups.map(x => '<option value="' + esc(x) + '">' + esc(NET_GROUP_LABEL[x] || x) + '</option>').join('');
+    }
+    function fillNetSizes() {
+        const grp = document.getElementById('netGroup').value, s = document.getElementById('netSize');
+        const sizes = grp && netModels ? [...new Set(Object.keys(netModels).map(netParts).filter(p => p && p.group === grp).map(p => p.size))].sort() : [];
+        s.disabled = !sizes.length;
+        s.innerHTML = '<option value="">' + (grp ? '— เลือก —' : '— เลือกชนิดก่อน —') + '</option>'
+            + sizes.map(z => '<option value="' + z + '">' + sizeText(z) + '</option>').join('');
+        fillNetColors();
+    }
+    function fillNetColors() {
+        const grp = document.getElementById('netGroup').value, size = document.getElementById('netSize').value;
+        const c = document.getElementById('netColor');
+        const colors = grp && size && netModels ? Object.keys(netModels).map(netParts).filter(p => p && p.group === grp && p.size === size).map(p => p.color).sort() : [];
+        c.disabled = !colors.length;
+        c.innerHTML = colors.length === 1 ? '' : '<option value="">' + (size ? '— เลือก —' : '— เลือกขนาดก่อน —') + '</option>';
+        c.innerHTML += colors.map(x => '<option value="' + x + '">' + esc(FRAME_COLOR[x] || 'สี ' + x) + '</option>').join('');
+        showNetInfo();
+    }
+    function selectedNetKey() {
+        const grp = document.getElementById('netGroup').value, size = document.getElementById('netSize').value, color = document.getElementById('netColor').value;
+        const k = grp && size && color ? grp + size + color : '';
+        return k && netModels && netModels[k] ? k : '';
+    }
+    function showNetInfo() {
+        const info = document.getElementById('netInfo');
+        if (!netModels) return;
+        const k = selectedNetKey();
+        if (!k) { info.className = 'meta'; info.textContent = ''; return; }
+        const have = rows.filter(r => r.panel_type === 'net' && netKeyOf(r.product_code) === k).reduce((s, r) => s + r.quantity, 0);
+        info.className = 'ok';
+        info.textContent = '✅ ' + netLabelOf(k) + ' · ใช้ได้กับ ' + netModels[k].n.toLocaleString('th-TH') + ' รหัส'
+            + (have ? ' · ในสต๊อกตอนนี้ ' + have + ' บาน' : '');
+    }
+    // SKU ทุกตัวในรุ่นมุ้งนี้ (เรียงตามรหัส) — ใช้หารหัสที่จะเก็บมุ้งไว้ใต้
+    async function skusOfNetKey(k) {
+        const p = netParts(k);
+        if (!p) return [];
+        const prefixes = p.group === 'UNION' ? ['ANWD1P', 'CMWDL1P', 'CMWDR1P'] : [p.group];
+        const out = [];
+        for (const pre of prefixes) {
+            const { data, error } = await db.from('sku_master').select('product_code')
+                .like('product_code', pre + p.size + p.color + '_N%').order('product_code').limit(1000);
+            if (error) throw error;
+            (data || []).forEach(r => { if (netKeyOf(r.product_code) === k) out.push(r.product_code); });
+        }
+        return out.sort();
+    }
+    // เก็บไว้ใต้รหัสไหน: ช่องเก็บเดียวกับที่มีอยู่ → รหัสนั้น · ไม่ใส่ช่อง → รหัสที่มีมุ้งอยู่แล้ว
+    // · ช่องใหม่ → รหัสในรุ่นที่ยังไม่มีมุ้งเก็บ (1 รหัสเก็บได้ 1 ช่อง)
+    async function pickNetSku(k, loc) {
+        const have = rows.filter(r => r.panel_type === 'net' && netKeyOf(r.product_code) === k)
+            .sort((a, b) => a.product_code < b.product_code ? -1 : 1);
+        if (loc) { const same = have.find(r => (r.storage_location || '') === loc); if (same) return same.product_code; }
+        else if (have.length) return have[0].product_code;
+        const used = new Set(have.map(r => r.product_code));
+        return (await skusOfNetKey(k)).find(s => !used.has(s)) || null;
+    }
+    async function saveAddNet(btn) {
+        const k = selectedNetKey();
+        const loc = normalizeLoc(document.getElementById('addLoc').value) || null;
+        const reason = document.getElementById('addReason').value.trim();
+        const raw = document.getElementById('netQty').value.trim(), qty = parseInt(raw, 10);
+        if (!k) { toast('กรุณาเลือกชนิด ขนาด และสีกรอบของมุ้ง'); return; }
+        if (!Number.isInteger(qty) || qty <= 0 || String(qty) !== raw) { toast('จำนวนมุ้งต้องเป็นเลข 1 ขึ้นไป'); return; }
+        if (reason.length < 3) { toast('กรุณาใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
+        btn.disabled = true;
+        let code;
+        try { code = await pickNetSku(k, loc); }
+        catch (e) { btn.disabled = false; toast('❌ หารหัสในรุ่นมุ้งไม่ได้: ' + (e.message || e), 6000); return; }
+        if (!code) { btn.disabled = false; toast('❌ ไม่มีรหัสว่างในรุ่นนี้ ให้ใช้ช่องเก็บเดียวกับมุ้งที่มีอยู่', 6000); return; }
+        const cur = rows.find(r => r.product_code === code && r.panel_type === 'net');
+        if (!confirm('เพิ่มมุ้งเข้าสต๊อก\n\nรุ่นมุ้ง: ' + netLabelOf(k) + '\nใช้ได้กับ ' + netModels[k].n.toLocaleString('th-TH') + ' รหัส (เก็บไว้ใต้รหัส ' + code + ')'
+            + '\n• บานมุ้ง × ' + qty
+            + '\nช่องเก็บ ' + (loc || (cur && cur.storage_location) || '— ยังไม่ระบุ —') + '\nเหตุผล: ' + reason)) { btn.disabled = false; return; }
+        const { error } = await db.rpc('rpc_adjust_panel_stock', { p_product_code: code, p_panel_type: 'net', p_delta: qty, p_reason: reason, p_location: loc });
+        btn.disabled = false;
+        if (error) { toast('❌ ' + error.message, 7000); loadStock(); loadLog(); return; }
+        toast('✅ เพิ่มมุ้งแล้ว ' + qty + ' บาน · ' + netLabelOf(k), 4500);
+        resetAdd(true);
+        loadStock();
+        loadLog();
     }
 
     // ช่องจำนวนทุกประเภทบานที่ SKU นั้นมี (ใส่ได้หลายประเภทพร้อมกัน · ใส่ 0 = ข้าม)
@@ -296,6 +470,7 @@
     }
 
     async function saveAdd(btn) {
+        if (addMode() === 'net') return saveAddNet(btn);
         const code = addSkuOk;
         const loc = normalizeLoc(document.getElementById('addLoc').value) || null;
         const reason = document.getElementById('addReason').value.trim();
@@ -334,6 +509,8 @@
         renderAddTypes(null);
         document.getElementById('skuInfo').className = 'meta';
         document.getElementById('skuInfo').textContent = 'พิมพ์ SKU แล้วกด Enter หรือคลิกช่องถัดไป ระบบจะเช็คกับทะเบียนสินค้า';
+        document.getElementById('netQty').value = '0';
+        if (document.getElementById('netGroup').options.length > 1) { document.getElementById('netGroup').value = ''; fillNetSizes(); }
         if (hide) document.getElementById('addForm').style.display = 'none';
     }
 
@@ -342,6 +519,12 @@
         if (!db) { document.getElementById('list').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
         loadStock();
         loadLog();
+        // รายการรุ่นมุ้ง (ใช้ได้กับกี่รหัส) · โหลดเสร็จแล้ววาดใหม่ให้ขึ้นจำนวนรหัส
+        loadNetModels().then(() => { render(); if (addMode() === 'net') { fillNetGroups(); showNetInfo(); } });
+        document.querySelectorAll('input[name="addMode"]').forEach(r => r.addEventListener('change', setAddMode));
+        document.getElementById('netGroup').addEventListener('change', fillNetSizes);
+        document.getElementById('netSize').addEventListener('change', fillNetColors);
+        document.getElementById('netColor').addEventListener('change', showNetInfo);
         document.getElementById('q').addEventListener('input', render);
         document.getElementById('fam').addEventListener('change', render);
         document.getElementById('list').addEventListener('click', e => {

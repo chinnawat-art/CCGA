@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261211-3"></script>
-    <script src="panel-picker.js?v=20261204-1"></script>
+    <script src="panel-picker.js?v=20261211-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -557,9 +557,11 @@
             PanelPicker.loadPhotos(db, box);
             return;
         }
+        const nk = window.PanelPicker && PanelPicker.netKey ? PanelPicker.netKey(current.product_code) : null;
         box.innerHTML = PANEL_ORDER.filter(t => layout[t]).map(t => {
             const max = layout[t] * retQty;
-            return '<div class="pn-row"><span class="pn-name">' + PANEL_LABEL[t] + '<small>ชุดนี้มี ' + max + ' บาน</small></span>'
+            return '<div class="pn-row"><span class="pn-name">' + PANEL_LABEL[t] + '<small>ชุดนี้มี ' + max + ' บาน'
+                + (t === 'net' && nk ? ' · 🕸️ รุ่นมุ้ง ' + esc(PanelPicker.netLabel(nk)) + ' (ใช้แทนกันได้ทุก SKU ที่ขนาด + สีกรอบเดียวกัน)' : '') + '</small></span>'
                 + '<input type="number" min="0" max="' + max + '" value="0" data-pt="' + t + '" inputmode="numeric" aria-label="จำนวน' + PANEL_LABEL[t] + 'ที่ยังดี"></div>';
         }).join('');
     }
@@ -943,13 +945,16 @@
     function renderPanelStock() {
         const box = document.getElementById('panelStock');
         const q = String(document.getElementById('panelSearch').value || '').trim().toUpperCase();
-        const rows = panelStockRows.filter(r => !q || r.product_code.toUpperCase().includes(q) || String(r.storage_location || '').includes(q));
+        const netKey = c => (window.PanelPicker && PanelPicker.netKey ? PanelPicker.netKey(c) : null);
+        const rows = panelStockRows.filter(r => !q || r.product_code.toUpperCase().includes(q) || String(r.storage_location || '').includes(q)
+            || (r.panel_type === 'net' && String(netKey(r.product_code) || '').includes(q)));
         const total = panelStockRows.reduce((s, r) => s + r.quantity, 0);
         document.getElementById('panelStockCount').textContent = total ? '(' + total + ' บาน)' : '';
         if (!rows.length) { box.innerHTML = '<div class="empty">' + (panelStockRows.length ? 'ไม่พบตามที่ค้นหา' : 'ยังไม่มีบานในสต๊อก') + '</div>'; return; }
         box.innerHTML = rows.sort((a, b) => a.product_code.localeCompare(b.product_code) || PANEL_ORDER.indexOf(a.panel_type) - PANEL_ORDER.indexOf(b.panel_type))
             .map(r => '<div class="ps-row"><div><div style="font-weight:700;">' + esc(r.product_code) + '</div>'
                 + '<div class="meta">' + (PANEL_LABEL[r.panel_type] || r.panel_type)
+                + (r.panel_type === 'net' && netKey(r.product_code) ? ' · 🕸️ ' + esc(PanelPicker.netLabel(netKey(r.product_code))) : '')
                 + (r.storage_location ? ' · <span class="rp-loc">📍 ' + esc(r.storage_location) + '</span>' : ' · ยังไม่ระบุช่อง') + '</div></div>'
                 + '<div style="display:flex;align-items:center;gap:10px;"><span class="ps-qty">' + r.quantity + '</span>'
                 + '<div class="ps-actions"><button class="btn btn-ghost" data-pmove="' + esc(r.product_code) + '|' + r.panel_type + '" title="ย้ายช่องเก็บ">📍</button>'
@@ -1075,6 +1080,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-returns.js?v=20261208-2"></script>
+<script src="help-returns.js?v=20261211-1"></script>
 </body>
 </html>
