@@ -1944,7 +1944,7 @@ let panelStockBySku = {};   // product_code → { panel_type: { qty, loc } }
 
 // สต๊อกบานที่ใช้กับงาน SKU นี้ได้ = ของ SKU ตัวเอง + บานกระจกจาก SKU คู่ที่ต่างแค่มุ้ง (N ↔ X · เจ้าของสั่ง 04/12/2569)
 //   + บานมุ้งจาก SKU อื่นที่ "รุ่นมุ้ง" เดียวกัน = ขนาด + สีกรอบเดียวกัน (เจ้าของสั่ง 11/12/2569)
-//   + บานมุ้งจากรุ่นที่ขนาดใกล้กัน ต่างไม่เกิน 3 มม. (เจ้าของเคาะ 11/12/2569 · คู่อยู่ในตาราง panel_net_near)
+//   + บานมุ้งจากรุ่นที่ขนาดใกล้กัน กว้างต่างไม่เกิน 4 มม. สูงต่างไม่เกิน 3 มม. (เจ้าของเคาะ 11/12/2569 · คู่อยู่ในตาราง panel_net_near)
 // ฐานข้อมูลหยิบของ SKU ตัวเองก่อน → รุ่นเดียวกัน → รุ่นขนาดใกล้กัน (ในกลุ่มเรียงตามรหัส)
 function panelTwinOf(sku) { return window.PanelPicker && PanelPicker.glassTwin ? PanelPicker.glassTwin(sku) : null; }
 function panelNetKeyOf(sku) { return window.PanelPicker && PanelPicker.netKey ? PanelPicker.netKey(sku) : null; }
