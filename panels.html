@@ -214,7 +214,7 @@
     }
     function sizeText(size) { return (Number(size.slice(0, 2)) * 10) + '×' + (Number(size.slice(2)) * 10) + ' ซม.'; }
     let netModels = null;      // key → { n: ใช้ได้กับกี่รหัส, sku: รหัสตัวแทน } · null = ยังโหลดไม่ได้
-    // คู่รุ่นมุ้งที่ใช้แทนกันได้ ต่างไม่เกิน 3 มม. (เจ้าของเคาะ 11/12/2569 · ตาราง panel_net_near)
+    // คู่รุ่นมุ้งที่ใช้แทนกันได้ กว้างต่างไม่เกิน 4 มม. สูงต่างไม่เกิน 3 มม. (เจ้าของเคาะ 11/12/2569 · ตาราง panel_net_near)
     //   key → { nearKey: { dw, dh } (มม.) } · โหลดไม่ได้ = {} (ไม่บอกคู่ ระบบเดิมใช้ได้ปกติ)
     let netNear = {};
     async function loadNetModels() {
@@ -317,7 +317,7 @@
                 + '<div class="sku-code">🕸️ ' + esc(netLabelOf(k)) + '</div>'
                 + '<div class="meta">รุ่นมุ้ง ' + esc(k) + (m ? ' · ใช้ได้กับ ' + m.n.toLocaleString('th-TH') + ' รหัส' : '')
                 + ' · ไม่ต้องตรงสีกระจก / รุ่นล็อก</div>'
-                + (netNear[k] ? '<div class="net-near">🔁 ใช้แทนกันได้กับ <b>' + esc(nearListText(k)) + '</b> — ต่างไม่เกิน 3 มม.</div>' : '')
+                + (netNear[k] ? '<div class="net-near">🔁 ใช้แทนกันได้กับ <b>' + esc(nearListText(k)) + '</b> — ขนาดใกล้กัน</div>' : '')
                 + '</div><span class="pill">รวม ' + total + ' บาน</span></div>'
                 + list.map(r => rowHtml(r, true)).join('')
                 + '</div>';
@@ -560,15 +560,15 @@
                     + ' ซม. (ต่าง ' + (Math.round(near.d * 10) / 10) + ' ซม.)</div>' : '');
             return;
         }
-        // รุ่นที่ใกล้กันจนตลับเมตรแยกไม่ออก แต่ "ใช้แทนกันไม่ได้" (ต่างเกิน 3 มม.) → เตือนให้ดูว่ามาจากบานแบบไหน
+        // รุ่นที่ใกล้กันจนตลับเมตรแยกไม่ออก แต่ "ใช้แทนกันไม่ได้" (ไม่อยู่ในคู่ panel_net_near) → เตือนให้ดูว่ามาจากบานแบบไหน
         const close = hits.length > 1 && hits.some((x, i) => i > 0 && !isNetNear(hits[0].k, x.k)
             && Math.abs(x.s.w - hits[0].s.w) < M_CLOSE && Math.abs(x.s.h - hits[0].s.h) < M_CLOSE);
-        // ทุกรุ่นที่ตรงใช้แทนกันได้ (ต่างไม่เกิน 3 มม. · เจ้าของเคาะ 11/12/2569) → เลือกรุ่นที่ใกล้สุดให้เลย
+        // ทุกรุ่นที่ตรงใช้แทนกันได้ (กว้างต่าง ≤4 มม. สูงต่าง ≤3 มม. · เจ้าของเคาะ 11/12/2569) → เลือกรุ่นที่ใกล้สุดให้เลย
         const allNear = hits.length > 1 && hits.every((x, i) => i === 0 || isNetNear(hits[0].k, x.k));
         const sel = hits.some(x => x.k === picked) ? picked : (hits.length === 1 || allNear ? hits[0].k : '');
         res.className = '';
         res.innerHTML = '<div class="ok">✅ พบ ' + hits.length + ' รุ่นที่ตรง' + (hits.length > 1 && !allNear ? ' — เลือก 1 รุ่น' : '') + '</div>'
-            + (allNear ? '<div class="net-near">🔁 ' + hits.length + ' รุ่นนี้ใช้แทนกันได้ (ต่างไม่เกิน 3 มม.) — เลือกรุ่นไหนก็ได้ ระบบเลือกรุ่นที่ใกล้สุดให้แล้ว</div>' : '')
+            + (allNear ? '<div class="net-near">🔁 ' + hits.length + ' รุ่นนี้ใช้แทนกันได้ (ขนาดใกล้กัน) — เลือกรุ่นไหนก็ได้ ระบบเลือกรุ่นที่ใกล้สุดให้แล้ว</div>' : '')
             + (close ? '<div class="m-warn">⚠️ มีหลายรุ่นขนาดใกล้กันมาก (ต่างกันไม่ถึง 5 มม.) ตลับเมตรแยกไม่ออก — ดูว่ามุ้งนี้มาจากบานแบบไหน (2 บาน / 3 บาน / ประตู) ถ้าไม่แน่ใจให้ถามหัวหน้าก่อนเลือก</div>' : '')
             + hits.map((x, i) => {
                 const m = netModels && netModels[x.k], have = netHave(x.k);
