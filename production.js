@@ -1944,21 +1944,30 @@ let panelStockBySku = {};   // product_code → { panel_type: { qty, loc } }
 
 // สต๊อกบานที่ใช้กับงาน SKU นี้ได้ = ของ SKU ตัวเอง + บานกระจกจาก SKU คู่ที่ต่างแค่มุ้ง (N ↔ X · เจ้าของสั่ง 04/12/2569)
 //   + บานมุ้งจาก SKU อื่นที่ "รุ่นมุ้ง" เดียวกัน = ขนาด + สีกรอบเดียวกัน (เจ้าของสั่ง 11/12/2569)
-// ฐานข้อมูลหยิบของ SKU ตัวเองก่อน ไม่พอค่อยหยิบจาก SKU อื่น (เรียงตามรหัส)
+//   + บานมุ้งจากรุ่นที่ขนาดใกล้กัน ต่างไม่เกิน 3 มม. (เจ้าของเคาะ 11/12/2569 · คู่อยู่ในตาราง panel_net_near)
+// ฐานข้อมูลหยิบของ SKU ตัวเองก่อน → รุ่นเดียวกัน → รุ่นขนาดใกล้กัน (ในกลุ่มเรียงตามรหัส)
 function panelTwinOf(sku) { return window.PanelPicker && PanelPicker.glassTwin ? PanelPicker.glassTwin(sku) : null; }
 function panelNetKeyOf(sku) { return window.PanelPicker && PanelPicker.netKey ? PanelPicker.netKey(sku) : null; }
 function panelNetLabelOf(sku) {
     const k = panelNetKeyOf(sku);
     return k && window.PanelPicker && PanelPicker.netLabel ? PanelPicker.netLabel(k) : '';
 }
-// บานมุ้งของ SKU อื่นที่รุ่นมุ้งเดียวกัน (ไม่รวม SKU ตัวเอง) [{ sku, qty, loc }]
+// คู่รุ่นมุ้งที่ใช้แทนกันได้ { key: { nearKey: ต่างกี่ มม. (ด้านที่ต่างมากสุด) } } · โหลดไม่ได้ = {} (ใช้แค่รุ่นเดียวกัน)
+let panelNetNear = {};
+function panelNetNearOf(k) { return (k && panelNetNear[k]) || {}; }
+// บานมุ้งของ SKU อื่นที่รุ่นมุ้งเดียวกัน + รุ่นที่ขนาดใกล้กัน (ไม่รวม SKU ตัวเอง) [{ sku, qty, loc, near, mm }]
 function panelNetOthers(sku) {
     const k = panelNetKeyOf(sku);
     if (!k) return [];
+    const nr = panelNetNearOf(k);
     return Object.keys(panelStockBySku)
-        .filter(c => c !== sku && panelStockBySku[c].net && panelStockBySku[c].net.qty > 0 && panelNetKeyOf(c) === k)
-        .sort()
-        .map(c => ({ sku: c, qty: panelStockBySku[c].net.qty, loc: panelStockBySku[c].net.loc || '' }));
+        .filter(c => c !== sku && panelStockBySku[c].net && panelStockBySku[c].net.qty > 0
+            && (panelNetKeyOf(c) === k || nr[panelNetKeyOf(c)] !== undefined))
+        .map(c => {
+            const ck = panelNetKeyOf(c), near = ck !== k;
+            return { sku: c, qty: panelStockBySku[c].net.qty, loc: panelStockBySku[c].net.loc || '', near, mm: near ? nr[ck] : 0 };
+        })
+        .sort((a, b) => (a.near - b.near) || (a.sku < b.sku ? -1 : a.sku > b.sku ? 1 : 0));
 }
 function panelStockFor(sku) {
     const own = panelStockBySku[sku] || {};
@@ -1994,9 +2003,18 @@ function panelTwinNote(twin, sku) {
         + ') ได้ — บานเหมือนกันทุกชิ้น ต่างแค่มุ้ง';
 }
 function panelNetNote(sku, s) {
-    const lab = panelNetLabelOf(sku);
-    return '🕸️ ใช้บานมุ้งจาก <b>' + ((s && s.others) || []).map(x => esc(x.sku)).join(', ') + '</b> ได้ — มุ้งรุ่นเดียวกัน'
-        + (lab ? ' (' + esc(lab) + ')' : '') + ' ขนาด + สีกรอบเดียวกัน';
+    const lab = panelNetLabelOf(sku), others = (s && s.others) || [];
+    const same = others.filter(x => !x.near), near = others.filter(x => x.near);
+    const out = [];
+    if (same.length) out.push('🕸️ ใช้บานมุ้งจาก <b>' + same.map(x => esc(x.sku)).join(', ') + '</b> ได้ — มุ้งรุ่นเดียวกัน'
+        + (lab ? ' (' + esc(lab) + ')' : '') + ' ขนาด + สีกรอบเดียวกัน');
+    // รุ่นขนาดใกล้กัน: บอกชื่อรุ่น + ต่างกี่ มม. ให้พนักงานรู้ว่าหยิบมุ้งของบานแบบอื่นมาใช้
+    const byKey = {};
+    near.forEach(x => { const k = panelNetKeyOf(x.sku); (byKey[k] = byKey[k] || { mm: x.mm, skus: [] }).skus.push(x.sku); });
+    Object.keys(byKey).sort().forEach(k => out.push('🕸️ ใช้บานมุ้งจาก <b>' + byKey[k].skus.map(esc).join(', ') + '</b> ได้ — มุ้งขนาดใกล้กัน'
+        + ' (' + esc(window.PanelPicker && PanelPicker.netLabel ? PanelPicker.netLabel(k) : k) + ')'
+        + (Number(byKey[k].mm) > 0 ? ' ต่าง ' + byKey[k].mm + ' มม.' : ' ขนาดเท่ากัน') + ' ใช้แทนกันได้'));
+    return out.join('<br>');
 }
 
 // 'SLWD-ขวางบน-ขาว-52.7' → 'ขวางบน' (ตรงกับ bom_part_name ในฐานข้อมูล)
@@ -2041,7 +2059,7 @@ function renderPanelUseSection(opt) {
             <button type="button" class="btn btn-sm btn-outline" id="panelUseFill">ใช้ทั้งหมดที่มี</button></div>
         <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุของบานที่ใช้จะลดลงจากรายการด้านล่างทันที · บานจะถูกหักออกจากสต๊อกบาน · <b>ต้องตอบก่อนเริ่มผลิต</b>: ใส่จำนวนที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" ด้านล่าง</div>
         ${opt.fromTwin ? `<div class="panel-use-hint">${panelTwinNote(opt.twin, opt.sku)} · ระบบหักบานของ SKU งานนี้ก่อน ไม่พอค่อยหักจากคู่</div>` : ''}
-        ${opt.fromNet ? `<div class="panel-use-hint">${panelNetNote(opt.sku, opt.netStock)} · ระบบหักมุ้งของ SKU งานนี้ก่อน ไม่พอค่อยหักจาก SKU อื่น</div>` : ''}
+        ${opt.fromNet ? `<div class="panel-use-hint">${panelNetNote(opt.sku, opt.netStock)} · ระบบหักมุ้งของ SKU งานนี้ก่อน ไม่พอค่อยหักจาก SKU อื่น${(opt.netStock.others || []).some(x => x.near) ? ' (รุ่นเดียวกันก่อน แล้วค่อยรุ่นขนาดใกล้กัน)' : ''}</div>` : ''}
         ${window.PanelPicker && PanelPicker.positions(opt.sku)
             // ชุด 4 บาน: ใส่จำนวนในภาพบาน 1-4 (เทียบกับรูปสินค้า) · บานที่ไม่มีในสต๊อกจะจาง
             ? PanelPicker.html(opt.sku, type => {
@@ -2074,6 +2092,15 @@ async function loadPanelStockForHints() {
         (data || []).forEach(r => {
             (panelStockBySku[r.product_code] = panelStockBySku[r.product_code] || {})[r.panel_type] = { qty: r.quantity, loc: r.storage_location };
         });
+        // มีบานมุ้งในสต๊อก → โหลดคู่รุ่นมุ้งที่ใช้แทนกันได้ (ราว 116 แถว) · ฐานข้อมูลยังไม่อัปเดต = ใช้แค่รุ่นเดียวกัน
+        if ((data || []).some(r => r.panel_type === 'net')) {
+            const nr = await db.rpc('rpc_panel_net_near');
+            const near = {};
+            if (!nr.error && Array.isArray(nr.data)) nr.data.forEach(p => {
+                if (p && p.key && p.near) (near[p.key] = near[p.key] || {})[p.near] = Math.round(Math.max(Number(p.dw) || 0, Number(p.dh) || 0) * 100) / 10;
+            });
+            panelNetNear = near;
+        }
     } catch (e) { /* เตือนไม่ได้ก็ไม่เป็นไร หน้าผลิตใช้ต่อได้ */ }
 }
 
@@ -2095,13 +2122,16 @@ function panelHintHtml(o) {
         used.forEach(p => { if (p && p.type) byType[p.type] = (byType[p.type] || 0) + (Number(p.qty) || 0); });
         const twinSkus = [...new Set(used.filter(p => p && p.sku && p.type !== 'net').map(p => p.sku))];
         const netSkus = [...new Set(used.filter(p => p && p.sku && p.type === 'net').map(p => p.sku))];
+        const myKey = panelNetKeyOf(o.product_code);
+        const netSame = netSkus.filter(c => panelNetKeyOf(c) === myKey), netNear = netSkus.filter(c => panelNetKeyOf(c) !== myKey);
         return used.length
             ? '<div class="card-panels"><div class="card-panels-label">🪟 งานนี้ใช้บานเก็บแล้ว</div><div><b>'
                 + PANEL_ORDER.filter(t => byType[t]).concat(Object.keys(byType).filter(t => !PANEL_ORDER.includes(t)))
                     .map(t => (PANEL_LABEL[t] || t) + ' ' + byType[t]).join(' · ')
                 + '</b> · ทำกรอบ + บานที่เหลือ</div>'
                 + (twinSkus.length ? '<div class="card-panels-note">🔁 บานกระจกจาก ' + twinSkus.map(esc).join(', ') + ' (ต่างแค่มุ้ง)</div>' : '')
-                + (netSkus.length ? '<div class="card-panels-note">🕸️ บานมุ้งจาก ' + netSkus.map(esc).join(', ') + ' (มุ้งรุ่นเดียวกัน)</div>' : '')
+                + (netSame.length ? '<div class="card-panels-note">🕸️ บานมุ้งจาก ' + netSame.map(esc).join(', ') + ' (มุ้งรุ่นเดียวกัน)</div>' : '')
+                + (netNear.length ? '<div class="card-panels-note">🕸️ บานมุ้งจาก ' + netNear.map(esc).join(', ') + ' (มุ้งขนาดใกล้กัน ใช้แทนกันได้)</div>' : '')
                 + '</div>'
             : '';
     }
@@ -2124,11 +2154,12 @@ function panelHintHtml(o) {
         if (need - have) make.push(PANEL_LABEL[t] + ' ' + (need - have));
     });
     if (!use.length) return '';
-    // งานรอผลิตที่ใช้บานกองเดียวกัน (SKU เดียวกัน · SKU คู่ที่ต่างแค่มุ้ง · หรือมุ้งรุ่นเดียวกันถ้างานนี้ใช้มุ้งจากสต๊อกได้)
+    // งานรอผลิตที่ใช้บานกองเดียวกัน (SKU เดียวกัน · SKU คู่ที่ต่างแค่มุ้ง · หรือมุ้งรุ่นเดียวกัน/ขนาดใกล้กันถ้างานนี้ใช้มุ้งจากสต๊อกได้)
     const nkey = stock.net ? panelNetKeyOf(o.product_code) : null;
+    const nnear = panelNetNearOf(nkey);
     const sameSku = allOrders.filter(x => x.tracking_status === STATUS_PENDING
         && (x.product_code === o.product_code || (pool.twin && x.product_code === pool.twin)
-            || (nkey && panelNetKeyOf(x.product_code) === nkey))).length;
+            || (nkey && (panelNetKeyOf(x.product_code) === nkey || nnear[panelNetKeyOf(x.product_code)] !== undefined)))).length;
     return `<div class="card-panels">
         <div class="card-panels-label">🪟 มีบานเก็บในสต๊อกบาน ใช้กับงานนี้ได้</div>
         <div>✅ ใช้ได้: <b>${use.join(' · ')}</b></div>
