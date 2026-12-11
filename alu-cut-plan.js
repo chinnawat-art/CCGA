@@ -583,20 +583,22 @@
     return out;
   }
   /* fitAuto(เหมือน fitOptions + current) → { ok, base, same, plus1, minGain } · ใช้จัดให้ลงตัวอัตโนมัติ (ไม่คิดทางเศษน้อยสุด → เร็วกว่า)
-       same  = เส้นเท่าเดิม ได้ท่อนเพิ่ม (เศษน้อยกว่าแบบที่โชว์อยู่จริง) · ไม่ดีกว่า = null
-       plus1 = +1 เส้น เศษ % ลดจากทางที่ไม่เพิ่มเส้น (ปกติ/same ที่น้อยกว่า) อย่างน้อย minGain จุด (ปกติ 1) · ไม่ถึง = null
+       same  = เส้นเท่าเดิม ได้ท่อนเพิ่ม เศษ % ลดจากแบบที่โชว์อยู่ อย่างน้อย sameGain จุด (ปกติ 0.5 · ห้องทดสอบเสนอ 11/12 ดีขึ้นนิดเดียวไม่จัด) · ไม่ถึง = null
+       plus1 = +1 เส้น เศษ % ลดจากทางที่ไม่เพิ่มเส้น (ปกติ/เส้นเท่าเดิม ที่น้อยกว่า แม้เส้นเท่าเดิมไม่ถึงเกณฑ์) อย่างน้อย minGain จุด (ปกติ 1) · ไม่ถึง = null
        หน้าเว็บตัดสินเองว่าเส้นเต็มที่โรงงานพอให้เพิ่มเส้นไหม */
-  const FIT_MIN_GAIN = 1;
+  const FIT_MIN_GAIN = 1, FIT_SAME_GAIN = 0.5;
   function fitAuto(input) {
     const P = fitPrep(input);
     if (P.errors.length) return { ok: false, errors: P.errors };
     const { S, base, opt } = P, B0 = base.bars, cur = (input && input.current) || base;
-    const gain = input && input.minGain != null && isFinite(Number(input.minGain)) ? Number(input.minGain) : FIT_MIN_GAIN;
+    const nv = (v, d) => v != null && v !== '' && isFinite(Number(v)) ? Number(v) : d;
+    const gain = nv(input && input.minGain, FIT_MIN_GAIN), sGain = nv(input && input.sameGain, FIT_SAME_GAIN);
     const same = fitSolve(S, B0, P, opt, 'เส้นเท่าเดิม');
     const plus1 = fitSolve(S, B0 + 1, P, opt, '+1 เส้น');
-    const out = { ok: true, base, same: null, plus1: null, minGain: gain };
-    if (same && (same.wasteMm < cur.wasteMm || (same.wasteMm === cur.wasteMm && same.patternCount < cur.patternCount))) out.same = same;
-    const floor0 = Math.min(cur.wastePct, out.same ? out.same.wastePct : Infinity);
+    const out = { ok: true, base, same: null, plus1: null, minGain: gain, sameGain: sGain };
+    const better = !!same && (same.wasteMm < cur.wasteMm || (same.wasteMm === cur.wasteMm && same.patternCount < cur.patternCount));
+    if (better && same.wastePct <= cur.wastePct - sGain + 1e-9) out.same = same;
+    const floor0 = Math.min(cur.wastePct, better ? same.wastePct : Infinity);
     if (plus1 && plus1.wastePct <= floor0 - gain + 1e-9) out.plus1 = plus1;
     return out;
   }
@@ -732,7 +734,7 @@
     }
   }
 
-  const api = { plan, fit, fitOptions, fitAuto, DEFAULTS, _internal: { knapsack, solveMaster, columnGen, solveByLP, solveBySHP, lowerBound, normDemand, fitPatterns, fitFixed, lpMax, fitLP, fitGreedy } };
+  const api = { plan, fit, fitOptions, fitAuto, FIT: { minGain: FIT_MIN_GAIN, sameGain: FIT_SAME_GAIN }, DEFAULTS, _internal: { knapsack, solveMaster, columnGen, solveByLP, solveBySHP, lowerBound, normDemand, fitPatterns, fitFixed, lpMax, fitLP, fitGreedy } };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AluCutPlan = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
