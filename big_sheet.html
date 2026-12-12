@@ -17,8 +17,8 @@
     <script src="config.js"></script>
     <script src="auth.js?v=20261212-1"></script>
     <script src="glass-recut-engine.js?v=20261205-1"></script>
-    <script src="big-sheet-engine.js?v=20261211-1"></script>
-    <script src="offcut-cutdown.js?v=20261211-1"></script>
+    <script src="big-sheet-engine.js?v=20261212-1"></script>
+    <script src="offcut-cutdown.js?v=20261212-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -168,9 +168,9 @@
     <div class="shell">
         <a href="stock_management.html" class="back">← กลับหน้าจัดการสต็อก</a>
         <h1>📐 ตัดแผ่นใหญ่ 96×72</h1>
-        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) · <b>ไม่เติมสต็อก</b> — ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็น <b>♻️ แผ่นเศษ</b> (ระบบให้เลข เขียนบนแผ่น) · เล็กกว่านั้นคือเศษทิ้ง<br>
-            ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ชิ้นลูกค้าจดว่าตัดแล้ว · แผ่นเศษขึ้นทะเบียน ♻️<br>
-            มีชิ้นที่ต้องตัด → ลอง <b>♻️ แผ่นเศษ</b> ก่อนเปิดแผ่นใหญ่ · แผ่นเศษเก็บครบ 7 วันไม่มีงานใช้ ระบบจัดผังลงขนาดสต็อกให้เอง (ขนาดใกล้หมดก่อน) แล้วขึ้นการ์ดที่จอแผนกจัดของ<br>
+        <p class="sub">ใส่ชิ้นที่ต้องตัด → ระบบจัดผังบนแผ่นใหญ่ 96×72 นิ้ว (ตัดได้จริง 2438×1828 มม.) · ที่ว่างที่<b>ใหญ่เกินครึ่งแผ่นใหญ่</b> เก็บเป็น <b>♻️ แผ่นเศษ</b> (ระบบให้เลข เขียนบนแผ่น) · <b>เล็กกว่าครึ่งแผ่น ตัดเป็นขนาดสต็อก</b> (ขนาดใกล้หมดก่อน) · ที่เหลือคือเศษทิ้ง<br>
+            ยอดสต็อกเปลี่ยนเมื่อกด <b>✅ ตัดเสร็จ</b> เท่านั้น: แผ่นใหญ่ลด · ชิ้นลูกค้าจดว่าตัดแล้ว · ขนาดสต็อกเพิ่มยอด · แผ่นเศษขึ้นทะเบียน ♻️<br>
+            มีชิ้นที่ต้องตัด → ลอง <b>♻️ แผ่นเศษ</b> ก่อนเปิดแผ่นใหญ่ (ตัดจากแผ่นเศษ: ที่เหลือที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็นแผ่นเศษต่อ) · แผ่นเศษเก็บครบ 7 วันไม่มีงานใช้ ระบบจัดผังลงขนาดสต็อกให้เอง (ขนาดใกล้หมดก่อน) แล้วขึ้นการ์ดที่จอแผนกจัดของ<br>
             ชิ้นเล็ก ไม่อยากเปิดแผ่นใหญ่ → เลือก <b>🟨 แผ่นในสต็อก</b> ระบบหาแผ่นหน้าต่าง/ประตูที่ตัดแล้วเหลือเศษน้อยสุดให้ · ตัดเสร็จหักแผ่นนั้นเอง</p>
 
         <div id="user-display-area"></div>
@@ -232,7 +232,7 @@
                     <label>กระจกยาวเกินแผ่นนิดเดียว ลดให้พอดีแผ่นได้ไม่เกิน (มม.) <input type="number" class="num" id="sShrink" min="0" max="2" step="1" inputmode="numeric"></label>
                     <!-- ♻️ 11/12/2569 เจ้าของเคาะ: แผ่นใหญ่ไม่เติมสต็อก → ไม่มีเปิดแผ่นเพิ่มเพื่อเติม (ซ่อนไว้ ค่า = 0 เสมอ) -->
                     <label hidden>เปิดแผ่นเพิ่มเพื่อเติมสต็อก (แผ่น) <input type="number" class="num" id="sExtra" min="0" max="0" step="1"></label>
-                    <label>ที่ว่างเหลือ เติมขนาดที่ขายอยู่ได้ถึง (วัน) · ใช้กับ 🟨 และตอนระบบลงขนาดแผ่นเศษ <input type="number" class="num" id="sFillDays" min="0" max="365" step="1"></label>
+                    <label>ที่ว่างเหลือ เติมขนาดที่ขายอยู่ได้ถึง (วัน) · ใช้กับ 🟨 · ที่ว่างเล็กกว่าครึ่งแผ่นใหญ่ · ตอนระบบลงขนาดแผ่นเศษ <input type="number" class="num" id="sFillDays" min="0" max="365" step="1"></label>
                 </div>
                 <div class="meta" style="margin-top:6px;">เศษขอบ: ถ้าตัดแล้วเหลือขอบบางกว่านี้จะหักไม่ออก (เคยเจอขอบ 4 มม. ในใบ RC-0005) ระบบจะไม่จัดแบบนั้น · ตัดชิดพอดี (เหลือ 0) ได้เสมอ<br>
                     ลดให้พอดีแผ่น: ด้านสั้นของแผ่นตัดได้ 1828 มม. กระจกที่ยาวเกินไม่เกินค่านี้ (เช่น กระจกประตูสูง 1830) ระบบตัด 1828 ให้วางตั้งเต็มแผ่นได้ · ในผังเขียน "(ลด 2 มม.)" กำกับ · ใส่ 0 = ไม่ลด · ลดได้ไม่เกิน 2 มม.<br>
@@ -297,7 +297,8 @@
     // ตัดจาก (เมย์ขอ · เจ้าของสั่ง 09/12): 'big' = แผ่นใหญ่ 96×72 · 'stock' = แผ่นในสต็อก (กระจกบานเลื่อนสีเดียวกัน)
     //   'off' = ♻️ แผ่นเศษที่เก็บไว้ (11/12/2569)
     let srcMode = 'big', srcPick = '', srcCands = [];
-    // ♻️ แผ่นเศษ (เจ้าของเคาะ 11/12/2569): แผ่นใหญ่/แผ่นเศษ ไม่เติมสต็อก · ที่ว่างที่ตัดเป็นขนาดสต็อกได้ = เก็บเป็นแผ่นเศษ
+    // ♻️ แผ่นเศษ (เจ้าของเคาะ 11/12/2569 · แก้ 12/12/2569): แผ่นใหญ่ 96×72 ที่ว่างที่ใหญ่เกินครึ่งแผ่น = เก็บเป็นแผ่นเศษ · เล็กกว่าตัดเป็นขนาดสต็อก
+    //   ตัดจากแผ่นเศษ = แบบ 11/12 (ไม่เติม · ที่ว่างที่ตัดเป็นขนาดสต็อกได้ = เก็บเป็นแผ่นเศษ)
     let offcuts = [], offErr = '', offHint = [];
 
     const $ = id => document.getElementById(id);
@@ -334,6 +335,11 @@
     // เติมเผื่อขายดีได้ถึงกี่วัน (เก็บที่ ccga.glassRecut.settings ใช้ร่วมกับหน้า ✂️) · ไม่เกิน keepDays = ไม่เติมเผื่อ
     function fillDaysOf(rs) { return Math.max(Number(rs.keepDays) || 0, Number(rs.fillDays) || 0); }
     const EXT = '#ขายดี';     // ต่อท้าย key ชั้นเติมเผื่อขายดี (รหัสสต็อกเดิม)
+    // ♻️ เจ้าของเคาะ 12/12/2569: เฉพาะ 🟦 แผ่นใหญ่ 96×72 — เก็บแผ่นเศษเฉพาะที่ใหญ่เกินครึ่งแผ่น · ที่ว่างที่เล็กกว่าย่อยเป็นขนาดที่มีในสต็อก
+    //   (เจ้าของย้ำ "เฉพาะแผ่น 96x72" → ♻️ ตัดจากแผ่นเศษ ใช้แบบ 11/12 เหมือนเดิม)
+    //   ชั้นสุดท้าย (สำคัญน้อยสุด) = ย่อยให้หมด คล้ายระบบลงขนาดแผ่นเศษ (offcut-cutdown.js): ขนาดที่ขายอยู่ก่อน แล้วขนาดใหญ่ก่อน
+    const DOWN = '#ลงขนาด';
+    const OFF_MIN_AREA = B.SHEET.a * B.SHEET.b / 2;   // ซม.² = ครึ่งแผ่น 96×72
     function isLetter(k) { return /^[A-Z]{1,3}$/.test(k); }
     function sizeOf(code) { const p = G.parse(code); return p ? mmSize(p) : code; }
     function kindOf(code) { const p = G.parse(code); return p ? p.kind : ''; }
@@ -588,11 +594,12 @@
         $('sExtra').value = extraSheets;
         const rs = recutSettings(), fd = fillDaysOf(rs);
         $('sFillDays').value = rs.fillDays;
-        $('setRule').innerHTML = '🟦 แผ่นใหญ่ / ♻️ แผ่นเศษ: <b>ไม่เติมสต็อก</b> — ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็นแผ่นเศษ (เจ้าของเคาะ 11/12/2569) · ครบ 7 วันไม่มีงานใช้ ระบบลงขนาดให้ตามเกณฑ์ด้านล่าง<br>'
-            + 'เติมก่อน (🟨 และตอนลงขนาดแผ่นเศษ): ขนาดที่พอใช้ไม่ถึง ' + rs.targetDays + ' วัน → เติมให้พอใช้ถึง ' + rs.keepDays + ' วัน (อย่างน้อย ' + rs.minKeep + ' แผ่น) — เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน<br>'
+        $('setRule').innerHTML = '🟦 แผ่นใหญ่ 96×72: ที่ว่างที่<b>ใหญ่เกินครึ่งแผ่น</b> เก็บเป็นแผ่นเศษ · <b>เล็กกว่านั้นตัดเป็นขนาดสต็อก</b> ตามเกณฑ์ด้านล่าง แล้วขนาดที่ขายอยู่ก่อน (เจ้าของเคาะ 12/12/2569)<br>'
+            + '♻️ ตัดจากแผ่นเศษ: <b>ไม่เติมสต็อก</b> — ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็นแผ่นเศษต่อ · แผ่นเศษครบ 7 วันไม่มีงานใช้ ระบบลงขนาดให้ตามเกณฑ์ด้านล่าง<br>'
+            + 'เติมก่อน (🟦 / 🟨 / ตอนลงขนาดแผ่นเศษ): ขนาดที่พอใช้ไม่ถึง ' + rs.targetDays + ' วัน → เติมให้พอใช้ถึง ' + rs.keepDays + ' วัน (อย่างน้อย ' + rs.minKeep + ' แผ่น) — เกณฑ์เดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน<br>'
             + (fd > rs.keepDays ? 'ที่ว่างที่ยังเหลือ: เติมขนาดที่ขายอยู่ได้ถึง <b>' + fd + ' วัน</b> · หน้า ✂️ จะไม่นับส่วนนี้ว่า "เกิน"'
                 : 'ที่ว่างที่ยังเหลือ: ไม่เติมเกิน ' + rs.keepDays + ' วัน (ใส่วันมากกว่า ' + rs.keepDays + ' ถ้าอยากให้เติมเผื่อขนาดที่ขายอยู่)');
-        $('setSummary').textContent = '· แผ่นใหญ่ไม่เติม เก็บแผ่นเศษ · 🟨 ' + (s.fill ? 'เติมขนาดใกล้หมด' + (fd > rs.keepDays ? ' (ขายอยู่ถึง ' + fd + ' วัน)' : '') : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
+        $('setSummary').textContent = '· แผ่นใหญ่: เกินครึ่งแผ่นเก็บแผ่นเศษ เล็กกว่าตัดเป็นขนาดสต็อก · ♻️ ไม่เติม · 🟨 ' + (s.fill ? 'เติมขนาดใกล้หมด' + (fd > rs.keepDays ? ' (ขายอยู่ถึง ' + fd + ' วัน)' : '') : 'ไม่เติม') + ' · เศษขอบ ≥ ' + toMm(s.minStrip) + ' มม.' + (s.trim ? ' · ตัดขอบ ' + toMm(s.trim) + ' มม.' : '')
             + (Number(s.shrink) > 0 ? ' · ลดให้พอดีแผ่น ≤ ' + toMm(s.shrink) + ' มม.' : ' · ไม่ลดให้พอดีแผ่น');
     }
     function renderAll() {
@@ -629,15 +636,20 @@
         // ชั้น 1 เติมปกติ (ถึง keepDays) · ชั้น 2 ที่ว่างที่ยังเหลือ เติมขนาดที่ขายอยู่ได้ถึง fillDays (สำคัญน้อยสุด = ใช้เมื่อไม่มีอะไรลงแล้ว)
         const fill = [];
         // แผ่นในสต็อก (กระจกบานเลื่อน) เติมได้เฉพาะกระจกบานเลื่อน · บานกระทุ้ง/บานเปิดแยก (เก็บจุดที่ 2)
-        // ♻️ แผ่นใหญ่ / แผ่นเศษ ไม่เติม (เจ้าของเคาะ 11/12/2569 "ไม่เติมเลย เก็บเป็นแผ่นเศษทั้งหมด") → เติมเฉพาะ 🟨
-        const doFill = !!s.fill && srcMode === 'stock';
-        if (doFill) stats.filter(x => x.color === color && !excluded.has(x.code) && (x.room > 0 || x.roomMax > 0)
+        // 🟨 เติมตามที่ตั้งใน ⚙️ · 🟦 แผ่นใหญ่ 96×72: ที่ว่างที่เล็กกว่าครึ่งแผ่น ตัดเป็นขนาดสต็อกเสมอ
+        //   (เจ้าของเคาะ 12/12/2569 แทนกติกา 11/12 "ไม่เติมเลย เก็บเป็นแผ่นเศษทั้งหมด") · ที่ว่างที่ใหญ่เกินครึ่งแผ่น เก็บเป็นแผ่นเศษ ไม่เติม
+        // ♻️ ตัดจากแผ่นเศษ: ไม่เติม (แบบ 11/12 · เจ้าของย้ำ "เฉพาะแผ่น 96x72")
+        const down = srcMode === 'big';
+        const doFill = down || (!!s.fill && srcMode === 'stock');
+        if (doFill) stats.filter(x => x.color === color && !excluded.has(x.code) && (down || x.room > 0 || x.roomMax > 0)
                                    && x.group === 'SLIDE').forEach(x => {
             const nq = needQty[x.code] || 0;
             const cap1 = Math.max(0, x.room - nq);
             const cap2 = Math.max(0, (x.roomMax || 0) - nq) - cap1;
             if (cap1 > 0) fill.push({ key: x.code, w: x.a, h: x.b, cap: cap1, wt: x.need > 0 ? 1 : 0.35 });
             if (cap2 > 0) fill.push({ key: x.code + EXT, code: x.code, w: x.a, h: x.b, cap: cap2, wt: 0.2 });
+            // ย่อยเป็นขนาดที่มีในสต็อก = ขนาดที่ขายอยู่ หรือมีของอยู่ (ไม่ย่อยเป็นขนาดที่ไม่มีของและไม่มีออเดอร์)
+            if (down && (x.daily > 0 || x.qty > 0)) fill.push({ key: x.code + DOWN, code: x.code, w: x.a, h: x.b, cap: 999, wt: x.daily > 0 ? 0.05 : 0.01 });
         });
         return { must, fill, meta, needQty, settings: { minStrip: Number(s.minStrip) || 0, trim: Number(s.trim) || 0, shrink: Number(s.shrink) || 0, fill: doFill, extraSheets: 0 } };
     }
@@ -668,7 +680,7 @@
         srcCands = []; offHint = [];
         if (!inp.must.length) { result = null; resultErr = ''; renderResult(); renderBar(); return; }
         try {
-            const plan = B.plan({ sheet: B.SHEET, settings: inp.settings, must: inp.must, fill: [], offcutSizes: offErr ? [] : offSizes(color) });
+            const plan = B.plan({ sheet: B.SHEET, settings: inp.settings, must: inp.must, fill: inp.fill, offcutSizes: offErr ? [] : offSizes(color), offcutMinArea: OFF_MIN_AREA });
             const big = bigItem(color);
             result = { plan, meta: inp.meta, needQty: inp.needQty, color, source: big ? big.product_code : '', sheet: B.SHEET, stock: false };
             resultErr = '';
@@ -814,7 +826,7 @@
             box.innerHTML = srcMode === 'stock'
                 ? '<div class="empty">🟨 ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะหาแผ่นหน้าต่าง/ประตูในสต็อก (สีเดียวกัน) ที่ตัดแล้วเหลือเศษน้อยสุดให้</div>'
                 : srcMode === 'off' ? '<div class="empty">♻️ ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะหาแผ่นเศษกระจก' + esc(color) + 'ที่เล็กสุดที่วางชิ้นได้ครบให้ · มีแผ่นเศษสีนี้ว่าง ' + offFree(color).length + ' แผ่น</div>'
-                : '<div class="empty">ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะจัดผังให้ · ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้ เก็บเป็น ♻️ แผ่นเศษ</div>';
+                : '<div class="empty">ติ๊กชิ้นลูกค้า / ใส่ชิ้นที่ต้องตัด แล้วระบบจะจัดผังให้ · ที่ว่างที่ใหญ่เกินครึ่งแผ่น เก็บเป็น ♻️ แผ่นเศษ · เล็กกว่านั้นตัดเป็นขนาดสต็อก</div>';
             return;
         }
         const P = result.plan, n = P.sheets.length, a = resAvail(result);
@@ -846,8 +858,8 @@
             h += '<div class="meta" style="margin-bottom:8px;">🟨 ใบตัดจะบอกช่างว่า <b>หยิบ' + esc(srcText(result.source)) + ' สี' + esc(result.color) + ' × ' + n + ' แผ่น</b>'
                 + (it.storage_location ? ' (ช่อง ' + esc(it.storage_location) + ')' : '') + ' — ตัดเสร็จระบบหักแผ่นนี้เอง · แผ่นในสต็อกไม่ตัดขอบ ไม่ลดชิ้นให้พอดีแผ่น</div>';
         }
-        if (demandErr && result.stock) h += '<div class="warn" style="margin-bottom:8px;">เติมขนาดใกล้หมดใช้ไม่ได้: บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย</div>';
-        if (offErr && !result.stock) h += '<div class="warn" style="margin-bottom:8px;">♻️ ยังเก็บแผ่นเศษไม่ได้ (ยังไม่ได้รัน SQL แผ่นเศษ) — ที่ว่างเป็นเศษทิ้งไปก่อน</div>';
+        if (demandErr && !result.off) h += '<div class="warn" style="margin-bottom:8px;">เติมขนาดใกล้หมดใช้ไม่ได้: บัญชีนี้ต้องมีสิทธิ์ดูหน้า ✂️ ตัดกระจกส่วนเกิน ด้วย</div>';
+        if (offErr && !result.stock) h += '<div class="warn" style="margin-bottom:8px;">♻️ ยังเก็บแผ่นเศษไม่ได้ (ยังไม่ได้รัน SQL แผ่นเศษ) — ที่ว่าง' + (result.off ? 'เป็นเศษทิ้งไปก่อน' : 'ตัดเป็นขนาดสต็อกแทน') + '</div>';
         const shr = Object.keys(P.shrunk || {}).filter(k => P.counts[k] > 0);   // เฉพาะที่อยู่ในผังจริง
         if (shr.length) h += '<div class="meta" style="margin-bottom:8px;">✂️ ลดให้พอดีแผ่น ' + shr.length + ' ขนาด (ยาวเกินด้านสั้นของแผ่นไม่เกิน ' + toMm(P.settings.shrink) + ' มม. → ตัดเท่าแผ่น วางตั้งได้): '
             + shr.map(k => { const x = P.shrunk[k]; return (isLetter(k) ? '<b>' + esc(k) + '</b> ' : '') + f2(x.ow) + '×' + f2(x.oh) + ' → <b>' + f2(x.w) + '×' + f2(x.h) + '</b>'; }).join(' · ')
@@ -864,20 +876,23 @@
                 + '</table></div>';
         }
         if (codes.length) {
-            const rows = codes.map(c => ({ c, st: statBy[c], n: P.counts[c], ext: (P.fillCounts || {})[c + EXT] || 0, need: !!result.needQty[c] }))
+            const rows = codes.map(c => ({ c, st: statBy[c], n: P.counts[c], ext: (P.fillCounts || {})[c + EXT] || 0, down: (P.fillCounts || {})[c + DOWN] || 0, need: !!result.needQty[c] }))
                 .sort((x, y) => (y.need - x.need) || ((y.st && y.st.need) || 0) - ((x.st && x.st.need) || 0));
             h += '<h2 style="margin-top:12px;">ชิ้นเข้าสต็อก</h2><div class="tbl"><table class="t"><tr><th>ขนาด</th><th>มีตอนนี้</th><th>ได้เพิ่ม</th><th>หลังตัด</th><th>พอใช้ (วัน)</th><th></th></tr>'
                 + rows.map(r => '<tr><td>' + (r.need ? '<span class="pill">ต้องได้</span> ' : '') + esc(kindOf(r.c)) + ' <b>' + esc(sizeOf(r.c)) + '</b>'
                     + (G.parse(r.c) ? cutNote((P.shrunk || {})[r.c], G.parse(r.c).a, G.parse(r.c).b) : '') + '</td>'
-                    + '<td>' + num(r.st ? r.st.qty : (byCode[r.c] || {}).quantity) + '</td><td style="color:#16a34a;font-weight:700;">+' + r.n + (r.ext ? '<div class="meta" style="font-weight:400;">เผื่อขายดี ' + r.ext + '</div>' : '') + '</td>'
+                    + '<td>' + num(r.st ? r.st.qty : (byCode[r.c] || {}).quantity) + '</td><td style="color:#16a34a;font-weight:700;">+' + r.n + (r.ext ? '<div class="meta" style="font-weight:400;">เผื่อขายดี ' + r.ext + '</div>' : '')
+                        + (r.down ? '<div class="meta" style="font-weight:400;">ย่อยจากเศษ ' + r.down + '</div>' : '') + '</td>'
                     + '<td>' + num((r.st ? r.st.qty : 0) + r.n) + '</td><td>' + (r.st ? daysText(r.st, r.n) : '-') + '</td>'
                     + '<td>' + (r.need ? '' : '<button type="button" class="btn btn-sm" data-excl="' + esc(r.c) + '" title="ไม่เอาขนาดนี้มาเติม">✕ ไม่เอา</button>') + '</td></tr>').join('')
                 + '</table></div>';
+            const downN = rows.reduce((a, r) => a + r.down, 0);
+            if (downN) h += '<div class="meta" style="margin-top:4px;">ย่อยจากเศษ ' + downN + ' ชิ้น = ที่ว่างเล็กกว่าครึ่งแผ่นที่เหลือหลังเติมขนาดใกล้หมด ตัดเป็นขนาดที่ขายอยู่ก่อน (เกินเกณฑ์เก็บ) · ไม่เอาขนาดไหนกด ✕</div>';
             const extN = rows.reduce((a, r) => a + r.ext, 0);
             if (extN) h += '<div class="meta" style="margin-top:4px;">เผื่อขายดี ' + extN + ' ชิ้น = ที่ว่างที่เหลือในแผ่น เติมขนาดที่ขายอยู่ให้พอใช้ไม่เกิน ' + fillDaysOf(recutSettings()) + ' วัน แทนการทิ้งเป็นเศษ · ไม่อยากได้ขนาดไหนกด ✕ ไม่เอา · ปรับวันใน ⚙️</div>';
         }
         if (!result.stock) h += offTableHtml(P.offcuts);
-        if (excluded.size && result.stock) {
+        if (excluded.size && !result.off) {
             h += '<div class="meta" style="margin-top:8px;">ไม่เติม: ' + [...excluded].filter(c => (statBy[c] || {}).color === result.color).map(c => esc(sizeOf(c))
                 + ' <button type="button" class="btn btn-sm" data-incl="' + esc(c) + '">↩️</button>').join(' · ') + '</div>';
         }
