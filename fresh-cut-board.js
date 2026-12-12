@@ -194,11 +194,46 @@
             if (!map.has(k)) map.set(k, { pn, on, sku, parts: [] });
             if (part && !map.get(k).parts.includes(part)) map.get(k).parts.push(part);
         });
-        const rows = [...map.values()].map(r => '<span class="fcb-chip">📄 ใบงาน <b>' + esc(r.pn || '-') + '</b>'
+        const rows = [...map.values()].map(r => '<span class="fcb-chip">' + picHtml(r.sku) + '<span class="fcb-chip-t">📄 ใบงาน <b>' + esc(r.pn || '-') + '</b>'
             + (r.on ? '<span class="fcb-ord">ออเดอร์ <b>#' + esc(r.on) + '</b></span>' : '')
             + (r.sku ? '<span class="fcb-sku">📦 สินค้า <b>' + esc(r.sku) + '</b></span>' : '')
-            + (r.parts.length ? '<span class="fcb-part">🔩 ชิ้นส่วน/วัสดุ (BOM) <b>' + r.parts.map(esc).join(', ') + '</b></span>' : '') + '</span>');
+            + (r.parts.length ? '<span class="fcb-part">🔩 ชิ้นส่วน/วัสดุ (BOM) <b>' + r.parts.map(esc).join(', ') + '</b></span>' : '') + '</span></span>');
         return rows.length ? '<div class="fcb-job">' + rows.join('') + '</div>' : '';
+    }
+
+    // 🖼️ รูปแบบบาน (รูปสินค้าในตาราง product_images) ขนาดเล็กหน้าแถบใบงาน (เจ้าของขอ 12/12/2569)
+    // ใช้ตัวโหลดรูปของหน้าเตรียมวัสดุถ้ามี (จำรูปร่วมกับการ์ดออเดอร์ ไม่ดึงซ้ำ) · ไม่มีรูป = ไม่โชว์กล่อง
+    const picCache = new Map();   // SKU → url · '' = ไม่มีรูป
+    const picKey = s => String(s || '').trim().toUpperCase();
+    const picImg = (k, u) => '<img src="' + esc(u) + '" alt="รูปแบบบาน ' + esc(k) + '" title="แตะเพื่อดูรูปใหญ่">';
+    function picHtml(sku) {
+        const k = picKey(sku);
+        if (!k || picCache.get(k) === '') return '';
+        const u = picCache.get(k);
+        return '<span class="fcb-ppic" data-fcb-ppic="' + esc(k) + '">' + (u ? picImg(k, u) : '') + '</span>';
+    }
+    async function picLoad(root) {
+        const boxes = [...root.querySelectorAll('[data-fcb-ppic]')].filter(b => !b.querySelector('img'));
+        if (!boxes.length) return;
+        const want = [...new Set(boxes.map(b => b.dataset.fcbPpic))].filter(k => !picCache.has(k));
+        if (want.length && typeof window.getMaterialProductImage === 'function') {
+            await Promise.all(want.map(async k => {
+                let u = null;
+                try { u = await window.getMaterialProductImage(k); } catch (_) { u = null; }
+                picCache.set(k, u || '');
+            }));
+        } else if (want.length && db()) {
+            const { data, error } = await db().from('product_images').select('sku, image_url').in('sku', want);
+            if (error) return;   // โหลดไม่ได้ = ปล่อยกล่องว่างไว้ รอบหน้าลองใหม่
+            const got = new Map((data || []).map(r => [picKey(r.sku), r.image_url || '']));
+            want.forEach(k => picCache.set(k, got.get(k) || ''));
+        }
+        boxes.forEach(b => {
+            if (!b.isConnected) return;
+            const k = b.dataset.fcbPpic, u = picCache.get(k);
+            if (u) b.innerHTML = picImg(k, u);
+            else if (u === '') b.remove();
+        });
     }
 
     // 🟦 ใบ 📐 ที่ออฟฟิศจัดผังแล้ว
@@ -438,6 +473,7 @@
             + (late ? ' <span class="fcb-n late">🟥 ค้างเกิน ' + LATE_H + ' ชม. ' + late + '</span>' : '')
             + '<div class="fcb-legend">ออฟฟิศเลือกทางตัดมาให้แล้ว — หยิบตามที่บอก → ตัดตามรูป → กด ✅ · 🟦 กระจกแผ่นใหญ่ · ♻️ กระจกแผ่นเศษ · 🟧 อลูเส้นเต็ม · 🟨 ชิ้นที่ใหญ่กว่า · 🟪 ไม่เคยมีในสต็อก (ตัดแล้วบอกว่าตัดจากอะไร) · 🟥 ค้างนาน · ตัวเลขในรูป = มม.</div></div>'
             + '<div class="fcb-grid">' + cards.map(c => c.html).join('') + '</div>';
+        picLoad(box);
     }
 
     async function load() {
@@ -757,6 +793,11 @@
     }
 
     document.addEventListener('click', ev => {
+        const im = ev.target.closest('.fcb-ppic img');
+        if (im && typeof window.openMaterialProductImage === 'function') window.openMaterialProductImage(im.src, im.alt);
+    });
+
+    document.addEventListener('click', ev => {
         const b = ev.target.closest('[data-fc]');
         if (!b) return;
         const act = b.dataset.fc;
@@ -882,8 +923,14 @@
 .fcb-card.blu .fcb-tag { color: #1d4ed8; } .fcb-card.org .fcb-tag { color: #c2410c; } .fcb-card.yel .fcb-tag { color: #a16207; } .fcb-card.pur .fcb-tag { color: #6d28d9; }
 .fcb-card.late .fcb-age { color: #dc2626; }
 .fcb-job { display: flex; flex-wrap: wrap; gap: 6px; }
-.fcb-chip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; background: #0f172a; color: #fff; border-radius: 8px; padding: 5px 11px; font-size: .95rem; line-height: 1.35; max-width: 100%; box-sizing: border-box; }
+.fcb-chip { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 10px; background: #0f172a; color: #fff; border-radius: 8px; padding: 5px 11px; font-size: .95rem; line-height: 1.35; max-width: 100%; box-sizing: border-box; }
 .fcb-chip b { font-size: 1.15rem; }
+.fcb-chip-t { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.fcb-ppic { flex: 0 0 60px; width: 60px; height: 60px; box-sizing: border-box; padding: 3px; border-radius: 8px; background: #fff; display: flex; align-items: center; justify-content: center; }
+.fcb-ppic:empty { background: rgba(255,255,255,.14); }
+.fcb-ppic img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 5px; cursor: zoom-in; }
+@media (max-width: 640px) { .fcb-ppic { flex-basis: 52px; width: 52px; height: 52px; } }
+@media print { .fcb-ppic { border: 1px solid #000; } }
 .fcb-ord { color: #fde68a; flex-basis: 100%; }
 .fcb-ord b { letter-spacing: .03em; overflow-wrap: anywhere; }
 .fcb-sku, .fcb-part { flex-basis: 100%; font-size: .88rem; overflow-wrap: anywhere; }
