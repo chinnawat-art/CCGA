@@ -797,31 +797,30 @@
             alert(msg);
             return;
         }
+        const ls = [];   // 📦 ระบบลดท่อนให้ลงมัดเอง (เจ้าของ 12/12: ไม่ต้องถามแยก) · กด Cancel ตอนยืนยัน = คืนจำนวนเดิม
+        let undo = null;
+        const restore = () => { if (undo) { undo.forEach((v, k) => { const pk = pick.get(k); if (pk) { pk.qty = v.qty; pk.on = v.on; } }); renderNeed(); } };
         if (bun.cuts.length) {
             const dayTxt = x => x.r && x.r.daily > 0 ? ' (พอใช้ ~' + num(Math.floor((x.hv + x.to) / x.r.daily)) + ' วัน)' : '';
-            const ls = [];
             bun.cuts.forEach(c => {
                 ls.push('• ' + c.g.prof.code + ' ' + c.g.prof.name + ': ใช้ ' + num(c.from) + ' → ' + num(c.to) + ' เส้น · '
                     + (c.to > 0 ? 'หยิบ ' + bundlePickText(c.pick) : 'รอบนี้ไม่ตัดรุ่นเส้นนี้ (ยังพอใช้)'));
                 c.lines.forEach(x => ls.push('     ลด ' + label(x.code) + ' ' + num(x.from) + ' → ' + num(x.to) + ' ท่อน' + dayTxt(x)));
             });
-            const ok = confirm('📦 ปรับให้ลงมัด — โรงงานไม่ต้องแกะมัดมามัดใหม่\n\n' + ls.slice(0, 30).join('\n') + (ls.length > 30 ? '\n... อีก ' + (ls.length - 30) + ' บรรทัด' : '')
-                + '\n\nท่อนที่ลดไปสั่งรอบหน้า · ไม่ลดท่อนที่จะพอใช้ไม่ถึง ' + set.alert_days + ' วัน และท่อนที่ไม่มียอดขาย'
-                + '\n\nกด OK = ลดตามนี้ · กด Cancel = ไม่ลด ใช้จำนวนที่เลือกไว้');
-            if (ok) {
-                bun.cuts.forEach(c => c.lines.forEach(x => { const pk = pick.get(x.code); if (pk) { pk.qty = x.to; if (!(x.to > 0)) pk.on = false; } }));
-                list = picked(); pcs = list.reduce((a, x) => a + x.qty, 0);
-                renderNeed();
-                if (!list.length) { toast('ลดแล้วไม่เหลือรายการ — ยังไม่ได้สร้างใบ'); return; }
-            } else bun.cuts = [];
+            undo = new Map();
+            bun.cuts.forEach(c => c.lines.forEach(x => { const pk = pick.get(x.code); if (pk) { if (!undo.has(x.code)) undo.set(x.code, { qty: pk.qty, on: pk.on }); pk.qty = x.to; if (!(x.to > 0)) pk.on = false; } }));
+            list = picked(); pcs = list.reduce((a, x) => a + x.qty, 0);
+            renderNeed();
+            if (!list.length) { restore(); toast('📦 ลดให้ลงมัดแล้วไม่เหลือรายการ — รุ่นเส้นที่เลือกยังพอใช้ รอบนี้ยังไม่ต้องสั่ง · ยังไม่ได้สร้างใบ', 7000); return; }
         }
         const lotNote = Object.values(chk.lots).map(code => { const p = profByCode(code); return '• ' + code + (p ? ' ' + p.name : ''); });
         if (!confirm('สร้างใบสั่งตัด ' + num(list.length) + ' รายการ รวม ' + num(pcs) + ' ท่อน ?\n\nยอดสต็อกยังไม่เปลี่ยน — เพิ่มเมื่อของมาถึงแล้วกด "📥 รับของ"'
             + (chk.skip ? '' : '\n🧱 เส้นเต็มที่โรงงานพอ (รวมใบที่รอตัดแล้ว)')
-            + (bun.cuts.length ? '\n📦 ลดท่อนให้ลงมัดแล้ว ' + num(bun.cuts.length) + ' รุ่นเส้น' : '')
+            + (ls.length ? '\n\n📦 ระบบลดท่อนให้ลงมัดแล้ว (ท่อนที่ลดไปสั่งรอบหน้า · ไม่ลดท่อนที่จะพอใช้ไม่ถึง ' + set.alert_days + ' วัน):\n' + ls.slice(0, 24).join('\n') + (ls.length > 24 ? '\n... อีก ' + (ls.length - 24) + ' บรรทัด' : '') + '\n' : '')
             + (bun.ups.length ? '\n📦 ลงมัด ' + num(bun.ups.length) + ' รุ่นเส้นปัดขึ้นตอนจัดเส้น (เส้นที่เพิ่มตัดท่อนขายดี): ' + bun.ups.slice(0, 8).map(u => u.g.prof.code + ' ' + num(u.from) + '→' + num(u.to)).join(', ') + (bun.ups.length > 8 ? ' …' : '') : '')
-            + (bun.stuck.length ? '\n⚠️ ลงมัดไม่ได้ ' + num(bun.stuck.length) + ' รุ่นเส้น (โรงงานต้องแกะมัด): ' + bun.stuck.slice(0, 8).map(u => u.g.prof.code).join(', ') : '')
-            + (lotNote.length ? '\n\nล็อตเริ่มไม่พอ ใช้ล็อตอื่นของเส้นเดียวกันแทน (ตอนจัดเส้นเลือกให้แล้ว):\n' + lotNote.join('\n') : ''))) return;
+            + (bun.stuck.length ? '\n⚠️ ลงมัดไม่ได้ ' + num(bun.stuck.length) + ' รุ่นเส้น (เศษไม่ถึงมัดหยิบจากเส้นที่แกะค้าง): ' + bun.stuck.slice(0, 8).map(u => u.g.prof.code + ' ' + bundlePickText(u.pick)).join(', ') : '')
+            + (lotNote.length ? '\n\nล็อตเริ่มไม่พอ ใช้ล็อตอื่นของเส้นเดียวกันแทน (ตอนจัดเส้นเลือกให้แล้ว):\n' + lotNote.join('\n') : '')
+            + (ls.length ? '\nกด Cancel = ยังไม่สร้างใบ (คืนจำนวนเดิมที่เลือกไว้)' : ''))) { restore(); return; }
         busy = true; updateBar();
         btn.textContent = '⏳ กำลังสร้าง...';
         if (!createKey) createKey = newKey();
@@ -1341,7 +1340,8 @@
     //   มัดเต็มหมดแล้ว → เรียกเส้นที่แกะค้าง (ยอดที่หารมัดไม่ลงตัว) มาใช้ได้ = ปัดเป็น "ใช้หมดทุกเส้น" (มี 51 มัดละ 4: 50→51)
     //   ปัดจำนวนเส้นไปทางที่ใกล้กว่า (ห่างเท่ากัน = ปัดขึ้น):
     //     ปัดขึ้น = เส้นที่เพิ่มตัดท่อนขายดีของเส้นเดียวกัน (ไม่เกินยอดขาย FILL_DAYS วัน แบบเดียวกับ 🎯) — ทำตอนจัดเส้น
-    //     ปัดลง = ลดท่อนที่ยังพอใช้นานตอนกดสร้างใบ (ใบสร้างแล้วลดท่อนไม่ได้) · ไม่ลดท่อนที่ไม่มียอดขาย / ลดแล้วพอใช้ไม่ถึงเกณฑ์เตือน
+    //     ปัดลง = ระบบลดท่อนที่ยังพอใช้นานให้เองตอนกดสร้างใบ (บอกในหน้าต่างยืนยัน · ใบสร้างแล้วลดท่อนไม่ได้)
+    //   ลงมัดไม่ได้ → หยิบ q มัด + เศษที่ไม่ถึงมัดจากเส้นที่แกะค้าง (ไม่พอ = แกะมัดใหม่ 1 มัด) · ไม่ลดท่อนที่ไม่มียอดขาย / ลดแล้วพอใช้ไม่ถึงเกณฑ์เตือน
     //   ใบที่รอตัดที่สร้างก่อน = ตัดก่อน → หักเส้นตามแบบของใบนั้นก่อนคิดว่าเส้นพอไหม · มัดละ 1 เส้น / ยังไม่เริ่มใช้ยอดเส้นเต็ม / เส้นไม่พอ = ไม่ทำ
     function cutBefore(x, o) {
         if (!o.created_at) return true;   // ใบที่กำลังจะสร้าง = หลังทุกใบ
@@ -1372,8 +1372,13 @@
         const loose = T === A.avail ? A.avail % A.b : 0;
         return { loose, bundles: Math.round((T - loose) / A.b), left: Math.max(0, A.avail - T), b: A.b };
     }
+    // ลงมัดไม่ได้ (B ไม่เป็นมัดเต็ม): q มัด + เศษ r เส้นจากเส้นที่แกะค้าง (ยอดที่หารมัดไม่ลงตัว) · ไม่พอ = แกะมัดใหม่ (open)
+    function loosePick(B, A) {
+        const r = B % A.b, loose = Math.min(r, A.avail % A.b);
+        return { loose, bundles: Math.floor(B / A.b), open: r - loose, left: Math.max(0, A.avail - B), b: A.b, no: true };
+    }
     function bundlePickText(p) {
-        return (p.bundles ? num(p.bundles) + ' มัด' : '') + (p.loose && p.bundles ? ' + ' : '') + (p.loose ? 'เส้นที่แกะค้าง ' + num(p.loose) + ' เส้น' : '');
+        return [p.bundles ? num(p.bundles) + ' มัด' : '', p.loose ? 'เส้นที่แกะค้าง ' + num(p.loose) + ' เส้น' : '', p.open ? 'แกะมัดใหม่ใช้ ' + num(p.open) + ' เส้น' : ''].filter(Boolean).join(' + ');
     }
     // จัดลง T เส้นพอดี (ท่อนเพิ่ม = ขนาดในใบเกินที่สั่ง / ขนาดขายดีของเส้นเดียวกัน ไม่เกินยอดขาย FILL_DAYS วัน → ไม่พอ FILL_MAX_DAYS วัน) → { res, pool }
     //   ไม่ได้ / ยังมีเส้นที่เศษเกินครึ่งเส้น (ท่อนขายดีไม่พอเติม ตัดไปก็ทิ้ง) = null
@@ -1405,7 +1410,7 @@
             g.bun = bundlePick(g.res.bars, A);
             return true;
         }
-        const no = why => { g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b }; return false; };
+        const no = why => { g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b }; g.bun = loosePick(B0, A); return false; };
         if (T.up == null) return no('noup');   // ปัดขึ้นเส้นไม่พอ · ใบสร้างแล้วลดท่อนไม่ได้
         if (B0 - T.down < T.up - B0 && bundleCut(g, T.down, o)) return no('down');
         const U = bundleUp(g, T.up, inOrder, transit);
@@ -1477,7 +1482,7 @@
                     if (c) { out.cuts.push({ g, from: B0, to: T.down, pick: bundlePick(T.down, A), lines: c }); return; }
                 }
             }
-            out.stuck.push({ g, from: B0, up: T.up, down: T.down, b: A.b });
+            out.stuck.push({ g, from: B0, up: T.up, down: T.down, b: A.b, pick: loosePick(B0, A) });
         });
         return out;
     }
@@ -1589,7 +1594,7 @@
             prof: { code: g.code, name: g.name || '', color: g.color || '', bar_mm: Number(g.bar_mm), bundle: Number(g.bundle) || 1 },
             parts: g.parts || [], guess: false, mapped: new Set([g.code]), fillPcs: g.fillers || [],
             bun: g.bundle_pick && typeof g.bundle_pick === 'object' ? { loose: Number(g.bundle_pick.loose) || 0, bundles: Number(g.bundle_pick.bundles) || 0,
-                 left: Number(g.bundle_pick.left) || 0, b: Number(g.bundle) || 1 } : null,
+                 left: Number(g.bundle_pick.left) || 0, open: Number(g.bundle_pick.open) || 0, no: !!g.bundle_pick.no, b: Number(g.bundle) || 1 } : null,
             fit: g.fit && FIT_OPT[g.fit.key] ? { key: g.fit.key, base: { bars: Number(g.fit.base_bars) || 0, wastePct: g.fit.base_waste_pct != null ? g.fit.base_waste_pct : '-',
                    wasteMm: g.fit.base_waste_mm != null ? Number(g.fit.base_waste_mm) : null } } : null,
             res: { ok: true, bars: Number(g.bars) || 0, patternCount: (g.patterns || []).length, wastePct: g.waste_pct != null ? g.waste_pct : '-',
@@ -1610,7 +1615,7 @@
                 extra: g.res.extra.map(e => ({ len: e.len, count: e.count })),
                 fillers: (g.fillPcs || []).map(x => Object.assign({ code: x.code, len: x.len, count: x.count }, x.fit ? { fit: true } : {})),
                 fit: g.fit ? { key: g.fit.key, base_bars: g.fit.base.bars, base_waste_pct: g.fit.base.wastePct, base_waste_mm: g.fit.base.wasteMm } : null,
-                bundle_pick: g.bun ? { loose: g.bun.loose, bundles: g.bun.bundles, left: g.bun.left } : null   // 📦 ใช้กี่มัด (ใบตัด)
+                bundle_pick: g.bun ? { loose: g.bun.loose, bundles: g.bun.bundles, left: g.bun.left, open: g.bun.open || 0, no: !!g.bun.no } : null   // 📦 ใช้กี่มัด + แกะค้าง (ใบตัด)
             })),
             unmapped: r.unmapped.map(u => ({ product_code: u.l.product_code, qty: u.l.qty, why: u.why }))
         };
@@ -1678,17 +1683,20 @@
     // 📦 บรรทัดหยิบเส้น · ไม่มี = ''
     function bunText(g) {
         if (!g.bun) return '';
-        return '📦 ลงมัด: ใช้ ' + bundlePickText(g.bun) + ' (มัดละ ' + num(g.bun.b) + ') · ' + (g.bun.loose ? 'มัดเต็มหมดแล้ว เรียกเส้นที่แกะค้างมาใช้ด้วย' : 'ยกมัดมาตัด ไม่ต้องแกะมัด');
+        const p = g.bun;
+        return '📦 ' + (p.no ? 'หยิบเส้น' : 'ลงมัด') + ': ใช้ ' + bundlePickText(p) + ' (มัดละ ' + num(p.b) + ') · '
+            + (p.open ? (p.loose ? 'เส้นที่แกะค้างไม่พอ ' : '') + 'ต้องแกะมัดใหม่ 1 มัด' : p.no ? 'เศษที่ไม่ถึงมัดใช้เส้นที่แกะค้าง ไม่ต้องแกะมัดใหม่'
+                : p.loose ? 'มัดเต็มหมดแล้ว เรียกเส้นที่แกะค้างมาใช้ด้วย' : 'ยกมัดมาตัด ไม่ต้องแกะมัด');
     }
     function bunNoText(g) {
         const n = g.bunNo;
         if (!n) return '';
         return '📦 ไม่ลงมัด: ใช้ ' + num(n.from) + ' เส้น · มัดเต็มคือ ' + [n.down, n.up].filter(x => x != null && x > 0).map(num).join(' หรือ ') + ' เส้น (มัดละ ' + num(n.b) + ') — '
             + (n.why === 'down'
-                ? 'ใกล้สุดคือปัดลงเหลือ ' + num(n.down) + ' เส้น แต่ใบสร้างแล้วลดท่อนไม่ได้ (ตอนสร้างใบไม่ได้กดลด) · ปัดขึ้นถึง ' + num(n.up) + ' เส้นสต็อกจะบวม → โรงงานต้องแกะมัด'
+                ? 'ใกล้สุดคือปัดลงเหลือ ' + num(n.down) + ' เส้น แต่ใบสร้างแล้วลดท่อนไม่ได้ (ใบสร้างก่อนมีระบบลดให้) · ปัดขึ้นถึง ' + num(n.up) + ' เส้นสต็อกจะบวม'
                 : n.why === 'noup'
-                ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ และใบสร้างแล้วลดท่อนไม่ได้ → โรงงานต้องแกะมัด'
-                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น (ปัดขึ้นแล้วจะมีเส้นเหลือเศษเกินครึ่งเส้น) และใบสร้างแล้วลดท่อนไม่ได้ → โรงงานต้องแกะมัด');
+                ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ และใบสร้างแล้วลดท่อนไม่ได้'
+                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น (ปัดขึ้นแล้วจะมีเส้นเหลือเศษเกินครึ่งเส้น) และใบสร้างแล้วลดท่อนไม่ได้');
     }
     function planHtml(o) {
         if (!window.AluCutPlan) return '<div class="plan"><span class="warn">❌ โหลดตัวจัดเส้นไม่ได้ (alu-cut-plan.js) — รีเฟรชหน้า</span></div>';
@@ -1720,8 +1728,8 @@
             if (have !== null) h += R.ok && R.bars > have
                 ? '<div class="pshort">🧱 โรงงานมี ' + bundleText(have, g.prof.bundle) + ' · ต้องใช้ ' + num(R.bars) + ' · ขาด ' + num(R.bars - have) + ' เส้น</div>'
                 : '<div class="meta">🧱 โรงงานมี ' + bundleText(have, g.prof.bundle) + ' (หักใบที่เริ่มตัดแล้ว · ยังไม่รวมใบอื่นที่รอตัด)</div>';
+            if (!snap && g.bunNo) h += '<div class="meta" style="color:#d97706;">' + esc(bunNoText(g)) + '</div>';
             if (g.bun) h += '<div class="meta bunline">' + esc(bunText(g)) + '</div>';
-            else if (!snap && g.bunNo) h += '<div class="meta" style="color:#d97706;">' + esc(bunNoText(g)) + '</div>';
             const lots = snap ? [] : lotsOf(g.prof);
             if (lots.length > 1) h += '<label class="meta lotpick">ล็อตเส้นที่โรงงานมี <select data-planlot="' + esc(profFam(g.prof)) + '">'
                 + lots.map(x => '<option value="' + esc(x.code) + '"' + (x.code === g.prof.code ? ' selected' : '') + '>' + esc(x.code) + ' · ยาว ' + num(x.bar_mm) + ' มม.'
@@ -2820,6 +2828,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261212-1"></script>
+<script src="help-alu_order.js?v=20261212-2"></script>
 </body>
 </html>
