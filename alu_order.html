@@ -1400,8 +1400,8 @@
         return null;
     }
     // ตอนจัดเส้น (ใบที่ยังไม่เริ่มตัด · ลดท่อนไม่ได้แล้ว): ลงมัดอยู่แล้ว → 🎯 ได้เฉพาะเส้นเท่าเดิม
-    //   ไม่ลงมัด → ปัดขึ้น · ยกเว้นปัดลงใกล้กว่าและลดท่อนได้ (ตอนสร้างใบไม่ได้ลด) → ไม่ปัด (ไม่ให้สต็อกบวม)
-    //   ปัดลงใกล้กว่าแต่ลดไม่ได้ (ท่อนจำเป็น) → ปัดขึ้น (ตรงกับที่ตอนสร้างใบตัดสินไว้) · ทำไม่ได้ = false (ใช้ 🎯 แบบเดิม)
+    //   ไม่ลงมัด → ปัดไปทางที่ใกล้กว่าเท่านั้น: ปัดขึ้นใกล้กว่า → เติมท่อนขายดี · ปัดลงใกล้กว่า → ตอนจัดเส้นลดไม่ได้แล้ว (ตอนสร้างใบลดให้แล้วถ้าลดได้)
+    //   ทางที่ใกล้ทำไม่ได้ → ไม่ปัดไปอีกทาง (สต็อกบวม) · หยิบ q มัด + เศษจากเส้นที่แกะค้าง · 🎯 ได้เฉพาะเส้นเท่าเดิม → true เสมอ (ไม่มีมัด/เส้นไม่พอ = false)
     function bundleFit(o, g, inOrder, transit) {
         const A = bundleAvail(o, g.prof), B0 = g.res.bars, T = bundleTargets(B0, A);
         if (!T) return false;
@@ -1410,9 +1410,14 @@
             g.bun = bundlePick(g.res.bars, A);
             return true;
         }
-        const no = why => { g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b }; g.bun = loosePick(B0, A); return false; };
-        if (T.up == null) return no('noup');   // ปัดขึ้นเส้นไม่พอ · ใบสร้างแล้วลดท่อนไม่ได้
-        if (B0 - T.down < T.up - B0 && bundleCut(g, T.down, o)) return no('down');
+        const no = why => {
+            g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b };
+            autoFit(o, g, inOrder, transit, true);   // 🎯 เส้นเท่าเดิมเท่านั้น → หยิบตามจำนวนเส้นนี้
+            g.bun = loosePick(g.res.bars, A);
+            return true;
+        };
+        if (T.up == null) return no('noup');
+        if (B0 - T.down < T.up - B0) return no(bundleCut(g, T.down, o) ? 'down' : 'need');   // ปัดลงใกล้กว่า: ใบสร้างแล้วลดไม่ได้ / ท่อนจำเป็น
         const U = bundleUp(g, T.up, inOrder, transit);
         if (!U) return no('up');
         g.fit = { key: 'bundle', base: { bars: g.res.bars, wastePct: g.res.wastePct, wasteMm: g.res.wasteMm, patternCount: g.res.patternCount } };
@@ -1459,7 +1464,7 @@
         while (B > T) { const x = pickOne(); if (!x) return null; x.n--; B = bars(); }
         return its.filter(x => x.n < x.from).map(x => ({ code: x.code, from: x.from, to: x.n, r: x.r, hv: x.hv }));
     }
-    // ตอนกดสร้างใบ: แต่ละรุ่นเส้นของใบใหม่ ปัดไปทางที่ใกล้กว่า (ทางที่ใกล้ทำไม่ได้ → อีกทาง) → { cuts (ลดท่อน), ups (ปัดขึ้นตอนจัดเส้น), stuck }
+    // ตอนกดสร้างใบ: แต่ละรุ่นเส้นของใบใหม่ ปัดไปทางที่ใกล้กว่า (ทำไม่ได้ → ไม่ปัด หยิบเศษจากเส้นที่แกะค้าง) → { cuts (ลดท่อน), ups (ปัดขึ้นตอนจัดเส้น), stuck }
     function bundlePlanNew(list, lots) {
         const out = { cuts: [], ups: [], stuck: [] };
         if (!barLive() || !window.AluCutPlan || !cut.ready) return out;
@@ -1475,12 +1480,11 @@
             const A = bundleAvail(draft, g.prof), B0 = g.res.bars, T = bundleTargets(B0, A);
             if (!T || T.ok) return;
             const dUp = T.up == null ? Infinity : T.up - B0, dDown = B0 - T.down;
-            for (const way of dUp <= dDown ? ['up', 'down'] : ['down', 'up']) {
-                if (way === 'up' && T.up != null && bundleUp(g, T.up, inOrder, transit, addHave)) { out.ups.push({ g, from: B0, to: T.up, pick: bundlePick(T.up, A) }); return; }
-                if (way === 'down') {
-                    const c = bundleCut(g, T.down, draft);
-                    if (c) { out.cuts.push({ g, from: B0, to: T.down, pick: bundlePick(T.down, A), lines: c }); return; }
-                }
+            if (dUp <= dDown) {
+                if (bundleUp(g, T.up, inOrder, transit, addHave)) { out.ups.push({ g, from: B0, to: T.up, pick: bundlePick(T.up, A) }); return; }
+            } else {
+                const c = bundleCut(g, T.down, draft);
+                if (c) { out.cuts.push({ g, from: B0, to: T.down, pick: bundlePick(T.down, A), lines: c }); return; }
             }
             out.stuck.push({ g, from: B0, up: T.up, down: T.down, b: A.b, pick: loosePick(B0, A) });
         });
@@ -1554,7 +1558,7 @@
                 if (g.fillPcs.some(f => !(cand.find(c => c.code === f.code) || {}).confirmed)) g.guess = true;
             }
             // 🎯 จัดให้ลงตัวเอง (ใบที่ยังไม่เริ่มตัด · ไม่ได้กด "ใช้จำนวนเดิม") · ท่อนได้เพิ่มทุกท่อนผูกรหัส → รับของ/กันตัดซ้ำแบบเดียวกับเติมเศษ
-            //   📦 ลงมัดก่อน (ลงมัดพอดี → 🎯 ไม่เพิ่มเส้น · ไม่ลงมัด → ปัดขึ้น) · ทำไม่ได้ → 🎯 แบบเดิม
+            //   📦 ลงมัดก่อน (ลงมัดพอดี / ไม่ลงมัด → 🎯 ไม่เพิ่มเส้น · ปัดขึ้นใกล้กว่า → เติมท่อนขายดี) · ไม่มีมัด → 🎯 แบบเดิม
             g.fit = null; g.fitNo = null; g.bun = null; g.bunNo = null;
             if (!noFit && g.res.ok && o.status === 'open' && !o.cut_status && !o.fit_off) {
                 const tr = planFill ? transit : (trAll || (trAll = fillTransit(o.id)));
@@ -1694,9 +1698,11 @@
         return '📦 ไม่ลงมัด: ใช้ ' + num(n.from) + ' เส้น · มัดเต็มคือ ' + [n.down, n.up].filter(x => x != null && x > 0).map(num).join(' หรือ ') + ' เส้น (มัดละ ' + num(n.b) + ') — '
             + (n.why === 'down'
                 ? 'ใกล้สุดคือปัดลงเหลือ ' + num(n.down) + ' เส้น แต่ใบสร้างแล้วลดท่อนไม่ได้ (ใบสร้างก่อนมีระบบลดให้) · ปัดขึ้นถึง ' + num(n.up) + ' เส้นสต็อกจะบวม'
+                : n.why === 'need'
+                ? 'ใกล้สุดคือปัดลงเหลือ ' + num(n.down) + ' เส้น แต่ท่อนในใบจำเป็นต้องใช้ (ลดแล้วพอใช้ไม่ถึง ' + set.alert_days + ' วัน) · ไม่ปัดขึ้นถึง ' + num(n.up) + ' เส้นให้สต็อกบวม'
                 : n.why === 'noup'
-                ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ และใบสร้างแล้วลดท่อนไม่ได้'
-                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น (ปัดขึ้นแล้วจะมีเส้นเหลือเศษเกินครึ่งเส้น) และใบสร้างแล้วลดท่อนไม่ได้');
+                ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ'
+                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น (ปัดขึ้นแล้วจะมีเส้นเหลือเศษเกินครึ่งเส้น) · ไม่ปัดลงไกล');
     }
     function planHtml(o) {
         if (!window.AluCutPlan) return '<div class="plan"><span class="warn">❌ โหลดตัวจัดเส้นไม่ได้ (alu-cut-plan.js) — รีเฟรชหน้า</span></div>';
@@ -2828,6 +2834,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261212-2"></script>
+<script src="help-alu_order.js?v=20261212-3"></script>
 </body>
 </html>
