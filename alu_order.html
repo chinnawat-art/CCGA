@@ -1338,6 +1338,7 @@
     }
     // ───────── 📦 ลงมัด (12/12/2569 เจ้าของ: อ้นไม่อยากแกะมัดมามัดใหม่) ─────────
     //   จำนวนเส้นที่ใช้ตัดต่อรุ่นเส้น = มัดเต็ม (มัดละ 4: 3→4 · 11→12 · 9→8) → โรงงานยกมัดมาตัด ไม่ต้องแกะ
+    //   มัดเต็มหมดแล้ว → เรียกเส้นที่แกะค้าง (ยอดที่หารมัดไม่ลงตัว) มาใช้ได้ = ปัดเป็น "ใช้หมดทุกเส้น" (มี 51 มัดละ 4: 50→51)
     //   ปัดจำนวนเส้นไปทางที่ใกล้กว่า (ห่างเท่ากัน = ปัดขึ้น):
     //     ปัดขึ้น = เส้นที่เพิ่มตัดท่อนขายดีของเส้นเดียวกัน (ไม่เกินยอดขาย FILL_DAYS วัน แบบเดียวกับ 🎯) — ทำตอนจัดเส้น
     //     ปัดลง = ลดท่อนที่ยังพอใช้นานตอนกดสร้างใบ (ใบสร้างแล้วลดท่อนไม่ได้) · ไม่ลดท่อนที่ไม่มียอดขาย / ลดแล้วพอใช้ไม่ถึงเกณฑ์เตือน
@@ -1357,21 +1358,22 @@
         });
         return { b, avail: Math.max(0, avail) };
     }
-    // จำนวนเส้นที่เป็นมัดเต็มรอบ ๆ B → { ok: เป็นมัดเต็มอยู่แล้ว, up, down (ทำไม่ได้ = null) } · ใช้เกินที่มี = null
-    //   up เกินเส้นที่โรงงานมี = null · down 0 = รอบนี้ไม่ตัดรุ่นเส้นนี้
+    // จำนวนเส้นที่ลงมัดรอบ ๆ B → { ok: ลงมัดอยู่แล้ว, up, down } · ใช้เกินที่มี = null
+    //   ลงมัด = มัดเต็ม (ไม่เกินมัดที่มี) หรือใช้หมดทุกเส้น (มัดเต็มหมด → เส้นที่แกะค้างมาด้วย) · down 0 = รอบนี้ไม่ตัดรุ่นเส้นนี้
     function bundleTargets(B, A) {
         if (!A || !(B > 0) || B > A.avail) return null;
-        const r = B % A.b;
-        if (r === 0) return { ok: true, up: B, down: B };
-        const up = B + A.b - r;
-        return { ok: false, up: up <= A.avail ? up : null, down: B - r };
+        const full = A.avail - A.avail % A.b;   // เส้นที่อยู่ในมัดเต็ม
+        if ((B % A.b === 0 && B <= full) || B === A.avail) return { ok: true, up: B, down: B };
+        const down = Math.floor(B / A.b) * A.b, next = down + A.b;
+        return { ok: false, up: next <= full ? next : A.avail, down };
     }
-    // หยิบ T เส้น = T/มัดละ มัด → { loose (0 · ของเก่า), bundles, left (เส้นที่โรงงานเหลือ) }
+    // หยิบ T เส้น → { loose (เส้นที่แกะค้าง · ใช้เมื่อหยิบหมดทุกเส้น), bundles, left (เส้นที่โรงงานเหลือ) }
     function bundlePick(T, A) {
-        return { loose: 0, bundles: Math.round(T / A.b), left: Math.max(0, A.avail - T), b: A.b };
+        const loose = T === A.avail ? A.avail % A.b : 0;
+        return { loose, bundles: Math.round((T - loose) / A.b), left: Math.max(0, A.avail - T), b: A.b };
     }
     function bundlePickText(p) {
-        return (p.loose ? 'เส้นที่แกะแล้ว ' + num(p.loose) : '') + (p.loose && p.bundles ? ' + ' : '') + (p.bundles ? num(p.bundles) + ' มัด' : '');
+        return (p.bundles ? num(p.bundles) + ' มัด' : '') + (p.loose && p.bundles ? ' + ' : '') + (p.loose ? 'เส้นที่แกะค้าง ' + num(p.loose) + ' เส้น' : '');
     }
     // จัดลง T เส้นพอดี (ท่อนเพิ่ม = ขนาดในใบเกินที่สั่ง / ขนาดขายดีของเส้นเดียวกัน ไม่เกินยอดขาย FILL_DAYS วัน → ไม่พอ FILL_MAX_DAYS วัน) → { res, pool }
     //   ไม่ได้ / ยังมีเส้นที่เศษเกินครึ่งเส้น (ท่อนขายดีไม่พอเติม ตัดไปก็ทิ้ง) = null
@@ -1676,7 +1678,7 @@
     // 📦 บรรทัดหยิบเส้น · ไม่มี = ''
     function bunText(g) {
         if (!g.bun) return '';
-        return '📦 ลงมัด: ใช้ ' + bundlePickText(g.bun) + ' (มัดละ ' + num(g.bun.b) + ') · ยกมัดมาตัด ไม่ต้องแกะมัด';
+        return '📦 ลงมัด: ใช้ ' + bundlePickText(g.bun) + ' (มัดละ ' + num(g.bun.b) + ') · ' + (g.bun.loose ? 'มัดเต็มหมดแล้ว เรียกเส้นที่แกะค้างมาใช้ด้วย' : 'ยกมัดมาตัด ไม่ต้องแกะมัด');
     }
     function bunNoText(g) {
         const n = g.bunNo;
