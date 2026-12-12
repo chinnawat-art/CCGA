@@ -116,6 +116,7 @@
 <script>
     const AREAS = {
         alu:    { icon: '📏', name: 'อลูมิเนียม (ชิ้นตัดแล้ว)', unit: 'ท่อน', group: 'mat' },
+        bars:   { icon: '🧱', name: 'เส้นเต็มที่โมดูลาร่า (ยังไม่ตัด)', unit: 'เส้น', group: 'mat' },
         glass:  { icon: '🪟', name: 'กระจกตัดแล้ว',            unit: 'แผ่น', group: 'mat' },
         big:    { icon: '📐', name: 'กระจกแผ่นใหญ่ 96×72',     unit: 'แผ่น', group: 'mat' },
         offcut: { icon: '🧩', name: 'แผ่นเศษกระจก',            unit: 'แผ่น', group: 'mat' },
@@ -203,7 +204,7 @@
             + (prev ? deltaHtml(total, prev.t, 'เทียบสิ้นวัน ' + thDate(prev.d) + ':') : '<div class="muted">เริ่มจดยอดวันนี้ — พรุ่งนี้เริ่มเทียบกับเมื่อวานได้</div>')
             + (lm ? deltaHtml(total, lm.t, 'เทียบสิ้นเดือน ' + thDate(lm.d, true) + ':') : '')
             + '</div></div>'
-            + '<div class="tile"><span>วัสดุ (อลู · กระจก · อะไหล่)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
+            + '<div class="tile"><span>วัสดุ (อลู · เส้นเต็ม · กระจก · อะไหล่)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '<div class="tile"><span>สินค้าสำเร็จ + บาน</span><b>' + baht(fg) + '</b><span>' + pct(fg, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '</div>';
 
@@ -240,6 +241,7 @@
 
         h += '<div class="card"><h2>คิดยังไง</h2><ul class="notes">'
             + '<li>อลูมิเนียม = ความยาวท่อน (ม.) × บาท/ม. ของเส้นนั้น — ราคาเดียวกับกล่อง 💰 หน้าตัดอลูส่วนเกิน</li>'
+            + '<li>เส้นเต็มที่โมดูลาร่า = จำนวนเส้น × ความยาวเส้น (ม.) × บาท/ม. — ยอดเส้นจากแท็บ 🧱 หน้าสั่งตัดอลู · กดเริ่มตัดแล้วยอดเส้นลดทันที ระหว่างรอของจึงไม่ถูกนับ (นับอีกทีเป็นท่อนตอนรับของ) · เส้นที่ยังไม่มีราคาใส่ได้ในกล่อง ⚠️ ยังไม่มีราคา</li>'
             + '<li>กระจก = กว้าง × สูง (ตร.ฟุต) × ทุนต่อ ตร.ฟุต ของสีนั้น — ทุนกระจกในหน้าขาย</li>'
             + '<li>อะไหล่ / วัสดุอื่น = จำนวน × ทุนรายรหัส (หน้าขาย 💵 ต้นทุน) · อะไหล่ 32 ตัวใส่จากไฟล์ต้นทุนวัตถุดิบ 11/12/2569</li>'
             + '<li>สินค้าสำเร็จ (สต็อกสำรอง) = วัสดุตามสูตร BOM ต่อชุด · บานในสต๊อกบาน = วัสดุของบานนั้นตามสูตรบาน</li>'
@@ -254,6 +256,7 @@
             renderDetail();
             document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }));
+        box.querySelectorAll('[data-savebpm]').forEach(b => b.addEventListener('click', () => savePrice(b)));
         box.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => {
             range = Number(b.dataset.range);
             box.querySelectorAll('[data-range]').forEach(x => x.classList.toggle('on', Number(x.dataset.range) === range));
@@ -396,16 +399,17 @@
         const nopMat = (data.items || []).filter(x => x.u == null && AREAS[x.a] && AREAS[x.a].group === 'mat');
         const miss = data.missing || [];
         if (!nopMat.length && !miss.length) return '<div class="card"><h2>✅ ทุกอย่างมีราคาครบ</h2></div>';
-        const where = x => x.a === 'alu' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
+        const where = x => x.a === 'alu' || x.a === 'bars' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
             : x.a === 'glass' || x.a === 'big' || x.a === 'offcut' ? FIX.glass : FIX.code;
         let h = '<div class="card"><h2>⚠️ ยังไม่มีราคา <span class="muted small">— มูลค่าจริงสูงกว่าที่เห็น</span></h2>';
         if (nopMat.length) {
             h += '<div class="muted small" style="margin-bottom:6px;">วัสดุในสต็อกที่ยังไม่มีราคา (ไม่ถูกนับ)</div><div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th>สาเหตุ</th><th>ใส่ราคาที่</th></tr></thead><tbody>';
             nopMat.sort((a, b) => b.q - a.q).slice(0, 60).forEach(x => {
                 h += '<tr><td>' + esc(x.n || x.c) + '<div class="code">' + esc(x.c) + '</div></td><td class="n">' + num(x.q) + ' ' + AREAS[x.a].unit
-                    + '</td><td class="small">' + esc(x.b) + '</td><td class="small">' + where(x) + '</td></tr>';
+                    + '</td><td class="small">' + esc(x.b) + '</td><td class="small">' + (x.a === 'bars' ? priceBox(x) : where(x)) + '</td></tr>';
             });
             h += '</tbody></table></div>';
+            if (nopMat.some(x => x.a === 'bars')) h += '<div class="muted small" style="margin-top:6px;">🧱 เส้นเต็มใส่ราคาต่อเมตร (ไม่รวม VAT) ในตารางนี้ได้เลย — บางเส้นไม่ได้ใช้ตัดชิ้นในสต็อก จึงไม่ขึ้นในหน้าตัดอลูส่วนเกิน</div>';
             if (nopMat.length > 60) h += '<div class="muted small" style="margin-top:6px;">…และอีก ' + (nopMat.length - 60) + ' รายการ (ดูได้ในตารางแต่ละกอง)</div>';
         }
         if (miss.length) {
@@ -417,6 +421,29 @@
             h += '</tbody></table></div>';
         }
         return h + '</div>';
+    }
+
+    // เส้นเต็มที่ยังไม่มีราคา: ใส่ บาท/ม. ตรงนี้ (ตารางราคาเดียวกับหน้าตัดอลูส่วนเกิน · บันทึกผ่าน rpc เฉพาะ CEO)
+    function priceBox(x) {
+        return '<span class="row" style="gap:6px;flex-wrap:nowrap;"><input class="search bpm" type="number" inputmode="decimal" min="0" max="10000" step="0.01"'
+            + ' placeholder="บาท/ม." aria-label="ราคาต่อเมตร ' + esc(x.c) + '" data-code="' + esc(x.c) + '" data-name="' + esc(x.n || '') + '"'
+            + ' style="min-width:0;width:100px;flex:0 0 auto;padding:6px 8px;">'
+            + '<button type="button" class="btn" data-savebpm="' + esc(x.c) + '">💾 บันทึก</button></span>';
+    }
+    async function savePrice(btn) {
+        const inp = btn.parentElement.querySelector('.bpm');
+        const code = inp.dataset.code, txt = String(inp.value || '').trim(), v = Number(txt);
+        if (!/^[0-9]{1,5}(\.[0-9]{1,3})?$/.test(txt) || !(v > 0) || v > 10000) { alert('ใส่ราคาเป็นตัวเลข บาท/ม. (มากกว่า 0 ไม่เกิน 10,000)'); inp.focus(); return; }
+        if (!confirm('บันทึกราคาเส้น ' + code + ' = ' + v.toLocaleString('th-TH') + ' บาท/ม. ?\n\nใช้คิดมูลค่าเส้นเต็มหน้านี้ และราคาท่อนของเส้นนี้ในหน้าตัดอลูส่วนเกิน · แก้ทีหลังได้')) return;
+        btn.disabled = true;
+        try {
+            const { error } = await db.rpc('rpc_alu_profile_costs_save', { p_rows: [{ profile_code: code, baht_per_m: txt, name: inp.dataset.name || null }] });
+            if (error) throw error;
+            await load();
+        } catch (e) {
+            alert('บันทึกไม่สำเร็จ: ' + (e.message || e));
+            btn.disabled = false;
+        }
     }
 
     function downloadCsv() {
