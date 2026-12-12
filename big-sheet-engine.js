@@ -221,7 +221,8 @@
     /* วางแผน
      * input = { sheet:{a,b} ซม., settings:{minStrip, trim, fill, extraSheets},
      *           must:[{key, kind:'c'|'n', w, h, qty, label}],   // ต้องได้
-     *           fill:[{key, code?, w, h, cap, wt}] }              // เติมได้ (cap = ได้ไม่เกิน · wt = ความสำคัญ · code = รหัสสต็อกถ้าไม่ใช่ key)
+     *           fill:[{key, code?, w, h, cap, wt}],               // เติมได้ (cap = ได้ไม่เกิน · wt = ความสำคัญ · code = รหัสสต็อกถ้าไม่ใช่ key)
+     *           offcutSizes?:[{w, h}], offcutMinArea? }            // ♻️ แผ่นเศษ (ดูใน plan)
      * คืน { sheets, layouts:[{count, rects, util}], counts:{key:n}, fillCounts:{fill key:n}, util, area, sheetArea } */
     function plan(input) {
         var s = Object.assign({}, DEFAULTS, input.settings || {});
@@ -257,10 +258,14 @@
         });
         if (pieces.length > 400) throw new Error('ชิ้นที่ต้องได้เยอะเกิน 400 ชิ้นต่อใบ — แบ่งเป็นหลายใบ');
 
-        // ♻️ แผ่นเศษ: ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้อย่างน้อย 1 ขนาด (ใช้ตอนไม่เติม · ดูด้านล่าง)
-        var offMM = s.fill === false && Array.isArray(input.offcutSizes) ? input.offcutSizes.map(function (z) { return { w: upMM(z.w), h: upMM(z.h) }; })
+        // ♻️ แผ่นเศษ: ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้อย่างน้อย 1 ขนาด (ดูด้านล่าง)
+        //   input.offcutMinArea (ซม.²) = เก็บเฉพาะที่ว่างที่ใหญ่เกินค่านี้ · ที่ว่างที่เล็กกว่า เติมขนาดสต็อกแทน (ต้องเปิดเติม)
+        //   เจ้าของเคาะ 12/12/2569: เก็บแผ่นเศษเฉพาะแผ่นที่ใหญ่เกินครึ่งแผ่นใหญ่ · เล็กกว่านั้นย่อยเป็นขนาดที่มีในสต็อก
+        //   ไม่ส่ง = แบบ 11/12 (ใช้ตอนไม่เติม · ที่ว่างที่ตัดเป็นขนาดสต็อกได้ เก็บเป็นแผ่นเศษทั้งหมด)
+        var offMin = Math.max(0, Number(input.offcutMinArea) || 0) * 100;   // ซม.² → มม.²
+        var offMM = (s.fill === false || offMin > 0) && Array.isArray(input.offcutSizes) ? input.offcutSizes.map(function (z) { return { w: upMM(z.w), h: upMM(z.h) }; })
             .filter(function (z) { return z.w > 0 && z.h > 0; }) : [];
-        function keepOff(F) { return offMM.some(function (z) { return (z.w <= F.w && z.h <= F.h) || (z.h <= F.w && z.w <= F.h); }); }
+        function keepOff(F) { return F.w * F.h > offMin && offMM.some(function (z) { return (z.w <= F.w && z.h <= F.h) || (z.h <= F.w && z.w <= F.h); }); }
         var sheets = [];
         if (pieces.length) {
             sheets = packMust(W, H, pieces, ms, offMM.length ? keepOff : null);
@@ -268,6 +273,14 @@
         }
         var extra = Math.max(0, Math.min(50, Math.floor(Number(s.extraSheets) || 0)));
         for (var e = 0; e < extra; e++) sheets.push({ free: [{ x: 0, y: 0, w: W, h: H }], rects: [] });
+
+        // ♻️ แผ่นเศษ: แยกที่ว่างที่จะเก็บเป็นแผ่นเศษออกก่อน → เติมขนาดสต็อกเฉพาะที่ว่างที่เหลือ
+        //   input.offcutSizes = [{w, h}] ซม. (ขนาดสต็อกสีเดียวกัน) · ที่ว่างในผัง = ชิ้นที่เหลือจริงหลังตัดตรงทะลุ
+        //   ที่ว่างที่เล็กกว่าทุกขนาด (และไม่ได้เติม) = เศษทิ้ง
+        if (offMM.length) sheets.forEach(function (sh) {
+            sh.off = sh.free.filter(keepOff);
+            sh.free = sh.free.filter(function (F) { return !keepOff(F); });
+        });
 
         var fillMM = [];
         if (s.fill !== false) {
@@ -281,11 +294,6 @@
             fillMM.sort(function (p, q) { return q.wt - p.wt || q.w * q.h - p.w * p.h; });
             if (fillMM.length && sheets.length) fillSheets(sheets, fillMM, ms, Math.max(1, s.maxFill || 30));
         }
-
-        // ♻️ แผ่นเศษ (เจ้าของเคาะ 11/12/2569): ไม่เติมขนาดสต็อก → ที่ว่างที่ยังตัดเป็นขนาดสต็อกได้อย่างน้อย 1 ขนาด = เก็บเป็นแผ่นเศษ
-        //   input.offcutSizes = [{w, h}] ซม. (ขนาดสต็อกสีเดียวกัน) · ใช้เฉพาะตอนไม่เติม (ที่ว่างในผัง = ชิ้นที่เหลือจริงหลังตัดตรงทะลุ)
-        //   ที่ว่างที่เล็กกว่าทุกขนาด = เศษทิ้ง
-        if (offMM.length) sheets.forEach(function (sh) { sh.off = sh.free.filter(keepOff); });
 
         // ผลลัพธ์เป็น ซม.
         var sheetArea = sheet.a * sheet.b, totalArea = 0, counts = {}, fillCounts = {}, offArea = 0, offAgg = {};
