@@ -611,6 +611,132 @@
         return j.stock_now == null || !Number.isFinite(have) ? left : Math.max(0, Math.min(left, have));
     }
 
+    // ── 🟨 แผ่น/ท่อนที่หยิบมาตัด ได้หลายขนาดในครั้งเดียว (เจ้าของสั่ง 12/12/2569) ──
+    //   เคส: ต้องทำ 3 ชิ้น · หยิบแผ่นขนาด ก มาตัดได้ 2 · ขาดอีก 1 → กด ➕ เลือกแผ่นขนาด ข อีกแถว
+    //   บันทึก = ส่งทีละแถว (แต่ละแถวหักแผ่น/ท่อนของตัวเอง) · แถวหลังไม่ผ่าน = แถวก่อนหน้าบันทึกแล้ว การ์ดยังอยู่ ชิ้นที่เหลือกด ✅ ใหม่
+    //   ไม่เลือกขนาดให้ล่วงหน้า — คนตัดต้องเลือกเอง (กันหักผิด เหมือนเดิม)
+    function srcRowsHtml(unit) {
+        return '<div class="fcb-rows" id="fcbRows"><div class="fcb-rnote">กำลังโหลดรายการ…</div></div>'
+            + '<button type="button" class="fcb-btn ghost fcb-addrow" data-fcm="addrow" hidden>➕ หยิบ' + unit + 'อีกขนาดมาเพิ่ม</button>'
+            + '<div class="fcb-rsum" id="fcbRSum"></div>';
+    }
+    // room() = ชิ้นที่ทุกแถวรวมกันตัดได้ไม่เกิน (ยังต้องทำ − หยิบจากชั้น)
+    function srcRows(wrap, j, room, keepNear) {
+        const unit = j.is_glass ? 'แผ่น' : 'ท่อน';
+        const box = wrap.querySelector('#fcbRows'), sumEl = wrap.querySelector('#fcbRSum'), addBtn = wrap.querySelector('.fcb-addrow');
+        let near = null, list = [], ready = false;
+        const els = () => [...box.querySelectorAll('.fcb-row')];
+        const read = el => ({ code: String((el.querySelector('.fcbRSrc') || {}).value || '').trim(),
+            qty: Math.max(0, parseInt(el.querySelector('.fcbRQty').value, 10) || 0), cut: Math.max(0, parseInt(el.querySelector('.fcbRCut').value, 10) || 0) });
+        const info = code => Array.isArray(near) ? near.find(s => s.product_code === code) || null : null;
+        const picked = () => els().map(read).filter(r => r.code);
+        const total = () => picked().reduce((a, r) => a + r.cut, 0);
+        const sizeTxt = code => { const s = info(code); return s ? s.size : code; };
+        const srcHtml = () => Array.isArray(near)
+            ? '<select class="fcbRSrc"><option value="">— เลือก' + unit + 'ที่หยิบมาจริง —</option>'
+                + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ เศษน้อยสุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
+                    + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%' + (s._ok === false ? ' · มีไม่พอทำครบ' : '') + '</option>').join('') + '</select>'
+            : '<input type="text" class="fcbRSrc"' + (list.length ? ' list="fcbSrcList" placeholder="พิมพ์ค้นรหัส"' : ' placeholder="โหลดรายการไม่ได้ — พิมพ์รหัสเอง"') + ' autocomplete="off">';
+        const sync = () => {
+            const rows = els(), t = total(), need = room();
+            rows.forEach((el, i) => {
+                el.querySelector('.fcb-rno').textContent = rows.length > 1 ? 'ขนาดที่ ' + (i + 1) : '';
+                el.querySelector('.fcb-rdel').hidden = rows.length < 2;
+            });
+            if (!picked().length) { sumEl.innerHTML = ''; sumEl.className = 'fcb-rsum'; }
+            else {
+                sumEl.innerHTML = 'รวมตัดได้ <b>' + num(t) + '</b> / ต้องทำ ' + num(need) + ' ชิ้น'
+                    + (t < need ? ' · <b>ยังขาด ' + num(need - t) + ' ชิ้น</b> → หยิบ' + unit + 'อีกขนาด กด ➕ (หรือบันทึกเท่านี้ก่อน การ์ดยังอยู่)'
+                        : t > need ? ' · <b>เกิน ' + num(t - need) + ' ชิ้น</b>' : ' · ✅ ครบ');
+                sumEl.className = 'fcb-rsum ' + (t > need ? 'bad' : t < need ? 'short' : 'ok');
+            }
+            addBtn.hidden = !ready || (Array.isArray(near) && !near.length) || (picked().length > 0 && t >= need);
+        };
+        const add = () => {
+            const el = document.createElement('div');
+            el.className = 'fcb-row';
+            el.innerHTML = '<div class="fcb-rhead"><b>' + unit + 'ที่หยิบมาตัด <span class="fcb-rno"></span></b>'
+                + '<button type="button" class="fcb-btn ghost sm fcb-rdel" data-fcm="delrow">✕ เอาออก</button></div>'
+                + srcHtml()
+                + '<div class="fcb-rnums"><label>ใช้กี่' + unit + '<input type="number" class="fcbRQty" min="1" value="1" inputmode="numeric"></label>'
+                + '<label>ตัดได้กี่ชิ้น<input type="number" class="fcbRCut" min="1" value="' + Math.max(1, room() - total()) + '" inputmode="numeric"></label></div>';
+            box.appendChild(el);
+            sync();
+            return el;
+        };
+        box.addEventListener('change', ev => {
+            const el = ev.target.closest('.fcb-row');
+            if (!el) return;
+            const r = read(el), s = info(r.code), cls = ev.target.classList, cutEl = el.querySelector('.fcbRCut'), qtyEl = el.querySelector('.fcbRQty');
+            const rest = Math.max(1, room() - (total() - (r.code ? r.cut : 0)));   // ที่ยังขาด ถ้าไม่นับแถวนี้
+            if (s && cls.contains('fcbRSrc')) {          // เลือกขนาด → ตัดได้ = ที่ยังขาด (ไม่เกินที่แผ่นในระบบทำได้) · ใช้กี่แผ่นคิดให้
+                const cut = Math.max(1, Math.min(rest, Math.max(1, Number(s.quantity) || 0) * s.per));
+                cutEl.value = cut;
+                qtyEl.value = Math.max(1, Math.ceil(cut / s.per));
+            } else if (s && cls.contains('fcbRQty')) {   // แก้จำนวนแผ่น → ตัดได้ตามนั้น (ไม่เกินที่ยังขาด)
+                cutEl.value = Math.max(1, Math.min(rest, r.qty * s.per));
+            } else if (s && cls.contains('fcbRCut')) {   // แก้จำนวนชิ้น → ใช้กี่แผ่นคิดให้
+                qtyEl.value = Math.max(1, Math.ceil(r.cut / s.per));
+            }
+            sync();
+        });
+        box.addEventListener('input', sync);
+        wrap.addEventListener('click', ev => {
+            const a = ev.target.closest('[data-fcm]')?.dataset.fcm;
+            if (a === 'addrow') { const el = add(); el.querySelector('.fcbRSrc').focus(); }
+            if (a === 'delrow') { const el = ev.target.closest('.fcb-row'); if (el && els().length > 1) el.remove(); sync(); }
+        });
+        sourceOptions(j, true).then(l => { list = l; near = nearest(j, l); }, () => { list = []; near = null; }).then(() => {
+            if (!box.isConnected) return;
+            if (keepNear) j._near = near;
+            ready = true;
+            box.innerHTML = Array.isArray(near)
+                ? (near.length ? '<div class="fcb-rnote">เศษน้อยสุดอยู่บนสุด · หยิบมาหลายขนาด กด ➕ เพิ่มทีละขนาด</div>'
+                    : '<small class="fcb-rnone">ไม่มี' + unit + (j.is_glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'รุ่น/สีเดียวกันที่ยาวกว่า') + 'ในระบบ — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือเลือกทางอื่น</small>')
+                : (list.length ? '<datalist id="fcbSrcList">' + list.filter(s => s.product_code !== j.item_code).map(s => '<option value="' + esc(s.product_code) + '">' + esc(s.product_name || '') + ' · มี ' + num(s.quantity) + '</option>').join('') + '</datalist>' : '');
+            if (!Array.isArray(near) || near.length) add();
+            sync();
+        });
+        // ตรวจก่อนบันทึก (ยังไม่ส่งอะไรเลย) · need = ต้องมีอย่างน้อย 1 แถว
+        const check = need => {
+            if (!ready) return 'รอโหลดรายการ' + unit + 'สักครู่';
+            const rows = els().map(read), seen = {};
+            for (let i = 0; i < rows.length; i++) {
+                const r = rows[i], no = rows.length > 1 ? ' (ขนาดที่ ' + (i + 1) + ')' : '';
+                if (!r.code) { if (rows.length > 1) return 'เลือก' + unit + 'ที่หยิบมาตัด' + no + ' — ไม่ได้ใช้ กด ✕ เอาออก'; continue; }
+                if (r.code === j.item_code) return unit + 'ที่หยิบมาตัดต้องเป็นคนละขนาดกับชิ้นที่ต้องการ' + no;
+                if (seen[r.code]) return sizeTxt(r.code) + ' เลือกซ้ำ 2 แถว — รวมเป็นแถวเดียว';
+                seen[r.code] = 1;
+                if (r.qty < 1) return 'ใส่จำนวน' + unit + 'ที่ใช้' + no;
+                if (r.cut < 1) return 'ใส่จำนวนชิ้นที่ตัดได้' + no;
+                const s = info(r.code);
+                if (s && r.qty > (Number(s.quantity) || 0)) return 'ในระบบมี ' + s.size + ' แค่ ' + num(s.quantity) + ' ' + unit + ' (ใส่ ' + num(r.qty) + ') — ถ้ามีจริงให้นับในหน้า 📋 ก่อน';
+            }
+            if (need && !picked().length) return 'เลือก' + unit + 'ที่หยิบมาตัด';
+            if (total() > room()) return 'รวมตัดได้ ' + num(total()) + ' ชิ้น เกินที่ยังต้องทำ ' + num(room()) + ' ชิ้น';
+            return '';
+        };
+        return { picked, total, sync, check, sizeTxt };
+    }
+    // บันทึกทีละแถว · คืน { data: ผลแถวสุดท้าย, done: บันทึกแล้วกี่แถว, cut: กี่ชิ้น, err }
+    async function saveRows(rows, call) {
+        let data = null, done = 0, cut = 0;
+        for (const r of rows) {
+            try { data = await call(r, done); } catch (e) { return { data, done, cut, err: e }; }
+            done++; cut += r ? r.cut : 0;
+        }
+        return { data, done, cut, err: null };
+    }
+    // แถวหลังไม่ผ่าน (แถวก่อนหน้าบันทึกแล้ว) → ปิดหน้าต่าง บอกชัด ๆ แล้วโหลดการ์ดใหม่
+    function partialDone(res, rows, ctl) {
+        const bad = rows[res.done];
+        closeModal();
+        srcCache = {};
+        toast('⚠️ บันทึกแล้ว ' + res.done + ' ขนาด (' + num(res.cut) + ' ชิ้น) · ' + (bad ? ctl.sizeTxt(bad.code) + ' ' : '') + 'ไม่ผ่าน: '
+            + (res.err?.message || res.err) + ' — การ์ดยังอยู่ ชิ้นที่เหลือกด ✅ ใหม่', 'error');
+        load();
+    }
+
     async function openDone(j, shelfOnly) {
         closeModal();
         const bigger = j.cut_from === 'bigger' && !shelfOnly;
@@ -621,10 +747,9 @@
             + '<h3>' + (shelfOnly ? '🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว' : '✏️ ใส่จำนวนเอง') + '</h3>'
             + '<div class="fcb-info">' + esc(j.item_name || j.item_code) + ' · ยังต้องทำ ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '') + '</div>'
             + (shelfOnly ? '<div class="fcb-info">ไม่ต้องตัดแล้ว (เช่น ชิ้นอยู่ที่ฝ่ายผลิตแล้ว) = ใส่ 0 แล้วเขียนเหตุผลในหมายเหตุ</div>' : '')
-            + (shelfOnly ? '' : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
+            + (shelfOnly ? '' : bigger ? '<div class="fcb-rtitle">ตัดใหม่ — ' + (j.is_glass ? 'แผ่น' : 'ท่อน') + 'ที่หยิบมาตัด <small>(ระบบหักให้ · ไม่ได้ตัดใหม่ ปล่อยว่างไว้)</small></div>' + srcRowsHtml(j.is_glass ? 'แผ่น' : 'ท่อน')
+                : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
             + '<label>หยิบชิ้นสำเร็จจากชั้น (ชิ้น) <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? shelfStart(j) : 0) + '" inputmode="numeric"></label>'
-            + (bigger ? '<label>' + (j.is_glass ? 'แผ่น' : 'ชิ้น') + 'ที่หยิบมาตัด <small>— ระบบหักชิ้นนี้ · เศษน้อยสุดอยู่บนสุด</small><span id="fcbSrcBox"><input type="text" id="fcbSrc" disabled placeholder="กำลังโหลดรายการ..."></span></label>'
-                + '<label>ใช้ชิ้นนั้นกี่ชิ้น<input type="number" id="fcbSrcQty" min="1" value="1" inputmode="numeric"></label>' : '')
             + '<label>ชื่อคนตัด/คนจ่าย <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
             + '<label>หมายเหตุ <small>(ใส่ 0 ชิ้นทั้งหมด = ไม่ต้องตัดแล้ว ต้องบอกเหตุผล)</small><input type="text" id="fcbNote" maxlength="200" autocomplete="off"></label>'
             + '<div class="fcb-err" id="fcbErr" hidden></div>'
@@ -633,51 +758,35 @@
         document.body.appendChild(wrap);
         const nameEl = wrap.querySelector('#fcbName');
         nameEl.value = localStorage.getItem('fcbName') || '';
-        if (bigger) sourceOptions(j, true).then(list => {
-            const box = wrap.querySelector('#fcbSrcBox');
-            if (!box) return;
-            const near = nearest(j, list);
-            j._near = near;
-            if (Array.isArray(near)) {
-                // อ่านขนาดได้ = เลือกจากรายการที่ใช้ได้เท่านั้น เรียงเศษน้อยสุดก่อน (เล็กกว่า/คนละสี ไม่อยู่ในรายการ)
-                box.innerHTML = '<select id="fcbSrc"><option value="">' + (near.length ? '— เลือก' + (j.is_glass ? 'แผ่น' : 'เส้น') + 'ที่หยิบมาจริง —' : '— ไม่มีที่ใช้ได้ในระบบ —') + '</option>'
-                    + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ เศษน้อยสุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
-                        + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%' + (s._ok === false ? ' · มีไม่พอทำครบ' : '') + '</option>').join('') + '</select>'
-                    + (near.length ? '' : '<small style="display:block;color:#dc2626;margin-top:4px;">ไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'เส้นรุ่น/สีเดียวกันที่ยาวกว่า') + 'ที่ยอดในระบบมากกว่า 0 — ถ้ามีจริงให้นับในหน้า 📋 ก่อน</small>');
-                const sel = box.querySelector('#fcbSrc'), qty = wrap.querySelector('#fcbSrcQty'), fr = wrap.querySelector('#fcbFresh');
-                const fillQty = () => {
-                    const s = near.find(x => x.product_code === sel.value);
-                    if (s && qty) qty.value = Math.max(1, Math.ceil((parseInt(fr?.value, 10) || 1) / Math.max(1, s.per)));
-                };
-                sel.addEventListener('change', fillQty);
-                fr?.addEventListener('input', fillQty);
-            } else {
-                box.innerHTML = '<input type="text" id="fcbSrc" list="fcbSrcList" autocomplete="off" placeholder="พิมพ์ค้นรหัส"><datalist id="fcbSrcList">'
-                    + list.filter(s => s.product_code !== j.item_code).map(s => '<option value="' + esc(s.product_code) + '">' + esc(s.product_name || '') + ' · มี ' + num(s.quantity) + '</option>').join('') + '</datalist>';
-            }
-        }).catch(e => {
-            const box = wrap.querySelector('#fcbSrcBox');
-            if (box) box.innerHTML = '<input type="text" id="fcbSrc" autocomplete="off" placeholder="โหลดรายการไม่ได้ — พิมพ์รหัสเอง">';
-        });
+        const shelfEl = wrap.querySelector('#fcbShelf');
+        const rowsCtl = bigger ? srcRows(wrap, j, () => Math.max(0, leftOf(j) - (parseInt(shelfEl.value, 10) || 0)), true) : null;
+        if (rowsCtl) shelfEl.addEventListener('input', rowsCtl.sync);
         wrap.addEventListener('click', async ev => {
             const a = ev.target.closest('[data-fcm]')?.dataset.fcm || (ev.target === wrap ? 'close' : '');
             if (a === 'close') return closeModal();
             if (a !== 'save') return;
             const v = id => wrap.querySelector(id);
-            const fresh = shelfOnly ? 0 : Math.max(0, parseInt(v('#fcbFresh').value, 10) || 0);
+            const picked = rowsCtl ? rowsCtl.picked() : [];
+            const fresh = shelfOnly ? 0 : rowsCtl ? rowsCtl.total() : Math.max(0, parseInt(v('#fcbFresh').value, 10) || 0);
             const shelf = Math.max(0, parseInt(v('#fcbShelf').value, 10) || 0);
-            const src = bigger ? v('#fcbSrc').value.trim() : '';
-            const srcQty = bigger ? Math.max(0, parseInt(v('#fcbSrcQty').value, 10) || 0) : 0;
+            const src = picked.length ? picked[0].code : '';
             const name = nameEl.value.trim(), note = v('#fcbNote').value.trim();
             const err = m => { const e = v('#fcbErr'); e.textContent = m; e.hidden = false; };
             if (!name) return err('ใส่ชื่อคนตัด/คนจ่าย');
+            if (rowsCtl) { const m = rowsCtl.check(false); if (m) return err(m); }
+            if (rowsCtl && !picked.length && !shelf && note.length < 3) return err('เลือก' + (j.is_glass ? 'แผ่น' : 'ท่อน') + 'ที่หยิบมาตัด · ไม่ได้ตัดเลย ให้ใช้ปุ่ม 🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว');
             if (fresh + shelf > leftOf(j)) return err('รวมเกินที่ยังต้องทำ ' + num(leftOf(j)) + ' ชิ้น');
             if (fresh + shelf === 0 && note.length < 3) return err('ไม่ได้ตัด/ไม่ได้หยิบเลย — ใส่หมายเหตุว่าทำไม (อย่างน้อย 3 ตัวอักษร)');
-            if (bigger && fresh > 0 && (!src || srcQty < 1)) return err('เลือกรหัสชิ้นที่หยิบมาตัด และจำนวน');
             const btn = v('[data-fcm="save"]');
             btn.disabled = true;
             try {
-                const data = await doneFresh(j, { p_fresh: fresh, p_shelf: shelf, p_source: src || null, p_source_qty: srcQty || 0, p_note: note || null }, name);
+                // หลายขนาด = ส่งทีละขนาด (หยิบจากชั้นส่งไปกับขนาดแรก) · ไม่ได้ตัดใหม่ = ส่งครั้งเดียวแบบเดิม
+                const res = await saveRows(picked.length ? picked : [null], (r, i) => doneFresh(j, r
+                    ? { p_fresh: r.cut, p_shelf: i ? 0 : shelf, p_source: r.code, p_source_qty: r.qty, p_note: note || null }
+                    : { p_fresh: fresh, p_shelf: shelf, p_source: null, p_source_qty: 0, p_note: note || null }, name));
+                if (res.err && !res.done) throw res.err;
+                if (res.err) { localStorage.setItem('fcbName', name); return partialDone(res, picked, rowsCtl); }
+                const data = res.data;
                 localStorage.setItem('fcbName', name);
                 closeModal();
                 toast(data && data.resolved ? '✅ บันทึกแล้ว — ปิดรายการในหน้า 🔎 ให้เอง' : '✅ บันทึกแล้ว', 'success');
@@ -705,10 +814,8 @@
             + (glass && j.cut_from !== 'raw' ? '<br><small>ตัดจากแผ่นใหญ่ ใช้ปุ่ม 🟦 ส่งให้ออฟฟิศจัดผัง บนการ์ดแทน</small>' : '') + '</div>'
             + '<div class="fcb-from">' + opts.map(o => '<label class="fcb-opt"><input type="radio" name="fcbFrom" value="' + o[0] + '">'
                 + '<span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>').join('') + '</div>'
-            + '<div id="fcbSrcWrap" hidden><label>' + unit + 'ที่หยิบมาตัด <span style="color:#dc2626">*</span> <small>— เศษน้อยสุดอยู่บนสุด</small>'
-            + '<span id="fcbSrcBox"><select disabled><option>กำลังโหลด…</option></select></span></label>'
-            + '<label>ใช้' + unit + 'นั้นกี่' + unit + '<input type="number" id="fcbSrcQty" min="1" value="1" inputmode="numeric"></label></div>'
-            + '<label>ตัดได้กี่ชิ้น<input type="number" id="fcbFresh" min="1" max="' + left + '" value="' + left + '" inputmode="numeric"></label>'
+            + '<div id="fcbSrcWrap" hidden>' + srcRowsHtml(unit) + '</div>'
+            + '<label id="fcbFreshWrap">ตัดได้กี่ชิ้น<input type="number" id="fcbFresh" min="1" max="' + left + '" value="' + left + '" inputmode="numeric"></label>'
             + '<label>ชื่อคนตัด <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
             + '<label>หมายเหตุ <small>(ถ้ามี)</small><input type="text" id="fcbNote" maxlength="200" autocomplete="off"></label>'
             + '<div class="fcb-err" id="fcbErr" hidden></div>'
@@ -719,40 +826,14 @@
         const nameEl = v('#fcbName');
         nameEl.value = localStorage.getItem('fcbName') || '';
         const fromOf = () => (wrap.querySelector('input[name="fcbFrom"]:checked') || {}).value || '';
-        let near = null, asked = false;
-        const fillQty = () => {
-            const s = Array.isArray(near) ? near.find(x => x.product_code === (v('#fcbSrc') || {}).value) : null;
-            if (s) v('#fcbSrcQty').value = Math.max(1, Math.ceil((parseInt(v('#fcbFresh').value, 10) || 1) / Math.max(1, s.per)));
-        };
-        const loadSrc = () => {
-            if (asked) return;
-            asked = true;
-            sourceOptions(j, true).then(list => {
-                const box = v('#fcbSrcBox');
-                if (!box) return;
-                near = nearest(j, list);
-                if (Array.isArray(near)) {
-                    box.innerHTML = '<select id="fcbSrc"><option value="">' + (near.length ? '— เลือก' + unit + 'ที่หยิบมาจริง —' : '— ไม่มี' + unit + 'ที่ใช้ได้ในระบบ —') + '</option>'
-                        + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ เศษน้อยสุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
-                            + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%' + (s._ok === false ? ' · มีไม่พอทำครบ' : '') + '</option>').join('') + '</select>'
-                        + (near.length ? '' : '<small style="display:block;color:#dc2626;margin-top:4px;">ไม่มี' + unit + (glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'รุ่น/สีเดียวกันที่ยาวกว่า')
-                            + 'ในระบบ — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือเลือกทางอื่น</small>');
-                    v('#fcbSrc').addEventListener('change', fillQty);
-                } else {
-                    box.innerHTML = '<input type="text" id="fcbSrc" list="fcbSrcList" autocomplete="off" placeholder="พิมพ์ค้นรหัส"><datalist id="fcbSrcList">'
-                        + list.filter(s => s.product_code !== j.item_code).map(s => '<option value="' + esc(s.product_code) + '">' + esc(s.product_name || '') + ' · มี ' + num(s.quantity) + '</option>').join('') + '</datalist>';
-                }
-            }).catch(() => {
-                const box = v('#fcbSrcBox');
-                if (box) box.innerHTML = '<input type="text" id="fcbSrc" autocomplete="off" placeholder="โหลดรายการไม่ได้ — พิมพ์รหัสเอง">';
-            });
-        };
+        let rowsCtl = null;
+        const loadSrc = () => { if (!rowsCtl) rowsCtl = srcRows(wrap, j, () => left, false); };
         wrap.addEventListener('change', ev => {
             if (ev.target.name === 'fcbFrom') {
                 v('#fcbSrcWrap').hidden = fromOf() !== 'bigger';
+                v('#fcbFreshWrap').hidden = fromOf() === 'bigger';   // 🟨 = จำนวนชิ้นอยู่ในแต่ละแถว
                 if (fromOf() === 'bigger') loadSrc();
             }
-            if (ev.target.id === 'fcbFresh') fillQty();
         });
         wrap.addEventListener('click', async ev => {
             const a = ev.target.closest('[data-fcm]')?.dataset.fcm || (ev.target === wrap ? 'close' : '');
@@ -760,26 +841,32 @@
             if (a !== 'save') return;
             const err = m => { const e = v('#fcbErr'); e.textContent = m; e.hidden = false; };
             const from = fromOf();
-            const fresh = Math.max(0, parseInt(v('#fcbFresh').value, 10) || 0);
-            const src = from === 'bigger' ? String((v('#fcbSrc') || {}).value || '').trim() : '';
-            const srcQty = from === 'bigger' ? Math.max(0, parseInt(v('#fcbSrcQty').value, 10) || 0) : 0;
+            const picked = from === 'bigger' && rowsCtl ? rowsCtl.picked() : [];
+            const fresh = from === 'bigger' ? (rowsCtl ? rowsCtl.total() : 0) : Math.max(0, parseInt(v('#fcbFresh').value, 10) || 0);
             const name = nameEl.value.trim(), note = v('#fcbNote').value.trim();
             if (!from) return err('เลือกก่อนว่าตัดจากอะไร (🟨 / ' + (glass ? '' : '🟧 / ') + '♻️)');
+            if (from === 'bigger') { const m = rowsCtl ? rowsCtl.check(true) : 'รอโหลดรายการสักครู่'; if (m) return err(m); }
             if (fresh < 1) return err('ใส่จำนวนที่ตัด — ไม่ได้ตัด ให้ใช้ปุ่ม 🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว');
             if (fresh > left) return err('เกินที่ยังต้องทำ ' + num(left) + ' ชิ้น');
-            if (from === 'bigger' && (!src || srcQty < 1)) return err('เลือก' + unit + 'ที่หยิบมาตัด และจำนวน');
             if (!name) return err('ใส่ชื่อคนตัด');
             const btn = v('[data-fcm="save"]');
             btn.disabled = true;
             try {
-                const { data, error } = await db().rpc('rpc_fresh_cut_done_from', {
-                    p_id: Number(j.id), p_from: from, p_fresh: fresh, p_shelf: 0,
-                    p_source: from === 'bigger' ? src : null, p_source_qty: from === 'bigger' ? srcQty : 0,
-                    p_name: name, p_note: note || null });
-                if (error) throw error;
+                // 🟨 หลายขนาด = ส่งทีละขนาด (แต่ละขนาดหักแผ่น/ท่อนของตัวเอง) · ทางอื่น = ส่งครั้งเดียวแบบเดิม
+                const res = await saveRows(picked.length ? picked : [null], async r => {
+                    const { data, error } = await db().rpc('rpc_fresh_cut_done_from', {
+                        p_id: Number(j.id), p_from: from, p_fresh: r ? r.cut : fresh, p_shelf: 0,
+                        p_source: r ? r.code : null, p_source_qty: r ? r.qty : 0,
+                        p_name: name, p_note: note || null });
+                    if (error) throw error;
+                    return data;
+                });
+                if (res.err && !res.done) throw res.err;
                 localStorage.setItem('fcbName', name);
                 setSkips(j.id, []);
                 srcCache = {};
+                if (res.err) return partialDone(res, picked, rowsCtl);
+                const data = res.data;
                 closeModal();
                 toast(data && data.resolved ? '✅ บันทึกแล้ว — การ์ดนี้ครบแล้ว'
                     : '✅ บันทึกแล้ว — ยังเหลือ ' + num(data && data.left != null ? data.left : left - fresh) + ' ชิ้น (การ์ดยังอยู่)', 'success');
@@ -997,7 +1084,25 @@
 .fcb-box .fcb-opt input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; display: inline-block; }
 .fcb-opt span { display: flex; flex-direction: column; font-size: .95rem; }
 .fcb-opt small { font-weight: 400; color: #64748b; font-size: .8rem; }
-#fcbSrcWrap[hidden] { display: none; }`;
+#fcbSrcWrap[hidden] { display: none; }
+.fcb-rtitle { font-size: .85rem; font-weight: 600; margin: 8px 0 2px; }
+.fcb-rtitle small { font-weight: 400; color: #64748b; }
+.fcb-rows { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+.fcb-row { border: 2px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; background: #f8fafc; }
+.fcb-rhead { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .85rem; }
+.fcb-rno { color: #7c3aed; }
+.fcb-rdel { white-space: nowrap; flex: none; }
+.fcb-rnums { display: flex; gap: 8px; }
+.fcb-box .fcb-rnums label { flex: 1; margin: 6px 0 0; }
+.fcb-rnote { font-size: .8rem; color: #64748b; }
+.fcb-rnone { display: block; color: #dc2626; }
+.fcb-rsum { font-size: .85rem; border-radius: 8px; padding: 6px 9px; margin: 4px 0; line-height: 1.5; }
+.fcb-rsum:empty { display: none; }
+.fcb-rsum.short { background: #fef3c7; color: #92400e; }
+.fcb-rsum.ok { background: #dcfce7; color: #166534; }
+.fcb-rsum.bad { background: #fee2e2; color: #991b1b; }
+.fcb-addrow { width: 100%; justify-content: center; margin: 2px 0 4px; border-style: dashed; }
+.fcb-addrow[hidden], .fcb-rdel[hidden], #fcbFreshWrap[hidden] { display: none; }`;
     const css = document.createElement('style');
     css.textContent = CSS;
     document.head.appendChild(css);
