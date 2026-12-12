@@ -87,6 +87,9 @@
     const mmInt = cm => Math.round(Number(cm) * 10);
     const KERF = 0.5;   // อลู: เผื่อคมใบเลื่อย 5 มม. ต่อรอยตัด (ใบตัดโรงงาน 5 มม.) · กระจกกรีดหัก ไม่ต้องเผื่อ
     const ALU_RE = /^(.+)-([0-9]+(?:\.[0-9]+)?)$/;
+    // กรอบมุ้งกว้าง ↔ กรอบมุ้งสูง ตัดจากเส้นโรงงานเดียวกัน (P027 ขาว · P028 ดำ) → ตัดลงแทนกันได้ (เจ้าของสั่ง 12/12/2569 · ฐาน fresh-cut-net-swap-20261212)
+    //   ยังต้องรุ่นเดียวกัน (หน้าต่าง/ประตู) สีเดียวกัน และยาวกว่า · รายการบอกชื่อชิ้นเมื่อคนละชื่อ เช่น "กรอบมุ้งกว้าง ยาว 829 มม."
+    const aluKey = pre => String(pre || '').replace(/-กรอบมุ้ง(กว้าง|สูง)-/, '-กรอบมุ้ง-');
     // เศษรวมของทั้งงาน = (ท่อน/แผ่นที่ต้องหยิบ × ขนาด) − (ชิ้นที่ได้ × ขนาดชิ้น) · อลูคิดเป็นความยาว กระจกคิดเป็นพื้นที่
     //   มีพอทำครบขึ้นก่อน → เศษรวมน้อยสุด → เศษเท่ากัน: ขนาดเล็กกว่าก่อน (เก็บอันใหญ่ไว้งานใหญ่)
     //   ไม่พอทำครบทุกอัน → อันที่ได้ชิ้นมากสุดก่อน แล้วค่อยดูเศษ
@@ -120,10 +123,10 @@
         const tl = Number(t[2]);
         return rankWaste(others.map(s => {
             const m = String(s.product_code).match(ALU_RE);
-            if (!m || m[1] !== t[1] || !(Number(m[2]) > tl)) return null;
+            if (!m || aluKey(m[1]) !== aluKey(t[1]) || !(Number(m[2]) > tl)) return null;
             const L = Number(m[2]), per = Math.max(1, Math.floor((L + KERF) / (tl + KERF) + 1e-9));
             return Object.assign({}, s, { per, area: L, side: L, sz: L, tsz: tl,
-                size: 'ยาว ' + mmInt(L) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
+                size: (m[1] !== t[1] ? partName(s.product_code) + ' ' : '') + 'ยาว ' + mmInt(L) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
         }).filter(Boolean), leftOf(j));
     }
 
