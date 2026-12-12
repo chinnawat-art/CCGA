@@ -332,9 +332,9 @@
             + '<div class="fcb-meta">ยังไม่หักยอดเส้นเต็ม (เส้นเต็มยังนับที่โรงงาน)</div>';
         if (canDo()) {
             h += '<div class="fcb-act"><button type="button" class="fcb-btn ok big" data-fc="grpdone" data-grp="' + g.key + '">✅ ตัดเสร็จ</button>' + printBtn + '</div>'
-                + '<details class="fcb-more"><summary>ตัดไม่ครบ / ใช้ท่อนในชั้นแทน / ไม่ต้องตัดแล้ว</summary>'
-                + g.list.map(j => '<button type="button" class="fcb-btn ghost sm" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใบงาน ' + esc(j.production_number || j.id) + '</button>'
-                    + '<button type="button" class="fcb-btn ghost sm" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใบงาน ' + esc(j.production_number || j.id) + ' ไม่ต้องตัด / ใช้ท่อนในชั้น</button>').join(' ') + '</details>';
+                + '<div class="fcb-more">'   // โชว์บนการ์ดเลย ไม่ต้องกาง (เจ้าของสั่ง 12/12/2569)
+                + g.list.map(j => '<button type="button" class="fcb-btn ghost" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใบงาน ' + esc(j.production_number || j.id) + '</button>'
+                    + '<button type="button" class="fcb-btn ghost" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใบงาน ' + esc(j.production_number || j.id) + ' ไม่ต้องตัด / ใช้ท่อนในชั้น</button>').join('') + '</div>';
         } else h += roLine;
         return { t: g.created_at, html: h + '</div>' };
     }
@@ -358,15 +358,15 @@
             + '<div class="fcb-into">ตัดเป็น <b>' + into + ' × ' + num(pk.cut) + ' ชิ้น</b> ส่งฝ่ายผลิต'
             + (pk.take > 1 ? ' <small>(' + unit + 'ละ ' + num(s.per) + ' ชิ้น · รูปนี้ = ' + unit + 'แรก)</small>' : '') + '</div>'
             + '<div class="fcb-pic">' + pic + '</div>'
-            + (pk.cut < leftOf(j) ? '<div class="fcb-warn">⚠️ ในระบบมีแค่ ' + num(s.quantity) + ' ' + unit + ' ได้ ' + num(pk.cut) + ' จาก ' + num(leftOf(j)) + ' ชิ้น — ที่เหลือกด "ตัดไม่ครบ" ด้านล่าง</div>' : '')
+            + (pk.cut < leftOf(j) ? '<div class="fcb-warn">⚠️ ในระบบมีแค่ ' + num(s.quantity) + ' ' + unit + ' ได้ ' + num(pk.cut) + ' จาก ' + num(leftOf(j)) + ' ชิ้น — ที่เหลือกด "✏️ ใส่จำนวนเอง" ด้านล่าง</div>' : '')
             + (!glass ? '<div class="fcb-warn">⚠️ ดูก่อนว่าท่อนนี้ยังไม่เจาะ/บาก — ถ้าเจาะแล้วกด "ใช้ไม่ได้ → เลือกท่อนอื่น"</div>' : '')
             + '<div class="fcb-meta">' + esc(j.item_name || j.item_code) + (j.note ? ' · 📝 ' + esc(j.note) : '') + '</div>';
         if (canDo()) {
             h += '<div class="fcb-act"><button type="button" class="fcb-btn ok big" data-fc="bigdone" data-id="' + esc(j.id) + '">✅ ตัดเสร็จ</button>'
                 + '<button type="button" class="fcb-btn ghost" data-fc="skipsrc" data-id="' + esc(j.id) + '">' + unit + 'นี้ใช้ไม่ได้ → เลือก' + unit + 'อื่น</button>' + printBtn + '</div>'
-                + '<details class="fcb-more"><summary>ตัดไม่ครบ / ใช้ชิ้นในชั้นแทน / ไม่ต้องตัดแล้ว / เลือกเอง</summary>'
-                + '<button type="button" class="fcb-btn ghost sm" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใส่จำนวนเอง</button> '
-                + '<button type="button" class="fcb-btn ghost sm" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว</button>' + '</details>';
+                + '<div class="fcb-more">'   // โชว์บนการ์ดเลย ไม่ต้องกาง (เจ้าของสั่ง 12/12/2569)
+                + '<button type="button" class="fcb-btn ghost" data-fc="done" data-id="' + esc(j.id) + '">✏️ ใส่จำนวนเอง</button>'
+                + '<button type="button" class="fcb-btn ghost" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว</button>' + '</div>';
         } else h += roLine;
         return { t: j.created_at, html: h + '</div>' };
     }
@@ -979,9 +979,7 @@
 .fcb-btn.sm { font-size: .78rem; padding: 5px 9px; }
 .fcb-btn.ghost { background: transparent; color: inherit; }
 .fcb-btn:disabled { opacity: .5; cursor: wait; }
-.fcb-more { font-size: .8rem; }
-.fcb-more summary { cursor: pointer; opacity: .8; }
-.fcb-more .fcb-btn { margin: 4px 4px 0 0; }
+.fcb-more { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fcb-modal { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 12px; }
 .fcb-box { background: #fff; color: #0f172a; border-radius: 14px; padding: 16px; width: min(440px, 100%); max-height: 92vh; overflow: auto; }
 .fcb-box h3 { margin: 0 0 6px; } .fcb-info { font-size: .9rem; margin-bottom: 10px; color: #334155; line-height: 1.55; }
