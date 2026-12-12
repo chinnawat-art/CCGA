@@ -802,7 +802,7 @@
             const ls = [];
             bun.cuts.forEach(c => {
                 ls.push('• ' + c.g.prof.code + ' ' + c.g.prof.name + ': ใช้ ' + num(c.from) + ' → ' + num(c.to) + ' เส้น · '
-                    + (c.to > 0 ? 'หยิบ ' + bundlePickText(c.pick) : 'รอบนี้ไม่ตัดรุ่นเส้นนี้ (ยังพอใช้)') + (c.pick.left ? ' · เหลือ ' + num(c.pick.left) + ' มัดเต็ม' : ''));
+                    + (c.to > 0 ? 'หยิบ ' + bundlePickText(c.pick) : 'รอบนี้ไม่ตัดรุ่นเส้นนี้ (ยังพอใช้)'));
                 c.lines.forEach(x => ls.push('     ลด ' + label(x.code) + ' ' + num(x.from) + ' → ' + num(x.to) + ' ท่อน' + dayTxt(x)));
             });
             const ok = confirm('📦 ปรับให้ลงมัด — โรงงานไม่ต้องแกะมัดมามัดใหม่\n\n' + ls.slice(0, 30).join('\n') + (ls.length > 30 ? '\n... อีก ' + (ls.length - 30) + ' บรรทัด' : '')
@@ -1269,17 +1269,19 @@
     //   + ขนาดอื่นของเส้นเดียวกันที่ยังขายอยู่ (ถึงพอใช้ FILL_DAYS วัน · ไม่เอาชั้น 1 ปี) · ขนาดที่ไม่มีคนสั่งเลยไม่ตัด
     //   ยอดมี (have) = สต็อก + รอของ (รวมใบนี้แล้ว) · หักที่ตัดเพิ่มในใบอื่นที่ยังไม่ได้รับ (transit) อีกชั้น
     //   addHave = ใบที่ยังไม่ได้สร้าง (ตอนกดสร้างใบ): ท่อนในใบยังไม่อยู่ในยอดรอของ → บวกเอง
-    function fitPlanInput(g, inOrder, transit, addHave) {
+    //   days = เพดานท่อนเพิ่ม (ไม่ใส่ = FILL_DAYS · 📦 ลงมัดเติมถึง FILL_MAX_DAYS ได้)
+    function fitPlanInput(g, inOrder, transit, addHave, days) {
+        const D = days || FILL_DAYS;
         const upto = (r, d, add) => r && r.daily > 0 ? Math.max(0, Math.ceil(r.daily * d - r.have - (add || 0) - 1e-9)) : 0;
         const dem = new Map(), pool = new Map();   // ยาว → [{ code, cap, days, confirmed }] เรียงใกล้หมดก่อน
         const put = (mm, x) => { if (!pool.has(mm)) pool.set(mm, []); if (!pool.get(mm).some(y => y.code === x.code)) pool.get(mm).push(x); };
         g.items.forEach(it => {
             const code = it.l.product_code, r = byCode[code];
             dem.set(it.mm, (dem.get(it.mm) || 0) + it.l.qty);
-            put(it.mm, { code, cap: Math.max(0, upto(r, FILL_DAYS, addHave ? addHave.get(code) : 0) - (transit.get(code) || 0)), days: r ? r.days0 : Infinity, confirmed: true });
+            put(it.mm, { code, cap: Math.max(0, upto(r, D, addHave ? addHave.get(code) : 0) - (transit.get(code) || 0)), days: r ? r.days0 : Infinity, confirmed: true });
         });
         fillCands(g.prof, inOrder, transit).filter(c => !dem.has(c.mm)).forEach(c => {
-            const cap = c.t[1] + c.t[2];
+            const cap = D > FILL_DAYS ? c.max : c.t[1] + c.t[2];
             if (cap > 0) put(c.mm, { code: c.code, cap, days: c.days, confirmed: c.confirmed });
         });
         pool.forEach(xs => xs.sort((a, b) => a.days - b.days || natCmp(a.code, b.code)));
@@ -1335,11 +1337,11 @@
         if (g.fillPcs.some(x => !((F.pool.get(x.len) || []).find(y => y.code === x.code) || {}).confirmed)) g.guess = true;
     }
     // ───────── 📦 ลงมัด (12/12/2569 เจ้าของ: อ้นไม่อยากแกะมัดมามัดใหม่) ─────────
-    //   เส้นเต็มที่โรงงานเหลือหลังตัดใบนี้ = มัดเต็ม · เส้นที่แกะแล้ว (ยอดที่หารมัดไม่ลงตัว) ใช้ก่อน ที่เหลือยกมัด
+    //   จำนวนเส้นที่ใช้ตัดต่อรุ่นเส้น = มัดเต็ม (มัดละ 4: 3→4 · 11→12 · 9→8) → โรงงานยกมัดมาตัด ไม่ต้องแกะ
     //   ปัดจำนวนเส้นไปทางที่ใกล้กว่า (ห่างเท่ากัน = ปัดขึ้น):
     //     ปัดขึ้น = เส้นที่เพิ่มตัดท่อนขายดีของเส้นเดียวกัน (ไม่เกินยอดขาย FILL_DAYS วัน แบบเดียวกับ 🎯) — ทำตอนจัดเส้น
     //     ปัดลง = ลดท่อนที่ยังพอใช้นานตอนกดสร้างใบ (ใบสร้างแล้วลดท่อนไม่ได้) · ไม่ลดท่อนที่ไม่มียอดขาย / ลดแล้วพอใช้ไม่ถึงเกณฑ์เตือน
-    //   ใบที่รอตัดที่สร้างก่อน = ตัดก่อน → หักเส้นตามแบบของใบนั้นก่อนคิด · มัดละ 1 เส้น / ยังไม่เริ่มใช้ยอดเส้นเต็ม / เส้นไม่พอ = ไม่ทำ
+    //   ใบที่รอตัดที่สร้างก่อน = ตัดก่อน → หักเส้นตามแบบของใบนั้นก่อนคิดว่าเส้นพอไหม · มัดละ 1 เส้น / ยังไม่เริ่มใช้ยอดเส้นเต็ม / เส้นไม่พอ = ไม่ทำ
     function cutBefore(x, o) {
         if (!o.created_at) return true;   // ใบที่กำลังจะสร้าง = หลังทุกใบ
         const a = new Date(x.created_at).getTime(), c = new Date(o.created_at).getTime();
@@ -1353,38 +1355,42 @@
             if (x.id === o.id || x.status !== 'open' || x.cut_status || !cutBefore(x, o)) return;
             planOrder(x).groups.forEach(g => { if (g.prof.code === prof.code && g.res.ok) avail -= g.res.bars; });
         });
-        avail = Math.max(0, avail);
-        return { b, avail, loose: avail % b };
+        return { b, avail: Math.max(0, avail) };
     }
-    // จำนวนเส้นที่ลงมัดรอบ ๆ B → { ok: ลงมัดอยู่แล้ว, up, down (ไม่มี = null) } · ใช้เกินที่มี = null
-    //   up ไม่เกินที่มีเสมอ (ที่มีทั้งหมด = ลงมัดพอดี เหลือ 0)
+    // จำนวนเส้นที่เป็นมัดเต็มรอบ ๆ B → { ok: เป็นมัดเต็มอยู่แล้ว, up, down (ทำไม่ได้ = null) } · ใช้เกินที่มี = null
+    //   up เกินเส้นที่โรงงานมี = null · down 0 = รอบนี้ไม่ตัดรุ่นเส้นนี้
     function bundleTargets(B, A) {
         if (!A || !(B > 0) || B > A.avail) return null;
-        const r = ((B - A.loose) % A.b + A.b) % A.b;
+        const r = B % A.b;
         if (r === 0) return { ok: true, up: B, down: B };
-        return { ok: false, up: B + A.b - r, down: B - r >= 0 ? B - r : null };
+        const up = B + A.b - r;
+        return { ok: false, up: up <= A.avail ? up : null, down: B - r };
     }
-    // หยิบ T เส้น: เส้นที่แกะแล้วก่อน แล้วยกมัด → { loose, bundles, left (มัดเต็มที่เหลือ) }
+    // หยิบ T เส้น = T/มัดละ มัด → { loose (0 · ของเก่า), bundles, left (เส้นที่โรงงานเหลือ) }
     function bundlePick(T, A) {
-        const loose = Math.min(A.loose, T);
-        return { loose, bundles: Math.round((T - loose) / A.b), left: Math.round((A.avail - T) / A.b), b: A.b };
+        return { loose: 0, bundles: Math.round(T / A.b), left: Math.max(0, A.avail - T), b: A.b };
     }
     function bundlePickText(p) {
         return (p.loose ? 'เส้นที่แกะแล้ว ' + num(p.loose) : '') + (p.loose && p.bundles ? ' + ' : '') + (p.bundles ? num(p.bundles) + ' มัด' : '');
     }
-    // จัดลง T เส้นพอดี (ท่อนเพิ่ม = ขนาดในใบเกินที่สั่ง / ขนาดขายดีของเส้นเดียวกัน ไม่เกินยอดขาย FILL_DAYS วัน) → { res, pool } · ไม่ได้ = null
+    // จัดลง T เส้นพอดี (ท่อนเพิ่ม = ขนาดในใบเกินที่สั่ง / ขนาดขายดีของเส้นเดียวกัน ไม่เกินยอดขาย FILL_DAYS วัน → ไม่พอ FILL_MAX_DAYS วัน) → { res, pool }
+    //   ไม่ได้ / ยังมีเส้นที่เศษเกินครึ่งเส้น (ท่อนขายดีไม่พอเติม ตัดไปก็ทิ้ง) = null
     function bundleUp(g, T, inOrder, transit, addHave) {
         if (!window.AluCutPlan.fit) return null;
-        const P = fitPlanInput(g, inOrder, transit, addHave);
-        const k = 'B|' + T + '|' + JSON.stringify(P.input);
-        let res = fitMemo.get(k);
-        if (res === undefined) {
-            const r = window.AluCutPlan.fit(Object.assign({}, P.input, { bars: T }));
-            res = r && r.ok && r.bars === T && r.patterns.every(p => p.cuts.length) ? r : null;
-            fitMemo.set(k, res);
-            if (fitMemo.size > 300) fitMemo.delete(fitMemo.keys().next().value);
+        const half = (Number(g.prof.bar_mm) - PLAN_TRIM) / 2;
+        for (const days of [FILL_DAYS, FILL_MAX_DAYS]) {
+            const P = fitPlanInput(g, inOrder, transit, addHave, days);
+            const k = 'B|' + T + '|' + JSON.stringify(P.input);
+            let res = fitMemo.get(k);
+            if (res === undefined) {
+                const r = window.AluCutPlan.fit(Object.assign({}, P.input, { bars: T }));
+                res = r && r.ok && r.bars === T && r.patterns.every(p => p.cuts.length) ? r : null;
+                fitMemo.set(k, res);
+                if (fitMemo.size > 300) fitMemo.delete(fitMemo.keys().next().value);
+            }
+            if (res && !res.patterns.some(p => p.wasteMm > half)) return { res, pool: P.pool };
         }
-        return res ? { res, pool: P.pool } : null;
+        return null;
     }
     // ตอนจัดเส้น (ใบที่ยังไม่เริ่มตัด · ลดท่อนไม่ได้แล้ว): ลงมัดอยู่แล้ว → 🎯 ได้เฉพาะเส้นเท่าเดิม
     //   ไม่ลงมัด → ปัดขึ้น · ยกเว้นปัดลงใกล้กว่าและลดท่อนได้ (ตอนสร้างใบไม่ได้ลด) → ไม่ปัด (ไม่ให้สต็อกบวม)
@@ -1398,7 +1404,8 @@
             return true;
         }
         const no = why => { g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b }; return false; };
-        if (T.down != null && B0 - T.down < T.up - B0 && bundleCut(g, T.down, o)) return no('down');
+        if (T.up == null) return no('noup');   // ปัดขึ้นเส้นไม่พอ · ใบสร้างแล้วลดท่อนไม่ได้
+        if (B0 - T.down < T.up - B0 && bundleCut(g, T.down, o)) return no('down');
         const U = bundleUp(g, T.up, inOrder, transit);
         if (!U) return no('up');
         g.fit = { key: 'bundle', base: { bars: g.res.bars, wastePct: g.res.wastePct, wasteMm: g.res.wasteMm, patternCount: g.res.patternCount } };
@@ -1460,10 +1467,10 @@
             if (!g.res.ok) return;
             const A = bundleAvail(draft, g.prof), B0 = g.res.bars, T = bundleTargets(B0, A);
             if (!T || T.ok) return;
-            const dUp = T.up - B0, dDown = T.down == null ? Infinity : B0 - T.down;
+            const dUp = T.up == null ? Infinity : T.up - B0, dDown = B0 - T.down;
             for (const way of dUp <= dDown ? ['up', 'down'] : ['down', 'up']) {
-                if (way === 'up' && bundleUp(g, T.up, inOrder, transit, addHave)) { out.ups.push({ g, from: B0, to: T.up, pick: bundlePick(T.up, A) }); return; }
-                if (way === 'down' && T.down != null) {
+                if (way === 'up' && T.up != null && bundleUp(g, T.up, inOrder, transit, addHave)) { out.ups.push({ g, from: B0, to: T.up, pick: bundlePick(T.up, A) }); return; }
+                if (way === 'down') {
                     const c = bundleCut(g, T.down, draft);
                     if (c) { out.cuts.push({ g, from: B0, to: T.down, pick: bundlePick(T.down, A), lines: c }); return; }
                 }
@@ -1601,7 +1608,7 @@
                 extra: g.res.extra.map(e => ({ len: e.len, count: e.count })),
                 fillers: (g.fillPcs || []).map(x => Object.assign({ code: x.code, len: x.len, count: x.count }, x.fit ? { fit: true } : {})),
                 fit: g.fit ? { key: g.fit.key, base_bars: g.fit.base.bars, base_waste_pct: g.fit.base.wastePct, base_waste_mm: g.fit.base.wasteMm } : null,
-                bundle_pick: g.bun ? { loose: g.bun.loose, bundles: g.bun.bundles, left: g.bun.left } : null   // 📦 หยิบเส้นที่แกะแล้ว + กี่มัด (ใบตัด)
+                bundle_pick: g.bun ? { loose: g.bun.loose, bundles: g.bun.bundles, left: g.bun.left } : null   // 📦 ใช้กี่มัด (ใบตัด)
             })),
             unmapped: r.unmapped.map(u => ({ product_code: u.l.product_code, qty: u.l.qty, why: u.why }))
         };
@@ -1641,7 +1648,7 @@
         const S = fitSum(r);
         if (!S) return '';
         return '<div class="fitbox"><div class="meta fiton">' + fitLabel(S) + ' — ระบบจัดให้แล้ว: ' + fitSumText(S) + '</div>'
-            + (S.bun ? '<div class="meta">📦 ลงมัด: ปัดจำนวนเส้นให้โรงงานเหลือมัดเต็ม (ใช้เส้นที่แกะแล้วก่อน) · เส้นที่ปัดขึ้นตัดท่อนขายดีของเส้นเดียวกัน ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน · รุ่นเส้นที่ลงมัดพอดีอยู่แล้ว 🎯 ไม่เพิ่มเส้น</div>' : '')
+            + (S.bun ? '<div class="meta">📦 ลงมัด: ปัดจำนวนเส้นที่ใช้ตัดให้เป็นมัดเต็ม ไปทางที่ใกล้กว่า (โรงงานยกมัดมาตัด ไม่ต้องแกะ) · เส้นที่ปัดขึ้นตัดท่อนขายดีของเส้นเดียวกัน ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน (ไม่พอ ' + (FILL_MAX_DAYS / 30) + ' เดือน) · ท่อนขายดีไม่พอ เส้นเหลือเศษเกินครึ่งเส้น = ไม่ปัดขึ้น · รุ่นเส้นที่ลงมัดพอดีอยู่แล้ว 🎯 ไม่เพิ่มเส้น</div>' : '')
             + (S.k > S.bun ? '<div class="meta">🎯 จับคู่ขนาดในใบกับขนาดขายดีของเส้นเดียวกัน · ไม่ต่ำกว่าที่สั่ง · ท่อนเพิ่มไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน'
             + ' · จัดใหม่เฉพาะรุ่นเส้นที่เศษลด ≥' + fitGainTxt('sameGain', 0.5) + ' จุด · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อรุ่นเส้น (เมื่อเศษลด ≥' + fitGainTxt('minGain', 1) + ' จุด และเส้นเต็มเหลือพอ ไม่แย่งใบที่รอตัด · รุ่นเส้นที่ลงมัดได้ไม่เพิ่มเส้น)</div>' : '')
             + (canFitSet() ? '<button type="button" class="btn fitkeep" data-act="fitKeep" data-id="' + o.id + '">↩ ใช้จำนวนเดิม</button>' : '') + '</div>';
@@ -1666,19 +1673,20 @@
         return S ? '<div class="meta over" style="margin-top:6px;">' + fitLabel(S) + ': ' + fitSumText(S) + ' — ดูใน 🧮 จัดเส้น</div>' : '';
     }
     function byName(s) { return String(s || '-').replace(/\s*\([^()]*@[^()]*\)\s*$/, ''); }   // "เมย์ (admin@…)" → "เมย์"
-    // 📦 บรรทัดหยิบเส้น · full = บอกมัดเต็มที่เหลือด้วย (หน้าจัดเส้นก่อนเริ่มตัด) · ใบตัด/คัดลอก/แบบตัดที่บันทึกแล้วบอกแค่หยิบอะไร · ไม่มี = ''
-    function bunText(g, full) {
+    // 📦 บรรทัดหยิบเส้น · ไม่มี = ''
+    function bunText(g) {
         if (!g.bun) return '';
-        return '📦 ลงมัด: หยิบ ' + bundlePickText(g.bun) + ' (มัดละ ' + num(g.bun.b) + ') · ไม่ต้องแกะมัดใหม่'
-            + (full ? (g.bun.left > 0 ? ' · ตัดเสร็จโรงงานเหลือ ' + num(g.bun.left) + ' มัดเต็ม' : ' · ใช้หมดพอดี') : '');
+        return '📦 ลงมัด: ใช้ ' + bundlePickText(g.bun) + ' (มัดละ ' + num(g.bun.b) + ') · ยกมัดมาตัด ไม่ต้องแกะมัด';
     }
     function bunNoText(g) {
         const n = g.bunNo;
         if (!n) return '';
-        return '📦 ไม่ลงมัด: ใช้ ' + num(n.from) + ' เส้น · ลงมัดที่ ' + (n.down != null ? num(n.down) + ' หรือ ' : '') + num(n.up) + ' เส้น (มัดละ ' + num(n.b) + ') — '
+        return '📦 ไม่ลงมัด: ใช้ ' + num(n.from) + ' เส้น · มัดเต็มคือ ' + [n.down, n.up].filter(x => x != null && x > 0).map(num).join(' หรือ ') + ' เส้น (มัดละ ' + num(n.b) + ') — '
             + (n.why === 'down'
                 ? 'ใกล้สุดคือปัดลงเหลือ ' + num(n.down) + ' เส้น แต่ใบสร้างแล้วลดท่อนไม่ได้ (ตอนสร้างใบไม่ได้กดลด) · ปัดขึ้นถึง ' + num(n.up) + ' เส้นสต็อกจะบวม → โรงงานต้องแกะมัด'
-                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น และใบสร้างแล้วลดท่อนไม่ได้ → โรงงานต้องแกะมัด');
+                : n.why === 'noup'
+                ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ และใบสร้างแล้วลดท่อนไม่ได้ → โรงงานต้องแกะมัด'
+                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น (ปัดขึ้นแล้วจะมีเส้นเหลือเศษเกินครึ่งเส้น) และใบสร้างแล้วลดท่อนไม่ได้ → โรงงานต้องแกะมัด');
     }
     function planHtml(o) {
         if (!window.AluCutPlan) return '<div class="plan"><span class="warn">❌ โหลดตัวจัดเส้นไม่ได้ (alu-cut-plan.js) — รีเฟรชหน้า</span></div>';
@@ -1710,7 +1718,7 @@
             if (have !== null) h += R.ok && R.bars > have
                 ? '<div class="pshort">🧱 โรงงานมี ' + bundleText(have, g.prof.bundle) + ' · ต้องใช้ ' + num(R.bars) + ' · ขาด ' + num(R.bars - have) + ' เส้น</div>'
                 : '<div class="meta">🧱 โรงงานมี ' + bundleText(have, g.prof.bundle) + ' (หักใบที่เริ่มตัดแล้ว · ยังไม่รวมใบอื่นที่รอตัด)</div>';
-            if (g.bun) h += '<div class="meta bunline">' + esc(bunText(g, !snap)) + (!snap && have !== null && have - R.bars !== g.bun.left * g.bun.b ? ' (หักใบที่รอตัดที่สร้างก่อนใบนี้แล้ว)' : '') + '</div>';
+            if (g.bun) h += '<div class="meta bunline">' + esc(bunText(g)) + '</div>';
             else if (!snap && g.bunNo) h += '<div class="meta" style="color:#d97706;">' + esc(bunNoText(g)) + '</div>';
             const lots = snap ? [] : lotsOf(g.prof);
             if (lots.length > 1) h += '<label class="meta lotpick">ล็อตเส้นที่โรงงานมี <select data-planlot="' + esc(profFam(g.prof)) + '">'
@@ -1727,7 +1735,7 @@
             if (!snap && g.fitNo) h += '<div class="meta">🎯 เพิ่ม 1 เส้น เศษจะเหลือ ' + g.fitNo.pct + '% แต่เส้นเต็มเหลือไม่พอ (ไม่แย่งใบที่รอตัด · ไม่ให้ต่ำกว่าขั้นต่ำ) — ใช้แบบไม่เพิ่มเส้น</div>';
             if ((g.fillPcs || []).length) h += g.fit
                 ? (g.fit.key === 'bundle'
-                    ? '<div class="meta over">📦 ได้เพิ่ม (ลงมัด · เส้นที่ปัดขึ้นตัดท่อนขายดี · เกินที่สั่ง ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ลงมัด)').join(' · ')) + '</div>'
+                    ? '<div class="meta over">📦 ได้เพิ่ม (ลงมัด · เส้นที่ปัดขึ้นตัดท่อนขายดี · เกินที่สั่ง ไม่เกินยอดขาย ' + (FILL_MAX_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ลงมัด)').join(' · ')) + '</div>'
                     : '<div class="meta over">🎯 ได้เพิ่ม (ให้ลงตัว · เกินที่สั่ง ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ให้ลงตัว)').join(' · ')) + '</div>')
                 : '<div class="meta over">♻️ ตัดเพิ่มจากเศษ (ไม่ได้อยู่ในใบ · ใกล้หมดก่อน แล้วขนาดที่ยังขายอยู่): ' + esc(g.fillPcs.map(fillText).join(' · ')) + '</div>';
             h += '</div>';
