@@ -27,6 +27,20 @@
         }
     }
 
+    // ยอดขายย้อนหลังต่อขนาด — ดึงทีละ 1,000 แถวจนครบ (ฐานส่งได้ครั้งละ 1,000 แถว · กระจกมี ~1,600 ขนาด)
+    //   เดิมเรียกครั้งเดียว → ขนาดที่เรียงท้าย (กระจกหน้าต่างเขียว/ใส) ไม่มียอดขาย เลือกขนาดลงผิด · แก้ 12/12/2569
+    //   หน้าถัดไปดึงไม่สำเร็จ = ใช้เท่าที่ได้ (ไม่ทิ้งของที่ได้แล้ว)
+    async function fetchDemand(db, days) {
+        var out = [], from = 0;
+        for (;;) {
+            var r = await db.rpc('rpc_glass_demand', { p_days: days }).order('product_code').range(from, from + 999);
+            if (r.error) { if (out.length) return out; throw r.error; }
+            out = out.concat(r.data || []);
+            if (!r.data || r.data.length < 1000) return out;
+            from += 1000;
+        }
+    }
+
     // ผังลงขนาด 1 แผ่นเศษ → {layouts, outputs, settings} หรือ null (ไม่มีขนาดไหนลงได้)
     function planOf(off, stats, bigSet) {
         var B = root.BigSheet;
@@ -71,10 +85,7 @@
             var bigSet = Object.assign({ minStrip: 1 }, settingsOf('ccga.bigSheet.settings'));
             var items = await fetchItems(db);
             var demand = [];
-            try {
-                var d = await db.rpc('rpc_glass_demand', { p_days: rs.histDays });
-                if (!d.error && Array.isArray(d.data)) demand = d.data;
-            } catch (e) { demand = []; }
+            try { demand = await fetchDemand(db, rs.histDays); } catch (e) { demand = []; }
             var pending = [];
             try {
                 var rc = await db.from('glass_recut_jobs').select('lines').eq('status', 'pending').limit(300);
