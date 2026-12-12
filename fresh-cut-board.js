@@ -4,7 +4,7 @@
 //   จอวาดรูปให้ทุกแบบ — แผนกจัดของแค่หยิบ → ตัดตามรูป → กด ✅ (ไม่ต้องเลือก/คิดเอง)
 //   🟦 กระจก·แผ่นใหญ่  = ออฟฟิศจัดผังที่หน้า 📐 → ผังขึ้นที่นี่ → ✅ ตัดครบตามรูป / ⚠️ ไม่ตรงรูป แจ้งออฟฟิศ
 //   🟧 อลู·เส้นเต็ม     = ระบบจัดเส้นให้ (รวมใบงานที่ใช้เส้นเดียวกัน) · ยังไม่หักยอดเส้นเต็ม จนกว่าเส้นเต็มจะมาอยู่ที่ CGA
-//   🟨 ชิ้นที่ใหญ่กว่า   = ระบบเลือกแผ่น/ท่อนที่ใกล้สุดให้ + วาดรูป → ✅ หักชิ้นนั้น · ใช้ไม่ได้ → ขึ้นอันถัดไป
+//   🟨 ชิ้นที่ใหญ่กว่า   = ระบบเลือกแผ่น/ท่อนที่เหลือเศษรวมน้อยสุดให้ (12/12) + วาดรูป → ✅ หักชิ้นนั้น · ใช้ไม่ได้ → ขึ้นอันถัดไป
 //   🟪 ไม่เคยมีในสต็อก (เจ้าของเคาะ 10/12) = ระบบไม่รู้ว่าตัดจากอะไร → แผนกจัดของตัดจากที่มี แล้วกด ✅ บอกว่าตัดจากอะไร
 //        🟨 ท่อน/แผ่นที่ใหญ่กว่า (หักชิ้นนั้น) · 🟧 เส้นเต็ม (ยังไม่หัก) · ♻️ เศษ (ไม่ต้องหัก) · กระจกแผ่นใหญ่ = ส่งออฟฟิศจัดผัง 📐
 //   🟥 ค้างเกิน LATE_H ชม. = การ์ดเปลี่ยนเป็นแดง
@@ -43,7 +43,9 @@
     const isNs = j => j.reason === 'never_stocked' && !j.cut_from;
     const nsWaitGlass = j => j.reason === 'never_stocked' && j.is_glass && j.cut_from === 'raw' && !Number(j.planned_qty);
 
-    // ── 🟨 ชิ้นที่ใหญ่กว่า: เรียงแผ่น/เส้นที่ใกล้สุดขึ้นก่อน (เจ้าของสั่ง 05/12/2569 "ให้ขึ้นแผ่นใกล้สุดก่อน") ──
+    // ── 🟨 ชิ้นที่ใหญ่กว่า: เรียงแผ่น/เส้นที่เหลือเศษรวมน้อยสุดขึ้นก่อน ──
+    //   เดิม (05/12) เรียงขนาดใกล้สุดทีละท่อน → เจ้าของสั่ง 12/12/2569 "อยากให้โชว์ตัวเลือกที่เศษน้อยสุดขึ้นมาก่อน"
+    //   (เคส 200/12: ต้องตัด 40 ซม. × 2 · ระบบเดิมเลือกท่อน 60 ซม. 2 ท่อน เศษ ~40 ซม. ทั้งที่ท่อน 90 ซม. 1 ท่อน เศษแค่ ~10 ซม.)
     // กติกาเดียวกับฐานข้อมูล (rpc_fresh_cut_done): กระจกสีเดียวกัน ใหญ่กว่าหรือเท่าทั้ง 2 ด้าน (หมุนได้)
     //   บานเลื่อน SLD/SLWD ข้ามกันได้ · บานกระทุ้ง/บานเปิด GLS แยก (เจ้าของ 13/11) · ไม่เอาแผ่นใหญ่ BIG (แผ่นใหญ่ตัดผ่านหน้า 📐)
     //   อลู SLD/SLWD/ALU-UNION = รุ่น/สีเดียวกัน ยาวกว่า · รหัสที่อ่านขนาดไม่ได้ = ให้พิมพ์เลือกเองแบบเดิม
@@ -63,46 +65,58 @@
     const mmInt = cm => Math.round(Number(cm) * 10);
     const KERF = 0.5;   // อลู: เผื่อคมใบเลื่อย 5 มม. ต่อรอยตัด (ใบตัดโรงงาน 5 มม.) · กระจกกรีดหัก ไม่ต้องเผื่อ
     const ALU_RE = /^(.+)-([0-9]+(?:\.[0-9]+)?)$/;
+    // เศษรวมของทั้งงาน = (ท่อน/แผ่นที่ต้องหยิบ × ขนาด) − (ชิ้นที่ได้ × ขนาดชิ้น) · อลูคิดเป็นความยาว กระจกคิดเป็นพื้นที่
+    //   มีพอทำครบขึ้นก่อน → เศษรวมน้อยสุด → เศษเท่ากัน: ขนาดเล็กกว่าก่อน (เก็บอันใหญ่ไว้งานใหญ่)
+    //   ไม่พอทำครบทุกอัน → อันที่ได้ชิ้นมากสุดก่อน แล้วค่อยดูเศษ
+    function rankWaste(arr, left) {
+        const n = Math.max(1, Number(left) || 1), r2 = x => Math.round(x * 100) / 100;
+        return arr.map(s => {
+            const per = Math.max(1, s.per), need = Math.ceil(n / per), have = Math.max(1, Number(s.quantity) || 0);
+            const take = Math.min(need, have), cut = Math.min(n, take * per), scrap = r2(take * s.sz - cut * s.tsz);
+            return Object.assign(s, { _ok: have >= need, _cut: cut, _scrap: scrap, waste: Math.max(0, Math.round(scrap / (take * s.sz) * 100)) });
+        }).sort((p, q) => (q._ok - p._ok) || (p._ok ? 0 : q._cut - p._cut) || (p._scrap - q._scrap) || (p.sz - q.sz)
+            || String(p.product_code).localeCompare(q.product_code));
+    }
     function nearest(j, list) {
         const others = list.filter(s => s.product_code !== j.item_code);
         if (j.is_glass) {
             const t = glassOf(j.item_code);
             if (!t || !t.color) return null;
-            return others.map(s => {
+            return rankWaste(others.map(s => {
                 const g = glassOf(s.product_code);
                 if (!g || g.group === 'BIG' || g.color !== t.color || (t.group && g.group !== t.group)) return null;
                 const per = Math.max(
                     g.a >= t.a && g.b >= t.b ? Math.floor(g.a / t.a + 1e-9) * Math.floor(g.b / t.b + 1e-9) : 0,
                     g.a >= t.b && g.b >= t.a ? Math.floor(g.a / t.b + 1e-9) * Math.floor(g.b / t.a + 1e-9) : 0);
                 if (!per) return null;
-                return Object.assign({}, s, { per, area: g.a * g.b, side: Math.max(g.a, g.b),
+                return Object.assign({}, s, { per, area: g.a * g.b, side: Math.max(g.a, g.b), sz: g.a * g.b, tsz: t.a * t.b,
                     size: mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * t.a * t.b / (g.a * g.b)) * 100) });
-            }).filter(Boolean).sort((p, q) => p.area - q.area || p.side - q.side || String(p.product_code).localeCompare(q.product_code));
+            }).filter(Boolean), leftOf(j));
         }
         const t = String(j.item_code || '').match(ALU_RE);
         if (!t || !/^(SLD|SLWD|ALU-UNION)-/.test(j.item_code)) return null;
         const tl = Number(t[2]);
-        return others.map(s => {
+        return rankWaste(others.map(s => {
             const m = String(s.product_code).match(ALU_RE);
             if (!m || m[1] !== t[1] || !(Number(m[2]) > tl)) return null;
             const L = Number(m[2]), per = Math.max(1, Math.floor((L + KERF) / (tl + KERF) + 1e-9));
-            return Object.assign({}, s, { per, area: L, side: L,
+            return Object.assign({}, s, { per, area: L, side: L, sz: L, tsz: tl,
                 size: 'ยาว ' + mmInt(L) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
-        }).filter(Boolean).sort((p, q) => p.area - q.area || String(p.product_code).localeCompare(q.product_code));
+        }).filter(Boolean), leftOf(j));
     }
 
     // อันที่ใช้ไม่ได้ (เจาะแล้ว/แตก/หาไม่เจอ) จำไว้ในเครื่องนี้ → ขึ้นอันถัดไป
     const skipKey = id => 'fcbSkip:' + id;
     const skipsOf = id => { try { const a = JSON.parse(localStorage.getItem(skipKey(id)) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } };
     const setSkips = (id, a) => { try { if (a.length) localStorage.setItem(skipKey(id), JSON.stringify(a.slice(-40))); else localStorage.removeItem(skipKey(id)); } catch (_) {} };
-    // แผ่น/ท่อนที่ระบบเลือกให้: ใกล้สุดที่ยังไม่ถูกบอกว่าใช้ไม่ได้ · ถ้าอันใกล้สุดมีไม่พอทำครบ → เอาอันถัดไปที่พอ
+    // แผ่น/ท่อนที่ระบบเลือกให้: เศษรวมน้อยสุดที่ยังไม่ถูกบอกว่าใช้ไม่ได้ (มีพอทำครบขึ้นก่อน · 12/12/2569)
     function pickOf(j) {
         const n = j._near;
         if (!Array.isArray(n)) return null;
         const sk = skipsOf(j.id), ok = n.filter(s => !sk.includes(s.product_code));
         if (!ok.length) return { none: true, skipped: n.length - ok.length };
         const left = leftOf(j);
-        const s = ok.find(x => (Number(x.quantity) || 0) * x.per >= left) || ok[0];
+        const s = rankWaste(ok, left)[0];
         const take = Math.max(1, Math.min(Number(s.quantity) || 0, Math.ceil(left / s.per)));
         return { s, take, cut: Math.min(left, take * s.per), skipped: n.length - ok.length };
     }
@@ -338,7 +352,7 @@
         const t = glass ? glassOf(j.item_code) : null;
         const into = glass ? mmTxt(t.a) + '×' + mmTxt(t.b) + ' มม.' : mmInt(String(j.item_code).match(ALU_RE)[2]) + ' มม.';
         let h = '<div class="fcb-card yel' + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html + jobBar([j])
-            + '<div class="fcb-who">⭐ ระบบเลือก' + unit + 'ที่ใกล้ขนาดที่สุดให้แล้ว' + (pk.skipped ? ' (ข้ามที่ใช้ไม่ได้ ' + pk.skipped + ' อัน)' : '') + '</div>'
+            + '<div class="fcb-who">⭐ ระบบเลือก' + unit + 'ที่เหลือเศษน้อยที่สุดให้แล้ว' + (pk.skipped ? ' (ข้ามที่ใช้ไม่ได้ ' + pk.skipped + ' อัน)' : '') + '</div>'
             + '<div class="fcb-take">หยิบ <b>' + esc(s.product_name || s.product_code) + '</b> <small>(' + esc(s.size) + ')</small> × ' + num(pk.take) + ' ' + unit
             + (s.storage_location ? ' <span class="fcb-loc">📍 ' + esc(s.storage_location) + '</span>' : '') + '</div>'
             + '<div class="fcb-into">ตัดเป็น <b>' + into + ' × ' + num(pk.cut) + ' ชิ้น</b> ส่งฝ่ายผลิต'
@@ -358,7 +372,7 @@
     }
 
     // 🟪 ไม่เคยมีในสต็อก (เจ้าของเคาะ 10/12): ตอนเริ่มผลิตไม่มีใครรู้ว่าจะตัดจากอะไร → แผนกจัดของตัดจากที่มี แล้วกดบอกระบบ
-    //   ระบบช่วยบอกว่าในสต็อกมีท่อน/แผ่นที่ใหญ่กว่าไหม (⭐ ใกล้สุด) แต่ไม่เลือกให้ — คนตัดเลือกเองตอนกด ✅
+    //   ระบบช่วยบอกว่าในสต็อกมีท่อน/แผ่นที่ใหญ่กว่าไหม (⭐ เศษน้อยสุด) แต่ไม่เลือกให้ — คนตัดเลือกเองตอนกด ✅
     function nsCard(j) {
         const glass = j.is_glass, unit = glass ? 'แผ่น' : 'ท่อน';
         const top = topRow('🟪 ' + (glass ? 'กระจก' : 'อลูมิเนียม') + ' · ไม่เคยมีในสต็อก', j.created_at);
@@ -609,7 +623,7 @@
             + (shelfOnly ? '<div class="fcb-info">ไม่ต้องตัดแล้ว (เช่น ชิ้นอยู่ที่ฝ่ายผลิตแล้ว) = ใส่ 0 แล้วเขียนเหตุผลในหมายเหตุ</div>' : '')
             + (shelfOnly ? '' : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
             + '<label>หยิบชิ้นสำเร็จจากชั้น (ชิ้น) <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? shelfStart(j) : 0) + '" inputmode="numeric"></label>'
-            + (bigger ? '<label>' + (j.is_glass ? 'แผ่น' : 'ชิ้น') + 'ที่หยิบมาตัด <small>— ระบบหักชิ้นนี้ · ใกล้สุดอยู่บนสุด</small><span id="fcbSrcBox"><input type="text" id="fcbSrc" disabled placeholder="กำลังโหลดรายการ..."></span></label>'
+            + (bigger ? '<label>' + (j.is_glass ? 'แผ่น' : 'ชิ้น') + 'ที่หยิบมาตัด <small>— ระบบหักชิ้นนี้ · เศษน้อยสุดอยู่บนสุด</small><span id="fcbSrcBox"><input type="text" id="fcbSrc" disabled placeholder="กำลังโหลดรายการ..."></span></label>'
                 + '<label>ใช้ชิ้นนั้นกี่ชิ้น<input type="number" id="fcbSrcQty" min="1" value="1" inputmode="numeric"></label>' : '')
             + '<label>ชื่อคนตัด/คนจ่าย <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
             + '<label>หมายเหตุ <small>(ใส่ 0 ชิ้นทั้งหมด = ไม่ต้องตัดแล้ว ต้องบอกเหตุผล)</small><input type="text" id="fcbNote" maxlength="200" autocomplete="off"></label>'
@@ -625,10 +639,10 @@
             const near = nearest(j, list);
             j._near = near;
             if (Array.isArray(near)) {
-                // อ่านขนาดได้ = เลือกจากรายการที่ใช้ได้เท่านั้น เรียงใกล้สุดก่อน (เล็กกว่า/คนละสี ไม่อยู่ในรายการ)
+                // อ่านขนาดได้ = เลือกจากรายการที่ใช้ได้เท่านั้น เรียงเศษน้อยสุดก่อน (เล็กกว่า/คนละสี ไม่อยู่ในรายการ)
                 box.innerHTML = '<select id="fcbSrc"><option value="">' + (near.length ? '— เลือก' + (j.is_glass ? 'แผ่น' : 'เส้น') + 'ที่หยิบมาจริง —' : '— ไม่มีที่ใช้ได้ในระบบ —') + '</option>'
-                    + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ ใกล้สุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
-                        + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%</option>').join('') + '</select>'
+                    + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ เศษน้อยสุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
+                        + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%' + (s._ok === false ? ' · มีไม่พอทำครบ' : '') + '</option>').join('') + '</select>'
                     + (near.length ? '' : '<small style="display:block;color:#dc2626;margin-top:4px;">ไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'เส้นรุ่น/สีเดียวกันที่ยาวกว่า') + 'ที่ยอดในระบบมากกว่า 0 — ถ้ามีจริงให้นับในหน้า 📋 ก่อน</small>');
                 const sel = box.querySelector('#fcbSrc'), qty = wrap.querySelector('#fcbSrcQty'), fr = wrap.querySelector('#fcbFresh');
                 const fillQty = () => {
@@ -691,7 +705,7 @@
             + (glass && j.cut_from !== 'raw' ? '<br><small>ตัดจากแผ่นใหญ่ ใช้ปุ่ม 🟦 ส่งให้ออฟฟิศจัดผัง บนการ์ดแทน</small>' : '') + '</div>'
             + '<div class="fcb-from">' + opts.map(o => '<label class="fcb-opt"><input type="radio" name="fcbFrom" value="' + o[0] + '">'
                 + '<span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>').join('') + '</div>'
-            + '<div id="fcbSrcWrap" hidden><label>' + unit + 'ที่หยิบมาตัด <span style="color:#dc2626">*</span> <small>— ใกล้สุดอยู่บนสุด</small>'
+            + '<div id="fcbSrcWrap" hidden><label>' + unit + 'ที่หยิบมาตัด <span style="color:#dc2626">*</span> <small>— เศษน้อยสุดอยู่บนสุด</small>'
             + '<span id="fcbSrcBox"><select disabled><option>กำลังโหลด…</option></select></span></label>'
             + '<label>ใช้' + unit + 'นั้นกี่' + unit + '<input type="number" id="fcbSrcQty" min="1" value="1" inputmode="numeric"></label></div>'
             + '<label>ตัดได้กี่ชิ้น<input type="number" id="fcbFresh" min="1" max="' + left + '" value="' + left + '" inputmode="numeric"></label>'
@@ -719,8 +733,8 @@
                 near = nearest(j, list);
                 if (Array.isArray(near)) {
                     box.innerHTML = '<select id="fcbSrc"><option value="">' + (near.length ? '— เลือก' + unit + 'ที่หยิบมาจริง —' : '— ไม่มี' + unit + 'ที่ใช้ได้ในระบบ —') + '</option>'
-                        + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ ใกล้สุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
-                            + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%</option>').join('') + '</select>'
+                        + near.map((s, i) => '<option value="' + esc(s.product_code) + '">' + (i === 0 ? '⭐ เศษน้อยสุด · ' : '') + esc(s.size) + ' · มี ' + num(s.quantity)
+                            + (s.storage_location ? ' · 📍' + esc(s.storage_location) : '') + (s.per > 1 ? ' · ได้ ' + s.per + ' ชิ้น' : '') + ' · เศษ ~' + s.waste + '%' + (s._ok === false ? ' · มีไม่พอทำครบ' : '') + '</option>').join('') + '</select>'
                         + (near.length ? '' : '<small style="display:block;color:#dc2626;margin-top:4px;">ไม่มี' + unit + (glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'รุ่น/สีเดียวกันที่ยาวกว่า')
                             + 'ในระบบ — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือเลือกทางอื่น</small>');
                     v('#fcbSrc').addEventListener('change', fillQty);
