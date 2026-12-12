@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>มูลค่าสต็อก | Stock Value</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261212-1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a);
+               --sv-accent:#2563eb; --sv-accent-soft:rgba(37,99,235,.13); --sv-grid:rgba(100,116,139,.22);
+               --sv-up:#15803d; --sv-down:#b91c1c; }
+        body.dark-theme, .dark-theme body { --sv-accent:#60a5fa; --sv-accent-soft:rgba(96,165,250,.18); --sv-grid:rgba(148,163,184,.22);
+               --sv-up:#4ade80; --sv-down:#f87171; }
+        .shell { max-width:1040px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 10px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.55; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+                border-radius:15px; padding:14px; margin-bottom:12px; }
+        .muted { color: var(--muted-strong,#64748b); }
+        .small { font-size:.82rem; }
+        .empty { padding:22px 10px; text-align:center; color: var(--muted-strong,#64748b); }
+        .btn { padding:8px 14px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); cursor:pointer;
+               font:500 .88rem 'Kanit',sans-serif; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .btn:hover { border-color: var(--sv-accent); }
+        .btn.on { background: var(--sv-accent); border-color: var(--sv-accent); color:#fff; }
+        .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+        .rng { display:flex; gap:6px; }
+        .rng .btn { padding:5px 12px; min-width:0; }
+        @media (max-width: 640px) { .rng { width:100%; } .rng .btn { flex:1; padding:6px 2px; } }
+        h2 .meta { display:block; font-weight:400; font-size:.82rem; color: var(--muted-strong,#64748b); margin-top:2px; }
+
+        /* ยอดรวมตัวใหญ่ */
+        .hero { display:grid; grid-template-columns: 1.4fr 1fr 1fr; gap:10px; }
+        .hero .main b { display:block; font-size:2.6rem; line-height:1.15; font-weight:600; letter-spacing:-.01em; }
+        .hero .main span, .tile span { font-size:.82rem; color: var(--muted-strong,#64748b); }
+        .tile b { display:block; font-size:1.45rem; line-height:1.25; font-weight:600; margin-top:2px; }
+        .delta { font-size:.85rem; margin-top:6px; line-height:1.6; }
+        .delta .up { color: var(--sv-up); font-weight:600; }
+        .delta .down { color: var(--sv-down); font-weight:600; }
+        @media (max-width: 720px) { .hero { grid-template-columns: 1fr 1fr; } .hero .main { grid-column: 1 / -1; } .hero .main b { font-size:2.1rem; } }
+
+        /* แถบแยกกอง (เรียงมากไปน้อย สีเดียว) */
+        .meters { display:flex; flex-direction:column; gap:4px; }
+        .meter { display:grid; grid-template-columns: minmax(170px, 1.1fr) 2fr minmax(150px, auto); gap:10px; align-items:center;
+                 padding:7px 8px; border-radius:10px; cursor:pointer; border:1px solid transparent; background:none;
+                 font:inherit; color:inherit; text-align:left; width:100%; }
+        .meter:hover { background: var(--sv-accent-soft); }
+        .meter.on { border-color: var(--sv-accent); background: var(--sv-accent-soft); }
+        .meter .nm { font-weight:500; font-size:.93rem; }
+        .meter .nm small { display:block; font-weight:400; font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .meter .track { height:14px; border-radius:4px; background: var(--sv-grid); overflow:hidden; }
+        .meter .fill { height:100%; background: var(--sv-accent); border-radius:0 4px 4px 0; min-width:2px; }
+        .meter .fig { text-align:right; font-weight:600; font-variant-numeric: tabular-nums; }
+        .meter .fig small { display:block; font-weight:400; font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .warn { color:#b45309; }
+        .dark-theme .warn { color:#fbbf24; }
+        @media (max-width: 640px) {
+            .meter { grid-template-columns: 1fr auto; row-gap:5px; }
+            .meter .track { grid-column: 1 / -1; grid-row: 2; }
+        }
+
+        /* กราฟรายวัน */
+        .chartWrap { position:relative; }
+        .chartWrap svg { display:block; width:100%; height:auto; overflow:visible; }
+        .tip { position:absolute; pointer-events:none; background: var(--surface,#fff); border:1px solid var(--border-strong,#cbd5e1);
+               border-radius:10px; padding:6px 10px; font-size:.82rem; white-space:nowrap; box-shadow:0 4px 14px rgba(15,23,42,.16);
+               display:none; z-index:3; line-height:1.5; }
+        .tip b { font-size:.95rem; }
+
+        /* ตาราง */
+        .tblWrap { overflow-x:auto; }
+        table.t { width:100%; border-collapse:collapse; font-size:.86rem; }
+        table.t th, table.t td { padding:7px 8px; border-bottom:1px solid var(--sv-grid); text-align:left; vertical-align:top; }
+        table.t th { font-weight:500; color: var(--muted-strong,#64748b); font-size:.8rem; white-space:nowrap; }
+        table.t td.n, table.t th.n { text-align:right; font-variant-numeric: tabular-nums; white-space:nowrap; }
+        table.t tr.nop td { color: var(--muted-strong,#64748b); }
+        .code { font-size:.8rem; color: var(--muted-strong,#64748b); word-break:break-all; }
+        .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:.74rem; border:1px solid var(--border-strong,#cbd5e1);
+                color: var(--muted-strong,#64748b); white-space:nowrap; }
+        .pill.warn { border-color:#f59e0b; }
+        input.search { padding:8px 12px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); font:inherit;
+                       background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:220px; flex:1; }
+        .notes { font-size:.84rem; line-height:1.7; color: var(--muted-strong,#64748b); margin:0; padding-left:18px; }
+        a.fix { color: var(--sv-accent); }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="executive_dashboard.html" class="back">← กลับแดชบอร์ดผู้บริหาร</a>
+        <h1>💰 มูลค่าสต็อกทั้งหมด</h1>
+        <p class="sub">มูลค่าตามทุนวัสดุ ณ ตอนนี้ (ไม่รวมค่าแรง) · เห็นเฉพาะ CEO · ระบบจดยอดเองทุกคืน 23:55 ไว้ดูย้อนหลัง</p>
+
+        <div id="user-display-area"></div>
+
+        <div id="box"><div class="card empty">กำลังคิดมูลค่า...</div></div>
+    </div>
+
+<script>
+    const AREAS = {
+        alu:    { icon: '📏', name: 'อลูมิเนียม (ชิ้นตัดแล้ว)', unit: 'ท่อน', group: 'mat' },
+        glass:  { icon: '🪟', name: 'กระจกตัดแล้ว',            unit: 'แผ่น', group: 'mat' },
+        big:    { icon: '📐', name: 'กระจกแผ่นใหญ่ 96×72',     unit: 'แผ่น', group: 'mat' },
+        offcut: { icon: '🧩', name: 'แผ่นเศษกระจก',            unit: 'แผ่น', group: 'mat' },
+        parts:  { icon: '🔧', name: 'อะไหล่',                   unit: 'ชิ้น', group: 'mat' },
+        other:  { icon: '📦', name: 'วัสดุอื่น',                 unit: 'ชิ้น', group: 'mat' },
+        panels: { icon: '🚪', name: 'บานในสต๊อกบาน',            unit: 'บาน', group: 'fg' },
+        backup: { icon: '🗄️', name: 'สินค้าสำเร็จ (สต็อกสำรอง)', unit: 'ชุด', group: 'fg' }
+    };
+    const PANEL_LABEL = { fixed: 'บานตาย (กลาง)', slide: 'บานเลื่อน', slide_left: 'บานเลื่อนซ้าย', slide_right: 'บานเลื่อนขวา',
+        fixed_left: 'บาน 1 ตายซ้าย', slide_plain: 'บาน 2 เลื่อนฝั่งจับเรียบ', slide_handle: 'บาน 3 เลื่อนฝั่งจับล็อค', fixed_right: 'บาน 4 ตายขวา', net: 'บานมุ้ง' };
+    // ไปแก้ราคาที่ไหน
+    const FIX = {
+        alu:   '<a class="fix" href="alu_recut.html">✂️ ตัดอลูส่วนเกิน → ✏️ ราคาต่อเมตร</a>',
+        glass: '<a class="fix" href="sales.html">🛒 ขาย → 💵 ต้นทุน (ทุนกระจกต่อ ตร.ฟุต)</a>',
+        code:  '<a class="fix" href="sales.html">🛒 ขาย → 💵 ต้นทุน (ทุนรายรหัส)</a>'
+    };
+    let db = null, data = null, area = null, range = 90, search = '', showAll = false;
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    }
+    function baht(n) { return '฿' + Math.round(Number(n) || 0).toLocaleString('th-TH'); }
+    function baht2(n) { return '฿' + (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function num(n) { return (Number(n) || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+    function compact(n) {   // ฿1.25 ล้าน · ฿850k
+        n = Number(n) || 0;
+        if (Math.abs(n) >= 1e6) return '฿' + (n / 1e6).toLocaleString('th-TH', { maximumFractionDigits: 2 }) + ' ล้าน';
+        if (Math.abs(n) >= 1e3) return '฿' + Math.round(n / 1e3).toLocaleString('th-TH') + 'k';
+        return '฿' + Math.round(n);
+    }
+    function pct(a, b) { return b > 0 ? (a / b * 100) : 0; }
+    function thDate(d, withYear) {
+        const x = new Date(String(d).slice(0, 10) + 'T00:00:00');
+        return x.toLocaleDateString('th-TH', withYear ? { day: 'numeric', month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' });
+    }
+    function todayBkk() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
+    function areaOf(k) { return (data.areas || []).find(a => a.key === k) || { key: k, baht: 0, qty: 0, n: 0, noprice_qty: 0, noprice_n: 0, partial_qty: 0 }; }
+    function sumGroup(areas, g) { return (areas || []).filter(a => AREAS[a.key] && AREAS[a.key].group === g).reduce((s, a) => s + Number(a.baht || 0), 0); }
+    function deltaHtml(now, then, label) {
+        if (then == null) return '';
+        const d = now - then, p = then > 0 ? d / then * 100 : 0;
+        const cls = Math.abs(d) < 0.5 ? '' : d > 0 ? 'up' : 'down';
+        const sign = d > 0 ? '+' : d < 0 ? '−' : '';
+        return '<div>' + esc(label) + ' <span class="' + cls + '">' + sign + baht(Math.abs(d))
+            + ' (' + sign + Math.abs(p).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + '%)</span></div>';
+    }
+
+    async function load() {
+        const box = document.getElementById('box');
+        try {
+            const { data: d, error } = await db.rpc('rpc_stock_value');
+            if (error) throw error;
+            data = d;
+            if (!area) {
+                const top = [...(data.areas || [])].sort((a, b) => b.baht - a.baht)[0];
+                area = top ? top.key : 'alu';
+            }
+            render();
+        } catch (e) {
+            const m = String(e.message || e);
+            box.innerHTML = '<div class="card empty">' + (/42501|เฉพาะ CEO/.test(m + (e.code || ''))
+                ? '🔒 หน้านี้ดูได้เฉพาะ CEO'
+                : /rpc_stock_value|schema cache|function/i.test(m)
+                    ? '⚠️ ฐานข้อมูลยังไม่ได้ติดตั้งมูลค่าสต็อก (stock-value-20261212.sql)'
+                    : '❌ โหลดไม่สำเร็จ: ' + esc(m)) + '</div>';
+        }
+    }
+
+    function render() {
+        const box = document.getElementById('box');
+        const total = Number(data.total) || 0;
+        const hist = (data.history || []).map(h => ({ d: String(h.d).slice(0, 10), t: Number(h.t), a: h.a || [] }));
+        const today = todayBkk();
+        const before = hist.filter(h => h.d < today);
+        const prev = before.length ? before[before.length - 1] : null;
+        const monthStart = today.slice(0, 8) + '01';
+        const lastMonth = hist.filter(h => h.d < monthStart);
+        const lm = lastMonth.length ? lastMonth[lastMonth.length - 1] : null;
+        const mat = sumGroup(data.areas, 'mat'), fg = sumGroup(data.areas, 'fg');
+        const at = new Date(data.at).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+        let h = '<div class="card hero">'
+            + '<div class="main"><span>มูลค่าสต็อกรวม (ตอนนี้ ' + esc(at) + ')</span><b>' + baht(total) + '</b>'
+            + '<div class="delta">'
+            + (prev ? deltaHtml(total, prev.t, 'เทียบสิ้นวัน ' + thDate(prev.d) + ':') : '<div class="muted">เริ่มจดยอดวันนี้ — พรุ่งนี้เริ่มเทียบกับเมื่อวานได้</div>')
+            + (lm ? deltaHtml(total, lm.t, 'เทียบสิ้นเดือน ' + thDate(lm.d, true) + ':') : '')
+            + '</div></div>'
+            + '<div class="tile"><span>วัสดุ (อลู · กระจก · อะไหล่)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
+            + '<div class="tile"><span>สินค้าสำเร็จ + บาน</span><b>' + baht(fg) + '</b><span>' + pct(fg, total).toFixed(0) + '% ของทั้งหมด</span></div>'
+            + '</div>';
+
+        // ── แยกกอง: เรียงมากไปน้อย ──
+        const rows = Object.keys(AREAS).map(k => areaOf(k)).sort((a, b) => b.baht - a.baht || (AREAS[a.key].name < AREAS[b.key].name ? -1 : 1));
+        const maxB = Math.max(1, ...rows.map(r => Number(r.baht)));
+        h += '<div class="card"><h2>แยกตามกอง <span class="muted small">— แตะแถวเพื่อดูรายการ</span></h2><div class="meters">';
+        rows.forEach(r => {
+            const m = AREAS[r.key];
+            const notes = [];
+            if (r.noprice_qty > 0) notes.push('<span class="warn">ไม่มีราคา ' + num(r.noprice_qty) + ' ' + m.unit + '</span>');
+            if (r.partial_qty > 0) notes.push('<span class="warn">ราคาไม่ครบ ' + num(r.partial_qty) + ' ' + m.unit + '</span>');
+            h += '<button type="button" class="meter' + (r.key === area ? ' on' : '') + '" data-area="' + r.key + '">'
+                + '<div class="nm">' + m.icon + ' ' + esc(m.name) + '<small>' + num(r.qty) + ' ' + m.unit + (notes.length ? ' · ' + notes.join(' · ') : '') + '</small></div>'
+                + '<div class="track"><div class="fill" style="width:' + (r.baht > 0 ? Math.max(0.6, r.baht / maxB * 100) : 0).toFixed(2) + '%"></div></div>'
+                + '<div class="fig">' + baht(r.baht) + '<small>' + pct(r.baht, total).toFixed(1) + '%</small></div>'
+                + '</button>';
+        });
+        h += '</div></div>';
+
+        // ── ย้อนหลัง ──
+        h += '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px;"><h2 style="margin:0">📈 มูลค่ารวมย้อนหลัง (ยอดสิ้นวัน)</h2>'
+            + '<div class="rng">' + [[30, '30 วัน'], [90, '90 วัน'], [365, '1 ปี'], [0, 'ทั้งหมด']].map(([v, t]) =>
+                '<button type="button" class="btn' + (range === v ? ' on' : '') + '" data-range="' + v + '">' + t + '</button>').join('') + '</div></div>'
+            + '<div class="chartWrap" id="chart"></div>'
+            + monthTable(hist)
+            + '</div>';
+
+        // ── รายการ ──
+        h += '<div class="card" id="detail"></div>';
+
+        // ── ยังไม่มีราคา ──
+        h += missingCard();
+
+        h += '<div class="card"><h2>คิดยังไง</h2><ul class="notes">'
+            + '<li>อลูมิเนียม = ความยาวท่อน (ม.) × บาท/ม. ของเส้นนั้น — ราคาเดียวกับกล่อง 💰 หน้าตัดอลูส่วนเกิน</li>'
+            + '<li>กระจก = กว้าง × สูง (ตร.ฟุต) × ทุนต่อ ตร.ฟุต ของสีนั้น — ทุนกระจกในหน้าขาย</li>'
+            + '<li>อะไหล่ / วัสดุอื่น = จำนวน × ทุนรายรหัส (หน้าขาย 💵 ต้นทุน) · อะไหล่ 32 ตัวใส่จากไฟล์ต้นทุนวัตถุดิบ 11/12/2569</li>'
+            + '<li>สินค้าสำเร็จ (สต็อกสำรอง) = วัสดุตามสูตร BOM ต่อชุด · บานในสต๊อกบาน = วัสดุของบานนั้นตามสูตรบาน</li>'
+            + '<li>ไม่รวมค่าแรง และของที่ไม่อยู่ในสูตร (ผ้ามุ้ง ยาง สกรู ซิลิโคน กล่อง) · ราคาไม่รวม VAT</li>'
+            + '<li>แก้ราคาแล้ว ยอดตอนนี้เปลี่ยนทันที · ยอดที่จดไปแล้วของวันก่อน ๆ ไม่เปลี่ยน</li>'
+            + '</ul></div>';
+
+        box.innerHTML = h;
+        box.querySelectorAll('[data-area]').forEach(b => b.addEventListener('click', () => {
+            area = b.dataset.area; search = ''; showAll = false;
+            box.querySelectorAll('.meter').forEach(x => x.classList.toggle('on', x.dataset.area === area));
+            renderDetail();
+            document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }));
+        box.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => {
+            range = Number(b.dataset.range);
+            box.querySelectorAll('[data-range]').forEach(x => x.classList.toggle('on', Number(x.dataset.range) === range));
+            renderChart(hist);
+        }));
+        renderChart(hist);
+        renderDetail();
+    }
+
+    // ตารางสิ้นเดือน (ยอดวันสุดท้ายที่จดของแต่ละเดือน) — ใช้แทนการอ่านจากกราฟ
+    function monthTable(hist) {
+        if (!hist.length) return '';
+        const byM = {};
+        hist.forEach(x => { byM[x.d.slice(0, 7)] = x; });
+        const ms = Object.keys(byM).sort().reverse().slice(0, 13);
+        let t = '<details style="margin-top:10px;"><summary class="muted small" style="cursor:pointer;">📋 ตารางยอดสิ้นเดือน (' + ms.length + ' เดือน)</summary>'
+            + '<div class="tblWrap"><table class="t"><thead><tr><th>เดือน (วันที่จด)</th><th class="n">รวม</th><th class="n">วัสดุ</th><th class="n">สินค้าสำเร็จ + บาน</th><th class="n">เปลี่ยนจากเดือนก่อน</th></tr></thead><tbody>';
+        ms.forEach((m, i) => {
+            const x = byM[m], p = byM[ms[i + 1]];
+            const d = p ? x.t - p.t : null;
+            t += '<tr><td>' + thDate(x.d, true) + '</td><td class="n">' + baht(x.t) + '</td><td class="n">' + baht(sumGroup(x.a, 'mat'))
+                + '</td><td class="n">' + baht(sumGroup(x.a, 'fg')) + '</td><td class="n">'
+                + (d == null ? '-' : (d >= 0 ? '+' : '−') + baht(Math.abs(d))) + '</td></tr>';
+        });
+        return t + '</tbody></table></div></details>';
+    }
+
+    // กราฟเส้นเดียว 2px · เส้นตาราง 1px จาง · ชี้/แตะดูค่า
+    function renderChart(hist) {
+        const el = document.getElementById('chart');
+        if (!el) return;
+        let pts = hist;
+        if (range > 0) {
+            const from = new Date(Date.now() + 7 * 3600e3 - range * 86400e3).toISOString().slice(0, 10);
+            pts = hist.filter(h => h.d >= from);
+        }
+        if (pts.length < 2) {
+            el.innerHTML = '<div class="empty">' + (hist.length ? 'จดยอดแล้ว ' + hist.length + ' วัน — กราฟจะขึ้นเมื่อมีตั้งแต่ 2 วัน (ระบบจดเองทุกคืน 23:55)'
+                : 'ยังไม่มียอดที่จดไว้ — ระบบจะจดเองทุกคืน 23:55') + '</div>';
+            return;
+        }
+        const W = Math.max(320, el.clientWidth || 700), H = W < 520 ? 210 : 250;
+        const L = 64, R = 80, T = 14, B = 28;
+        const vals = pts.map(p => p.t);
+        let lo = Math.min(...vals), hi = Math.max(...vals);
+        const pad = Math.max((hi - lo) * 0.15, hi * 0.02, 1);
+        lo = Math.max(0, lo - pad); hi = hi + pad;
+        const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d);
+        const x = d => L + (t1 > t0 ? (Date.parse(d) - t0) / (t1 - t0) : 0.5) * (W - L - R);
+        const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+        let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="กราฟมูลค่าสต็อกรวมรายวัน">';
+        for (let i = 0; i <= 3; i++) {   // เส้นตาราง 4 เส้น
+            const v = lo + (hi - lo) * i / 3, yy = y(v).toFixed(1);
+            s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="var(--sv-grid)" stroke-width="1"/>'
+                + '<text x="' + (L - 8) + '" y="' + yy + '" dy="4" text-anchor="end" font-size="11" fill="var(--muted-strong,#64748b)">' + esc(compact(v)) + '</text>';
+        }
+        const ticks = pts.length <= 3 ? pts.map(p => p.d) : [pts[0].d, pts[Math.floor(pts.length / 2)].d, pts[pts.length - 1].d];
+        [...new Set(ticks)].forEach((d, i, arr) => {
+            s += '<text x="' + x(d).toFixed(1) + '" y="' + (H - 6) + '" font-size="11" fill="var(--muted-strong,#64748b)" text-anchor="'
+                + (i === 0 ? 'start' : i === arr.length - 1 ? 'end' : 'middle') + '">' + esc(thDate(d, range === 0 || range >= 365)) + '</text>';
+        });
+        const path = pts.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.t).toFixed(1)).join(' ');
+        s += '<path d="' + path + '" fill="none" stroke="var(--sv-accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+        const last = pts[pts.length - 1];
+        s += '<circle cx="' + x(last.d).toFixed(1) + '" cy="' + y(last.t).toFixed(1) + '" r="4.5" fill="var(--sv-accent)" stroke="var(--surface,#fff)" stroke-width="2"/>'
+            + '<text x="' + (x(last.d) + 9).toFixed(1) + '" y="' + y(last.t).toFixed(1) + '" dy="4" font-size="12" font-weight="600" fill="var(--text-main,#0f172a)">' + esc(compact(last.t)) + '</text>';
+        s += '<line id="cx" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--muted-strong,#64748b)" stroke-width="1" style="display:none"/>'
+            + '<circle id="cd" r="5" fill="var(--sv-accent)" stroke="var(--surface,#fff)" stroke-width="2" style="display:none"/>'
+            + '<rect id="hit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent" style="cursor:crosshair"/>';
+        s += '</svg><div class="tip" id="tip"></div>';
+        el.innerHTML = s;
+
+        const svg = el.querySelector('svg'), tip = el.querySelector('#tip'), cx = el.querySelector('#cx'), cd = el.querySelector('#cd');
+        const show = ev => {
+            const r = svg.getBoundingClientRect(), k = W / r.width;
+            const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left) * k;
+            let best = pts[0], bd = Infinity;
+            pts.forEach(p => { const dd = Math.abs(x(p.d) - px); if (dd < bd) { bd = dd; best = p; } });
+            const i = pts.indexOf(best), pv = i > 0 ? pts[i - 1] : null;
+            const X = x(best.d), Y = y(best.t);
+            cx.setAttribute('x1', X); cx.setAttribute('x2', X); cx.style.display = '';
+            cd.setAttribute('cx', X); cd.setAttribute('cy', Y); cd.style.display = '';
+            const ch = pv ? best.t - pv.t : null;
+            tip.innerHTML = thDate(best.d, true) + '<br><b>' + baht(best.t) + '</b>'
+                + (ch == null ? '' : '<br><span class="muted">จากวันก่อน ' + (ch >= 0 ? '+' : '−') + baht(Math.abs(ch)) + '</span>');
+            tip.style.display = 'block';
+            const tx = X / k, ty = Y / k;
+            tip.style.left = Math.min(Math.max(0, tx - tip.offsetWidth / 2), r.width - tip.offsetWidth) + 'px';
+            tip.style.top = Math.max(0, ty - tip.offsetHeight - 12) + 'px';
+        };
+        const hide = () => { tip.style.display = 'none'; cx.style.display = 'none'; cd.style.display = 'none'; };
+        const hit = el.querySelector('#hit');
+        hit.addEventListener('mousemove', show);
+        hit.addEventListener('touchstart', show, { passive: true });
+        hit.addEventListener('touchmove', show, { passive: true });
+        hit.addEventListener('mouseleave', hide);
+    }
+
+    function itemName(x) {
+        if (x.a === 'panels') return (PANEL_LABEL[x.t] || x.t || '') + ' · ' + (x.n || x.c);
+        return x.n || x.c;
+    }
+    function renderDetail() {
+        const el = document.getElementById('detail');
+        if (!el) return;
+        const m = AREAS[area], a = areaOf(area);
+        const q = search.trim().toLowerCase();
+        let list = (data.items || []).filter(x => x.a === area);
+        if (q) list = list.filter(x => (String(x.c) + ' ' + String(x.n || '') + ' ' + (PANEL_LABEL[x.t] || '')).toLowerCase().includes(q));
+        const LIMIT = 200, shown = showAll ? list : list.slice(0, LIMIT);
+        const fg = m.group === 'fg';
+        let h = '<div class="row" style="justify-content:space-between;margin-bottom:10px;"><h2 style="margin:0">' + m.icon + ' ' + esc(m.name)
+            + '<span class="meta">' + baht(a.baht) + ' · ' + num(a.qty) + ' ' + m.unit + ' · ' + a.n + ' รายการ</span></h2>'
+            + '<button type="button" class="btn" id="btnCsv">⬇️ ดาวน์โหลดทุกกอง (CSV)</button></div>'
+            + '<div class="row" style="margin-bottom:8px;"><input class="search" id="q" placeholder="🔎 ค้นรหัส / ชื่อ" value="' + esc(search) + '"></div>';
+        if (!list.length) {
+            h += '<div class="empty">' + (q ? 'ไม่พบรายการที่ค้น' : 'ไม่มีของในกองนี้') + '</div>';
+        } else {
+            h += '<div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th class="n">ทุน/' + m.unit + '</th><th class="n">มูลค่า</th><th>ที่มาราคา</th></tr></thead><tbody>';
+            shown.forEach(x => {
+                const nop = x.u == null;
+                const miss = fg && x.m > 0 ? ' <span class="pill warn">ไม่มีราคา ' + x.m + ' รายการในสูตร</span>' : '';
+                h += '<tr class="' + (nop ? 'nop' : '') + '"><td>' + esc(itemName(x)) + (x.n && x.n !== x.c ? '<div class="code">' + esc(x.c) + '</div>' : '') + '</td>'
+                    + '<td class="n">' + num(x.q) + '</td>'
+                    + '<td class="n">' + (nop ? '-' : baht2(x.u)) + '</td>'
+                    + '<td class="n"><b>' + (nop ? '-' : baht(x.v)) + '</b></td>'
+                    + '<td class="small">' + (nop ? '<span class="pill warn">' + esc(x.b) + '</span>' : esc(x.b)) + miss + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+            if (list.length > shown.length) h += '<div style="text-align:center;margin-top:10px;"><button type="button" class="btn" id="btnAll">แสดงทั้งหมด ' + list.length + ' รายการ</button></div>';
+        }
+        el.innerHTML = h;
+        const qi = el.querySelector('#q');
+        qi.addEventListener('input', () => { search = qi.value; showAll = false; const pos = qi.selectionStart; renderDetail(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); });
+        const ba = el.querySelector('#btnAll'); if (ba) ba.addEventListener('click', () => { showAll = true; renderDetail(); });
+        el.querySelector('#btnCsv').addEventListener('click', downloadCsv);
+    }
+
+    function missingCard() {
+        const nopMat = (data.items || []).filter(x => x.u == null && AREAS[x.a] && AREAS[x.a].group === 'mat');
+        const miss = data.missing || [];
+        if (!nopMat.length && !miss.length) return '<div class="card"><h2>✅ ทุกอย่างมีราคาครบ</h2></div>';
+        const where = x => x.a === 'alu' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
+            : x.a === 'glass' || x.a === 'big' || x.a === 'offcut' ? FIX.glass : FIX.code;
+        let h = '<div class="card"><h2>⚠️ ยังไม่มีราคา <span class="muted small">— มูลค่าจริงสูงกว่าที่เห็น</span></h2>';
+        if (nopMat.length) {
+            h += '<div class="muted small" style="margin-bottom:6px;">วัสดุในสต็อกที่ยังไม่มีราคา (ไม่ถูกนับ)</div><div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th>สาเหตุ</th><th>ใส่ราคาที่</th></tr></thead><tbody>';
+            nopMat.sort((a, b) => b.q - a.q).slice(0, 60).forEach(x => {
+                h += '<tr><td>' + esc(x.n || x.c) + '<div class="code">' + esc(x.c) + '</div></td><td class="n">' + num(x.q) + ' ' + AREAS[x.a].unit
+                    + '</td><td class="small">' + esc(x.b) + '</td><td class="small">' + where(x) + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+            if (nopMat.length > 60) h += '<div class="muted small" style="margin-top:6px;">…และอีก ' + (nopMat.length - 60) + ' รายการ (ดูได้ในตารางแต่ละกอง)</div>';
+        }
+        if (miss.length) {
+            h += '<div class="muted small" style="margin:12px 0 6px;">วัสดุในสูตรที่ยังไม่มีราคา — ทำให้มูลค่าสินค้าสำเร็จ/บานต่ำกว่าจริง</div><div class="tblWrap"><table class="t"><thead><tr><th>วัสดุ</th><th class="n">อยู่ในสินค้า/บาน</th><th>ใส่ราคาที่</th></tr></thead><tbody>';
+            miss.slice(0, 60).forEach(x => {
+                h += '<tr><td>' + esc(x.n || x.c) + '<div class="code">' + esc(x.c) + '</div></td><td class="n">' + num(x.s) + ' รุ่น</td><td class="small">'
+                    + where({ a: /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) && !/กระจก/.test(x.c) ? 'alu' : /กระจก|^GLS-/.test(x.c) ? 'glass' : 'parts', c: x.c }) + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+        }
+        return h + '</div>';
+    }
+
+    function downloadCsv() {
+        const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+        const lines = [['กอง', 'รหัส', 'ชื่อ', 'ชนิดบาน', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
+        (data.items || []).forEach(x => {
+            const m = AREAS[x.a] || { name: x.a, unit: '' };
+            lines.push([m.name, x.c, x.n || '', PANEL_LABEL[x.t] || x.t || '', x.q, m.unit, x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
+        });
+        lines.push(['รวมทั้งหมด', '', '', '', '', '', '', Number(data.total).toFixed(2), ''].map(cell).join(','));
+        const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'มูลค่าสต็อก-' + todayBkk() + '.csv';
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+
+    let resizeT = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeT);
+        resizeT = setTimeout(() => { if (data) renderChart((data.history || []).map(h => ({ d: String(h.d).slice(0, 10), t: Number(h.t), a: h.a || [] }))); }, 200);
+    });
+
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { document.getElementById('box').innerHTML = '<div class="card empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        if (window.auth.role !== 'Ceo') { document.getElementById('box').innerHTML = '<div class="card empty">🔒 หน้านี้ดูได้เฉพาะ CEO</div>'; return; }
+        load();
+    });
+</script>
+</body>
+</html>
