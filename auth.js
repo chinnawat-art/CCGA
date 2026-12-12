@@ -94,6 +94,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['production.html', 'ฝ่ายผลิต', '🏭'],
     ['production_history.html', 'ประวัติการผลิต', '🕘'],
     ['material_prep.html', 'จัดเตรียมวัสดุ', '📋'],
+    ['parts.html', 'อะไหล่ QC (สต็อกย่อย)', '🔩'],
     ['shipping_labels.html', 'ลาเบลส่งของ', '🚚'],
     ['returns.html', 'ของตีกลับ', '🔄'],
     ['panels.html', 'สต๊อกบาน', '🪟'],

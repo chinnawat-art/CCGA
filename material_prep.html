@@ -18,7 +18,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261212-1"></script>
+    <script src="auth.js?v=20261212-2"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -1675,6 +1675,13 @@
             display: inline-block; padding: 1px 8px; border-radius: 99px; font-weight: 700;
             background: rgba(245, 158, 11, .18); color: #b45309;
         }
+        .parts-qc-note {
+            display: inline-block; margin: 6px 0 2px; padding: 4px 10px; border-radius: 8px;
+            background: rgba(14, 165, 233, .12); border: 1px solid rgba(14, 165, 233, .35);
+            color: #0369a1; font-size: .82rem; font-weight: 600;
+        }
+        .parts-qc-note b { font-weight: 800; }
+        .dark-theme .parts-qc-note { color: #7dd3fc; }
         .dark-theme .missing-stock-head, .dark-theme .missing-stock-count, .dark-theme .qty-pill.missing { color: #fbbf24; }
         .dark-theme .missing-stock-have { color: #f87171; }
         .order-zone-badge {
@@ -1947,6 +1954,12 @@
         // แสดงในการ์ด/ใบเบิกให้พนักงานรู้ว่าต้องหยิบ · อ่านอย่างเดียว ไม่ตัดสต็อก ไม่นับในการกดจ่าย
         const bomCache = {}; // sku -> [{ code, qty }]
         let missingByGroup = {}; // groupKey -> [{ code, name, category, need, have, unit, location }]
+        // 🔩 อะไหล่ QC (สต็อกย่อย · 05/12/2569) — หลังกด ▶️ ในหน้าอะไหล่ QC: อะไหล่จุดที่ 1 ไม่อยู่ในการ์ด/ใบเบิกนี้ QC เป็นคนจ่าย
+        let partsStarted = false;
+        let partsItemIds = new Set();   // stock_items.id ที่ QC ดูแล
+        let partsCodes = new Set();     // product_code ของชุดเดียวกัน (ใช้ตัดออกจาก "ไม่ได้ตัดสต็อก")
+        let partsByGroup = {};          // groupKey -> { pending, done, names: Set }
+        let partsLoadedAt = 0;
         let realtimeChannel = null;
         let dmgRealtimeChannel = null;
 
@@ -2273,6 +2286,26 @@
             }
         }
 
+        // 🔩 อ่านว่าเริ่มใช้สต็อกย่อย QC หรือยัง + อะไหล่ชุดไหนที่ QC ดูแล (โหลดใหม่ทุก 2 นาที)
+        // อ่านไม่ได้ (ยังไม่รัน SQL / เน็ตสะดุด) = ทำงานแบบเดิม อะไหล่อยู่ในการ์ดตามปกติ
+        async function loadPartsConfig() {
+            if (partsLoadedAt && Date.now() - partsLoadedAt < 120000) return;
+            try {
+                const [st, it] = await Promise.all([
+                    db.from('parts_sub_settings').select('started_at').eq('id', 1).maybeSingle(),
+                    db.from('parts_sub_stock').select('item_id, stock_items(product_code)')
+                ]);
+                if (st.error || it.error) throw (st.error || it.error);
+                partsStarted = !!(st.data && st.data.started_at);
+                partsItemIds = new Set((it.data || []).map(r => r.item_id));
+                partsCodes = new Set((it.data || []).map(r => r.stock_items && r.stock_items.product_code).filter(Boolean));
+                partsLoadedAt = Date.now();
+            } catch (_) {
+                partsStarted = false; partsItemIds = new Set(); partsCodes = new Set();
+            }
+        }
+        function isQcPart(log) { return partsStarted && partsItemIds.has(log.item_id); }
+
         // ─── LOAD DATA ───────────────────────────────────────────────────────
         // ── ดึงรายการตัดสต็อก (08/12/2569) ──
         // เดิมดึง 1,000 แถวล่าสุดรวมกัน = ย้อนได้แค่ ~4 วัน → ใบรอจ่ายที่ค้างนานกว่านั้นหายจากหน้า
@@ -2360,7 +2393,7 @@
                     ? (delete dispatchDayCache[dispatchDateFilter], await fetchDispatchDay(dispatchDateFilter))
                     : [];
                 allLogs = mergeLogs(pendingRows, doneRows, dayRows);
-                await Promise.all([fetchOrderProductNames(), fetchMaterialCodes()]);
+                await Promise.all([fetchOrderProductNames(), fetchMaterialCodes(), loadPartsConfig()]);
                 processData();
                 renderContent();
                 updateKPIs();
@@ -2400,7 +2433,7 @@
                     if (!bom.length) return;
                     const deducted = new Set(g.items.map(l => String(materialCodesMap[l.item_id] || '').trim()).filter(Boolean));
                     const orderQty = Number(g.orderQuantity) > 0 ? Number(g.orderQuantity) : 1;
-                    const miss = bom.filter(b => !deducted.has(b.code) && b.qty > 0)
+                    const miss = bom.filter(b => !deducted.has(b.code) && b.qty > 0 && !(partsStarted && partsCodes.has(b.code)))
                         .map(b => ({ code: b.code, need: b.qty * orderQty }));
                     if (miss.length) { next[g.key] = miss; miss.forEach(m => { wanted[m.code] = true; }); }
                 });
@@ -2433,6 +2466,15 @@
             }
         }
 
+        // 🔩 ป้ายบอกว่าใบนี้มีอะไหล่ที่ QC เป็นคนจ่าย (ไม่อยู่ในรายการด้านล่าง)
+        function renderPartsNote(group) {
+            const p = partsByGroup[group.key];
+            if (!p || !(p.pending + p.done)) return '';
+            const n = p.pending + p.done;
+            const state = p.pending ? `<b>⏳ รอ QC จ่าย ${p.pending}</b>` : '<b>✅ QC จ่ายแล้ว</b>';
+            return `<div class="parts-qc-note" title="${escHtml([...p.names].join(' · '))}">🔩 อะไหล่ ${n} รายการ — QC เป็นคนจ่าย ไม่อยู่ในรายการนี้ · ${state}</div>`;
+        }
+
         function renderMissingSection(group) {
             const miss = missingByGroup[group.key];
             if (!miss || !miss.length) return '';
@@ -2462,6 +2504,7 @@
         function processData() {
             pendingGroups = {};
             doneGroups = {};
+            partsByGroup = {};
 
             allLogs.forEach(log => {
                 // Extract order ID, SKU, and Order Number from reason string
@@ -2489,6 +2532,14 @@
                 } else {
                     const dateKey = log.created_at ? new Date(log.created_at).toISOString().substring(0, 16) : 'unknown';
                     groupKey = `${orderSku}__${dateKey}`;
+                }
+
+                // 🔩 อะไหล่ที่ QC ดูแล → ไม่อยู่ในการ์ด/ใบเบิก/การกดจ่ายของหน้านี้ (นับไว้แสดงป้ายอย่างเดียว)
+                if (isQcPart(log)) {
+                    const p = partsByGroup[groupKey] || (partsByGroup[groupKey] = { pending: 0, done: 0, names: new Set() });
+                    if (log.dispatched === true) p.done++; else p.pending++;
+                    if (log.item_name) p.names.add(log.item_name);
+                    return;
                 }
 
                 const target = (log.dispatched === true) ? doneGroups : pendingGroups;
@@ -3014,6 +3065,7 @@
                     ${(r => r.slotCount ? `<tr><td>📍 ช่องที่ต้องไป</td><td colspan="3" style="font-weight:800; font-size:12pt;">${r.racks.map(k => `ชั้น ${escHtml(k.rack)}: ${k.codes.map(escHtml).join(', ')}`).join(' → ')}${r.missing ? ` (อีก ${r.missing} รายการยังไม่ระบุช่อง)` : ''}</td></tr>` : '')(getPickRoute(group))}
                     <tr><td>จำนวนออเดอร์</td><td>${qtyText} ชิ้น</td>
                         <td>รายการวัสดุ</td><td>${group.items.length} รายการ${missList.length ? ` + ไม่ได้ตัดสต็อก ${missList.length}` : ''}</td></tr>
+                    ${(p => p && (p.pending + p.done) ? `<tr><td>🔩 อะไหล่</td><td colspan="3" style="font-weight:700;">${p.pending + p.done} รายการ — รับจาก QC (ไม่อยู่ในใบนี้)</td></tr>` : '')(partsByGroup[groupKey])}
                 </table>${zone2 ? imgBox + '</div>' : ''}
                 <table class="pl-items">
                     <thead><tr>
@@ -3164,6 +3216,7 @@
                                 </div>
                                 ${group.productName ? `<div class="order-product-name">📦 ${escHtml(group.productName)}</div>` : ''}
                                 <div class="order-time">🕐 เริ่มผลิต: ${dateStr} • ${group.items.length} รายการวัสดุ${!isDone && missingByGroup[group.key]?.length ? ` <span class="missing-stock-count">+ ไม่ได้ตัดสต็อก ${missingByGroup[group.key].length}</span>` : ''}</div>
+                                ${renderPartsNote(group)}
                                 ${!isDone && canAct ? `<div><span class="pick-progress" data-group="${escHtml(group.key)}">☑️ เตรียมแล้ว ${loadPicked(group.key).size}/${group.items.length} รายการ</span></div>` : ''}
                                 ${isDone ? '' : renderPickRoute(group)}
                             </div>
