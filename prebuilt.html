@@ -27,7 +27,7 @@
         h1 { font-size:1.35rem; margin:10px 0 2px; }
         h2 { font-size:1.05rem; margin:0; }
         .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.55; }
-        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(135px, 1fr)); gap:9px; margin-bottom:14px; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:9px; margin-bottom:14px; }
         .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
                border-radius:14px; padding:11px 8px; text-align:center; }
         .kpi b { display:block; font-size:1.4rem; line-height:1.25; color:#2563eb; }
@@ -45,6 +45,7 @@
         .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.5; }
         .model { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:9px; }
         .model-name { font-weight:700; }
+        .model-sub { font-weight:600; font-size:.9rem; margin-top:10px; padding-top:8px; border-top:1px solid var(--border-strong,#e2e8f0); }
         .model-code { font-size:.8rem; color: var(--muted-strong,#64748b); font-family:ui-monospace,monospace; }
         .line { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;
                 padding:8px 0 0; margin-top:8px; border-top:1px dashed var(--border-strong,#e2e8f0); }
@@ -58,6 +59,7 @@
         .tag-full { background:#dcfce7; color:#15803d; }
         .tag-make { background: rgba(37,99,235,.12); color:#2563eb; }
         .tag-wait { background:#fee2e2; color:#b91c1c; }
+        .tag-old { background:#e2e8f0; color:#475569; }
         .loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.76rem; }
         .acts { display:flex; gap:5px; flex-wrap:wrap; }
         .acts .btn { padding:5px 9px; font-size:.8rem; }
@@ -86,7 +88,29 @@
         table.mat td.n, table.mat th.n { text-align:right; white-space:nowrap; }
         tr.short td { color:#dc2626; font-weight:700; }
         .note-box { font-size:.85rem; padding:8px 10px; border-radius:10px; background: rgba(15,118,110,.08); color:#0f766e; margin-top:8px; }
+        .warn-box { font-size:.85rem; padding:8px 10px; border-radius:10px; background:#fef3c7; color:#92400e; margin-top:8px; }
         .bad { color:#dc2626; }
+        /* 📋 แผนรายวัน */
+        #planCard { border:2px solid #16a34a; }
+        .cap-row { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:8px; }
+        .cap-box { border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:9px 10px; }
+        .cap-box b { display:block; font-size:1.35rem; line-height:1.25; }
+        .cap-box span { font-size:.78rem; color: var(--muted-strong,#64748b); line-height:1.4; display:block; }
+        .cap-box.free { background: rgba(22,163,74,.08); border-color:#86efac; }
+        .cap-box.free b { color:#15803d; }
+        .cap-box .btn { padding:2px 8px; font-size:.75rem; margin-left:4px; }
+        .plan-sec { font-weight:700; margin:12px 0 2px; }
+        .pl { display:flex; align-items:center; gap:9px; flex-wrap:wrap; padding:8px 4px; border-top:1px dashed var(--border-strong,#e2e8f0); }
+        .pl label.pick { display:flex; align-items:center; gap:7px; cursor:pointer; flex:1 1 260px; min-width:0; }
+        .pl label.pick input { width:20px; height:20px; flex:0 0 auto; }
+        .pl input.pq { width:70px; text-align:center; font:600 .95rem 'Kanit',sans-serif; padding:6px; border:1px solid var(--border-strong,#cbd5e1);
+                       border-radius:9px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .pl.off { opacity:.6; }
+        .plan-sum { margin-top:10px; padding:9px 11px; border-radius:11px; background: rgba(37,99,235,.07); font-size:.9rem; }
+        .plan-foot { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+        .plan-foot input { flex:1 1 220px; min-width:0; font:inherit; font-size:.92rem; padding:9px 11px;
+                           border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .plan-done { font-size:.85rem; padding:7px 10px; border-radius:10px; background: rgba(22,163,74,.08); margin-top:6px; line-height:1.5; }
         .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
@@ -102,18 +126,28 @@
     <div class="shell">
         <a href="production.html" class="back">← ไปหน้าฝ่ายผลิต</a>
         <h1>🧰 ประตูประกอบรอ</h1>
-        <p class="sub">วันงานน้อย ใครว่างก็ทำของเก็บไว้ตามรุ่น: <b>โครงประตู</b> (กรอบ+เฟรม+บาน ยังไม่ใส่กระจก) · <b>มุ้งประตู</b> · <b>เส้นลาย</b>
-            → วันโปร/งานพีค ออเดอร์ประตูหยิบของประกอบรอไปใส่กระจกได้เลย แล้วโยกคนไปช่วยหน้าต่าง
+        <p class="sub">วันงานน้อย ทำของเก็บไว้: <b>🔲 กรอบกลาง</b> (ตามขนาด+สี ยังไม่ติดชนกลางข้าง → ใช้ได้ทั้ง 2 บานและ 4 บาน)
+            · <b>🚪 ชุดบาน</b> (ตามรุ่น 2P/4P ยังไม่ใส่กระจก) · <b>🕸️ มุ้งประตู</b> · <b>〰️ เส้นลาย</b>
+            → วันโปร/งานพีค ออเดอร์ประตูหยิบไปประกอบ+ใส่กระจกได้เลย แล้วโยกคนไปช่วยหน้าต่าง
             · ตอนกด "เริ่มผลิต" ออเดอร์ประตูที่มีของ ระบบจะถามว่าจะหยิบไหม และตัดวัสดุเฉพาะส่วนที่ขาด (ไม่ตัดซ้ำ)</p>
 
         <div id="user-display-area"></div>
 
         <div class="kpis">
-            <div class="kpi"><b id="kBody">-</b><span>🚪 โครงประตูพร้อมใช้ / เป้า</span></div>
+            <div class="kpi"><b id="kFrame">-</b><span>🔲 กรอบกลาง / เป้า</span></div>
+            <div class="kpi"><b id="kLeaf">-</b><span>🚪 ชุดบาน / เป้า</span></div>
             <div class="kpi"><b id="kNet">-</b><span>🕸️ มุ้งประตู / เป้า</span></div>
             <div class="kpi"><b id="kPat">-</b><span>〰️ เส้นลาย / เป้า</span></div>
             <div class="kpi"><b id="kMaking">-</b><span>🔨 งานกำลังทำ (ชุด)</span></div>
             <div class="kpi"><b id="kShort" style="color:#d97706">-</b><span>ยังขาดจากเป้า (ชุด)</span></div>
+        </div>
+
+        <div class="card" id="planCard">
+            <div class="card-head">
+                <h2>📋 แผนประกอบรอวันนี้ <span class="meta" id="planDate"></span></h2>
+                <button type="button" class="btn" id="btnPlanRefresh" title="คิดแผนใหม่ (ตัวเลขงานประตูล่าสุด)">🔄 คิดใหม่</button>
+            </div>
+            <div id="plan"><div class="meta">กำลังคิดแผน...</div></div>
         </div>
 
         <div class="card" id="matCard">
@@ -121,7 +155,7 @@
                 <h2>🧮 วัสดุพอทำครบเป้าไหม</h2>
                 <button type="button" class="btn" id="btnMat">🧮 เช็ควัสดุ</button>
             </div>
-            <div id="mat"><div class="meta">กด "🧮 เช็ควัสดุ" → ระบบเทียบวัสดุในสต็อกกับของประกอบรอที่ยังขาดจากเป้า แล้วบอกว่าแต่ละรุ่นทำได้กี่ชุด ติดวัสดุตัวไหน (ดูอย่างเดียว ไม่ตัดสต็อก)</div></div>
+            <div id="mat"><div class="meta">กด "🧮 เช็ควัสดุ" → ระบบเทียบวัสดุในสต็อกกับของประกอบรอที่ยังขาดจากเป้า แล้วบอกว่าแต่ละรายการทำได้กี่ชุด ติดวัสดุตัวไหน (ดูอย่างเดียว ไม่ตัดสต็อก)</div></div>
         </div>
 
         <div class="card">
@@ -133,12 +167,13 @@
                 <div style="font-weight:700;">➕ สร้างงานประกอบรอ <span class="meta">— ระบบตัดวัสดุทันที แล้วขึ้นหน้าจัดเตรียมวัสดุเป็นการ์ด PB-xxxx ให้ฝ่ายสต๊อกจ่าย</span></div>
                 <div class="f"><label>ทำอะไร *</label>
                     <div class="kinds" id="fKind">
-                        <label><input type="radio" name="kind" value="door_body" checked>🚪 โครงประตู</label>
+                        <label><input type="radio" name="kind" value="door_frame" checked>🔲 กรอบกลาง</label>
+                        <label><input type="radio" name="kind" value="door_leaf">🚪 ชุดบาน</label>
                         <label><input type="radio" name="kind" value="door_net">🕸️ มุ้งประตู</label>
                         <label><input type="radio" name="kind" value="door_pattern">〰️ เส้นลาย</label>
                     </div>
                 </div>
-                <div class="f"><label for="fBase">รุ่น *</label><select id="fBase"></select></div>
+                <div class="f"><label for="fBase" id="fBaseLabel">ขนาด+สี *</label><select id="fBase"></select></div>
                 <div class="f" id="fPatRow" style="display:none"><label for="fPat">ลาย *</label><select id="fPat"></select></div>
                 <div class="f"><label for="fQty">จำนวน *</label><input id="fQty" class="num" type="number" min="1" max="200" step="1" value="1" inputmode="numeric"><span class="meta" id="fQtyHint">ชุด</span></div>
                 <div class="f"><label for="fNote">หมายเหตุ</label><input id="fNote" type="text" maxlength="300" placeholder="ไม่บังคับ เช่น ชื่อช่างที่ทำ"></div>
@@ -158,8 +193,8 @@
 
         <div class="card">
             <div class="card-head">
-                <h2>📦 ของประกอบรอ ตามรุ่น</h2>
-                <label class="meta" style="cursor:pointer;"><input type="checkbox" id="showAll"> แสดงทุกรุ่นในทะเบียน</label>
+                <h2>📦 ของประกอบรอ ตามขนาด+สี</h2>
+                <label class="meta" style="cursor:pointer;"><input type="checkbox" id="showAll"> แสดงทุกขนาดในทะเบียน</label>
             </div>
             <div id="models"><div class="empty">กำลังโหลด...</div></div>
         </div>
@@ -171,13 +206,17 @@
     </div>
 
 <script>
+    // ขั้น 2 (12/12/2569): โครงประตูแยกเป็น กรอบกลาง (ตามขนาด+สี เช่น SLD2020W) + ชุดบาน (ตามรุ่น เช่น SLD4P2020W)
     const KIND = {
-        door_body:    { label: 'โครงประตู', icon: '🚪' },
+        door_frame:   { label: 'กรอบกลาง', icon: '🔲' },
+        door_leaf:    { label: 'ชุดบาน', icon: '🚪' },
         door_net:     { label: 'มุ้งประตู', icon: '🕸️' },
-        door_pattern: { label: 'เส้นลาย',  icon: '〰️' }
+        door_pattern: { label: 'เส้นลาย',  icon: '〰️' },
+        door_body:    { label: 'โครงประตู (แบบเดิม)', icon: '🚪' }
     };
+    const ACTIVE_KINDS = ['door_frame', 'door_leaf', 'door_net', 'door_pattern'];
     let db = null, catalog = [], stock = [], jobs = [], closedJobs = [], waitingJobIds = new Set();
-    let previewSeq = 0, matSeq = 0, matShown = false;
+    let previewSeq = 0, matSeq = 0, matShown = false, planSeq = 0, plan = null;
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -191,20 +230,34 @@
     function fmtDate(v) {
         return v ? new Date(v).toLocaleString('th-TH', { hour12:false, day:'2-digit', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '-';
     }
+    function fmtTime(v) { return v ? new Date(v).toLocaleTimeString('th-TH', { hour12:false, hour:'2-digit', minute:'2-digit' }) : '-'; }
+    function fmtN(v) { const n = Number(v) || 0; return Number.isInteger(n) ? String(n) : n.toFixed(1); }
     function normalizeLoc(v) {
         return String(v || '').replace(/\s+/g, '').toUpperCase().replace(/^([A-Z]+)-?0*(\d{1,3})$/, (m, a, b) => a + b.padStart(2, '0'));
     }
+    // รหัส: กรอบกลาง = SLD2020W · ชุดบาน/มุ้ง = SLD4P2020W · เส้นลาย = SLD4P2020W-L4
     function baseOf(kind, key) { return kind === 'door_pattern' ? String(key).split('-')[0] : key; }
-    function baseLabel(base) {
-        const m = String(base).match(/^SLD(\d)P(\d{2})(\d{2})([A-Z])$/);
-        if (!m) return base;
-        const c = catalog.find(x => x.base === base);
-        const size = (c && c.size_label) ? c.size_label.replace(/\s*[xX]\s*/, '×') : (Number(m[2]) * 10) + '×' + (Number(m[3]) * 10);
-        const color = { W: 'อลูขาว', B: 'อลูดำ' }[m[4]] || ('สี ' + m[4]);
-        return 'ประตู ' + m[1] + ' บาน ' + size + ' ' + color;
+    function frameOf(base) { return String(base || '').replace(/^SLD\dP/, 'SLD'); }
+    function frameOfItem(kind, key) { return kind === 'door_frame' ? key : frameOf(baseOf(kind, key)); }
+    function colorWord(c) { return { W: 'อลูขาว', B: 'อลูดำ' }[c] || ('สี ' + c); }
+    function sizeOf(fkey) {
+        const c = catalog.find(x => frameOf(x.base) === fkey && x.size_label);
+        const m = String(fkey).match(/^SLD(\d{2})(\d{2})[A-Z]$/);
+        return c ? c.size_label.replace(/\s*[xX]\s*/, '×') : (m ? (Number(m[1]) * 10) + '×' + (Number(m[2]) * 10) : '');
     }
+    function frameLabel(fkey) {
+        const m = String(fkey).match(/^SLD\d{4}([A-Z])$/);
+        return m ? 'ประตู ' + sizeOf(fkey) + ' ' + colorWord(m[1]) : fkey;
+    }
+    function baseLabel(base) {
+        const m = String(base).match(/^SLD(\d)P\d{4}([A-Z])$/);
+        if (!m) return base;
+        return 'ประตู ' + m[1] + ' บาน ' + sizeOf(frameOf(base)) + ' ' + colorWord(m[2]);
+    }
+    function keyLabel(kind, key) { return kind === 'door_frame' ? frameLabel(key) + ' (ใช้ได้ 2/4 บาน)' : baseLabel(baseOf(kind, key)); }
     function itemLabel(kind, key) {
-        return KIND[kind].icon + ' ' + KIND[kind].label + (kind === 'door_pattern' ? ' ลาย ' + String(key).split('-')[1] : '');
+        const k = KIND[kind] || { label: kind, icon: '' };
+        return k.icon + ' ' + k.label + (kind === 'door_pattern' ? ' ลาย ' + String(key).split('-')[1] : '');
     }
     function stockRow(kind, key) { return stock.find(r => r.kind === kind && r.item_key === key) || null; }
     function makingQty(kind, key) { return jobs.filter(j => j.kind === kind && j.item_key === key).reduce((s, j) => s + j.qty, 0); }
@@ -233,6 +286,169 @@
         fillBaseSelect();
         renderAll();
         if (matShown) checkMaterials();   // เคยกดเช็คแล้ว → ข้อมูลเปลี่ยน คิดใหม่ให้เลย
+    }
+
+    // ---------- 📋 แผนประกอบรอวันนี้ (ขั้น 2 · เจ้าของเลือก 12/12/2569) ----------
+    // ระบบเสนอจาก: กำลังแผนกประตู − งานประตูวันนี้ − ที่สั่งประกอบรอไปแล้ววันนี้ · คนกดยืนยัน → สร้างงาน PB ทั้งหมดทีเดียว
+    async function loadPlan() {
+        const box = document.getElementById('plan');
+        const seq = ++planSeq;
+        const { data, error } = await db.rpc('rpc_prebuilt_suggest', { p_capacity: null });
+        if (seq !== planSeq) return;
+        if (error) {
+            plan = null;
+            const msg = /rpc_prebuilt_suggest|function/i.test(error.message || '') ? 'ฐานข้อมูลยังไม่มีแผนรายวัน (ต้องรัน SQL ขั้น 2 ก่อน)' : error.message;
+            box.innerHTML = '<div class="bad">❌ คิดแผนไม่สำเร็จ: ' + esc(msg) + '</div>';
+            return;
+        }
+        plan = data;
+        renderPlan();
+    }
+
+    function planLine(it, i, checked) {
+        const qty = it.plan > 0 ? it.plan : it.short;
+        const why = it.error ? '<span class="bad">' + esc(it.error) + '</span>'
+            : (it.blocked || []).length ? '<span class="bad">ติดวัสดุ: ' + it.blocked.map(esc).join(' · ') + '</span>'
+            : it.plan < it.short ? 'ขาดอีก ' + (it.short - it.plan) + ' · ไว้วันถัดไป' : '';
+        return '<div class="pl' + (checked ? '' : ' off') + '" data-pl="' + i + '">'
+            + '<label class="pick"><input type="checkbox" data-plchk="' + i + '"' + (checked ? ' checked' : '') + (it.error ? ' disabled' : '') + '>'
+            + '<span><b>' + itemLabel(it.kind, it.key) + '</b> ' + esc(keyLabel(it.kind, it.key)) + ' <span class="model-code">' + esc(it.key) + '</span>'
+            + '<div class="meta">มี ' + it.have + (it.making ? ' · กำลังทำ ' + it.making : '') + ' · เป้า ' + it.target + ' → ขาด ' + it.short
+            + (it.plan > 0 ? ' · <b style="color:#15803d">ระบบเสนอ ' + it.plan + '</b>' : '') + (why ? ' · ' + why : '') + '</div></span></label>'
+            + '<input class="pq" type="number" min="1" max="200" step="1" inputmode="numeric" value="' + Math.min(Math.max(qty, 1), 200) + '" data-plq="' + i + '" aria-label="จำนวน">'
+            + '</div>';
+    }
+
+    function renderPlan() {
+        const s = plan;
+        const box = document.getElementById('plan');
+        if (!s) return;
+        document.getElementById('planDate').textContent = '· ' + new Date(s.date + 'T00:00:00').toLocaleDateString('th-TH', { weekday:'short', day:'numeric', month:'short' });
+        const items = (s.items || []).map((it, i) => Object.assign({ i }, it));
+        const door = items.filter(it => it.kind === 'door_frame' || it.kind === 'door_leaf')
+            .sort((a, b) => (b.plan > 0) - (a.plan > 0) || b.plan - a.plan || (a.kind === b.kind ? 0 : a.kind === 'door_frame' ? -1 : 1) || a.key.localeCompare(b.key));
+        const side = items.filter(it => it.kind === 'door_net' || it.kind === 'door_pattern')
+            .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'door_net' ? -1 : 1) || b.short - a.short || a.key.localeCompare(b.key));
+        const free = Number(s.free) || 0;
+        let html = '<div class="cap-row">'
+            + '<div class="cap-box"><b>' + s.capacity + '</b><span>กำลังแผนกประตู (ชุด/วัน)<button type="button" class="btn" id="btnCap" title="แก้กำลังแผนกประตู">✏️ แก้</button></span></div>'
+            + '<div class="cap-box"><b>' + s.door_work + '</b><span>งานประตูวันนี้: รอผลิต ' + s.door_pending + ' · กำลังผลิต ' + s.door_producing + ' · เสร็จแล้ววันนี้ ' + s.door_done_today + '</span></div>'
+            + '<div class="cap-box"><b>' + fmtN(s.used_today) + '</b><span>สั่งประกอบรอไปแล้ววันนี้ (ชุด)</span></div>'
+            + '<div class="cap-box free"><b>' + fmtN(free) + '</b><span>ว่าง → ประกอบรอได้ (ชุด)</span></div>'
+            + '</div>'
+            + '<div class="meta">กรอบกลาง 1 = ครึ่งชุด · ชุดบาน 1 = ครึ่งชุด (ทำคู่กัน = 1 ชุดเต็ม) · ไล่รายการที่ขาดเป้ามากสุดก่อน · กันวัสดุให้ออเดอร์รอผลิตก่อน · มุ้ง/เส้นลายไม่นับกำลังแผนกประตู</div>';
+        if (!items.length) {
+            html += '<div class="note-box">✅ ของประกอบรอครบเป้าทุกอย่างแล้ว (นับที่กำลังทำด้วย) — วันนี้ไม่ต้องประกอบเพิ่ม</div>';
+        } else {
+            if (door.length) {
+                html += '<div class="plan-sec">🔲🚪 แผนกประตู</div>';
+                if (!door.some(it => it.plan > 0)) {
+                    html += free < 0.5
+                        ? '<div class="warn-box">วันนี้งานประตูเต็มกำลังแล้ว (ว่าง 0) — ระบบไม่เสนอ ถ้ามีคนว่างจริง ติ๊กเลือกเองได้</div>'
+                        : '<div class="warn-box">ทำเพิ่มไม่ได้ — วัสดุไม่พอ (ดูชื่อวัสดุที่ติดในแต่ละรายการ)</div>';
+                }
+                // ที่ระบบเสนอ + ที่ติดวัสดุ โชว์เลย · ที่เหลือ (ไว้วันถัดไป) พับไว้ ติ๊กเพิ่มเองได้
+                const shown = door.filter(it => it.plan > 0 || it.error || (it.blocked || []).length);
+                const later = door.filter(it => !shown.includes(it));
+                html += shown.map(it => planLine(it, it.i, it.plan > 0)).join('')
+                    + (later.length ? '<details class="plan-more"><summary class="meta" style="cursor:pointer; padding:6px 4px;">อื่น ๆ ที่ยังขาดเป้า '
+                        + later.length + ' รายการ — ไว้วันถัดไป (กดเปิดถ้าจะทำเพิ่ม)</summary>'
+                        + later.map(it => planLine(it, it.i, false)).join('') + '</details>' : '');
+            }
+            if (side.length) {
+                const sumK = k => side.filter(it => it.kind === k).reduce((a, it) => a + it.plan, 0);
+                html += '<details class="plan-more"><summary class="plan-sec" style="cursor:pointer;">🕸️〰️ มุ้ง / เส้นลาย <span class="meta">— ขาดเป้า '
+                    + side.length + ' รายการ · ทำได้ มุ้ง ' + sumK('door_net') + ' · เส้นลาย ' + sumK('door_pattern')
+                    + ' ชุด (แผนกมุ้ง / ใครว่าง — กดเปิดแล้วติ๊กเองถ้าจะทำ)</span></summary>'
+                    + side.map(it => planLine(it, it.i, false)).join('') + '</details>';
+            }
+            html += '<div class="plan-sum" id="planSum"></div>'
+                + '<div class="plan-foot"><input type="text" id="planNote" maxlength="200" placeholder="หมายเหตุ (ไม่บังคับ) เช่น ชื่อช่างที่ทำ">'
+                + '<button type="button" class="btn btn-main" id="btnPlanOk">✅ ยืนยันแผน</button></div>';
+        }
+        const done = s.plans_today || [];
+        if (done.length) {
+            html += '<div class="plan-sec">✅ ยืนยันแล้ววันนี้</div>' + done.map(p =>
+                '<div class="plan-done">' + fmtTime(p.at) + ' · ' + esc(p.by || '-') + ' — '
+                + (p.items || []).map(x => itemLabel(x.kind, x.key) + ' <span class="model-code">' + esc(x.key) + '</span> ×' + x.qty
+                    + (x.job_no ? ' (' + esc(x.job_no) + ')' : '')).join(' · ') + '</div>').join('');
+        }
+        box.innerHTML = html;
+        updatePlanSum();
+    }
+
+    function planPicked() {
+        const out = [];
+        document.querySelectorAll('[data-plchk]').forEach(chk => {
+            const i = Number(chk.dataset.plchk);
+            const it = plan.items[i];
+            const raw = (document.querySelector('[data-plq="' + i + '"]') || {}).value || '';
+            const n = parseInt(raw, 10);
+            const ok = Number.isInteger(n) && String(n) === String(raw).trim() && n >= 1 && n <= 200;
+            if (chk.checked) out.push({ it, qty: ok ? n : null });
+        });
+        return out;
+    }
+
+    function updatePlanSum() {
+        const sum = document.getElementById('planSum');
+        if (!sum || !plan) return;
+        document.querySelectorAll('[data-pl]').forEach(row => {
+            const chk = row.querySelector('[data-plchk]');
+            row.classList.toggle('off', !(chk && chk.checked));
+        });
+        const picked = planPicked();
+        const n = k => picked.filter(p => p.it.kind === k).reduce((s, p) => s + (p.qty || 0), 0);
+        const sets = (n('door_frame') + n('door_leaf')) / 2;
+        const free = Number(plan.free) || 0;
+        const bad = picked.filter(p => !p.qty).length;
+        sum.innerHTML = 'เลือกไว้ ' + picked.length + ' รายการ: กรอบกลาง <b>' + n('door_frame') + '</b> · ชุดบาน <b>' + n('door_leaf') + '</b>'
+            + ' = <b>' + fmtN(sets) + '</b> ชุดแรงงาน (ว่าง ' + fmtN(free) + ')'
+            + (n('door_net') ? ' · มุ้ง ' + n('door_net') : '') + (n('door_pattern') ? ' · เส้นลาย ' + n('door_pattern') : '')
+            + (sets > free ? '<div class="bad" style="margin-top:4px;">⚠️ เกินกำลังที่ว่าง ' + fmtN(sets - free) + ' ชุด — ทำได้ถ้ามีคนว่างจริง</div>' : '')
+            + (bad ? '<div class="bad" style="margin-top:4px;">❌ จำนวนต้องเป็นเลข 1–200 (' + bad + ' รายการ)</div>' : '');
+        const btn = document.getElementById('btnPlanOk');
+        if (btn) {
+            btn.disabled = !picked.length || bad > 0;
+            btn.textContent = picked.length ? '✅ ยืนยันแผน — สร้างงาน ' + picked.length + ' รายการ' : '✅ ยืนยันแผน';
+        }
+    }
+
+    async function confirmPlan(btn) {
+        if (!plan) return;
+        const picked = planPicked();
+        if (!picked.length || picked.some(p => !p.qty)) { updatePlanSum(); return; }
+        const note = (document.getElementById('planNote').value || '').trim();
+        const msg = 'ยืนยันแผนประกอบรอวันนี้ — สร้างงาน ' + picked.length + ' รายการ\n\n'
+            + picked.map(p => '• ' + itemLabel(p.it.kind, p.it.key) + ' ' + p.it.key + ' × ' + p.qty).join('\n')
+            + '\n\nระบบจะตัดวัสดุทันที → ขึ้นหน้าจัดเตรียมวัสดุให้ฝ่ายสต๊อกจ่าย\nประกอบเสร็จแล้วกด ✅ เสร็จ ทีละงาน เพื่อเข้าสต็อก';
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        const { data, error } = await db.rpc('rpc_prebuilt_confirm_plan', {
+            p_items: picked.map(p => ({ kind: p.it.kind, key: p.it.key, qty: p.qty })),
+            p_note: note || null,
+            p_seen_used: Number(plan.used_today) || 0
+        });
+        btn.disabled = false;
+        if (error) {
+            toast('❌ ' + error.message, 8000);
+            if (/มีคนสร้างงาน/.test(error.message || '')) { loadAll(); loadPlan(); }
+            return;
+        }
+        toast('✅ สร้างงานแล้ว ' + data.count + ' งาน: ' + (data.jobs || []).map(j => j.job_no).join(', ') + ' — วัสดุขึ้นหน้าจัดเตรียมวัสดุแล้ว', 7000);
+        loadAll(); loadPlan(); loadLog();
+    }
+
+    async function editCapacity() {
+        const cur = plan ? plan.capacity : 9;
+        const v = prompt('กำลังแผนกประตูเต็มที่ ทำได้กี่ชุด/วัน?\n(ใช้คิดแผนประกอบรอทุกวัน · ตอนนี้ ' + cur + ')', String(cur));
+        if (v === null) return;
+        const n = parseInt(v, 10);
+        if (!Number.isInteger(n) || String(n) !== v.trim() || n < 0 || n > 60) { toast('ใส่เลข 0 ถึง 60'); return; }
+        const { error } = await db.rpc('rpc_prebuilt_set_capacity', { p_capacity: n });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ตั้งกำลังแผนกประตู ' + n + ' ชุด/วัน แล้ว');
+        loadPlan();
     }
 
     // ---------- 🧮 วัสดุพอทำครบเป้าไหม (เจ้าของสั่ง 04/12) — ดูอย่างเดียว ไม่ตัด/ไม่จองอะไร ----------
@@ -265,18 +481,19 @@
         return { by: out, orders: n };
     }
 
+    const MAT_KINDS = ['door_frame', 'door_leaf', 'door_net'];
     async function checkMaterials() {
         const box = document.getElementById('mat');
         const btn = document.getElementById('btnMat');
         const seq = ++matSeq;
         matShown = true;
         btn.textContent = '🔄 เช็คใหม่';
-        const items = stock.filter(r => r.kind !== 'door_pattern' && restOf(r) > 0)
+        const items = stock.filter(r => MAT_KINDS.includes(r.kind) && restOf(r) > 0)
             .map(r => ({ kind: r.kind, key: r.item_key, rest: restOf(r) }))
-            .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'door_body' ? -1 : 1) || b.rest - a.rest || a.key.localeCompare(b.key));
+            .sort((a, b) => MAT_KINDS.indexOf(a.kind) - MAT_KINDS.indexOf(b.kind) || b.rest - a.rest || a.key.localeCompare(b.key));
         const patRest = stock.filter(r => r.kind === 'door_pattern').reduce((s, r) => s + restOf(r), 0);
         if (!items.length) {
-            box.innerHTML = '<div class="note-box">✅ โครงประตูและมุ้งประตูครบเป้าแล้วทุกรุ่น (นับที่กำลังทำด้วย) — ไม่ต้องใช้วัสดุเพิ่ม</div>'
+            box.innerHTML = '<div class="note-box">✅ กรอบกลาง ชุดบาน และมุ้งประตู ครบเป้าแล้วทุกรายการ (นับที่กำลังทำด้วย) — ไม่ต้องใช้วัสดุเพิ่ม</div>'
                 + (patRest ? '<div class="meta" style="margin-top:6px;">〰️ เส้นลายยังขาด ' + patRest + ' ชุด — เช็ควัสดุไม่ได้ (สูตรวัสดุไม่มีชิ้นเส้นลาย)</div>' : '');
             return;
         }
@@ -300,7 +517,7 @@
             const resv = await reservedForOrders(Object.keys(mat));
             if (seq !== matSeq) return;
             if (resv) Object.entries(resv.by).forEach(([c, q]) => { if (mat[c]) mat[c].reserved = q; });
-            // ไล่ทีละรุ่น (ขาดเยอะก่อน) ใช้วัสดุร่วมกัน → ทำได้กี่ชุด ติดตัวไหน
+            // ไล่ทีละรายการ (ขาดเยอะก่อน) ใช้วัสดุร่วมกัน → ทำได้กี่ชุด ติดตัวไหน
             const left = {};
             Object.values(mat).forEach(x => { left[x.code] = Math.max(x.have - x.reserved, 0); });
             items.forEach(it => {
@@ -336,16 +553,16 @@
                 : '<span class="tag tag-short">ทำได้ ' + it.can + ' / ' + it.rest + '</span>';
             return '<div class="line"><div class="line-l">'
                 + '<span class="kind">' + KIND[it.kind].icon + ' ' + KIND[it.kind].label + '</span>'
-                + '<span>' + esc(baseLabel(it.key)) + ' <span class="model-code">' + esc(it.key) + '</span></span>' + tag + '</div>'
+                + '<span>' + esc(keyLabel(it.kind, it.key)) + ' <span class="model-code">' + esc(it.key) + '</span></span>' + tag + '</div>'
                 + '<div class="acts">' + (it.can ? '<button class="btn" data-act="new" data-key="' + esc(it.kind) + '|' + esc(it.key) + '" data-qty="' + it.can + '">➕ ทำ ' + it.can + '</button>' : '') + '</div>'
                 + (it.error ? '<div class="meta bad" style="flex-basis:100%;">' + esc(it.error) + '</div>'
                     : it.block.length ? '<div class="meta bad" style="flex-basis:100%;">ติด: ' + it.block.map(esc).join(' · ') + '</div>' : '')
                 + '</div>';
         };
-        // รุ่นที่มีปัญหาขึ้นก่อน · รุ่นที่วัสดุพอพับเก็บไว้
+        // รายการที่มีปัญหาขึ้นก่อน · ที่วัสดุพอพับเก็บไว้
         const bad = items.filter(it => it.error || it.can < it.rest), ok = items.filter(it => !it.error && it.can >= it.rest);
         const rows = bad.map(rowHtml).join('')
-            + (ok.length ? '<details style="margin-top:8px;"' + (bad.length ? '' : ' open') + '><summary class="meta" style="cursor:pointer;">✅ รุ่นที่วัสดุพอทำครบ (' + ok.length + ' รายการ)</summary>'
+            + (ok.length ? '<details style="margin-top:8px;"' + (bad.length ? '' : ' open') + '><summary class="meta" style="cursor:pointer;">✅ รายการที่วัสดุพอทำครบ (' + ok.length + ' รายการ)</summary>'
                 + ok.map(rowHtml).join('') + '</details>' : '');
         const short = Object.values(mat)
             .map(x => Object.assign({}, x, { short: Math.max(x.need - Math.max(x.have - x.reserved, 0), 0) }))
@@ -357,15 +574,15 @@
               + short.map(x => '<tr class="short"><td>' + esc(x.name) + '<div class="meta">' + esc(x.code) + '</div></td>'
                   + '<td class="n">' + x.have + '</td><td class="n">' + (x.reserved || '-') + '</td><td class="n">' + x.need + '</td><td class="n">' + x.short + '</td></tr>').join('')
               + '</tbody></table>'
-            : '<div class="note-box" style="margin-top:10px;">✅ วัสดุพอทำให้ครบเป้าทุกรุ่น</div>';
+            : '<div class="note-box" style="margin-top:10px;">✅ วัสดุพอทำให้ครบเป้าทุกรายการ</div>';
         document.getElementById('mat').innerHTML =
-            sumLine('door_body') + sumLine('door_net')
+            MAT_KINDS.map(sumLine).join('')
             + (patRest ? '<div style="margin:3px 0;">〰️ เส้นลาย: ยังขาด ' + patRest + ' ชุด <span class="meta">— เช็ควัสดุไม่ได้ (สูตรวัสดุไม่มีชิ้นเส้นลาย)</span></div>' : '')
             + '<div style="margin-top:10px;">' + rows + '</div>'
             + table
             + '<div class="meta" style="margin-top:10px;">คิดจากที่ยังขาดจากเป้า (เป้า − มีแล้ว − กำลังทำ)'
             + (resv ? ' · กันวัสดุให้ออเดอร์รอผลิต ' + resv.orders + ' ใบก่อน' : ' · <span class="bad">อ่านออเดอร์รอผลิตไม่ได้ — ยังไม่ได้กันวัสดุให้ออเดอร์</span>')
-            + ' · ยังไม่เผื่อออเดอร์ใหม่ที่จะเข้ามา · หลายรุ่นใช้วัสดุเดียวกัน ระบบให้รุ่นที่ขาดเยอะก่อน · เช็คเมื่อ ' + fmtDate(new Date()) + '</div>';
+            + ' · ยังไม่เผื่อออเดอร์ใหม่ที่จะเข้ามา · หลายรายการใช้วัสดุเดียวกัน ระบบให้รายการที่ขาดเยอะก่อน · เช็คเมื่อ ' + fmtDate(new Date()) + '</div>';
     }
 
     // งานไหนยังรอฝ่ายสต๊อกจ่ายวัสดุ (ยังมีรายการค้างในหน้าเตรียมวัสดุ)
@@ -382,22 +599,20 @@
 
     function renderKpis() {
         const sum = (kind, f) => stock.filter(r => r.kind === kind).reduce((s, r) => s + f(r), 0);
-        ['door_body', 'door_net', 'door_pattern'].forEach((k, i) => {
-            const el = document.getElementById(['kBody', 'kNet', 'kPat'][i]);
-            el.innerHTML = sum(k, r => r.quantity) + ' <small>/ ' + sum(k, r => r.target) + '</small>';
+        [['door_frame', 'kFrame'], ['door_leaf', 'kLeaf'], ['door_net', 'kNet'], ['door_pattern', 'kPat']].forEach(([k, id]) => {
+            document.getElementById(id).innerHTML = sum(k, r => r.quantity) + ' <small>/ ' + sum(k, r => r.target) + '</small>';
         });
         document.getElementById('kMaking').textContent = jobs.reduce((s, j) => s + j.qty, 0);
-        document.getElementById('kShort').textContent = stock.reduce((s, r) =>
+        document.getElementById('kShort').textContent = stock.filter(r => ACTIVE_KINDS.includes(r.kind)).reduce((s, r) =>
             s + Math.max(r.target - r.quantity - makingQty(r.kind, r.item_key), 0), 0);
     }
 
     function renderJobs() {
         const box = document.getElementById('jobs');
         if (!jobs.length) {
-            box.innerHTML = '<div class="empty">ไม่มีงานที่กำลังทำ · กด "➕ สร้างงานประกอบรอ" เมื่อมีคนว่าง</div>';
+            box.innerHTML = '<div class="empty">ไม่มีงานที่กำลังทำ · กด "✅ ยืนยันแผน" ด้านบน หรือ "➕ สร้างงานประกอบรอ" เมื่อมีคนว่าง</div>';
         } else {
             box.innerHTML = jobs.map(j => {
-                const base = baseOf(j.kind, j.item_key);
                 const hasMat = (j.materials || []).length > 0;
                 const waiting = waitingJobIds.has(j.id);
                 const st = !hasMat ? '<span class="tag tag-make">🔨 กำลังทำ (ไม่ต้องเบิกวัสดุ)</span>'
@@ -405,7 +620,8 @@
                     : '<span class="tag tag-make">🔨 จ่ายวัสดุแล้ว · กำลังประกอบ</span>';
                 return '<div class="job"><div>'
                     + '<div><span class="job-no">' + esc(j.job_no) + '</span> · <b>' + itemLabel(j.kind, j.item_key) + ' × ' + j.qty + '</b> ' + st + '</div>'
-                    + '<div class="meta">' + esc(baseLabel(base)) + ' <span class="model-code">' + esc(j.item_key) + '</span>'
+                    + '<div class="meta">' + esc(keyLabel(j.kind, j.item_key)) + ' <span class="model-code">' + esc(j.item_key) + '</span>'
+                    + (j.kind === 'door_body' ? ' · กดเสร็จแล้วเข้าเป็นกรอบกลาง + ชุดบาน' : '')
                     + (j.note ? ' · ' + esc(j.note) : '') + '<br>สร้างโดย ' + esc(j.created_by || '-') + ' · ' + fmtDate(j.created_at) + '</div></div>'
                     + '<div class="acts"><button class="btn btn-ok" data-act="finish" data-id="' + j.id + '">✅ เสร็จ เข้าสต็อก</button>'
                     + (waiting || !hasMat ? '<button class="btn btn-x" data-act="cancel" data-id="' + j.id + '">✖ ยกเลิก</button>' : '')
@@ -422,29 +638,38 @@
             + '</div></div></div>').join('') : '<div class="meta">ยังไม่มี</div>';
     }
 
+    // จัดกลุ่มตามขนาด+สี: กรอบกลาง 1 บรรทัด (ใช้ร่วม 2/4 บาน) แล้วแยกรุ่น 2 บาน / 4 บาน (ชุดบาน · มุ้ง · ลาย)
     function renderModels() {
         const showAll = document.getElementById('showAll').checked;
-        const bases = new Set();
-        stock.forEach(r => { if (r.quantity > 0 || r.target > 0) bases.add(baseOf(r.kind, r.item_key)); });
-        jobs.forEach(j => bases.add(baseOf(j.kind, j.item_key)));
-        if (showAll) catalog.forEach(c => bases.add(c.base));
-        const list = [...bases].sort((a, b) => {
-            const t = x => stock.filter(r => baseOf(r.kind, r.item_key) === x).reduce((s, r) => s + r.target, 0);
-            return t(b) - t(a) || a.localeCompare(b);
-        });
+        const frames = new Set();
+        stock.forEach(r => { if (r.quantity > 0 || r.target > 0) frames.add(frameOfItem(r.kind, r.item_key)); });
+        jobs.forEach(j => frames.add(frameOfItem(j.kind, j.item_key)));
+        if (showAll) catalog.forEach(c => frames.add(frameOf(c.base)));
+        const tgt = f => stock.filter(r => frameOfItem(r.kind, r.item_key) === f).reduce((s, r) => s + r.target, 0);
+        const list = [...frames].sort((a, b) => tgt(b) - tgt(a) || a.localeCompare(b));
         const box = document.getElementById('models');
-        if (!list.length) { box.innerHTML = '<div class="empty">ยังไม่มีรุ่นที่ตั้งเป้า · ติ๊ก "แสดงทุกรุ่น" เพื่อเลือกรุ่นอื่น</div>'; return; }
-        box.innerHTML = list.map(base => {
-            const cat = catalog.find(c => c.base === base) || { has_net: false, patterns: [] };
-            const lines = [['door_body', base]];
-            if (cat.has_net || stockRow('door_net', base)) lines.push(['door_net', base]);
-            const pats = new Set(stock.filter(r => r.kind === 'door_pattern' && baseOf(r.kind, r.item_key) === base && (r.quantity > 0 || r.target > 0)).map(r => r.item_key));
-            jobs.filter(j => j.kind === 'door_pattern' && baseOf(j.kind, j.item_key) === base).forEach(j => pats.add(j.item_key));
-            [...pats].sort().forEach(k => lines.push(['door_pattern', k]));
-            return '<div class="model"><div class="model-name">' + esc(baseLabel(base)) + ' <span class="model-code">' + esc(base) + '</span></div>'
-                + lines.map(([kind, key]) => lineHtml(kind, key)).join('')
-                + (cat.patterns && cat.patterns.length ? '<div class="meta" style="margin-top:6px;">ลายที่มีในรุ่นนี้: ' + cat.patterns.map(esc).join(' · ')
-                    + ' · <a href="#" data-act="newpat" data-base="' + esc(base) + '" style="color:#2563eb">➕ ตัดเส้นลายรอ</a></div>' : '')
+        if (!list.length) { box.innerHTML = '<div class="empty">ยังไม่มีรายการที่ตั้งเป้า · ติ๊ก "แสดงทุกขนาด" เพื่อเลือกขนาดอื่น</div>'; return; }
+        box.innerHTML = list.map(fkey => {
+            const bases = new Set(catalog.filter(c => frameOf(c.base) === fkey).map(c => c.base));
+            stock.forEach(r => { if (r.kind !== 'door_frame' && frameOfItem(r.kind, r.item_key) === fkey) bases.add(baseOf(r.kind, r.item_key)); });
+            jobs.forEach(j => { if (j.kind !== 'door_frame' && frameOfItem(j.kind, j.item_key) === fkey) bases.add(baseOf(j.kind, j.item_key)); });
+            return '<div class="model"><div class="model-name">' + esc(frameLabel(fkey)) + ' <span class="model-code">' + esc(fkey) + '</span></div>'
+                + lineHtml('door_frame', fkey)
+                + [...bases].sort().map(base => {
+                    const cat = catalog.find(c => c.base === base) || { has_net: false, patterns: [] };
+                    const lines = [];
+                    const old = stockRow('door_body', base);
+                    if (old && old.quantity > 0) lines.push(['door_body', base]);
+                    lines.push(['door_leaf', base]);
+                    if (cat.has_net || stockRow('door_net', base)) lines.push(['door_net', base]);
+                    const pats = new Set(stock.filter(r => r.kind === 'door_pattern' && baseOf(r.kind, r.item_key) === base && (r.quantity > 0 || r.target > 0)).map(r => r.item_key));
+                    jobs.filter(j => j.kind === 'door_pattern' && baseOf(j.kind, j.item_key) === base).forEach(j => pats.add(j.item_key));
+                    [...pats].sort().forEach(k => lines.push(['door_pattern', k]));
+                    return '<div class="model-sub">' + esc(baseLabel(base)) + ' <span class="model-code">' + esc(base) + '</span></div>'
+                        + lines.map(([kind, key]) => lineHtml(kind, key)).join('')
+                        + (cat.patterns && cat.patterns.length ? '<div class="meta" style="margin-top:6px;">ลายที่มีในรุ่นนี้: ' + cat.patterns.map(esc).join(' · ')
+                            + ' · <a href="#" data-act="newpat" data-base="' + esc(base) + '" style="color:#2563eb">➕ ตัดเส้นลายรอ</a></div>' : '');
+                }).join('')
                 + '</div>';
         }).join('');
     }
@@ -454,18 +679,19 @@
         const mk = makingQty(kind, key);
         const short = Math.max(r.target - r.quantity - mk, 0);
         const k = esc(kind) + '|' + esc(key);
+        const legacy = kind === 'door_body';
         return '<div class="line"><div class="line-l">'
             + '<span class="kind">' + itemLabel(kind, key) + '</span>'
             + '<span class="have' + (r.quantity ? '' : ' zero') + '">' + r.quantity + '</span>'
-            + '<span class="of">/ เป้า ' + r.target + '</span>'
+            + (legacy ? '<span class="tag tag-old">ของเก่าก่อนแยก · หยิบใช้ไม่ได้ ปรับลดได้</span>' : '<span class="of">/ เป้า ' + r.target + '</span>')
             + (mk ? '<span class="tag tag-make">กำลังทำ ' + mk + '</span>' : '')
-            + (r.target ? (short ? '<span class="tag tag-short">ขาด ' + short + '</span>' : '<span class="tag tag-full">ครบเป้า</span>') : '')
+            + (!legacy && r.target ? (short ? '<span class="tag tag-short">ขาด ' + short + '</span>' : '<span class="tag tag-full">ครบเป้า</span>') : '')
             + (r.storage_location ? '<span class="loc">📍 ' + esc(r.storage_location) + '</span>' : '')
             + '</div><div class="acts">'
-            + '<button class="btn" data-act="new" data-key="' + k + '" data-qty="' + (short || 1) + '" title="สร้างงานประกอบรุ่นนี้">➕ ทำ</button>'
+            + (legacy ? '' : '<button class="btn" data-act="new" data-key="' + k + '" data-qty="' + (short || 1) + '" title="สร้างงานประกอบรายการนี้">➕ ทำ</button>')
             + (r.quantity ? '<button class="btn" data-act="minus" data-key="' + k + '" data-have="' + r.quantity + '" title="ปรับลด เช่น ของเสีย/นับแล้วไม่ตรง">➖ ปรับลด</button>'
                           + '<button class="btn" data-act="move" data-key="' + k + '" title="ย้ายช่องเก็บ">📍</button>' : '')
-            + '<button class="btn" data-act="target" data-key="' + k + '" data-target="' + r.target + '" title="ตั้งเป้าที่อยากมีเก็บไว้">🎯</button>'
+            + (legacy ? '' : '<button class="btn" data-act="target" data-key="' + k + '" data-target="' + r.target + '" title="ตั้งเป้าที่อยากมีเก็บไว้">🎯</button>')
             + '</div></div>';
     }
 
@@ -491,12 +717,22 @@
         const kind = formKind();
         const sel = document.getElementById('fBase');
         const prev = keep || sel.value;
-        const opts = catalog.filter(c => kind !== 'door_net' || c.has_net).filter(c => kind !== 'door_pattern' || (c.patterns || []).length);
-        const tgt = b => stock.filter(r => baseOf(r.kind, r.item_key) === b).reduce((s, r) => s + r.target, 0);
-        opts.sort((a, b) => tgt(b.base) - tgt(a.base) || a.base.localeCompare(b.base));
-        sel.innerHTML = '<option value="">— เลือกรุ่น —</option>' + opts.map(c =>
-            '<option value="' + esc(c.base) + '">' + esc(baseLabel(c.base)) + ' · ' + esc(c.base) + '</option>').join('');
-        if (opts.some(c => c.base === prev)) sel.value = prev;
+        document.getElementById('fBaseLabel').textContent = kind === 'door_frame' ? 'ขนาด+สี *' : 'รุ่น *';
+        const tgtOf = x => stock.filter(r => frameOfItem(r.kind, r.item_key) === frameOf(x) && (kind === 'door_frame' || baseOf(r.kind, r.item_key) === x || r.kind === 'door_frame'))
+            .reduce((s, r) => s + r.target, 0);
+        let opts;
+        if (kind === 'door_frame') {
+            const fs = [...new Set(catalog.map(c => frameOf(c.base)))];
+            fs.sort((a, b) => tgtOf(b) - tgtOf(a) || a.localeCompare(b));
+            opts = fs.map(f => [f, frameLabel(f) + ' · ' + f + ' (ใช้ได้ทั้ง 2 บาน/4 บาน)']);
+        } else {
+            const cs = catalog.filter(c => kind !== 'door_net' || c.has_net).filter(c => kind !== 'door_pattern' || (c.patterns || []).length);
+            cs.sort((a, b) => tgtOf(b.base) - tgtOf(a.base) || a.base.localeCompare(b.base));
+            opts = cs.map(c => [c.base, baseLabel(c.base) + ' · ' + c.base]);
+        }
+        sel.innerHTML = '<option value="">— เลือก' + (kind === 'door_frame' ? 'ขนาด+สี' : 'รุ่น') + ' —</option>'
+            + opts.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('');
+        if (opts.some(([v]) => v === prev)) sel.value = prev;
         fillPatSelect();
     }
     function fillPatSelect(keep) {
@@ -547,13 +783,14 @@
             + rows.map(m => '<tr class="' + (m.have < m.need ? 'short' : '') + '"><td>' + esc(m.product_name) + '<div class="meta">' + esc(m.component_product_code) + '</div></td>'
                 + '<td>' + esc(m.storage_location || '-') + '</td><td class="n">' + m.per_unit + '</td><td class="n">' + m.need + '</td><td class="n">' + m.have + '</td></tr>').join('')
             + '</tbody></table>'
+            + (kind === 'door_frame' ? '<div class="meta" style="margin-top:6px;">ชนกลางข้าง: ตัดแนบไว้กับกรอบ ยังไม่ติด — ติดตอนเอาไปใช้</div>' : '')
             + (short.length ? '<div class="bad" style="margin-top:6px;">⚠️ วัสดุไม่พอ ' + short.length + ' รายการ — ลดจำนวนหรือรอของเข้าก่อน</div>' : '');
     }
 
     function openForm(kind, key, qty) {
         const f = document.getElementById('form');
         f.style.display = 'block';
-        if (kind) {
+        if (kind && KIND[kind] && kind !== 'door_body') {
             document.querySelector('input[name=kind][value="' + kind + '"]').checked = true;
             const base = baseOf(kind, key || '');
             fillBaseSelect(base);
@@ -574,10 +811,10 @@
         const kind = formKind(), key = formKey(), qty = formQty();
         const done = document.getElementById('fDone').checked;
         const note = document.getElementById('fNote').value.trim();
-        if (!key) { toast('กรุณาเลือกรุ่น' + (kind === 'door_pattern' ? ' และลาย' : '')); return; }
+        if (!key) { toast('กรุณาเลือก' + (kind === 'door_frame' ? 'ขนาด+สี' : 'รุ่น') + (kind === 'door_pattern' ? ' และลาย' : '')); return; }
         if (!qty) { toast('จำนวนต้องเป็นเลข 1–200'); return; }
         const msg = (done ? 'ลงของที่ประกอบเสร็จแล้ว' : 'สร้างงานประกอบรอ') + '\n\n'
-            + itemLabel(kind, key) + ' × ' + qty + ' ชุด\n' + baseLabel(baseOf(kind, key)) + ' (' + key + ')\n\n'
+            + itemLabel(kind, key) + ' × ' + qty + ' ชุด\n' + keyLabel(kind, key) + ' (' + key + ')\n\n'
             + (kind === 'door_pattern' ? 'เส้นลาย: ไม่ตัดวัสดุ นับจำนวนอย่างเดียว'
                : done ? 'ระบบจะตัดวัสดุแบบ "จ่ายแล้ว" และเพิ่มเข้าสต็อกประกอบรอทันที'
                       : 'ระบบจะตัดวัสดุทันที → ขึ้นหน้าจัดเตรียมวัสดุให้ฝ่ายสต๊อกจ่าย\nประกอบเสร็จแล้วกด ✅ เสร็จ เพื่อเข้าสต็อก');
@@ -590,7 +827,7 @@
         toast(done ? '✅ ' + data.job_no + ' เข้าสต็อกประกอบรอแล้ว ' + qty + ' ชุด'
                    : '✅ สร้างงาน ' + data.job_no + ' แล้ว' + (data.materials ? ' — วัสดุขึ้นหน้าจัดเตรียมวัสดุแล้ว' : ''), 5000);
         closeForm();
-        loadAll(); loadLog();
+        loadAll(); loadLog(); loadPlan();
     }
 
     async function finishJob(id) {
@@ -598,13 +835,14 @@
         if (!j) return;
         const r = stockRow(j.kind, j.item_key);
         const loc = prompt(j.job_no + ' ประกอบเสร็จ ' + itemLabel(j.kind, j.item_key) + ' × ' + j.qty + '\n'
+            + (j.kind === 'door_body' ? '(โครงประตูแบบเดิม → เข้าเป็นกรอบกลาง + ชุดบาน)\n' : '')
             + (waitingJobIds.has(j.id) ? '⚠️ ฝ่ายสต๊อกยังไม่กดจ่ายวัสดุงานนี้\n' : '')
             + '\nเก็บไว้ช่องไหน? (ไม่บังคับ' + (r && r.storage_location ? ' · ตอนนี้ ' + r.storage_location : '') + ')', '');
         if (loc === null) return;
         const { error } = await db.rpc('rpc_prebuilt_finish_job', { p_job_id: id, p_location: normalizeLoc(loc) || null });
         if (error) { toast('❌ ' + error.message, 6000); return; }
         toast('✅ ' + j.job_no + ' เข้าสต็อกประกอบรอแล้ว');
-        loadAll(); loadLog();
+        loadAll(); loadLog(); loadPlan();
     }
 
     async function cancelJob(id) {
@@ -617,7 +855,7 @@
         const { data, error } = await db.rpc('rpc_prebuilt_cancel_job', { p_job_id: id, p_reason: reason.trim() });
         if (error) { toast('❌ ' + error.message, 7000); return; }
         toast('✅ ยกเลิก ' + j.job_no + ' แล้ว · คืนวัสดุ ' + data.returned_items + ' รายการ');
-        loadAll(); loadLog();
+        loadAll(); loadLog(); loadPlan();
     }
 
     async function adjustDown(key, have) {
@@ -632,7 +870,7 @@
         const { error } = await db.rpc('rpc_prebuilt_adjust', { p_kind: kind, p_item_key: item, p_delta: -n, p_reason: reason.trim(), p_location: null });
         if (error) { toast('❌ ' + error.message, 6000); return; }
         toast('✅ ลดแล้ว ' + n + ' ชุด');
-        loadAll(); loadLog();
+        loadAll(); loadLog(); loadPlan();
     }
     async function moveLoc(key) {
         const [kind, item] = key.split('|');
@@ -647,23 +885,24 @@
     }
     async function setTarget(key, cur) {
         const [kind, item] = key.split('|');
-        const v = prompt('เป้า ' + itemLabel(kind, item) + ' ' + item + '\nอยากมีเก็บไว้กี่ชุด? (0 = ไม่ต้องเก็บ)', String(cur));
+        const v = prompt('เป้า ' + itemLabel(kind, item) + ' ' + item + '\n' + keyLabel(kind, item)
+            + '\nอยากมีเก็บไว้กี่ชุด? (0 = ไม่ต้องเก็บ)', String(cur));
         if (v === null) return;
         const n = parseInt(v, 10);
         if (!Number.isInteger(n) || String(n) !== v.trim() || n < 0 || n > 500) { toast('ใส่เลข 0 ถึง 500'); return; }
         const { error } = await db.rpc('rpc_prebuilt_set_target', { p_kind: kind, p_item_key: item, p_target: n });
         if (error) { toast('❌ ' + error.message, 6000); return; }
         toast('✅ ตั้งเป้า ' + n + ' ชุดแล้ว');
-        loadAll();
+        loadAll(); loadPlan();
     }
 
-    window.addEventListener('auth-ready', () => {
+    window.addEventListener('auth-ready', async () => {
         db = window.auth && window.auth.supabase;
         if (!db) { document.getElementById('models').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
-        loadAll();
         loadLog();
         document.getElementById('showAll').addEventListener('change', renderModels);
         document.getElementById('btnMat').addEventListener('click', checkMaterials);
+        document.getElementById('btnPlanRefresh').addEventListener('click', () => { loadAll(); loadPlan(); });
         document.getElementById('btnNew').addEventListener('click', () => {
             const f = document.getElementById('form');
             if (f.style.display === 'block') closeForm(); else openForm();
@@ -675,6 +914,18 @@
         document.getElementById('fPat').addEventListener('change', refreshPreview);
         let qt = null;
         document.getElementById('fQty').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(refreshPreview, 350); });
+        const planBox = document.getElementById('plan');
+        planBox.addEventListener('change', e => { if (e.target.matches('[data-plchk]')) updatePlanSum(); });
+        planBox.addEventListener('input', e => {
+            if (!e.target.matches('[data-plq]')) return;
+            const chk = document.querySelector('[data-plchk="' + e.target.dataset.plq + '"]');
+            if (chk && !chk.checked && !chk.disabled && e.target.value) chk.checked = true;   // แก้จำนวน = เลือกรายการนั้นด้วย
+            updatePlanSum();
+        });
+        planBox.addEventListener('click', e => {
+            if (e.target.closest('#btnPlanOk')) confirmPlan(e.target.closest('#btnPlanOk'));
+            if (e.target.closest('#btnCap')) editCapacity();
+        });
         document.querySelector('.shell').addEventListener('click', e => {
             const b = e.target.closest('[data-act]');
             if (!b) return;
@@ -687,6 +938,8 @@
             if (act === 'move') moveLoc(b.dataset.key);
             if (act === 'target') setTarget(b.dataset.key, Number(b.dataset.target));
         });
+        await loadAll();      // ต้องมีรายชื่อรุ่นก่อน แผนจึงเขียนชื่อขนาดได้
+        loadPlan();
     });
 </script>
 </body>

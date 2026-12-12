@@ -1062,8 +1062,8 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
 
             const panelsN = getPanelsUsed().reduce((s, p) => s + p.qty, 0);
             const pb = getPrebuiltUsed();
-            const pbN = pb.body + pb.net + pb.pattern;
-            const reduced = panelsN || pb.body || pb.net;
+            const pbN = pb.frame + pb.leaf + pb.net + pb.pattern;
+            const reduced = panelsN || pb.frame || pb.leaf || pb.net;
 
             // ชิ้นที่เอาติ๊กออก (ยังต้องใช้ > 0) → ต้องเลือกเหตุผลทีละชิ้น หรือ "ใช้เหตุผลเดียวกันทั้งหมด"
             const skipped = getSkippedComponents();
@@ -1108,7 +1108,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             if (panelSkipFields) panelSkipFields.hidden = !panelSkipOn;
             if (panelSkipNote) panelSkipNote.hidden = !(panelSkipOn && panelSkipReason?.value === 'panel_other');
             panelInputs.forEach(i => { i.disabled = panelSkipOn; });
-            const panelAnswered = !panelOption || panelsN > 0 || pb.body > 0 || pb.net > 0
+            const panelAnswered = !panelOption || panelsN > 0 || pb.frame > 0 || pb.leaf > 0 || pb.net > 0
                 || (panelSkipOn && !!panelSkipReason?.value
                     && (panelSkipReason.value !== 'panel_other' || (panelSkipNote?.value || '').trim().length >= 3));
             list.querySelector('.panel-use')?.classList.toggle('is-unanswered', !panelAnswered);
@@ -1151,10 +1151,10 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         const getPanelsUsed = () => panelInputs
             .map(i => ({ type: i.dataset.pu, qty: Math.max(0, Math.min(parseInt(i.value, 10) || 0, Number(i.max) || 0)) }))
             .filter(p => p.qty > 0);
-        // 🧰 หยิบของประกอบรอ: โครงประตู/มุ้ง ลดวัสดุส่วนนั้นตามจำนวนชุดที่หยิบ · เส้นลายไม่มีใน BOM (นับอย่างเดียว)
+        // 🧰 หยิบของประกอบรอ: กรอบกลาง/ชุดบาน/มุ้ง ลดวัสดุส่วนนั้นตามจำนวนชุดที่หยิบ · เส้นลายไม่มีใน BOM (นับอย่างเดียว)
         const prebuiltInputs = [...list.querySelectorAll('input[data-pb]')];
         const getPrebuiltUsed = () => {
-            const r = { body: 0, net: 0, pattern: 0 };
+            const r = { frame: 0, leaf: 0, net: 0, pattern: 0 };
             prebuiltInputs.forEach(i => { r[i.dataset.pb] = Math.max(0, Math.min(parseInt(i.value, 10) || 0, Number(i.max) || 0)); });
             return r;
         };
@@ -1172,9 +1172,9 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     if (!(c.part in rec)) return;
                     red += p.type === 'net' ? Math.floor(base * p.qty / netPer) : rec[c.part] * p.qty;
                 });
-                if (pb.body || pb.net) {
+                if (pb.frame || pb.leaf || pb.net) {
                     const g = prebuiltPartGroup(c.component_product_code);
-                    const n = g === 'body' ? pb.body : (g === 'net' ? pb.net : 0);
+                    const n = g === 'frame' ? pb.frame : g === 'leaf' ? pb.leaf : g === 'net' ? pb.net : 0;
                     if (n) red += Math.round(base * n / pbSets);
                 }
                 c.need = Math.max(0, base - red);
@@ -1286,7 +1286,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
 
         confirmBtn.onclick = () => {
             const pb = getPrebuiltUsed();
-            const pbN = pb.body + pb.net + pb.pattern;
+            const pbN = pb.frame + pb.leaf + pb.net + pb.pattern;
             if (pbN && getPanelsUsed().length) {
                 alert('ใช้บานเก็บ (สต๊อกบาน) กับของประกอบรอในใบเดียวกันไม่ได้ — เลือกอย่างใดอย่างหนึ่ง');
                 return;
@@ -1306,7 +1306,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 cut_from: !autoOf(c) && skipReasonOf(c) === 'cut_fresh' ? (skipFromOf(c) || null) : null,
                 note: autoOf(c) ? '' : note
             }));
-            if (panelOption && panelSkipChk && panelSkipChk.checked && !getPanelsUsed().length && !pb.body && !pb.net) {
+            if (panelOption && panelSkipChk && panelSkipChk.checked && !getPanelsUsed().length && !pb.frame && !pb.leaf && !pb.net) {
                 skips.push({
                     kind: 'panel',
                     code: 'บานเก็บ',
@@ -1505,15 +1505,15 @@ async function performDeduction(order) {
         pathResult = await (async () => {
         // 🧰 หยิบของประกอบรอ → หักสต็อกประกอบรอ + ตัดวัสดุเฉพาะส่วนที่ขาด (ทำในฐานข้อมูลทีเดียว)
         const prebuiltUse = deductionMode?.prebuilt || null;
-        if (isBOM && prebuiltUse && (prebuiltUse.body || prebuiltUse.net || prebuiltUse.pattern)) {
+        if (isBOM && prebuiltUse && (prebuiltUse.frame || prebuiltUse.leaf || prebuiltUse.net || prebuiltUse.pattern)) {
             const { data, error } = await db.rpc('rpc_deduct_components_with_prebuilt', {
                 p_order_id: order.id,
                 p_selected_component_codes: [...new Set(selectedComponents.map(c => String(c.component_product_code || '').trim()).filter(Boolean))],
                 p_use: prebuiltUse
             });
             if (error) throw error;
-            log(`🧰 หยิบของประกอบรอ (โครง ${prebuiltUse.body} · มุ้ง ${prebuiltUse.net} · ลาย ${prebuiltUse.pattern}) · ตัดวัสดุลดลง ${data?.saved_pieces ?? 0} ชิ้น`, 'success');
-            return { mode: 'components', stockDeducted: data?.stock_deducted === true };
+            log(`🧰 หยิบของประกอบรอ (กรอบกลาง ${prebuiltUse.frame} · ชุดบาน ${prebuiltUse.leaf} · มุ้ง ${prebuiltUse.net} · ลาย ${prebuiltUse.pattern}) · ตัดวัสดุลดลง ${data?.saved_pieces ?? 0} ชิ้น`, 'success');
+            return { mode: 'components', stockDeducted: data?.stock_deducted === true, prebuiltTaken: true };
         }
 
         if (selectedComponents.length === 0) {
@@ -2171,18 +2171,24 @@ function panelHintHtml(o) {
     </div>`;
 }
 
-// ═══ 🧰 ของประกอบรอ (โครงประตู / มุ้งประตู / เส้นลาย · เจ้าของขอ 03/12/2569) ═══════════
-// เก็บตามรุ่น SLD + จำนวนบาน + ขนาด + สีอลู เช่น SLD4P2020W (ตรงกับ prebuilt_base ในฐานข้อมูล)
+// ═══ 🧰 ของประกอบรอ (กรอบกลาง / ชุดบาน / มุ้งประตู / เส้นลาย · เจ้าของขอ 03/12/2569 · ขั้น 2 แยกกรอบ+ชุดบาน 12/12/2569) ═══
+// กรอบกลาง เก็บตามขนาด+สีอลู เช่น SLD2020W (ใช้ได้ทั้ง 2 บานและ 4 บาน · ยังไม่ติดชนกลางข้าง)
+// ชุดบาน/มุ้ง เก็บตามรุ่น เช่น SLD4P2020W (ตรงกับ prebuilt_base ในฐานข้อมูล) · เส้นลาย = รุ่น+ลาย
 // ออเดอร์ประตูรอผลิตที่รุ่นตรง → การ์ดบอกให้หยิบ · กดเริ่มผลิตแล้วใส่จำนวน ระบบตัดวัสดุเฉพาะส่วนที่ขาด
-const PREBUILT_LABEL = { door_body: 'โครงประตู', door_net: 'มุ้งประตู', door_pattern: 'เส้นลาย' };
+const PREBUILT_LABEL = { door_frame: 'กรอบกลาง', door_leaf: 'ชุดบาน', door_body: 'โครงประตู', door_net: 'มุ้งประตู', door_pattern: 'เส้นลาย' };
 let prebuiltStock = {};   // 'kind|key' → { qty, loc }
 function prebuiltBase(sku) { const m = String(sku || '').match(/^(SLD\dP\d{4}[A-Z])[A-Z][NX]L\d+$/); return m ? m[1] : null; }
 function prebuiltPattern(sku) { const m = String(sku || '').match(/^SLD\dP\d{4}[A-Z][A-Z][NX]L(\d+)$/); return m && m[1] !== '0' ? 'L' + m[1] : null; }
 function prebuiltHasNet(sku) { return /^SLD\dP\d{4}[A-Z][A-Z]N/.test(String(sku || '')); }
+// SLD4P2020WCNL4 → กรอบกลาง SLD2020W (ตรงกับ prebuilt_frame_key ในฐานข้อมูล)
+function prebuiltFrameKey(sku) { const m = String(sku || '').match(/^SLD\dP(\d{4}[A-Z])[A-Z][NX]L\d+$/); return m ? 'SLD' + m[1] : null; }
+// ชิ้นใน BOM เป็นส่วนไหน (ตรงกับ prebuilt_door_group ในฐานข้อมูล · เจ้าของยืนยันการแบ่ง 12/12/2569)
 function prebuiltPartGroup(code) {
     const p = bomPartName(code);
     if (p === 'กระจก') return 'glass';
-    return ['กรอบมุ้งกว้าง', 'กรอบมุ้งสูง', 'มือจับมุ้ง', 'ล้อมุ้งมุม'].includes(p) ? 'net' : 'body';
+    if (['กรอบมุ้งกว้าง', 'กรอบมุ้งสูง', 'มือจับมุ้ง', 'ล้อมุ้งมุม'].includes(p)) return 'net';
+    if (['กล่องเรียบข้าง', 'กล่องเรียบบน', 'เฟรมบน', 'เฟรมล่าง', 'ชนกลางข้าง', 'ยางกันชนกลม'].includes(p)) return 'frame';
+    return 'leaf';
 }
 
 async function loadPrebuiltForHints() {
@@ -2204,7 +2210,7 @@ function prebuiltAvailFor(o) {
     if (Array.isArray(o.prebuilt_used) && o.prebuilt_used.length) return [];
     const sets = Math.max(1, parseInt(o.quantity, 10) || 1);
     const pat = prebuiltPattern(o.product_code);
-    const cand = [['door_body', base, 'body', '🚪 โครงประตู']];
+    const cand = [['door_frame', prebuiltFrameKey(o.product_code), 'frame', '🔲 กรอบกลาง'], ['door_leaf', base, 'leaf', '🚪 ชุดบาน']];
     if (prebuiltHasNet(o.product_code)) cand.push(['door_net', base, 'net', '🕸️ มุ้งประตู']);
     if (pat) cand.push(['door_pattern', base + '-' + pat, 'pattern', '〰️ เส้นลาย ' + pat]);
     return cand.map(([kind, key, part, label]) => {
@@ -2230,7 +2236,7 @@ function renderPrebuiltUseSection(opt) {
             <button type="button" class="btn btn-sm btn-outline" id="prebuiltUseFill">หยิบเต็มที่มี</button></div>
         <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุส่วนนั้นจะลดลงจากรายการด้านล่างทันที · ของจะถูกหักออกจากสต็อกประกอบรอ · ไม่ใช้ใส่ 0</div>
         ${opt.items.map(t => `<div class="panel-use-row">
-            <span>${t.label} <small>งานนี้ใช้ ${opt.sets} ชุด · มีเก็บ ${t.have}${t.loc ? ' (📍' + esc(t.loc) + ')' : ''}${t.part === 'body' ? ' · ยังไม่ใส่กระจก' : ''}</small></span>
+            <span>${t.label} <small>งานนี้ใช้ ${opt.sets} ชุด · มีเก็บ ${t.have}${t.loc ? ' (📍' + esc(t.loc) + ')' : ''}${t.part === 'frame' ? ' · ติดชนกลางข้างก่อนใช้' : t.part === 'leaf' ? ' · ยังไม่ใส่กระจก' : ''}</small></span>
             <input type="number" min="0" max="${t.max}" value="0" data-pb="${t.part}" inputmode="numeric" aria-label="หยิบ${esc(t.label)}">
         </div>`).join('')}
     </section>`;
@@ -2247,17 +2253,22 @@ function prebuiltHintHtml(o) {
                 return (PREBUILT_LABEL[p.kind] || p.kind) + (p.kind === 'door_pattern' ? ' ' + esc(String(p.key).split('-')[1] || '') : '')
                     + ' ' + p.qty + (s && s.loc ? ' (📍' + esc(s.loc) + ')' : '');
             }).join(' · ') + '</b>'
-            + (used.some(p => p.kind === 'door_body') ? ' · ใส่กระจกได้เลย' : '') + '</div></div>';
+            + (used.some(p => p.kind === 'door_body' || p.kind === 'door_leaf') ? ' · ใส่กระจกได้เลย' : '')
+            + (used.some(p => p.kind === 'door_frame') ? ' · กรอบกลางติดชนกลางข้างก่อนประกอบ' : '') + '</div></div>';
     }
     if (o.tracking_status !== STATUS_PENDING) return '';
     const items = prebuiltAvailFor(o);
     if (!items.length) return '';
     const base = prebuiltBase(o.product_code);
-    const sameBase = allOrders.filter(x => x.tracking_status === STATUS_PENDING && prebuiltBase(x.product_code) === base && !hasCustomSize(x)).length;
+    const fkey = prebuiltFrameKey(o.product_code);
+    const pend = allOrders.filter(x => x.tracking_status === STATUS_PENDING && !hasCustomSize(x));
+    const sameBase = items.some(t => t.part !== 'frame') ? pend.filter(x => prebuiltBase(x.product_code) === base).length : 0;
+    const sameFrame = items.some(t => t.part === 'frame') ? pend.filter(x => prebuiltFrameKey(x.product_code) === fkey).length : 0;
     return `<div class="card-panels">
         <div class="card-panels-label">🧰 มีของประกอบรอรุ่นนี้ หยิบใช้ได้</div>
         <div>✅ มีเก็บ: <b>${items.map(t => t.label + ' ' + t.have + (t.loc ? ' (📍' + esc(t.loc) + ')' : '')).join(' · ')}</b></div>
         ${sameBase > 1 ? `<div class="card-panels-warn">⚠️ มีงานประตูรุ่นนี้รออยู่ ${sameBase} ใบ ใช้ของชุดเดียวกัน</div>` : ''}
+        ${sameFrame > 1 && sameFrame > sameBase ? `<div class="card-panels-warn">⚠️ มีงานประตูขนาด+สีนี้ (ทั้ง 2 บาน/4 บาน) รออยู่ ${sameFrame} ใบ ใช้กรอบกลางชุดเดียวกัน</div>` : ''}
         <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวนที่หยิบ · ระบบหักของประกอบรอและตัดวัสดุเฉพาะส่วนที่ขาดให้เอง</div>
     </div>`;
 }
@@ -2806,6 +2817,7 @@ async function updateStatus(id, newStatus, btnEl) {
     const card = document.getElementById(`card_${id}`);
     if (card) card.style.opacity = '0.5';
     let skipBatchToUndo = null;   // ✂️ จดข้ามตัดไว้แล้ว แต่เปลี่ยนสถานะไม่สำเร็จ → ลบทิ้ง
+    let prebuiltTaken = false;    // 🧰 หยิบของประกอบรอแล้ว → โหลดยอดใหม่ให้การ์ดใบอื่น
 
     try {
         const isRevertingFromDone = order?.tracking_status === STATUS_DONE && newStatus !== STATUS_DONE;
@@ -3038,6 +3050,7 @@ async function updateStatus(id, newStatus, btnEl) {
             }
             updatePayload.stock_deducted = deductionMode?.stockDeducted === true;
             skipBatchToUndo = deductionMode?.skipBatch || null;
+            prebuiltTaken = deductionMode?.prebuiltTaken === true;
         }
 
         // คืนสต็อกเฉพาะเมื่อย้อนกลับเป็น รอผลิต จาก กำลังผลิต ที่เคยตัดสต็อกไว้ (ไม่คืนสต็อกหากย้อนกลับจาก ผลิตสำเร็จแล้ว)
@@ -3151,6 +3164,15 @@ async function updateStatus(id, newStatus, btnEl) {
             } else {
                 allOrders[idx] = { ...allOrders[idx], ...persistedUpdate };
             }
+        }
+        if (prebuiltTaken) {
+            // ยอดของประกอบรอเปลี่ยน → การ์ดใบอื่นต้องเห็นยอดใหม่ · การ์ดใบนี้บอกว่าหยิบอะไรไป (ไม่ต้องรอรีเฟรชหน้า)
+            try {
+                await loadPrebuiltForHints();
+                const { data: pu } = await db.from('stock_orders').select('prebuilt_used').eq('id', id).maybeSingle();
+                const k = allOrders.findIndex(o => o.id === id);
+                if (pu && k !== -1) allOrders[k].prebuilt_used = pu.prebuilt_used;
+            } catch (e) { /* โชว์ไม่ได้ก็ไม่เป็นไร รีเฟรชแล้วเห็นเอง */ }
         }
 
         log(`✅ อัปเดตสำเร็จ [${order?.order_number}] → ${newStatus}`, 'success');
