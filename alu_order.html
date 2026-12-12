@@ -1399,9 +1399,19 @@
         }
         return null;
     }
-    // ตอนจัดเส้น (ใบที่ยังไม่เริ่มตัด · ลดท่อนไม่ได้แล้ว): ลงมัดอยู่แล้ว → 🎯 ได้เฉพาะเส้นเท่าเดิม
-    //   ไม่ลงมัด → ปัดขึ้น · ยกเว้นปัดลงใกล้กว่าและลดท่อนได้ (ตอนสร้างใบไม่ได้ลด) → ไม่ปัด (ไม่ให้สต็อกบวม)
-    //   ปัดลงใกล้กว่าแต่ลดไม่ได้ (ท่อนจำเป็น) → ปัดขึ้น (ตรงกับที่ตอนสร้างใบตัดสินไว้) · ทำไม่ได้ = false (ใช้ 🎯 แบบเดิม)
+    // ทางปัดที่ยอมได้ (เจ้าของ 12/12): ขึ้น/ลงไม่เกิน BUN_STEP เส้น · ใช้ 1 เส้น = ไม่ปัด (ช่างหยิบเส้นที่แกะค้าง) · ไม่ปัดลงถึง 0
+    //   เรียงทางที่ใกล้กว่าก่อน (ห่างเท่ากัน = ขึ้นก่อน) → [{ way: 'up' | 'down', to }]
+    const BUN_STEP = 3;
+    function bunWays(B, T) {
+        if (!(B > 1) || !T || T.ok) return [];
+        const w = [];
+        if (T.up != null && T.up - B <= BUN_STEP) w.push({ way: 'up', to: T.up, d: T.up - B });
+        if (T.down > 0 && B - T.down <= BUN_STEP) w.push({ way: 'down', to: T.down, d: B - T.down });
+        return w.sort((a, b) => a.d - b.d || (a.way === 'up' ? -1 : 1));
+    }
+    // ตอนจัดเส้น (ใบที่ยังไม่เริ่มตัด · ลดท่อนไม่ได้แล้ว — ปัดลงทำตอนสร้างใบ): ลงมัดอยู่แล้ว → 🎯 ได้เฉพาะเส้นเท่าเดิม
+    //   ไม่ลงมัด → ปัดขึ้นได้ (ไม่เกิน BUN_STEP เส้น) → เติมท่อนขายดี · ไม่ได้ → หยิบ q มัด + เศษจากเส้นที่แกะค้าง · 🎯 ได้เฉพาะเส้นเท่าเดิม
+    //   → true เสมอ (ไม่มีมัด / เส้นไม่พอ = false)
     function bundleFit(o, g, inOrder, transit) {
         const A = bundleAvail(o, g.prof), B0 = g.res.bars, T = bundleTargets(B0, A);
         if (!T) return false;
@@ -1410,16 +1420,21 @@
             g.bun = bundlePick(g.res.bars, A);
             return true;
         }
-        const no = why => { g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b }; g.bun = loosePick(B0, A); return false; };
-        if (T.up == null) return no('noup');   // ปัดขึ้นเส้นไม่พอ · ใบสร้างแล้วลดท่อนไม่ได้
-        if (B0 - T.down < T.up - B0 && bundleCut(g, T.down, o)) return no('down');
-        const U = bundleUp(g, T.up, inOrder, transit);
-        if (!U) return no('up');
+        const W = bunWays(B0, T), wUp = W.find(x => x.way === 'up'), wDn = W.find(x => x.way === 'down');
+        const no = why => {
+            g.bunNo = { why, from: B0, up: T.up, down: T.down, b: A.b, triedUp: !!wUp };
+            autoFit(o, g, inOrder, transit, true);   // 🎯 เส้นเท่าเดิมเท่านั้น → หยิบตามจำนวนเส้นนี้
+            g.bun = loosePick(g.res.bars, A);
+            return true;
+        };
+        if (!W.length) return no(B0 === 1 ? 'one' : 'far');
+        const U = wUp ? bundleUp(g, wUp.to, inOrder, transit) : null;
+        if (!U) return no(wDn ? (bundleCut(g, wDn.to, o) ? 'down' : 'need') : 'up');   // ปัดลง: ใบสร้างแล้วลดไม่ได้ / ท่อนจำเป็น
         g.fit = { key: 'bundle', base: { bars: g.res.bars, wastePct: g.res.wastePct, wasteMm: g.res.wasteMm, patternCount: g.res.patternCount } };
         g.fillPcs = fitAlloc(U.res, U.pool);
         g.res = Object.assign({}, U.res, { extra: [] });
         if (g.fillPcs.some(x => !((U.pool.get(x.len) || []).find(y => y.code === x.code) || {}).confirmed)) g.guess = true;
-        g.bun = bundlePick(T.up, A);
+        g.bun = bundlePick(wUp.to, A);
         return true;
     }
     // ลดท่อนในใบใหม่ให้เส้นไม่เกิน T: ท่อนที่ยังพอใช้นานที่สุดก่อน ทีละท่อน → [{ code, from, to }] · ลดไม่ได้ = null
@@ -1459,7 +1474,8 @@
         while (B > T) { const x = pickOne(); if (!x) return null; x.n--; B = bars(); }
         return its.filter(x => x.n < x.from).map(x => ({ code: x.code, from: x.from, to: x.n, r: x.r, hv: x.hv }));
     }
-    // ตอนกดสร้างใบ: แต่ละรุ่นเส้นของใบใหม่ ปัดไปทางที่ใกล้กว่า (ทางที่ใกล้ทำไม่ได้ → อีกทาง) → { cuts (ลดท่อน), ups (ปัดขึ้นตอนจัดเส้น), stuck }
+    // ตอนกดสร้างใบ: แต่ละรุ่นเส้นของใบใหม่ ปัดเป็นมัดเต็ม ขึ้น/ลงไม่เกิน BUN_STEP เส้น ทางที่ใกล้กว่าก่อน (ทำไม่ได้ทั้งคู่ → ไม่ปัด หยิบเศษจากเส้นที่แกะค้าง)
+    //   → { cuts (ลดท่อน), ups (ปัดขึ้นตอนจัดเส้น), stuck }
     function bundlePlanNew(list, lots) {
         const out = { cuts: [], ups: [], stuck: [] };
         if (!barLive() || !window.AluCutPlan || !cut.ready) return out;
@@ -1474,12 +1490,11 @@
             if (!g.res.ok) return;
             const A = bundleAvail(draft, g.prof), B0 = g.res.bars, T = bundleTargets(B0, A);
             if (!T || T.ok) return;
-            const dUp = T.up == null ? Infinity : T.up - B0, dDown = B0 - T.down;
-            for (const way of dUp <= dDown ? ['up', 'down'] : ['down', 'up']) {
-                if (way === 'up' && T.up != null && bundleUp(g, T.up, inOrder, transit, addHave)) { out.ups.push({ g, from: B0, to: T.up, pick: bundlePick(T.up, A) }); return; }
-                if (way === 'down') {
-                    const c = bundleCut(g, T.down, draft);
-                    if (c) { out.cuts.push({ g, from: B0, to: T.down, pick: bundlePick(T.down, A), lines: c }); return; }
+            for (const w of bunWays(B0, T)) {
+                if (w.way === 'up' && bundleUp(g, w.to, inOrder, transit, addHave)) { out.ups.push({ g, from: B0, to: w.to, pick: bundlePick(w.to, A) }); return; }
+                if (w.way === 'down') {
+                    const c = bundleCut(g, w.to, draft);
+                    if (c) { out.cuts.push({ g, from: B0, to: w.to, pick: bundlePick(w.to, A), lines: c }); return; }
                 }
             }
             out.stuck.push({ g, from: B0, up: T.up, down: T.down, b: A.b, pick: loosePick(B0, A) });
@@ -1554,7 +1569,7 @@
                 if (g.fillPcs.some(f => !(cand.find(c => c.code === f.code) || {}).confirmed)) g.guess = true;
             }
             // 🎯 จัดให้ลงตัวเอง (ใบที่ยังไม่เริ่มตัด · ไม่ได้กด "ใช้จำนวนเดิม") · ท่อนได้เพิ่มทุกท่อนผูกรหัส → รับของ/กันตัดซ้ำแบบเดียวกับเติมเศษ
-            //   📦 ลงมัดก่อน (ลงมัดพอดี → 🎯 ไม่เพิ่มเส้น · ไม่ลงมัด → ปัดขึ้น) · ทำไม่ได้ → 🎯 แบบเดิม
+            //   📦 ลงมัดก่อน (ลงมัดพอดี / ไม่ลงมัด → 🎯 ไม่เพิ่มเส้น · ปัดขึ้นใกล้กว่า → เติมท่อนขายดี) · ไม่มีมัด → 🎯 แบบเดิม
             g.fit = null; g.fitNo = null; g.bun = null; g.bunNo = null;
             if (!noFit && g.res.ok && o.status === 'open' && !o.cut_status && !o.fit_off) {
                 const tr = planFill ? transit : (trAll || (trAll = fillTransit(o.id)));
@@ -1655,7 +1670,7 @@
         const S = fitSum(r);
         if (!S) return '';
         return '<div class="fitbox"><div class="meta fiton">' + fitLabel(S) + ' — ระบบจัดให้แล้ว: ' + fitSumText(S) + '</div>'
-            + (S.bun ? '<div class="meta">📦 ลงมัด: ปัดจำนวนเส้นที่ใช้ตัดให้เป็นมัดเต็ม ไปทางที่ใกล้กว่า (โรงงานยกมัดมาตัด ไม่ต้องแกะ) · เส้นที่ปัดขึ้นตัดท่อนขายดีของเส้นเดียวกัน ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน (ไม่พอ ' + (FILL_MAX_DAYS / 30) + ' เดือน) · ท่อนขายดีไม่พอ เส้นเหลือเศษเกินครึ่งเส้น = ไม่ปัดขึ้น · รุ่นเส้นที่ลงมัดพอดีอยู่แล้ว 🎯 ไม่เพิ่มเส้น</div>' : '')
+            + (S.bun ? '<div class="meta">📦 ลงมัด: ปัดจำนวนเส้นที่ใช้ตัดให้เป็นมัดเต็ม ขึ้น/ลงไม่เกิน ' + BUN_STEP + ' เส้น ทางที่ใกล้กว่าก่อน (โรงงานยกมัดมาตัด ไม่ต้องแกะ · ใช้ 1 เส้น / ต้องปัดเกินนี้ = ไม่ปัด หยิบเส้นที่แกะค้าง) · เส้นที่ปัดขึ้นตัดท่อนขายดีของเส้นเดียวกัน ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน (ไม่พอ ' + (FILL_MAX_DAYS / 30) + ' เดือน) · ท่อนขายดีไม่พอ เส้นเหลือเศษเกินครึ่งเส้น = ไม่ปัดขึ้น · รุ่นเส้นที่ลงมัดพอดีอยู่แล้ว 🎯 ไม่เพิ่มเส้น</div>' : '')
             + (S.k > S.bun ? '<div class="meta">🎯 จับคู่ขนาดในใบกับขนาดขายดีของเส้นเดียวกัน · ไม่ต่ำกว่าที่สั่ง · ท่อนเพิ่มไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน'
             + ' · จัดใหม่เฉพาะรุ่นเส้นที่เศษลด ≥' + fitGainTxt('sameGain', 0.5) + ' จุด · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อรุ่นเส้น (เมื่อเศษลด ≥' + fitGainTxt('minGain', 1) + ' จุด และเส้นเต็มเหลือพอ ไม่แย่งใบที่รอตัด · รุ่นเส้นที่ลงมัดได้ไม่เพิ่มเส้น)</div>' : '')
             + (canFitSet() ? '<button type="button" class="btn fitkeep" data-act="fitKeep" data-id="' + o.id + '">↩ ใช้จำนวนเดิม</button>' : '') + '</div>';
@@ -1691,12 +1706,14 @@
     function bunNoText(g) {
         const n = g.bunNo;
         if (!n) return '';
-        return '📦 ไม่ลงมัด: ใช้ ' + num(n.from) + ' เส้น · มัดเต็มคือ ' + [n.down, n.up].filter(x => x != null && x > 0).map(num).join(' หรือ ') + ' เส้น (มัดละ ' + num(n.b) + ') — '
-            + (n.why === 'down'
-                ? 'ใกล้สุดคือปัดลงเหลือ ' + num(n.down) + ' เส้น แต่ใบสร้างแล้วลดท่อนไม่ได้ (ใบสร้างก่อนมีระบบลดให้) · ปัดขึ้นถึง ' + num(n.up) + ' เส้นสต็อกจะบวม'
-                : n.why === 'noup'
-                ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ และใบสร้างแล้วลดท่อนไม่ได้'
-                : 'ท่อนขายดีของเส้นนี้ไม่พอเติมถึง ' + num(n.up) + ' เส้น (ปัดขึ้นแล้วจะมีเส้นเหลือเศษเกินครึ่งเส้น) และใบสร้างแล้วลดท่อนไม่ได้');
+        const upNo = n.triedUp ? ' · ปัดขึ้นเป็น ' + num(n.up) + ' เส้นก็ไม่ได้ ท่อนขายดีไม่พอเติม (จะเหลือเศษเกินครึ่งเส้น)' : '';
+        return '📦 ไม่ปัดลงมัด: ใช้ ' + num(n.from) + ' เส้น (มัดละ ' + num(n.b) + ') — '
+            + (n.why === 'one' ? 'ใช้แค่ 1 เส้น ไม่ปัด'
+                : n.why === 'far' ? 'มัดเต็มที่ใกล้สุดคือ ' + [n.down, n.up].filter(x => x != null && x > 0).map(num).join(' หรือ ') + ' เส้น ต้องปัดเกิน ' + BUN_STEP + ' เส้น'
+                : n.why === 'down' ? 'ปัดลงเหลือ ' + num(n.down) + ' เส้นต้องลดท่อนตอนสร้างใบ (ใบนี้สร้างก่อนมีระบบลดให้)' + upNo
+                : n.why === 'need' ? 'ปัดลงเหลือ ' + num(n.down) + ' เส้นไม่ได้ ท่อนในใบจำเป็นต้องใช้ (ลดแล้วพอใช้ไม่ถึง ' + set.alert_days + ' วัน)' + upNo
+                : n.why === 'noup' ? 'ปัดขึ้นเส้นเต็มที่โรงงานไม่พอ'
+                : 'ปัดขึ้นเป็น ' + num(n.up) + ' เส้นไม่ได้ ท่อนขายดีไม่พอเติม (จะเหลือเศษเกินครึ่งเส้น)');
     }
     function planHtml(o) {
         if (!window.AluCutPlan) return '<div class="plan"><span class="warn">❌ โหลดตัวจัดเส้นไม่ได้ (alu-cut-plan.js) — รีเฟรชหน้า</span></div>';
@@ -2828,6 +2845,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261212-2"></script>
+<script src="help-alu_order.js?v=20261212-4"></script>
 </body>
 </html>
