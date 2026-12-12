@@ -1036,6 +1036,7 @@
 .fk-net  { --kc: #64748b; --kb: rgba(100,116,139,.17); --kt: #475569; --kf: #fff; }
 .fk-frm  { --kc: #16a34a; --kb: rgba(22,163,74,.11);   --kt: #15803d; --kf: #fff; }
 .fk-oth  { --kc: #cbd5e1; --kt: #475569; --kf: #334155; }
+html.dark-theme .fk-gls { --kt: #93c5fd; } html.dark-theme .fk-post { --kt: #fde047; } html.dark-theme .fk-net { --kt: #cbd5e1; } html.dark-theme .fk-frm { --kt: #86efac; } html.dark-theme .fk-oth { --kt: #cbd5e1; }
 .fcb-card[class*="fk-"] { border-color: var(--kc); background: var(--kb, var(--card-bg, #fff)); }
 .fcb-card .fcb-tag { color: var(--kt, inherit); }
 .fcb-tl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
