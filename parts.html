@@ -241,6 +241,9 @@
     function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) {} }
     function can(key) { return !!(window.auth && window.auth.hasPermission && window.auth.hasPermission(key)); }
     function isCeo() { return window.auth && window.auth.role === 'Ceo'; }
+    // คำยืนยันภาษาไทย: มือถือบางเครื่องพิมพ์ไม้เอกก่อนสระอิ (เร่ิม) หน้าตาเหมือนกันแต่ตัวอักษรเรียงต่างกัน → ไม่ตรง กดแล้วไม่เริ่ม
+    //   (เจ้าของกด ▶️ แล้วไม่เริ่ม 14/12/2569) → เทียบโดยตัดช่องว่าง + วรรณยุกต์ออกก่อน
+    function sameWord(a, b) { const k = x => String(x || '').normalize('NFC').replace(/[\s\u200b\u0e48-\u0e4b]/g, ''); return k(a) === k(b); }
     function canDispatch() { return can('action_parts_dispatch'); }
     function canSetting() { return can('action_parts_dispatch') || can('stock_management.html'); }
 
@@ -614,7 +617,7 @@
             </ul>
             <div class="f"><label for="mConfirm">พิมพ์คำว่า เริ่ม *</label><input id="mConfirm" type="text" maxlength="10"></div>`,
             '▶️ เริ่มใช้', () => runModal(async () => {
-                if (document.getElementById('mConfirm').value.trim() !== 'เริ่ม') { toast('พิมพ์คำว่า เริ่ม เพื่อยืนยัน'); return; }
+                if (!sameWord(document.getElementById('mConfirm').value, 'เริ่ม')) { toast('พิมพ์คำว่า เริ่ม เพื่อยืนยัน'); return; }
                 const { data, error } = await db.rpc('rpc_parts_start');
                 if (error) { toast('❌ ' + error.message, 6000); return; }
                 closeModal();
@@ -629,7 +632,7 @@
                 · ยอดสต็อกย่อยหยุดนับ ถ้าเริ่มใหม่จะเริ่มที่ 0</div>
             <div class="f"><label for="mConfirm">พิมพ์คำว่า หยุด *</label><input id="mConfirm" type="text" maxlength="10"></div>`,
             '⏸ หยุดใช้', () => runModal(async () => {
-                if (document.getElementById('mConfirm').value.trim() !== 'หยุด') { toast('พิมพ์คำว่า หยุด เพื่อยืนยัน'); return; }
+                if (!sameWord(document.getElementById('mConfirm').value, 'หยุด')) { toast('พิมพ์คำว่า หยุด เพื่อยืนยัน'); return; }
                 const { error } = await db.rpc('rpc_parts_stop');
                 if (error) { toast('❌ ' + error.message, 6000); return; }
                 closeModal();
