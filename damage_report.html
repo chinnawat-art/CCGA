@@ -249,6 +249,8 @@
             border: 1px solid rgba(245, 158, 11, 0.3);
             color: #f59e0b;
         }
+        .badge-status.card { background: rgba(234,88,12,.14); border: 1px solid rgba(234,88,12,.4); color: #c2410c; }
+        .badge-status.writeoff { background: rgba(100,116,139,.14); border: 1px solid rgba(100,116,139,.35); color: #475569; }
         .badge-status.delivered {
             background: rgba(16, 185, 129, 0.15);
             border: 1px solid rgba(16, 185, 129, 0.3);
@@ -661,6 +663,10 @@
                     if (r.status === 'pending') {
                         statusHtml = `<span class="badge-status pending">⏳ รอจ่ายของ</span>
                                      ${canDispatchMaterial() ? `<button class="btn-issue" onclick="openIssueModal('${r.id}')">✔️ จ่ายของแล้ว</button>` : ''}`;
+                    } else if (r.status === 'card') {
+                        statusHtml = `<span class="badge-status card" title="รอแผนกจัดเตรียมปิดการ์ด 🔁 ที่หน้าจัดเตรียมวัสดุ">🔁 รอการ์ดตัดชิ้นทดแทน</span>`;
+                    } else if (r.status === 'writeoff') {
+                        statusHtml = `<span class="badge-status writeoff" title="ตัดยอดของเสียออกจากสต็อกแล้ว / ไม่ต้องทำชิ้นทดแทน">📝 ตัดยอดของเสีย (ไม่ต้องจ่าย)</span>`;
                     } else {
                         statusHtml = `<span class="badge-status delivered">✅ จ่ายแล้ว</span>`;
                     }

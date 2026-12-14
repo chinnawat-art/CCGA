@@ -1,0 +1,598 @@
+// ⚠️ หน้าต่างรายงานวัสดุเสียหาย (ใช้ร่วม: หน้าฝ่ายผลิต + หน้าจัดเตรียมวัสดุ) — เจ้าของสั่ง 14/12/2569
+//   • ชิ้นส่วนที่เสีย = พิมพ์ค้นหา (แทนเมนูเลื่อนลง)
+//   • อลู = รูปเส้นให้แตะบริเวณที่เสีย (หัว / กลาง / ท้าย / ทั้งเส้น) + พิมพ์ความยาวส่วนที่ยังดี
+//     → ระบบบอกเลยว่าส่วนดีตัดลงเป็นไซส์ไหนได้ (การ์ด ♻️ ไปขึ้นที่หน้าจัดเตรียมวัสดุ)
+//   • ใบงาน + อลู = ชิ้นทดแทนต้องปิดผ่านการ์ด 🔁 ที่หน้าจัดเตรียม (กดผลิตสำเร็จไม่ได้จนกว่าจะปิด)
+//   • ไม่ผูกออเดอร์ (ของในสต็อก เสียจากขนส่ง ฯลฯ) = ตัดยอดของเสียออกทันที
+// ฐาน: rpc_damage_report · rpc_damage_salvage_preview (damage-report-cards-20261214.sql)
+// ใช้: DamageReport.open({ order, source, extraCodes, fallbackCodes, onDone })
+//      DamageBar.svg({ len, color, spots, good, interactive }) — รูปเส้น (การ์ดในหน้าจัดเตรียมใช้ด้วย)
+(function () {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const db = () => window.auth?.supabase || null;
+    const toast = (m, t) => (typeof window.showToast === 'function' ? window.showToast(m, t) : alert(m));
+    const cm = n => (Math.round(Number(n) * 10) / 10).toLocaleString('th-TH', { maximumFractionDigits: 1 });
+    const NAME_KEY = 'ccga.damageReporter';
+    const SPOTS = ['head', 'middle', 'tail'];
+    const SPOT_TH = { head: 'หัว', middle: 'กลาง', tail: 'ท้าย', all: 'ทั้งเส้น' };
+    const CAUSES = [
+        ['transport', '🚚 เสียจากการขนส่ง'], ['cutting', '✂️ เสียตอนตัด'], ['assembly', '🔧 เสียตอนประกอบ'],
+        ['storage', '📦 เสียในที่เก็บ'], ['other', '❓ อื่น ๆ']
+    ];
+    const lenOf = code => { const m = String(code || '').match(/^[^-]+-.+-[^-]+-([0-9]+(?:\.[0-9]+)?)$/); return m ? Number(m[1]) : null; };
+    const isAlu = it => it && it.category === 'aluminum' && lenOf(it.product_code) != null;
+    const notReady = e => /Could not find the function|PGRST202|does not exist/i.test(String(e?.message || e || ''));
+
+    // ── บริเวณที่เสีย → ท่อนที่ยังดี ──
+    function normSpots(sp) {
+        const s = Array.isArray(sp) ? sp : [];
+        if (s.includes('all')) return ['all'];
+        const r = SPOTS.filter(x => s.includes(x));
+        return r.length === 3 ? ['all'] : r;
+    }
+    // ท่อนที่ยังดี (ช่วงโซนที่ไม่เสียติดกัน) — จำนวนตรงกับฐาน: กลางอย่างเดียว = 2 · ทั้งเส้น = 0 · อื่น = 1
+    function goodSlots(sp) {
+        const s = normSpots(sp);
+        if (!s.length || s[0] === 'all') return [];
+        const runs = [];
+        SPOTS.forEach((z, i) => {
+            if (s.includes(z)) return;
+            const last = runs[runs.length - 1];
+            if (last && last.to === i - 1) last.to = i; else runs.push({ from: i, to: i });
+        });
+        return runs.map(r => Object.assign(r, {
+            label: r.from === 0 && r.to < 2 ? 'ฝั่งหัว' : (r.to === 2 && r.from > 0 ? 'ฝั่งท้าย' : 'ตรงกลาง')
+        }));
+    }
+    const spotText = sp => { const s = normSpots(sp); return s.length ? s.map(x => SPOT_TH[x]).join(' + ') : '-'; };
+
+    // ── รูปเส้นอลู ──
+    function barSvg(o) {
+        const len = Number(o.len) || 0;
+        const dark = /ดำ|^B$|อบดำ/.test(String(o.color || ''));
+        const s = normSpots(o.spots);
+        const all = s[0] === 'all';
+        const dmg = z => all || s.includes(z);
+        const X0 = 34, X1 = 606, W = (X1 - X0) / 3, Y = 62, H = 34;
+        const slots = o.good === false ? [] : goodSlots(s);   // good: false = ไม่วาดป้ายส่วนดี (การ์ด 🔁)
+        const good = Array.isArray(o.good) ? o.good : [];
+        const uid = 'drh' + Math.random().toString(36).slice(2, 8);
+        let g = `<svg class="dr-bar${o.interactive ? ' is-int' : ''}" viewBox="0 0 640 ${o.interactive ? 150 : 128}" role="img" aria-label="รูปเส้นอลู ยาว ${cm(len)} ซม. บริเวณที่เสีย ${esc(spotText(s))}">`
+            + `<defs><pattern id="${uid}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="rgba(239,68,68,.55)"/><line x1="0" y1="0" x2="0" y2="8" stroke="#b91c1c" stroke-width="3"/></pattern></defs>`
+            + `<text x="${X0}" y="18" class="dr-bt">◀ หัว</text><text x="${X1}" y="18" text-anchor="end" class="dr-bt">ท้าย ▶</text>`
+            + `<text x="320" y="18" text-anchor="middle" class="dr-bt dr-bt-len">ยาว ${cm(len)} ซม.</text>`
+            + `<rect x="${X0}" y="${Y}" width="${X1 - X0}" height="${H}" rx="4" fill="${dark ? '#3f3f46' : '#e5e7eb'}" stroke="${dark ? '#18181b' : '#64748b'}" stroke-width="2"/>`
+            + `<rect x="${X0 + 2}" y="${Y + 5}" width="${X1 - X0 - 4}" height="5" fill="${dark ? '#71717a' : '#ffffff'}" opacity=".8"/>`
+            + `<line x1="${X0 + W}" y1="${Y}" x2="${X0 + W}" y2="${Y + H}" stroke="${dark ? '#a1a1aa' : '#94a3b8'}" stroke-dasharray="3 3"/>`
+            + `<line x1="${X0 + 2 * W}" y1="${Y}" x2="${X0 + 2 * W}" y2="${Y + H}" stroke="${dark ? '#a1a1aa' : '#94a3b8'}" stroke-dasharray="3 3"/>`;
+        SPOTS.forEach((z, i) => {
+            const x = X0 + i * W;
+            if (dmg(z)) {
+                g += `<rect x="${x + 1}" y="${Y + 1}" width="${W - 2}" height="${H - 2}" fill="url(#${uid})"/>`
+                   + `<text x="${x + W / 2}" y="${Y + H / 2 + 6}" text-anchor="middle" class="dr-bx">✕ เสีย</text>`;
+            }
+            if (o.interactive) {
+                g += `<g class="dr-zone${dmg(z) ? ' on' : ''}" data-spot="${z}" tabindex="0" role="button" aria-pressed="${dmg(z)}" aria-label="${SPOT_TH[z]}">`
+                   + `<rect x="${x}" y="${Y - 8}" width="${W}" height="${H + 40}" fill="transparent"/>`
+                   + `<text x="${x + W / 2}" y="${Y + H + 26}" text-anchor="middle" class="dr-bz">${dmg(z) ? '☑' : '☐'} ${SPOT_TH[z]}</text></g>`;
+            } else {
+                g += `<text x="${x + W / 2}" y="${Y + H + 22}" text-anchor="middle" class="dr-bz${dmg(z) ? ' on' : ''}">${SPOT_TH[z]}</text>`;
+            }
+        });
+        slots.forEach((r, k) => {
+            const a = X0 + r.from * W + 4, b = X0 + (r.to + 1) * W - 4, v = good[k];
+            g += `<path d="M${a} ${Y - 6} V${Y - 14} H${b} V${Y - 6}" fill="none" stroke="#16a34a" stroke-width="3"/>`
+               + `<text x="${(a + b) / 2}" y="${Y - 20}" text-anchor="middle" class="dr-bg">ดี ${v != null && v !== '' ? cm(v) + ' ซม.' : '? ซม.'}</text>`;
+        });
+        return g + '</svg>';
+    }
+
+    // ── วัสดุทั้งหมด (โหลดครั้งเดียว จำไว้ 10 นาที) ──
+    let allCache = null, allAt = 0;
+    const COLS = 'id,product_code,product_name,quantity,category,storage_location';
+    async function loadAll() {
+        if (allCache && Date.now() - allAt < 10 * 60e3) return allCache;
+        let rows = [];
+        for (let p = 0; p < 10; p++) {
+            const { data, error } = await db().from('stock_items').select(COLS).order('product_code').range(p * 1000, p * 1000 + 999);
+            if (error) throw error;
+            rows = rows.concat(data || []);
+            if (!data || data.length < 1000) break;
+        }
+        allCache = rows; allAt = Date.now();
+        return rows;
+    }
+    async function loadByCodes(codes) {
+        const list = [...new Set(codes.map(c => String(c || '').trim()).filter(Boolean))];
+        let rows = [];
+        for (let i = 0; i < list.length; i += 150) {
+            const { data, error } = await db().from('stock_items').select(COLS).in('product_code', list.slice(i, i + 150));
+            if (error) throw error;
+            rows = rows.concat(data || []);
+        }
+        return rows;
+    }
+
+    // ── หน้าต่าง ──
+    let st = null;   // สถานะของหน้าต่างที่เปิดอยู่
+    function ensureDom() {
+        if (document.getElementById('drOverlay')) return;
+        const el = document.createElement('div');
+        el.id = 'drOverlay';
+        el.className = 'dr-ov';
+        el.hidden = true;
+        el.innerHTML = `
+<div class="dr-box" role="dialog" aria-modal="true" aria-labelledby="drTitle">
+  <div class="dr-head"><h3 id="drTitle">⚠️ รายงานวัสดุเสียหาย</h3><button type="button" class="dr-x" data-act="close" aria-label="ปิด">✕</button></div>
+  <div class="dr-info" id="drInfo"></div>
+  <label class="dr-l" for="drSearch">ชิ้นส่วนที่เสียหาย <b>*</b></label>
+  <div id="drPickBox">
+    <input type="search" id="drSearch" class="dr-in" autocomplete="off" placeholder="🔍 พิมพ์ชื่อหรือรหัส เช่น เฟรมข้าง ขาว 120">
+    <label class="dr-wide" id="drWideBox" hidden><input type="checkbox" id="drWide"> ค้นจากวัสดุทั้งหมด (ไม่เจอในรายการของใบงานนี้)</label>
+    <div class="dr-res" id="drRes" role="listbox" aria-label="ผลค้นหา"></div>
+  </div>
+  <div class="dr-sel" id="drSel" hidden></div>
+  <label class="dr-l" for="drQty">จำนวนที่เสียหาย <b>*</b></label>
+  <input type="number" id="drQty" class="dr-in dr-qty" min="1" max="1000" value="1" inputmode="numeric">
+  <div id="drBarBox" hidden>
+    <label class="dr-l">บริเวณที่เสีย <b>*</b> <small>แตะบนรูปเส้น เลือกได้หลายช่วง</small></label>
+    <div id="drBar"></div>
+    <div class="dr-chips" id="drSpotBtns"></div>
+    <div id="drGood"></div>
+    <div class="dr-salv" id="drSalv"></div>
+  </div>
+  <label class="dr-l">สาเหตุ <b>*</b></label>
+  <div class="dr-chips" id="drCauses">${CAUSES.map(([k, t]) => `<button type="button" class="dr-chip" data-cause="${k}">${t}</button>`).join('')}</div>
+  <label class="dr-l" for="drNote">หมายเหตุ <small id="drNoteReq">(ไม่บังคับ)</small></label>
+  <input type="text" id="drNote" class="dr-in" maxlength="300" placeholder="เช่น บุบ งอ รอยขีด มุมแตก">
+  <label class="dr-l" for="drName">ชื่อผู้รายงาน <b>*</b></label>
+  <input type="text" id="drName" class="dr-in" maxlength="60" autocomplete="off" placeholder="ระบุชื่อผู้รายงาน...">
+  <div class="dr-plan" id="drPlan"></div>
+  <div class="dr-err" id="drErr" hidden></div>
+  <div class="dr-act">
+    <button type="button" class="dr-btn" data-act="close">ยกเลิก</button>
+    <button type="button" class="dr-btn dr-go" id="drGo" data-act="go">⚠️ ยืนยันวัสดุเสียหาย</button>
+  </div>
+</div>`;
+        document.body.appendChild(el);
+        el.addEventListener('click', onClick);
+        el.addEventListener('keydown', e => {
+            if (e.key === 'Escape') close();
+            if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.dr-zone')) { e.preventDefault(); toggleSpot(e.target.closest('.dr-zone').dataset.spot); }
+        });
+        el.querySelector('#drSearch').addEventListener('input', renderResults);
+        el.querySelector('#drWide').addEventListener('change', async e => {
+            if (e.target.checked) await ensureAll();
+            renderResults();
+        });
+        el.querySelector('#drQty').addEventListener('input', renderPlan);
+        el.querySelector('#drNote').addEventListener('input', () => setErr(''));
+    }
+
+    function onClick(e) {
+        const t = e.target;
+        if (t.id === 'drOverlay') return close();
+        const act = t.closest('[data-act]')?.dataset.act;
+        if (act === 'close') return close();
+        if (act === 'go') return submit();
+        if (act === 'change') { st.item = null; paintItem(); document.getElementById('drSearch').focus(); return; }
+        const pick = t.closest('[data-pick]');
+        if (pick) return selectItem(pick.dataset.pick);
+        const zone = t.closest('.dr-zone,[data-spotbtn]');
+        if (zone) return toggleSpot(zone.dataset.spot || zone.dataset.spotbtn);
+        const cause = t.closest('[data-cause]');
+        if (cause) {
+            st.cause = cause.dataset.cause;
+            document.querySelectorAll('#drCauses .dr-chip').forEach(b => b.classList.toggle('on', b.dataset.cause === st.cause));
+            document.getElementById('drNoteReq').textContent = st.cause === 'other' ? '* (ต้องพิมพ์ เพราะเลือก "อื่น ๆ")' : '(ไม่บังคับ)';
+            setErr('');
+            renderPlan();
+        }
+    }
+
+    function close() {
+        const el = document.getElementById('drOverlay');
+        if (el) el.hidden = true;
+        document.body.classList.remove('dr-lock');
+        st = null;
+    }
+
+    function setErr(m) {
+        const el = document.getElementById('drErr');
+        if (!el) return;
+        el.hidden = !m;
+        el.textContent = m || '';
+    }
+
+    async function ensureAll() {
+        if (st.all) return;
+        const res = document.getElementById('drRes');
+        res.innerHTML = '<div class="dr-empty">⏳ กำลังโหลดวัสดุทั้งหมด...</div>';
+        try { st.all = await loadAll(); }
+        catch (err) { res.innerHTML = `<div class="dr-empty">❌ โหลดไม่สำเร็จ: ${esc(err.message)}</div>`; st.all = []; }
+    }
+
+    function pool() {
+        if (!st.order || document.getElementById('drWide').checked) return st.all || st.own || [];
+        return st.own || [];
+    }
+
+    function renderResults() {
+        if (!st) return;
+        const res = document.getElementById('drRes');
+        const q = document.getElementById('drSearch').value.trim().toLowerCase();
+        const toks = q.split(/\s+/).filter(Boolean);
+        const own = new Set((st.own || []).map(x => x.id));
+        const list = pool().filter(it => {
+            if (!toks.length) return true;
+            const hay = (String(it.product_name || '') + ' ' + String(it.product_code || '')).toLowerCase();
+            return toks.every(t => hay.includes(t));
+        });
+        list.sort((a, b) => (own.has(b.id) - own.has(a.id)) || ((Number(b.quantity) > 0) - (Number(a.quantity) > 0)) || String(a.product_name || '').localeCompare(String(b.product_name || ''), 'th'));
+        if (!list.length) {
+            res.innerHTML = `<div class="dr-empty">${st.loading ? '⏳ กำลังโหลด...' : (toks.length ? 'ไม่เจอ "' + esc(q) + '"' + (st.order && !document.getElementById('drWide').checked ? ' — ลองติ๊ก "ค้นจากวัสดุทั้งหมด"' : '') : 'ไม่มีรายการ')}</div>`;
+            return;
+        }
+        const max = 40;
+        res.innerHTML = list.slice(0, max).map(it => `
+<button type="button" class="dr-item" role="option" data-pick="${esc(it.id)}">
+  <span class="dr-in1">${isAlu(it) ? '📐' : (it.category === 'glass' ? '🪟' : '🔩')} ${esc(it.product_name || '-')}</span>
+  <span class="dr-in2"><span class="dr-code">${esc(it.product_code || '')}</span> · มี ${Number(it.quantity) || 0}${it.storage_location ? ' · 📍 ' + esc(it.storage_location) : ''}</span>
+</button>`).join('') + (list.length > max ? `<div class="dr-empty">แสดง ${max} จาก ${list.length} รายการ — พิมพ์เพิ่มให้แคบลง</div>` : '');
+    }
+
+    function selectItem(id) {
+        const it = pool().find(x => String(x.id) === String(id)) || (st.all || []).find(x => String(x.id) === String(id));
+        if (!it) return;
+        st.item = it;
+        st.spots = [];
+        st.good = [];
+        st.preview = null;
+        setErr('');
+        paintItem();
+        if (isAlu(it)) loadPreview(null);
+    }
+
+    function paintItem() {
+        const it = st.item;
+        document.getElementById('drPickBox').hidden = !!it;
+        const sel = document.getElementById('drSel');
+        sel.hidden = !it;
+        if (it) {
+            sel.innerHTML = `<div><b>${esc(it.product_name || '-')}</b><div class="dr-in2"><span class="dr-code">${esc(it.product_code)}</span> · ในสต็อก ${Number(it.quantity) || 0}${it.storage_location ? ' · 📍 ' + esc(it.storage_location) : ''}</div></div>`
+                + `<button type="button" class="dr-btn dr-sm" data-act="change">เปลี่ยน</button>`;
+        } else {
+            renderResults();
+        }
+        document.getElementById('drBarBox').hidden = !(it && isAlu(it));
+        if (it && isAlu(it)) paintBar();
+        renderPlan();
+    }
+
+    function paintBar() {
+        const it = st.item;
+        const len = lenOf(it.product_code);
+        const color = st.preview?.color || (it.product_name || '');
+        document.getElementById('drBar').innerHTML = barSvg({ len, color, spots: st.spots, good: st.good, interactive: true });
+        const s = normSpots(st.spots);
+        document.getElementById('drSpotBtns').innerHTML = SPOTS.concat(['all']).map(z =>
+            `<button type="button" class="dr-chip${(s.includes(z) || (z !== 'all' && s[0] === 'all')) ? ' on' : ''}${z === 'all' ? ' dr-chip-all' : ''}" data-spotbtn="${z}">${z === 'all' ? '💥 ทั้งเส้นเสีย' : SPOT_TH[z]}</button>`).join('');
+        const slots = goodSlots(s);
+        const box = document.getElementById('drGood');
+        if (!s.length) {
+            box.innerHTML = '<div class="dr-hint">👆 แตะบนรูปเส้นตรงที่เสีย (หัว / กลาง / ท้าย)</div>';
+        } else if (!slots.length) {
+            box.innerHTML = '<div class="dr-hint">ทั้งเส้นใช้ไม่ได้ — ไม่ต้องใส่ส่วนที่ยังดี</div>';
+        } else {
+            box.innerHTML = slots.map((r, k) => `
+<label class="dr-gl">ส่วนที่ยังดี${slots.length > 1 || r.label === 'ตรงกลาง' ? ' (' + r.label + ')' : ' (' + r.label + ')'} ยาวกี่ ซม. <b>*</b>
+  <input type="number" class="dr-in dr-good" data-k="${k}" min="0" max="${len}" step="0.1" inputmode="decimal" value="${st.good[k] != null ? esc(st.good[k]) : ''}" placeholder="วัดจริง (ไม่เหลือใส่ 0)">
+</label>`).join('');
+            box.querySelectorAll('.dr-good').forEach(inp => inp.addEventListener('input', () => {
+                st.good[Number(inp.dataset.k)] = inp.value === '' ? null : Number(inp.value);
+                document.getElementById('drBar').innerHTML = barSvg({ len, color, spots: st.spots, good: st.good, interactive: true });
+                setErr('');
+                schedulePreview();
+                renderPlan();
+            }));
+        }
+        renderSalv();
+    }
+
+    function toggleSpot(z) {
+        if (!st || !st.item) return;
+        let s = normSpots(st.spots);
+        if (z === 'all') s = s[0] === 'all' ? [] : ['all'];
+        else {
+            if (s[0] === 'all') s = SPOTS.slice();
+            s = s.includes(z) ? s.filter(x => x !== z) : s.concat([z]);
+            s = normSpots(s);
+        }
+        const before = goodSlots(st.spots).map(r => r.label).join();
+        st.spots = s;
+        if (goodSlots(s).map(r => r.label).join() !== before) st.good = [];
+        setErr('');
+        paintBar();
+        schedulePreview();
+        renderPlan();
+    }
+
+    let pvTimer = null;
+    function schedulePreview() {
+        clearTimeout(pvTimer);
+        pvTimer = setTimeout(() => {
+            const g = (st?.good || []).filter(v => v != null && !isNaN(v));
+            loadPreview(g.length ? Math.max(...g) : null);
+        }, 300);
+    }
+    async function loadPreview(maxGood) {
+        if (!st || !st.item) return;
+        const it = st.item, seq = (st.pvSeq = (st.pvSeq || 0) + 1);
+        try {
+            const { data, error } = await db().rpc('rpc_damage_salvage_preview', { p_item_id: it.id, p_max_good: maxGood });
+            if (error) throw error;
+            if (!st || st.item !== it || st.pvSeq !== seq) return;
+            st.preview = data;
+            st.pvGood = maxGood;
+            if (maxGood == null) paintBar(); else renderSalv();
+            renderPlan();
+        } catch (err) {
+            if (!st) return;
+            st.preview = { error: notReady(err) ? 'ระบบยังไม่พร้อม (ยังไม่ได้รัน SQL รายงานวัสดุเสียหายแบบใหม่)' : err.message };
+            renderSalv();
+        }
+    }
+
+    // ♻️ ส่วนดีตัดเป็นอะไรได้
+    function salvInfo() {
+        const p = st.preview;
+        const s = normSpots(st.spots);
+        const slots = goodSlots(s);
+        if (!s.length) return null;
+        if (!slots.length) return { kind: 'none', text: '💥 ทั้งเส้นเสีย — ไม่มีส่วนให้ตัดลง (ทิ้งได้)' };
+        const g = st.good.slice(0, slots.length);
+        if (g.length < slots.length || g.some(v => v == null || isNaN(v))) return { kind: 'wait', text: '✏️ ใส่ความยาวส่วนที่ยังดี แล้วระบบจะบอกว่าตัดลงเป็นไซส์ไหนได้' };
+        if (!p || p.error) return p?.error ? { kind: 'err', text: '⚠️ ' + p.error } : { kind: 'wait', text: '⏳ กำลังดู...' };
+        if (p.cuttable === false) return { kind: 'none', text: '🚫 ชิ้นชนิดนี้ห้ามตัดลง (เจาะ/บากแล้ว) — ไม่ขึ้นการ์ดตัดลง' };
+        const maxG = Math.max(...g);
+        if (st.pvGood !== maxG) return { kind: 'wait', text: '⏳ กำลังดู...' };
+        const t = p.targets || [];
+        if (!t.length) return { kind: 'none', text: `✂️ ส่วนดีสั้นเกิน (ไซส์สั้นสุดของชิ้นนี้ ${p.min_len != null ? cm(p.min_len) + ' ซม.' : '-'} + เผื่อตัด ${cm(p.allow_cm || 2)} ซม.) — ไม่ขึ้นการ์ดตัดลง ทิ้งได้` };
+        return { kind: 'ok', targets: t, text: '♻️ ส่วนดีตัดลงได้ → ระบบจะขึ้นการ์ดให้แผนกจัดเตรียมตัดเข้าสต็อก' };
+    }
+    function renderSalv() {
+        const box = document.getElementById('drSalv');
+        if (!box || !st || !st.item || !isAlu(st.item)) return;
+        const si = salvInfo();
+        if (!si) { box.innerHTML = ''; box.className = 'dr-salv'; return; }
+        box.className = 'dr-salv dr-salv-' + si.kind;
+        box.innerHTML = `<div>${esc(si.text)}</div>` + (si.targets ? `<div class="dr-tg">${si.targets.slice(0, 6).map(t =>
+            `<span class="dr-tgc${t.low ? ' low' : ''}">${t.low ? '⭐ ' : ''}${cm(t.len)} ซม. <small>(มี ${Number(t.qty) || 0})</small></span>`).join('')}</div>`
+            + `<div class="dr-in2">⭐ = ใกล้หมด ควรตัดก่อน · เผื่อตัดชิ้นละ ${cm(st.preview.allow_cm || 2)} ซม.</div>` : '');
+    }
+
+    function renderPlan() {
+        const box = document.getElementById('drPlan');
+        if (!box || !st) return;
+        const it = st.item;
+        const qty = Math.max(1, parseInt(document.getElementById('drQty').value, 10) || 1);
+        if (!it) { box.innerHTML = ''; return; }
+        const lines = [];
+        if (st.order) {
+            if (isAlu(it)) {
+                lines.push(`🔁 ขึ้นการ์ด <b>ตัดชิ้นทดแทน ${qty} ชิ้น</b> ที่หน้าจัดเตรียมวัสดุ (ยังไม่หักสต็อกตอนนี้ — หักตอนปิดการ์ดตามที่หยิบ/ตัดจริง)`);
+                lines.push('⛔ ใบนี้กด ✅ ผลิตสำเร็จไม่ได้ จนกว่าแผนกจัดเตรียมจะปิดการ์ด');
+            } else {
+                lines.push(`📦 หักชิ้นทดแทน <b>${qty} ชิ้น</b> จากสต็อกทันที (มี ${Number(it.quantity) || 0}) แล้วรอแผนกจัดเตรียมกด ✔️ จ่ายของแล้ว`);
+                if ((Number(it.quantity) || 0) < qty) lines.push('⚠️ ในสต็อกไม่พอเป็นชิ้นทดแทน — บันทึกไม่ได้ ให้ฝ่ายสต๊อกตรวจยอดก่อน');
+            }
+        } else {
+            lines.push(`🗑️ ตัดยอดของเสียออกจากสต็อก <b>${qty} ชิ้น</b> ทันที (มี ${Number(it.quantity) || 0} → ${(Number(it.quantity) || 0) - qty}) · ลงประวัติเป็น "ของเสีย"`);
+            if ((Number(it.quantity) || 0) < qty) lines.push('⚠️ แจ้งเสียเกินยอดในระบบ — บันทึกไม่ได้ ให้ฝ่ายสต๊อกนับก่อน');
+        }
+        if (isAlu(it)) {
+            const si = salvInfo();
+            if (si && si.kind === 'ok') lines.push(`♻️ ส่วนที่ยังดีขึ้นการ์ด <b>ตัดลงไซส์เข้าสต็อก</b> (ห้ามทิ้งเงียบ ๆ)`);
+        }
+        box.innerHTML = '<div class="dr-plan-h">หลังกดยืนยัน ระบบจะ:</div>' + lines.map(l => `<div>${l}</div>`).join('');
+    }
+
+    function newKey() {
+        return 'dr-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
+
+    async function submit() {
+        if (!st || st.busy) return;
+        const it = st.item;
+        const qty = parseInt(document.getElementById('drQty').value, 10);
+        const note = document.getElementById('drNote').value.trim();
+        const name = document.getElementById('drName').value.trim();
+        const fail = (m, focusId) => { setErr('⚠️ ' + m); if (focusId) document.getElementById(focusId)?.focus(); };
+        if (!it) return fail('เลือกชิ้นส่วนที่เสียหายก่อน (พิมพ์ค้นหาแล้วแตะรายการ)', 'drSearch');
+        if (!qty || qty < 1) return fail('ใส่จำนวนที่เสียหาย', 'drQty');
+        let spots = null, good = null;
+        if (isAlu(it)) {
+            spots = normSpots(st.spots);
+            if (!spots.length) return fail('แตะรูปเส้นเพื่อเลือกบริเวณที่เสีย');
+            const n = goodSlots(spots).length;
+            good = st.good.slice(0, n);
+            if (good.length < n || good.some(v => v == null || isNaN(v) || v < 0)) return fail('ใส่ความยาวส่วนที่ยังดีให้ครบ (ไม่เหลือส่วนดี ใส่ 0)', 'drGood');
+            const len = lenOf(it.product_code);
+            if (good.reduce((a, b) => a + b, 0) >= len) return fail(`ส่วนที่ยังดีรวมต้องสั้นกว่าเส้นทั้งเส้น (${cm(len)} ซม.)`);
+        }
+        if (!st.cause) return fail('เลือกสาเหตุที่เสีย');
+        if (st.cause === 'other' && note.length < 3) return fail('เลือก "อื่น ๆ" ต้องพิมพ์หมายเหตุ', 'drNote');
+        if (name.length < 2) return fail('ใส่ชื่อผู้รายงาน', 'drName');
+        setErr('');
+        st.busy = true;
+        const btn = document.getElementById('drGo');
+        btn.disabled = true;
+        btn.textContent = '⏳ กำลังบันทึก...';
+        try {
+            const { data, error } = await db().rpc('rpc_damage_report', {
+                p_item_id: it.id, p_qty: qty, p_order_id: st.order ? st.order.id : null,
+                p_cause: st.cause, p_note: note || null, p_spots: spots, p_good_cm: good,
+                p_reporter: name, p_source: st.source, p_key: st.key
+            });
+            if (error) throw error;
+            try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ไม่เป็นไร */ }
+            const msg = data.status === 'card' ? '✅ บันทึกแล้ว — ขึ้นการ์ด 🔁 ตัดชิ้นทดแทนที่หน้าจัดเตรียมวัสดุ'
+                : data.status === 'pending' ? `✅ บันทึกแล้ว — หักชิ้นทดแทน ${qty} ชิ้น รอจ่ายของ`
+                : `✅ ตัดยอดของเสียแล้ว (เหลือ ${data.quantity})`;
+            toast(msg + (data.salvage_job ? ' · ♻️ ขึ้นการ์ดตัดลงไซส์' : ''), 'success');
+            const cb = st.onDone;
+            close();
+            window.dispatchEvent(new CustomEvent('damage-report-saved', { detail: data }));
+            if (typeof cb === 'function') cb(data);
+        } catch (err) {
+            setErr('❌ ' + (notReady(err) ? 'ระบบยังไม่พร้อม — ต้องรัน SQL รายงานวัสดุเสียหายแบบใหม่ก่อน (damage-report-cards)' : (err.message || err)));
+        } finally {
+            if (st) {
+                st.busy = false;
+                btn.disabled = false;
+                btn.textContent = '⚠️ ยืนยันวัสดุเสียหาย';
+            }
+        }
+    }
+
+    // opts.order        = { id, order_number, product_code, product_name, production_number } หรือว่าง (ของในสต็อก)
+    // opts.source       = 'production' | 'prep_order' | 'prep_stock'
+    // opts.extraCodes   = รหัสวัสดุเพิ่ม (เช่น ที่หักไปแล้วของใบนี้)
+    // opts.fallbackCodes = async () => [รหัส] ใช้เมื่อหาสูตรไม่เจอ
+    async function open(opts) {
+        opts = opts || {};
+        if (!db()) { alert('❌ ยังเชื่อมต่อฐานข้อมูลไม่ได้'); return; }
+        ensureDom();
+        const order = opts.order && opts.order.id ? opts.order : null;
+        st = { order, source: opts.source || (order ? 'production' : 'prep_stock'), onDone: opts.onDone,
+               key: newKey(), item: null, spots: [], good: [], cause: null, own: null, all: null, loading: true };
+        const el = document.getElementById('drOverlay');
+        document.getElementById('drInfo').innerHTML = order
+            ? `📦 ออเดอร์: <b>${esc(order.order_number || '-')}</b>${order.production_number ? ` · 🧾 ${esc(order.production_number)}` : ''}${order.product_name ? ` — ${esc(order.product_name)}` : ''}`
+            : '📦 <b>ของในสต็อก</b> (ไม่ผูกออเดอร์ เช่น เสียจากขนส่ง / ตกหล่น) — ระบบจะตัดยอดของเสียออกจากสต็อก';
+        document.getElementById('drTitle').textContent = order ? '⚠️ รายงานวัสดุเสียหาย' : '⚠️ แจ้งของเสียในสต็อก';
+        document.getElementById('drSearch').value = '';
+        document.getElementById('drWide').checked = false;
+        document.getElementById('drWideBox').hidden = !order;
+        document.getElementById('drQty').value = 1;
+        document.getElementById('drNote').value = '';
+        document.getElementById('drNoteReq').textContent = '(ไม่บังคับ)';
+        let nm = '';
+        try { nm = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* ไม่เป็นไร */ }
+        document.getElementById('drName').value = nm;
+        document.querySelectorAll('#drCauses .dr-chip').forEach(b => b.classList.remove('on'));
+        setErr('');
+        paintItem();
+        el.hidden = false;
+        document.body.classList.add('dr-lock');
+        setTimeout(() => document.getElementById('drSearch')?.focus(), 60);
+        const mine = st;
+        try {
+            if (order) {
+                let codes = [];
+                if (order.product_code) {
+                    const { data, error } = await db().from('stock_bom').select('component_product_code').eq('product_code', order.product_code);
+                    if (error) throw error;
+                    codes = (data || []).map(r => r.component_product_code);
+                }
+                if (!codes.length && typeof opts.fallbackCodes === 'function') {
+                    try { codes = (await opts.fallbackCodes()) || []; } catch (e) { codes = []; }
+                }
+                codes = codes.concat(opts.extraCodes || []);
+                const rows = codes.length ? await loadByCodes(codes) : [];
+                if (st !== mine) return;
+                st.own = rows;
+                if (!rows.length) {   // หาชิ้นส่วนของใบนี้ไม่เจอ → ค้นจากทั้งหมด
+                    document.getElementById('drWide').checked = true;
+                    await ensureAll();
+                }
+            } else {
+                await ensureAll();
+                if (st !== mine) return;
+                st.own = st.all;
+            }
+        } catch (err) {
+            if (st !== mine) return;
+            document.getElementById('drRes').innerHTML = `<div class="dr-empty">❌ โหลดรายการไม่สำเร็จ: ${esc(err.message)}</div>`;
+        }
+        if (st !== mine) return;
+        st.loading = false;
+        renderResults();
+    }
+
+    const css = `
+body.dr-lock { overflow: hidden; }
+.dr-ov { position: fixed; inset: 0; z-index: 10050; background: rgba(15,23,42,.55); display: flex; align-items: flex-start; justify-content: center; padding: 16px; overflow-y: auto; }
+.dr-ov[hidden] { display: none; }
+.dr-box [hidden] { display: none !important; }
+.dr-box { width: min(100%, 620px); background: linear-gradient(var(--modal-bg, #fff), var(--modal-bg, #fff)), var(--bg-body, #fff);   /* ทึบ ไม่เห็นหน้าเว็บข้างหลัง */ color: var(--text, #111827); border-radius: 18px; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.35); font-family: Kanit, Tahoma, sans-serif; margin: auto 0; }
+.dr-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.dr-head h3 { margin: 0; color: #dc2626; font-size: 1.25rem; }
+.dr-x { border: 0; background: transparent; font-size: 1.3rem; cursor: pointer; color: var(--muted, #556077); padding: 4px 8px; }
+.dr-info { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.35); border-radius: 10px; padding: 10px 12px; font-size: .92rem; margin-bottom: 8px; }
+.dr-l { display: block; margin: 12px 0 5px; font-weight: 600; font-size: .95rem; }
+.dr-l b, .dr-gl b { color: #ef4444; }
+.dr-l small { font-weight: 400; color: var(--muted, #556077); }
+.dr-in { width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--border-strong, #94a3b8); background: var(--input-bg, #fff); color: inherit; font: inherit; font-size: 1rem; }
+.dr-in:focus { outline: 3px solid var(--focus-ring, rgba(99,102,241,.25)); border-color: var(--primary, #6366f1); }
+.dr-qty { max-width: 160px; }
+.dr-wide { display: flex; gap: 6px; align-items: center; font-size: .85rem; color: var(--muted, #556077); margin: 6px 0 0; cursor: pointer; }
+.dr-res { margin-top: 6px; max-height: 300px; overflow-y: auto; border: 1px solid var(--border, rgba(15,23,42,.1)); border-radius: 10px; }
+.dr-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border, rgba(15,23,42,.1)); background: transparent; color: inherit; font: inherit; padding: 9px 12px; cursor: pointer; }
+.dr-item:hover, .dr-item:focus { background: var(--surface-strong, #eff6ff); outline: none; }
+.dr-in1 { font-weight: 600; }
+.dr-in2 { font-size: .8rem; color: var(--muted, #556077); overflow-wrap: anywhere; }
+.dr-code { font-family: ui-monospace, Consolas, monospace; }
+.dr-empty { padding: 12px; color: var(--muted, #556077); font-size: .9rem; }
+.dr-sel { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 2px solid #16a34a; background: rgba(22,163,74,.08); border-radius: 10px; padding: 9px 12px; }
+.dr-btn { border: 1px solid var(--border-strong, #94a3b8); background: var(--surface, #f8fafc); color: inherit; font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 12px; cursor: pointer; }
+.dr-btn.dr-sm { padding: 6px 12px; font-size: .85rem; white-space: nowrap; }
+.dr-go { background: rgba(239,68,68,.15); border-color: rgba(239,68,68,.45); color: #dc2626; }
+.dr-go:disabled { opacity: .6; cursor: wait; }
+.dr-act { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.dr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dr-chip { border: 1px solid var(--border-strong, #94a3b8); background: var(--surface, #f8fafc); color: inherit; font: inherit; font-size: .9rem; padding: 7px 12px; border-radius: 99px; cursor: pointer; }
+.dr-chip.on { background: #dc2626; border-color: #dc2626; color: #fff; }
+#drCauses .dr-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.dr-chip-all.on { background: #7f1d1d; border-color: #7f1d1d; }
+.dr-bar { width: 100%; height: auto; display: block; background: #f8fafc; border-radius: 10px; border: 1px solid #cbd5e1; }   /* พื้นสว่างเสมอ (โหมดมืดก็อ่านรูปเส้นได้) */
+.dr-bar text { font-family: Kanit, Tahoma, sans-serif; }
+.dr-bt { font-size: 16px; fill: #475569; font-weight: 600; }
+.dr-bt-len { fill: #0f172a; font-weight: 700; }
+.dr-bx { font-size: 16px; font-weight: 800; fill: #fff; paint-order: stroke; stroke: #7f1d1d; stroke-width: 3px; }
+.dr-bz { font-size: 17px; fill: #334155; font-weight: 600; }
+.dr-bz.on { fill: #dc2626; font-weight: 800; }
+.dr-bg { font-size: 16px; font-weight: 800; fill: #15803d; }
+.dr-zone { cursor: pointer; }
+.dr-zone:hover rect, .dr-zone:focus rect { fill: rgba(239,68,68,.08); }
+.dr-zone:focus { outline: none; }
+.dr-zone.on .dr-bz { fill: #dc2626; font-weight: 800; }
+.dr-hint { margin-top: 8px; font-size: .9rem; color: var(--muted, #556077); }
+.dr-gl { display: block; margin-top: 8px; font-size: .92rem; font-weight: 600; }
+.dr-gl .dr-in { margin-top: 4px; max-width: 220px; }
+.dr-salv { margin-top: 8px; font-size: .9rem; border-radius: 10px; padding: 8px 10px; }
+.dr-salv:empty { display: none; }
+.dr-salv-ok { background: rgba(22,163,74,.1); border: 1px solid rgba(22,163,74,.4); }
+.dr-salv-none, .dr-salv-err { background: rgba(148,163,184,.15); border: 1px solid rgba(148,163,184,.4); }
+.dr-salv-wait { color: var(--muted, #556077); }
+.dr-tg { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 3px; }
+.dr-tgc { background: #fff; border: 1px solid #16a34a; color: #166534; border-radius: 8px; padding: 2px 8px; font-weight: 700; font-size: .88rem; }
+.dr-tgc.low { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.dr-plan { margin-top: 14px; background: var(--surface, #f8fafc); border: 1px dashed var(--border-strong, #94a3b8); border-radius: 10px; padding: 9px 12px; font-size: .88rem; line-height: 1.55; }
+.dr-plan:empty { display: none; }
+.dr-plan-h { font-weight: 700; margin-bottom: 2px; }
+.dr-err { margin-top: 10px; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-weight: 600; }
+@media (max-width: 640px) {
+  .dr-ov { padding: 0; align-items: stretch; }
+  .dr-box { border-radius: 0; min-height: 100%; padding: 14px; }
+  .dr-act { position: sticky; bottom: 0; background: linear-gradient(var(--modal-bg, #fff), var(--modal-bg, #fff)), var(--bg-body, #fff); padding: 10px 0 4px; }
+  .dr-act .dr-btn { flex: 1; }
+}`;
+    const styleEl = document.createElement('style');
+    styleEl.id = 'damage-report-css';
+    styleEl.textContent = css;
+    document.head.appendChild(styleEl);
+
+    window.DamageBar = { svg: barSvg, goodSlots, spotText, normSpots };
+    window.DamageReport = { open, close };
+})();
