@@ -270,39 +270,15 @@
         </div>
     </div>
 
-    <!-- Damage Report Modal -->
-    <div class="modal-overlay" id="damageModal" style="display:none;">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3 class="modal-heading-alert">⚠️ รายงานวัสดุเสียหาย</h3>
-                <button onclick="closeDamageModal()" class="modal-close-btn">✕</button>
-            </div>
-            <div style="padding:0 0 1rem 0;">
-                <div id="damageOrderInfo" class="modal-info-box"></div>
-                <label class="panel-subtext">ชิ้นส่วนที่เสียหาย <span style="color:#ef4444;">*</span></label>
-                <select id="damageItemSelect" class="form-field">
-                    <option value="">-- กำลังโหลด... --</option>
-                </select>
-                <label class="panel-subtext">จำนวนที่เสียหาย <span style="color:#ef4444;">*</span></label>
-                <input type="number" id="damageQty" min="1" value="1" class="form-field">
-                <label class="panel-subtext">เหตุผล / หมายเหตุ <span style="color:#ef4444;">*</span></label>
-                <input type="text" id="damageReason" placeholder="เช่น กระจกแตก, อลูมิเนียมงอ" class="form-field">
-                <label class="panel-subtext">ชื่อฝ่ายผลิต (ผู้รายงาน) <span style="color:#ef4444;">*</span></label>
-                <input type="text" id="damageReporterName" placeholder="ระบุชื่อผู้รายงาน..." autocomplete="off" class="form-field">
-            </div>
-            <div class="modal-actions">
-                <button class="btn btn-outline" onclick="closeDamageModal()">ยกเลิก</button>
-                <button class="btn btn-danger-soft" onclick="submitDamageReport()">⚠️ ยืนยันวัสดุเสียหาย</button>
-            </div>
-        </div>
-    </div>
+    <!-- ⚠️ รายงานวัสดุเสียหาย = หน้าต่างกลาง damage-report.js (14/12/2569 · พิมพ์ค้นหา + รูปเส้นอลู) -->
 
     <script src="sound-settings.js?v=20261112-3"></script>
     <script src="cancel-in-production.js?v=20261204-1"></script>
-    <script src="production.js?v=20261211-4"></script>
+    <script src="damage-report.js?v=20261214-1"></script>
+    <script src="production.js?v=20261214-dmg1"></script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-production.js?v=20261211-3"></script>
+<script src="help-production.js?v=20261214-dmg1"></script>
 </body>
 
 </html>

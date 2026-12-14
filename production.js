@@ -301,7 +301,7 @@ async function enrichOrdersWithDamageStatus() {
         const { data, error } = await db
             .from('damaged_materials')
             .select('order_id')
-            .neq('status', 'delivered');
+            .in('status', ['pending', 'card']);   // 14/12: 'card' = รอการ์ด 🔁 · 'writeoff' = ไม่ต้องจ่าย (ไม่กัน)
         if (error) { console.error('enrichDamage error:', error); return; }
         if (!data || !data.length) return;
         data.forEach(r => {
@@ -3092,14 +3092,17 @@ async function updateStatus(id, newStatus, btnEl) {
                     .from('damaged_materials')
                     .select('id,status')
                     .eq('order_id', id)
-                    .neq('status', 'delivered')
-                    .limit(1);
+                    .in('status', ['pending', 'card'])
+                    .limit(5);
 
                 if (dmgErr) {
                     console.error('Damage check error:', dmgErr);
                 } else if (undeliveredDamages && undeliveredDamages.length > 0) {
+                    const hasCard = undeliveredDamages.some(r => r.status === 'card');
                     log(`❌ ไม่สามารถกดผลิตสำเร็จได้ เนื่องจากพบวัสดุชำรุดที่ยังไม่ได้จ่าย`, 'error');
-                    alert(`❌ ไม่สามารถกดผลิตสำเร็จได้\n\nพบรายการวัสดุชำรุดที่ยังไม่ได้กด "จ่ายของแล้ว" ในหน้ารายงานวัสดุเสียหาย (Damage Report)\nกรุณาไปที่หน้า "รายงานวัสดุเสียหาย" และกด "จ่ายของแล้ว" สำหรับรายการที่เกี่ยวข้องก่อน`);
+                    alert(hasCard
+                        ? `❌ ไม่สามารถกดผลิตสำเร็จได้\n\nใบนี้มีวัสดุเสียหายที่รอแผนกจัดเตรียมทำชิ้นทดแทน (การ์ด 🔁 ที่หน้าจัดเตรียมวัสดุ)\nรอให้แผนกจัดเตรียมกดปิดการ์ดก่อน`
+                        : `❌ ไม่สามารถกดผลิตสำเร็จได้\n\nพบรายการวัสดุชำรุดที่ยังไม่ได้กด "จ่ายของแล้ว" ในหน้ารายงานวัสดุเสียหาย (Damage Report)\nกรุณาไปที่หน้า "รายงานวัสดุเสียหาย" และกด "จ่ายของแล้ว" สำหรับรายการที่เกี่ยวข้องก่อน`);
                     if (card) card.style.opacity = '1';
                     if (btnEl) {
                         btnEl.disabled = false;
@@ -3541,176 +3544,23 @@ function esc(s) {
 }
 
 // ─── DAMAGE REPORT ─────────────────────────
-let _damageOrderId = null;
-
-async function openDamageModal(orderId) {
-    _damageOrderId = orderId;
+// 14/12/2569 เจ้าของสั่ง: ใช้หน้าต่างกลาง damage-report.js (พิมพ์ค้นหาชิ้นส่วน · อลูแตะรูปเส้นเลือกบริเวณที่เสีย
+//   + ใส่ความยาวส่วนที่ยังดี) → บันทึกผ่านฐาน rpc_damage_report (ผ่านด่านล็อกสต็อก · หน้าเว็บแก้ยอดเองไม่ได้แล้ว)
+//   อลูในใบงาน = ขึ้นการ์ด 🔁 ให้แผนกจัดเตรียมตัดชิ้นทดแทน (กดผลิตสำเร็จไม่ได้จนกว่าจะปิดการ์ด) · ส่วนดีขึ้นการ์ด ♻️ ตัดลงไซส์
+function openDamageModal(orderId) {
     const order = allOrders.find(o => o.id === orderId);
-    document.getElementById('damageOrderInfo').textContent =
-        `📦 ออเดอร์: ${order?.order_number || orderId}  —  ${order?.product_name || ''}`;
-    document.getElementById('damageQty').value = 1;
-    document.getElementById('damageReason').value = '';
-    document.getElementById('damageReporterName').value = '';
-    ['damageReason','damageReporterName'].forEach(id => {
-        document.getElementById(id).style.borderColor = '';
+    if (!window.DamageReport) { alert('❌ โหลดหน้าต่างรายงานวัสดุเสียหายไม่สำเร็จ — รีเฟรชหน้า'); return; }
+    window.DamageReport.open({
+        order: { id: orderId, order_number: order?.order_number, production_number: order?.production_number,
+                 product_code: order?.product_code, product_name: order?.product_name },
+        source: 'production',
+        fallbackCodes: async () => (order ? await fetchComponentsForOrder(order) : [])
+            .map(item => String(item.component_product_code || '').trim()).filter(Boolean),
+        onDone: (r) => {
+            log(`✅ บันทึกวัสดุเสียหาย ออเดอร์ ${order?.order_number || orderId}${r?.status === 'card' ? ' — รอแผนกจัดเตรียมปิดการ์ด 🔁' : ''}`, 'success');
+            loadData();
+        }
     });
-
-    const select = document.getElementById('damageItemSelect');
-    select.innerHTML = '<option value="">-- กำลังโหลด... --</option>';
-    document.getElementById('damageModal').style.display = 'flex';
-
-    try {
-        let componentCodes = [];
-
-        if (order?.product_code) {
-            const { data: bomData, error: bomError } = await db.from('stock_bom')
-                .select('component_product_code')
-                .eq('product_code', order.product_code);
-            if (bomError) throw bomError;
-            componentCodes = (bomData || [])
-                .map(item => String(item.component_product_code || '').trim())
-                .filter(Boolean);
-        }
-
-        if (!componentCodes.length) {
-            const components = order ? await fetchComponentsForOrder(order) : [];
-            componentCodes = components
-                .map(item => String(item.component_product_code || '').trim())
-                .filter(Boolean);
-        }
-
-        if (!componentCodes.length) {
-            select.innerHTML = '<option value="">-- ไม่พบชิ้นส่วนของหน้างานนี้ --</option>';
-            return;
-        }
-
-        const { data, error } = await db.from('stock_items')
-            .select('id,product_name,product_code,quantity')
-            .in('product_code', componentCodes)
-            .order('product_name');
-        if (error) throw error;
-
-        const allItems = data || [];
-        const itemsByCode = new Map(
-            allItems.map(item => [String(item.product_code || '').trim().toUpperCase(), item])
-        );
-
-        const filtered = componentCodes.map(code => {
-            const item = itemsByCode.get(String(code).trim().toUpperCase());
-            return item ? { ...item, component_code: code } : null;
-        }).filter(Boolean);
-
-        if (!filtered.length) {
-            select.innerHTML = '<option value="">-- ไม่พบชิ้นส่วนของหน้างานนี้ --</option>';
-        } else {
-            select.innerHTML = filtered.map(item =>
-                `<option value="${item.id}" data-name="${esc(item.product_name)}" data-qty="${item.quantity}">${esc(item.product_name)} (${esc(item.component_code)})</option>`
-            ).join('');
-        }
-    } catch (err) {
-        log(`ไม่สามารถโหลดรายการชิ้นส่วน: ${err.message}`, 'error');
-        select.innerHTML = '<option value="">-- โหลดล้มเหลว --</option>';
-    }
-}
-
-function closeDamageModal() {
-    document.getElementById('damageModal').style.display = 'none';
-    _damageOrderId = null;
-}
-
-async function submitDamageReport() {
-    const select = document.getElementById('damageItemSelect');
-    const itemId = select.value;
-    const itemName = select.selectedOptions[0]?.dataset?.name || select.selectedOptions[0]?.text || '';
-    const currentQty = parseInt(select.selectedOptions[0]?.dataset?.qty) || 0;
-    const damageQty = parseInt(document.getElementById('damageQty').value) || 1;
-    const reason = document.getElementById('damageReason').value.trim();
-    const reporterName = document.getElementById('damageReporterName').value.trim();
-
-    let hasError = false;
-    if (!itemId) {
-        log('⚠️ กรุณาเลือกชิ้นส่วนที่เสียหาย', 'warn');
-        select.style.borderColor = '#ef4444';
-        hasError = true;
-    } else {
-        select.style.borderColor = '';
-    }
-    if (!reason) {
-        document.getElementById('damageReason').style.borderColor = '#ef4444';
-        document.getElementById('damageReason').focus();
-        log('⚠️ กรุณาระบุเหตุผล / หมายเหตุ', 'warn');
-        hasError = true;
-    } else {
-        document.getElementById('damageReason').style.borderColor = '';
-    }
-    if (!reporterName) {
-        document.getElementById('damageReporterName').style.borderColor = '#ef4444';
-        document.getElementById('damageReporterName').focus();
-        log('⚠️ กรุณาระบุชื่อฝ่ายผลิต (ผู้รายงาน)', 'warn');
-        hasError = true;
-    } else {
-        document.getElementById('damageReporterName').style.borderColor = '';
-    }
-    if (hasError) return;
-
-    if (damageQty <= 0) { log('⚠️ จำนวนต้องมากกว่า 0', 'warn'); return; }
-    if (damageQty > currentQty) {
-        log(`⚠️ จำนวนที่เสียหาย (${damageQty}) มากกว่าจำนวนในสต็อก (${currentQty})`, 'warn');
-        return;
-    }
-
-    const newQty = currentQty - damageQty;
-
-    const submitBtn = document.querySelector('#damageModal .modal-actions button:last-child');
-    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '⏳ กำลังบันทึก...'; }
-
-    try {
-        const { error: deductErr } = await db.from('stock_items')
-            .update({ quantity: newQty, updated_at: new Date().toISOString() })
-            .eq('id', itemId);
-        if (deductErr) throw deductErr;
-
-        const order = _damageOrderId ? allOrders.find(o => o.id === _damageOrderId) : null;
-        const { data: dmgData, error: logErr } = await db.from('damaged_materials').insert({
-            order_id: _damageOrderId || null,
-            order_number: order?.order_number || null,
-            item_id: itemId,
-            item_name: itemName,
-            quantity: damageQty,
-            reason: reason,
-            reported_by: reporterName
-        }).select();
-        if (logErr) throw new Error('ไม่สามารถบันทึกข้อมูลความเสียหายลงคลัง: ' + logErr.message);
-
-        const dmgId = dmgData && dmgData[0] ? dmgData[0].id : null;
-
-        const dmgReasonStr = `วัสดุเสียหาย | source: production-damage | order_id: ${order?.id || _damageOrderId} | order_number: ${order?.order_number || _damageOrderId} | item: ${itemName} | note: ${reason}${dmgId ? ` | ref: ${dmgId}` : ''}`;
-        const { error: movErr } = await db.from('stock_movement_log').insert({
-            item_id: itemId,
-            item_name: itemName,
-            old_qty: currentQty,
-            new_qty: newQty,
-            operator: reporterName,
-            reason: dmgReasonStr
-        });
-        if (movErr) throw new Error('ไม่สามารถบันทึกประวัติการปรับสต็อก: ' + movErr.message);
-
-        if (_damageOrderId) {
-            await db.from('production_logs').insert({
-                order_id: _damageOrderId,
-                order_number: order?.order_number || '-',
-                action: `⚠️ วัสดุเสียหาย: ${itemName} จำนวน ${damageQty} — ${reason} — ผู้รายงาน: ${reporterName}`
-            });
-        }
-
-        log(`✅ บันทึกวัสดุเสียหาย: ${itemName} -${damageQty} (คงเหลือ ${newQty}) — โดย ${reporterName}`, 'success');
-        closeDamageModal();
-    } catch (err) {
-        log(`❌ บันทึกไม่สำเร็จ: ${err.message}`, 'error');
-        alert(`❌ เกิดข้อผิดพลาด: ${err.message}`);
-    } finally {
-        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '⚠️ ยืนยันวัสดุเสียหาย'; }
-    }
 }
 
 // ─── INIT ─────────────────────────────────
