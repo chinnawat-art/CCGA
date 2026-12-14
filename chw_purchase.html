@@ -147,7 +147,7 @@
     <div class="shell">
         <a href="executive_dashboard.html" class="back">← กลับแดชบอร์ดผู้บริหาร</a>
         <h1>🤝 ซื้อจากร้านชินวัฒน์</h1>
-        <p class="sub">บานกระทุ้ง · บานเปิด · บานฟิก ที่ร้านชินวัฒน์กระจกอลูมิเนียมผลิตส่งให้ CGA · นับเป็นการซื้อตอน CGA กดเริ่มผลิต
+        <p class="sub">บานกระทุ้ง · บานเปิด · บานฟิก ที่ร้านชินวัฒน์กระจกอลูมิเนียมผลิตส่งให้ CGA · นับเป็นการซื้อตอน CGA กดเริ่มผลิตใบออเดอร์
             · ออกใบสั่งซื้อให้เองทุกต้นเดือน · เห็นเฉพาะ CEO</p>
 
         <div id="user-display-area"></div>
@@ -159,7 +159,7 @@
 
 <script>
     const TYPE = { ANWD: 'บานกระทุ้ง', CMWD: 'บานเปิด', FXWD: 'บานฟิก (ช่องแสงปิดตาย)' };
-    const SRC = { order: '🧾 ใบลูกค้า', backup: '🗄️ สต็อกสำรอง', manual: '✍️ เพิ่มเอง', reversal: '↩️ ลดยอด' };
+    const SRC = { order: '🧾 ใบลูกค้า', manual: '✍️ เพิ่มเอง', reversal: '↩️ ลดยอด' };
     const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
     const TH_MS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 
@@ -302,19 +302,16 @@
             + (unpriced.length ? 'ไปตั้งที่แท็บ 🏷️ ราคา' : 'ครบแล้ว') + '</small></div>'
             + '</div>';
 
-        const skipped = (data.backup_skipped || []).length;
         h += '<div class="tabs">'
             + tabBtn('lines', '📋 รายการ')
             + tabBtn('pos', '🧾 ใบสั่งซื้อ / บิล', openPos.length)
             + tabBtn('prices', '🏷️ ราคา', unpriced.length ? new Set(unpriced.map(l => modelKey(l.product_code))).size : 0)
-            + tabBtn('backup', '🗄️ สต็อกสำรองที่ไม่นับ', 0, skipped)
             + tabBtn('settings', '⚙️ ตั้งค่า')
             + '</div>';
 
         if (tab === 'lines') h += renderLines();
         else if (tab === 'pos') h += renderPos(pend, pendAmt);
         else if (tab === 'prices') h += renderPrices();
-        else if (tab === 'backup') h += renderBackup();
         else h += renderSettings();
         box.innerHTML = h;
     }
@@ -378,7 +375,7 @@
             let ref = esc(SRC[l.source] || l.source);
             if (l.source === 'order') ref += '<div class="small">' + esc(l.production_number ? 'ใบงาน ' + l.production_number : '') + (l.platform ? ' · ' + esc(l.platform) : '') + '</div>'
                 + '<div class="code">' + esc(l.order_number || '') + (l.status ? ' · ' + esc(l.status) : '') + '</div>';
-            else ref += '<div class="small muted">' + esc(String(l.ref || '').replace(/^สต็อกสำรอง: /, '')) + '</div>';
+            else if (l.source === 'reversal') ref += '<div class="small muted">' + esc(String(l.ref || '').replace(/^ลดยอด: /, '')) + '</div>';
             if (l.note) ref += '<div class="small">📝 ' + esc(l.note) + '</div>';
 
             let price;
@@ -414,7 +411,7 @@
         h += '</tbody></table></div>'
             + '<ul class="notes" style="margin-top:10px">'
             + '<li>ราคาซื้อมาจากแท็บ 🏷️ ราคา เอง · แก้ในช่องแล้วกด ✓ = ใช้ราคานี้เฉพาะแถวนี้</li>'
-            + '<li>ใบลูกค้าที่หยิบบานจากสต็อกสำรอง ไม่นับซ้ำ (บานนั้นนับไปแล้วตอนเข้าสต็อกสำรอง)</li>'
+            + '<li>นับเฉพาะใบจากหน้าบันทึกออเดอร์ที่ CGA กดเริ่มผลิต · บานในสต็อกสำรองไม่นับ · ใบที่หยิบบานจากสต็อกสำรองไม่นับ (ร้านไม่ได้ผลิตใหม่)</li>'
             + '<li>ใบที่ถูกย้อนกลับก่อนออกบิล หายจากรายการเอง · ถ้าออกบิลไปแล้ว ระบบลดยอดในเดือนถัดไปให้</li>'
             + '</ul></div>';
         return h;
@@ -723,30 +720,6 @@
         if (!key || v == null) { alert('ใส่รหัสและราคา'); return; }
         if (!/^(ANWD|CMWD|FXWD)[LR]?[0-9]+P[0-9]{4}[A-Z]/.test(key)) { alert('รหัสต้องเป็น SKU เต็ม ขึ้นต้นด้วย ANWD / CMWD / FXWD'); return; }
         act(() => call('rpc_chw_price_set', { p_key: key, p_price: v }), 'เพิ่มราคา ' + key + ' แล้ว');
-    }
-
-    // ---------- แท็บ สต็อกสำรองที่ไม่นับ ----------
-    function renderBackup() {
-        const rows = data.backup_skipped || [];
-        let h = '<div class="card"><h2>🗄️ สต็อกสำรอง (บานจุดที่ 2) ที่ระบบไม่ได้นับเป็นการซื้อ</h2><ul class="notes">'
-            + '<li>ระบบนับเองเฉพาะ: ผลิตเติมสต็อกสำรอง · รับบานเข้าสต็อกสำรอง · แก้ที่ลงผิด</li>'
-            + '<li>ที่ไม่นับ เช่น หยิบไปใช้กับออเดอร์ · เก็บจากใบที่ลูกค้ายกเลิก (นับไปแล้วตอนผลิต) · ของตีกลับ · ของเสีย</li>'
-            + '<li>รายการเข้า (+) ที่ควรนับ เช่น ร้านผลิตเปลี่ยนให้ → กด "นับเป็นการซื้อ"</li>'
-            + '<li>รายการออก (−) ที่ร้านต้องรับผิดชอบ เช่น ของเสียจากร้าน → กด "หักออกจากยอดซื้อ"</li></ul></div>';
-        if (!rows.length) return h + '<div class="card empty">ไม่มีรายการ</div>';
-        h += '<div class="card"><div class="tblWrap"><table class="t cards"><thead><tr><th>วันที่</th><th>รหัส</th><th class="n">จำนวน</th><th>เหตุผล</th><th>ผู้ทำ</th><th></th></tr></thead><tbody>'
-            + rows.map(r => '<tr><td>' + esc(thDate(r.created_at, true)) + '</td><td class="code">' + esc(r.product_code) + '</td>'
-                + '<td class="n" data-l="จำนวน">' + (num(r.delta) > 0 ? '+' : '') + qtyTxt(r.delta) + ' บาน</td><td class="small" data-l="เหตุผล">' + esc(r.reason || '-') + '</td>'
-                + '<td class="small" data-l="ผู้ทำ">' + esc(r.operator || '-') + '</td>'
-                + '<td><button class="btn sm" onclick="takeBackup(' + r.id + ',' + num(r.delta) + ')">' + (num(r.delta) > 0 ? 'นับเป็นการซื้อ' : 'หักออกจากยอดซื้อ') + '</button></td></tr>').join('')
-            + '</tbody></table></div></div>';
-        return h;
-    }
-    function takeBackup(id, delta) {
-        const note = prompt((delta > 0 ? 'นับรายการสต็อกสำรองนี้เป็นการซื้อจากร้าน (+' + delta + ' บาน)' : 'หักรายการนี้ออกจากยอดซื้อ (' + delta + ' บาน)')
-            + '\nหมายเหตุ (ไม่ใส่ก็ได้):', '');
-        if (note == null) return;
-        act(() => call('rpc_chw_backup_take', { p_log: id, p_note: note }), delta > 0 ? 'นับเป็นการซื้อแล้ว' : 'หักออกจากยอดซื้อแล้ว');
     }
 
     // ---------- แท็บ ตั้งค่า ----------
