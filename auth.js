@@ -88,6 +88,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['dashboard.html', 'แดชบอร์ดออเดอร์', '📊'],
     ['executive_dashboard.html', 'แดชบอร์ดผู้บริหาร', '📈'],
     ['executive_dashboard_money.html', 'แดชบอร์ดผู้บริหาร (เงิน)', '💰'],
+    ['stock_value.html', 'มูลค่าสต็อก', '💰'],
     ['sales_dashboard.html', 'สินค้าขายดี', '🏆'],
     ['sales.html', 'ขายหน้าร้าน / ขายส่ง', '🛒'],
     ['production.html', 'ฝ่ายผลิต', '🏭'],
@@ -116,7 +117,7 @@ const PERMISSION_PAGE_CATALOG = [
 ];
 // หมวดของเมนู (เจ้าของขอ 11/12/2569 · แบ่งหัวข้อแบบรูปตัวอย่าง) — หน้าที่ไม่อยู่ในหมวดไหน ไปอยู่ "อื่น ๆ" ท้ายสุด
 const PERMISSION_PAGE_GROUPS = [
-    ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
+    ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'stock_value.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
     ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html']],
     ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
     ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'damage_report.html']],
@@ -689,9 +690,25 @@ function initPermissionNavigation(role, pagePermissions = []) {
 // ─── ตัวเลขงานรอบนเมนูตามสิทธิ์ (เจ้าของขอ 11/12/2569) ───
 // ขายหน้าร้าน/ขายส่ง = ออเดอร์ออนไลน์รอยืนยัน + สลิปรอตรวจ · ฝ่ายผลิต = ใบรอผลิตที่บัญชีนี้มองเห็น
 // จัดเตรียมวัสดุ = การ์ด ✂️ งานตัดสดที่รอตัด (นับแบบเดียวกับหัวการ์ดในหน้า · เจ้าของขอ 11/12 · menu-badges-fresh-cut-20261211.sql)
-// ฐานข้อมูลตัดสินสิทธิ์เอง (rpc_menu_badges · menu-badges-20261211.sql) · ส่งกลับแค่ตัวเลข
+// 14/12/2569 เจ้าของขอเพิ่มอีก 11 เมนู (menu-badges-more-20261214.sql · rpc_menu_badges เรียก rpc_menu_badges_more ต่อท้าย) — นับตรงกับตัวเลขในหน้านั้น
+// ฐานข้อมูลตัดสินสิทธิ์เอง (rpc_menu_badges · menu-badges-20261211.sql) · ส่งกลับแค่ตัวเลข · ยังไม่รัน SQL ใหม่ = ขึ้นแค่ 3 เมนูเดิม
 // เช็คทุก 30 วินาทีขณะเปิดหน้าอยู่ (เจ้าของขอ 11/12 · เดิม 2 นาที) · เปลี่ยนหน้าภายใน 25 วิ ใช้ตัวเลขที่จำไว้ (sessionStorage) · พับจอ = หยุดเช็ค
-const MENU_BADGE_PAGES = { 'sales.html': ['ออเดอร์ออนไลน์รอยืนยัน/สลิปรอตรวจ', 'ใบ'], 'production.html': ['ใบรอผลิต', 'ใบ'], 'material_prep.html': ['งานตัดสดค้าง', 'การ์ด'] };
+const MENU_BADGE_PAGES = {
+    'sales.html': ['ออเดอร์ออนไลน์รอยืนยัน/สลิปรอตรวจ', 'ใบ'],
+    'production.html': ['ใบรอผลิต', 'ใบ'],
+    'material_prep.html': ['งานตัดสดค้าง', 'การ์ด'],
+    'parts.html': ['ใบรออะไหล่', 'ใบ'],
+    'stock_count.html': ['นับรายวันวันนี้ยังไม่นับ', 'รายการ'],
+    'stock_audit.html': ['ข้ามตัดตอนเริ่มผลิต ค้างลงยอด', 'รายการ'],
+    'damage_report.html': ['วัสดุเสียหายรอจ่ายของ', 'รายการ'],
+    'returns.html': ['งานซ่อมค้าง', 'รายการ'],
+    'prebuilt.html': ['งานประกอบกำลังทำ', 'ใบ'],
+    'glass_recut.html': ['ใบสั่งตัดกระจกรอตัด', 'ใบ'],
+    'alu_recut.html': ['ใบสั่งตัดอลูมิเนียมรอตัด', 'ใบ'],
+    'big_sheet.html': ['ใบตัดแผ่นใหญ่รอตัด', 'ใบ'],
+    'glass_order.html': ['ใบสั่งกระจกรออนุมัติ', 'ใบ'],
+    'alu_order.html': ['ใบสั่งตัดที่รอของ', 'ใบ']
+};
 function paintMenuBadges(res) {
     let total = 0;
     Object.keys(MENU_BADGE_PAGES).forEach(k => { total += Math.max(0, Number(res && res[k]) || 0); });
