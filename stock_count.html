@@ -290,7 +290,7 @@
     // ── 🔩 อะไหล่ QC นับเป็นกล่อง (เจ้าของ 14/12/2569) ─────────────────
     // อะไหล่ที่ตั้ง "ชิ้นต่อกล่อง" ไว้ในหน้า 🔩 → ช่องนับเป็น กล่อง + เศษ (ชิ้น) ระบบคูณเป็นชิ้นให้
     // ยังไม่เริ่มใช้ (CEO ยังไม่กด ▶️): นับทุกที่รวมกัน · เริ่มใช้แล้ว: นับเฉพาะคลังหลัก
-    //   → ระบบบวกยอดว่างที่โต๊ะ QC (อ่านใหม่ตอนกดบันทึก) = ยอดรวมที่บันทึก (ยอดรวม = คลังหลัก + โต๊ะ QC)
+    //   → ระบบบวกยอดว่างในตู้ QC (อ่านใหม่ตอนกดบันทึก) = ยอดรวมที่บันทึก (ยอดรวม = คลังหลัก + ตู้ QC)
     let partsBox = new Map(), partsIds = new Set(), partsStarted = false, partsReady = null;
     function loadPartsBox() {
         if (!partsReady) partsReady = (async () => {
@@ -326,13 +326,13 @@
     function boxNoteHtml(id, per) {
         const p = Number(per).toLocaleString('th-TH');
         if (partsStarted) return '<div class="box-note">📦 นับ<b>เฉพาะคลังหลัก</b> (กล่องที่ยังไม่แกะ + เศษในคลัง) กล่องละ ' + p
-            + ' · <b>ไม่ต้องนับโต๊ะ QC</b> ระบบบวกให้เอง</div>';
+            + ' · <b>ไม่ต้องนับตู้ QC</b> ระบบบวกให้เอง</div>';
         return '<div class="box-note">📦 ใส่จำนวนกล่อง (กล่องละ ' + p + ') + เศษเป็นชิ้น ระบบคูณให้ · นับของทุกที่รวมกัน</div>';
     }
     function partsTotalNote(id) {
-        // อะไหล่ QC ที่ยังไม่ได้ตั้งชิ้นต่อกล่อง + เริ่มใช้แล้ว → ยังนับยอดรวมเป็นชิ้น ต้องรวมโต๊ะ QC
+        // อะไหล่ QC ที่ยังไม่ได้ตั้งชิ้นต่อกล่อง + เริ่มใช้แล้ว → ยังนับยอดรวมเป็นชิ้น ต้องรวมตู้ QC
         return (partsStarted && partsIds.has(id) && !partsBox.has(id))
-            ? '<div class="box-note">🔩 นับรวมของบนโต๊ะ QC ด้วย (ยังไม่ได้ตั้งชิ้นต่อกล่องในหน้า 🔩)</div>' : '';
+            ? '<div class="box-note">🔩 นับรวมของในตู้ QC ด้วย (ยังไม่ได้ตั้งชิ้นต่อกล่องในหน้า 🔩)</div>' : '';
     }
     // อ่านจำนวนจากแถวนับ → { counted: ยอดรวมที่จะบันทึก, main, boxes, pcs, per, table } หรือ { err, el }
     async function readCount(row, itemId) {
@@ -345,7 +345,7 @@
         if (!cfg) return { counted: parseInt(pRaw, 10) };
         const boxes = bRaw ? parseInt(bRaw, 10) : 0, pcs = pRaw ? parseInt(pRaw, 10) : 0;
         const main = boxes * cfg.per + pcs;
-        // อ่านใหม่ตอนกด: CEO อาจเพิ่งกดเริ่ม/หยุด · ใบเริ่มผลิตระหว่างนับขยับยอดโต๊ะ QC
+        // อ่านใหม่ตอนกด: CEO อาจเพิ่งกดเริ่ม/หยุด · ใบเริ่มผลิตระหว่างนับขยับยอดตู้ QC
         const [s, st] = await Promise.all([
             db.from('parts_sub_settings').select('started_at').eq('id', 1).maybeSingle(),
             db.from('parts_sub_stock').select('qty').eq('item_id', itemId).maybeSingle()]);
@@ -356,13 +356,13 @@
         const table = Number(st.data.qty) || 0;
         cfg.qty = table;
         if (main + table < 0)
-            return { err: 'ยอดว่างที่โต๊ะ QC ติดลบ ' + table + ' ชิ้น — ให้ QC นับโต๊ะในหน้า 🔩 ก่อน แล้วค่อยนับคลังหลัก' };
+            return { err: 'ยอดว่างในตู้ QC ติดลบ ' + table + ' ชิ้น — ให้ QC นับตู้ในหน้า 🔩 ก่อน แล้วค่อยนับคลังหลัก' };
         return { counted: main + table, main, boxes, pcs, per: cfg.per, table };
     }
     function boxCalcText(r) {
         if (r.main == null) return '';
         return (r.table != null ? 'คลังหลักนับได้ ' : 'นับได้ ') + r.boxes + ' กล่อง × ' + r.per + (r.pcs ? ' + ' + r.pcs : '') + ' = ' + r.main.toLocaleString('th-TH')
-            + (r.table != null ? ' · บวกโต๊ะ QC ' + r.table.toLocaleString('th-TH') + ' = รวม ' + r.counted.toLocaleString('th-TH') : '');
+            + (r.table != null ? ' · บวกตู้ QC ' + r.table.toLocaleString('th-TH') + ' = รวม ' + r.counted.toLocaleString('th-TH') : '');
     }
 
     // ── โหลดตัวเลขสรุปด้านบน ─────────────────────────────────────────
@@ -522,7 +522,7 @@
         if (!partsStarted) return 'ระบบมี <b>' + total.toLocaleString('th-TH') + '</b> ชิ้น<br><small>= ' + esc(boxText(total, cfg.per)) + '</small>';
         const main = total - cfg.qty;
         return 'คลังหลักในระบบ <b>' + main.toLocaleString('th-TH') + '</b> ชิ้น<br><small>= ' + esc(boxText(main, cfg.per))
-            + ' · โต๊ะ QC ' + cfg.qty.toLocaleString('th-TH') + '</small>';
+            + ' · ตู้ QC ' + cfg.qty.toLocaleString('th-TH') + '</small>';
     }
 
     function itemCard(it) {
@@ -570,7 +570,7 @@
         btn.textContent = 'กำลังบันทึก...';
 
         try {
-            // 🔩 อะไหล่ QC: กล่อง × ชิ้นต่อกล่อง + เศษ (+ โต๊ะ QC หลังเริ่มใช้)
+            // 🔩 อะไหล่ QC: กล่อง × ชิ้นต่อกล่อง + เศษ (+ ตู้ QC หลังเริ่มใช้)
             const rc = await readCount(row, itemId);
             if (rc.err) { toast(rc.err, 5000); if (rc.el) rc.el.focus(); return; }
             const counted = rc.counted;
@@ -910,7 +910,7 @@
         const label0 = btn.textContent;
         btn.textContent = 'กำลังบันทึก...';
         try {
-            // 🔩 อะไหล่ QC: กล่อง × ชิ้นต่อกล่อง + เศษ (+ โต๊ะ QC หลังเริ่มใช้)
+            // 🔩 อะไหล่ QC: กล่อง × ชิ้นต่อกล่อง + เศษ (+ ตู้ QC หลังเริ่มใช้)
             const rc = await readCount(card.querySelector('.count-row'), id);
             if (rc.err) {
                 toast(rc.err, 5000);

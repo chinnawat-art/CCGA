@@ -129,7 +129,7 @@
         <a href="material_prep.html" class="back">← ไปหน้าจัดเตรียมวัสดุ</a>
         <h1>🔩 อะไหล่ QC (สต็อกย่อย)</h1>
         <p class="sub">อะไหล่จุดที่ 1 (ล้อ · ยางกันชน · มือจับ · ชิ้นมุ้ง) แยกเป็น 2 ที่:
-            <b>คลังหลัก</b> = กล่องใหญ่จากโรงงาน · <b>สต็อกย่อย</b> = ที่โต๊ะ QC นับเป็นชิ้น ไว้แจกช่าง
+            <b>คลังหลัก</b> = กล่องใหญ่จากโรงงาน · <b>สต็อกย่อย</b> = ในตู้ QC นับเป็นชิ้น ไว้แจกช่าง
             → ใบที่เริ่มผลิตแล้วจะมารอที่หน้านี้ QC จัดรวมเป็นรอบแยกตามแผนก แล้วกด "✅ จ่ายรอบนี้"
             · ยอดรวมในสต็อก = คลังหลัก + สต็อกย่อย (เปิดกล่องเติม = ย้ายของ ยอดรวมไม่เปลี่ยน)</p>
 
@@ -154,12 +154,12 @@
 
         <div class="card">
             <div class="card-head">
-                <h2>📦 สต็อกย่อยที่โต๊ะ QC</h2>
+                <h2>📦 สต็อกย่อยในตู้ QC</h2>
                 <label class="meta" style="cursor:pointer;"><input type="checkbox" id="onlyLow"> แสดงเฉพาะที่ต้องเติม</label>
             </div>
             <div class="meta" style="margin-bottom:8px;">
-                <b>ว่างที่โต๊ะ</b> = ชิ้นที่ยังไม่มีใบจอง · <b>จองแล้วรอจ่าย</b> = ใบเริ่มผลิตแล้วแต่ QC ยังไม่กดจ่าย (ของยังอยู่ที่โต๊ะ)
-                · นับของที่โต๊ะ ให้นับ <b>ทั้งหมด</b> รวมที่จัดแยกไว้รอจ่าย
+                <b>ว่างในตู้</b> = ชิ้นที่ยังไม่มีใบจอง · <b>จองแล้วรอจ่าย</b> = ใบเริ่มผลิตแล้วแต่ QC ยังไม่กดจ่าย (ของยังอยู่ในตู้)
+                · นับของในตู้ ให้นับ <b>ทั้งหมด</b> รวมที่จัดแยกไว้รอจ่าย
             </div>
             <div id="items"><div class="empty">กำลังโหลด...</div></div>
         </div>
@@ -463,8 +463,8 @@
                 <h2>⏸ ยังไม่เริ่มใช้ — ตอนนี้อะไหล่ยังจ่ายจากหน้าจัดเตรียมวัสดุตามเดิม</h2>
                 <ol>
                     <li>ตั้ง "ชิ้นต่อกล่อง" ของแต่ละอะไหล่ด้านล่าง (⚙️) ${noBox ? `<b style="color:#d97706">ยังไม่ได้ตั้ง ${noBox} รายการ</b>` : '✅ ตั้งครบแล้ว'}</li>
-                    <li>เตรียมโต๊ะ QC + ย้ายอะไหล่ที่แกะกล่องแล้วไปวางที่โต๊ะ</li>
-                    <li>CEO กด ▶️ เริ่มใช้ (วันที่เจ้าของเคาะ) → สต็อกย่อยเริ่มที่ 0 ทุกรายการ แล้ว QC กด 📦 เปิดกล่องเติม ตามจำนวนที่วางที่โต๊ะจริง</li>
+                    <li>เตรียมตู้ QC + ย้ายอะไหล่ที่แกะกล่องแล้วไปใส่ในตู้</li>
+                    <li>CEO กด ▶️ เริ่มใช้ (วันที่เจ้าของเคาะ) → สต็อกย่อยเริ่มที่ 0 ทุกรายการ แล้ว QC กด 📦 เปิดกล่องเติม ตามจำนวนที่ใส่ในตู้จริง</li>
                     <li>หลังกด: หน้าจัดเตรียมวัสดุจะไม่โชว์อะไหล่ 19 รายการนี้อีก (มีป้าย 🔩 บอกว่า QC เป็นคนจ่าย) · ใบที่เริ่มผลิตไปแล้วแต่ยังไม่จ่าย จะย้ายมารอที่หน้านี้ด้วย</li>
                 </ol>
                 ${isCeo() ? '<button type="button" class="btn btn-main" data-act="start">▶️ เริ่มให้ QC จ่ายอะไหล่</button>'
@@ -556,10 +556,10 @@
                     </div>
                 </div>
                 <div class="nums">
-                    ${started ? `<div class="num sub${it.qty < 0 ? ' neg' : ''}"><b>${n(it.qty)}</b><span>ว่างที่โต๊ะ</span></div>
+                    ${started ? `<div class="num sub${it.qty < 0 ? ' neg' : ''}"><b>${n(it.qty)}</b><span>ว่างในตู้</span></div>
                         <div class="num"><b>${n(pend)}</b><span>จองแล้วรอจ่าย</span></div>
-                        <div class="num"><b>${n(it.qty + pend)}</b><span>ควรมีที่โต๊ะ</span></div>`
-                        : `<div class="num"><b>-</b><span>สต็อกย่อย</span></div><div class="num"><b>-</b><span>รอจ่าย</span></div><div class="num"><b>-</b><span>ที่โต๊ะ</span></div>`}
+                        <div class="num"><b>${n(it.qty + pend)}</b><span>ควรมีในตู้</span></div>`
+                        : `<div class="num"><b>-</b><span>สต็อกย่อย</span></div><div class="num"><b>-</b><span>รอจ่าย</span></div><div class="num"><b>-</b><span>ในตู้</span></div>`}
                     <div class="num${main < 0 ? ' neg' : ''}"><b style="font-size:.95rem">${esc(boxesText(main, it.pcs_per_box))}</b><span>คลังหลัก</span></div>
                 </div>
             </div>`;
@@ -612,7 +612,7 @@
             <div>หลังกด:</div>
             <ul style="margin:6px 0 0 18px; padding:0; line-height:1.7; font-size:.92rem;">
                 <li>อะไหล่ ${n(items.length)} รายการ หายจากการ์ดหน้าจัดเตรียมวัสดุ → มารอที่หน้านี้</li>
-                <li>สต็อกย่อยเริ่มที่ <b>0</b> → QC ต้องกด 📦 เปิดกล่องเติม ตามของที่วางที่โต๊ะจริง</li>
+                <li>สต็อกย่อยเริ่มที่ <b>0</b> → QC ต้องกด 📦 เปิดกล่องเติม ตามของที่ใส่ในตู้จริง</li>
                 ${noBox ? `<li style="color:#d97706">ยังไม่ได้ตั้งชิ้นต่อกล่อง ${noBox} รายการ (เติมเป็นชิ้นได้)</li>` : ''}
             </ul>
             <div class="f"><label for="mConfirm">พิมพ์คำว่า เริ่ม *</label><input id="mConfirm" type="text" maxlength="10"></div>`,
@@ -675,7 +675,7 @@
         const main = it.total - it.qty;
         const key = uuid();
         openModal('📦 เปิดกล่องเติม — ' + it.name, `
-            <div class="meta">ย้ายจากคลังหลัก (กล่องใหญ่) มาที่โต๊ะ QC · ยอดรวมในสต็อกไม่เปลี่ยน · คลังหลักในระบบเหลือ <b>${esc(boxesText(main, it.pcs_per_box))}</b></div>
+            <div class="meta">ย้ายจากคลังหลัก (กล่องใหญ่) มาใส่ตู้ QC · ยอดรวมในสต็อกไม่เปลี่ยน · คลังหลักในระบบเหลือ <b>${esc(boxesText(main, it.pcs_per_box))}</b></div>
             ${it.pcs_per_box ? `<div class="f"><label for="mBoxes">จำนวนกล่อง</label><input id="mBoxes" class="num-in" type="number" min="0" step="1" inputmode="numeric" value="1"><span class="meta">× ${n(it.pcs_per_box)} ชิ้น</span></div>` : '<div class="warn-box">ยังไม่ได้ตั้งชิ้นต่อกล่อง — ใส่เป็นจำนวนชิ้น</div>'}
             <div class="f"><label for="mPieces">${it.pcs_per_box ? 'ชิ้นเพิ่ม (เศษ)' : 'จำนวนชิ้น'}</label><input id="mPieces" class="num-in" type="number" min="0" step="1" inputmode="numeric"></div>
             <div class="calc" id="mCalc"></div>
@@ -694,13 +694,13 @@
                 });
                 if (error) { toast('❌ ' + error.message, 7000); return; }
                 closeModal();
-                toast(`✅ เติม ${it.name} +${n(data.added != null ? data.added : 0)} ชิ้น · ว่างที่โต๊ะ ${n(data.qty)}`);
+                toast(`✅ เติม ${it.name} +${n(data.added != null ? data.added : 0)} ชิ้น · ว่างในตู้ ${n(data.qty)}`);
                 loadAll();
             }));
         const calc = () => {
             const b = it.pcs_per_box ? intOf('mBoxes') : 0, p = intOf('mPieces');
             const amt = (Number.isInteger(b) ? b : 0) * (it.pcs_per_box || 0) + (Number.isInteger(p) ? p : 0);
-            document.getElementById('mCalc').innerHTML = `รวมเติม <b>${n(amt)}</b> ชิ้น → ว่างที่โต๊ะจะเป็น <b>${n(it.qty + amt)}</b>`
+            document.getElementById('mCalc').innerHTML = `รวมเติม <b>${n(amt)}</b> ชิ้น → ว่างในตู้จะเป็น <b>${n(it.qty + amt)}</b>`
                 + (amt > main ? ' <span style="color:#dc2626">· เกินคลังหลักในระบบ — ระบบจะไม่ยอม ให้ฝ่ายสต๊อกรับของเข้า/นับก่อน</span>' : '');
         };
         document.getElementById('mBody').addEventListener('input', calc);
@@ -715,8 +715,8 @@
         const expect = it.qty + pend;
         const key = uuid();
         openModal('🔢 นับ — ' + it.name, `
-            <div class="calc">ระบบคิดว่าที่โต๊ะ QC ควรมี <b>${n(expect)}</b> ชิ้น
-                <div class="meta">(ว่าง ${n(it.qty)} + จองแล้วรอจ่าย ${n(pend)}) · นับทั้งหมดที่โต๊ะ รวมที่จัดแยกไว้รอจ่าย · <b>ไม่นับ</b>กล่องที่ยังไม่แกะในคลังหลัก</div></div>
+            <div class="calc">ระบบคิดว่าในตู้ QC ควรมี <b>${n(expect)}</b> ชิ้น
+                <div class="meta">(ว่าง ${n(it.qty)} + จองแล้วรอจ่าย ${n(pend)}) · นับทั้งหมดในตู้ รวมที่จัดแยกไว้รอจ่าย · <b>ไม่นับ</b>กล่องที่ยังไม่แกะในคลังหลัก</div></div>
             <div class="f"><label for="mCounted">นับได้ *</label><input id="mCounted" class="num-in" type="number" min="0" step="1" inputmode="numeric"><span class="meta">ชิ้น</span></div>
             <div id="mDiff" class="meta" style="margin-top:6px;"></div>
             <div class="f"><label for="mNote">หมายเหตุ</label><input id="mNote" type="text" maxlength="200" placeholder="ไม่บังคับ เช่น ช่างเบิกเพิ่มเอง"></div>

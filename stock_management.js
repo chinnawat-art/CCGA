@@ -1087,11 +1087,11 @@ function openAdjDialog(stock, delta, opts = {}) {
             noteEl.value = cur ? bn + ' · ' + cur : bn;
             adjState.boxNote = bn;
         }
-        // 🔩 หลังเริ่มใช้อะไหล่ QC: ส่งกล่องให้โต๊ะ QC ต้องใช้ 📦 เปิดกล่องเติม (ยอดรวมไม่ลด) ไม่ใช่จ่ายออกตรงนี้
+        // 🔩 หลังเริ่มใช้อะไหล่ QC: เอากล่องไปเติมตู้ QC ต้องใช้ 📦 เปิดกล่องเติม (ยอดรวมไม่ลด) ไม่ใช่จ่ายออกตรงนี้
         if (delta < 0 && partsStarted && partsIds.has(stock.id)) {
             const el = document.getElementById('adjReuse');
             el.textContent = (el.textContent ? el.textContent + ' · ' : '')
-                + '🔩 ถ้าจะส่งกล่องให้โต๊ะ QC ให้ใช้ปุ่ม 📦 เปิดกล่องเติม ในหน้า 🔩 อะไหล่ QC แทน (จ่ายออกตรงนี้ = ยอดรวมลด)';
+                + '🔩 ถ้าจะเอากล่องไปเติมตู้ QC ให้ใช้ปุ่ม 📦 เปิดกล่องเติม ในหน้า 🔩 อะไหล่ QC แทน (จ่ายออกตรงนี้ = ยอดรวมลด)';
         }
         setAdjError(after < 0 ? `ลดเกินที่มี — มีอยู่ ${oldQty} ลดได้ไม่เกิน ${oldQty}` : '');
         const save = document.getElementById('adjSave');
