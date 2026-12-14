@@ -118,7 +118,8 @@ function scheduleRealtimeRender(delay = 400) {
             .map(inp => ({
                 id: inp.closest('tr') && inp.closest('tr').dataset.id,
                 value: inp.value,
-                minus: inp.parentElement.querySelector('.sign-toggle-btn')?.getAttribute('data-sign') === '-'
+                minus: inp.parentElement.querySelector('.sign-toggle-btn')?.getAttribute('data-sign') === '-',
+                unit: inp.parentElement.querySelector('.unit-toggle-btn')?.getAttribute('data-unit') || null
             }));
         renderStockTable();
         updateStatistics();
@@ -129,6 +130,8 @@ function scheduleRealtimeRender(delay = 400) {
             inp.value = p.value;
             const sign = tr.querySelector('.sign-toggle-btn');
             if (p.minus && sign && !sign.disabled && sign.getAttribute('data-sign') !== '-') toggleSignBtn(sign);
+            const ub = tr.querySelector('.unit-toggle-btn');
+            if (ub && p.unit && ub.getAttribute('data-unit') !== p.unit) toggleUnitBtn(ub);
             markQuickQtyDirty(inp);
         });
     }, delay);
@@ -202,9 +205,35 @@ async function fetchAllStocks() {
     return stocks;
 }
 
+// ── 🔩 อะไหล่ QC: รับเข้า/ปรับยอดเป็นกล่อง (เจ้าของ 14/12/2569) ──
+// อะไหล่ที่ตั้ง "ชิ้นต่อกล่อง" ไว้ในหน้า 🔩 → ช่องปรับจำนวนมีปุ่ม กล่อง/ชิ้น · กล่อง = ระบบคูณเป็นชิ้นให้ (ยอดในระบบยังเป็นชิ้น)
+let partsBox = new Map(), partsIds = new Set(), partsStarted = false;
+async function loadPartsBox() {
+    try {
+        const [s, st] = await Promise.all([
+            dbSupabase.from('parts_sub_settings').select('started_at').eq('id', 1).maybeSingle(),
+            dbSupabase.from('parts_sub_stock').select('item_id, pcs_per_box')]);
+        if (s.error || st.error) throw (s.error || st.error);
+        partsStarted = !!(s.data && s.data.started_at);
+        partsIds = new Set((st.data || []).map(r => r.item_id));
+        partsBox = new Map((st.data || []).filter(r => Number(r.pcs_per_box) > 0).map(r => [r.item_id, Number(r.pcs_per_box)]));
+    } catch (e) {
+        console.warn('อ่านชิ้นต่อกล่องอะไหล่ QC ไม่ได้ — ใช้ใส่เป็นชิ้นแบบเดิม', e);
+    }
+}
+
+function toggleUnitBtn(btn) {
+    const box = btn.getAttribute('data-unit') !== 'box';
+    btn.setAttribute('data-unit', box ? 'box' : 'pcs');
+    btn.textContent = box ? '📦กล่อง' : 'ชิ้น';
+    btn.style.background = box ? 'rgba(245, 158, 11, 0.18)' : 'rgba(148, 163, 184, 0.18)';
+    btn.style.color = box ? '#d97706' : 'var(--muted)';
+    btn.title = box ? 'ตอนนี้ใส่เป็นกล่อง (กล่องละ ' + btn.dataset.per + ' ชิ้น) — กดเพื่อใส่เป็นชิ้น' : 'ตอนนี้ใส่เป็นชิ้น — กดเพื่อใส่เป็นกล่อง';
+}
+
 async function refreshStockList() {
     try {
-        allStocks = await fetchAllStocks();
+        [allStocks] = await Promise.all([fetchAllStocks(), loadPartsBox()]);
         currentStockPage = 1;
         renderStockTable();
         updateStatistics();
@@ -396,6 +425,7 @@ function getFiltered() {
 
 // ─── BUILD SINGLE ROW HTML ────────────────────────────────────────────────
 function buildRow(stock) {
+    const boxPer = partsBox.get(stock.id);
     const stockLevel = getStockLevel(stock);
     const isLow = stockLevel === 'low';
     const isNear = stockLevel === 'near';
@@ -428,6 +458,7 @@ function buildRow(stock) {
         </td>
         <td style="text-align: right; padding-right: 2rem;">
             <span class="qty-value ${qtyClass}">${stock.quantity}</span>
+            ${boxPer ? `<div class="qty-box-hint" style="font-size:0.72rem; color:#d97706; white-space:nowrap;">📦 กล่องละ ${boxPer.toLocaleString('th-TH')}</div>` : ''}
         </td>
         <td style="color:#64748b;">${normalizeUnit(stock.unit, '—')}</td>
         <td>
@@ -467,6 +498,7 @@ function buildRow(stock) {
                     ? `<button type="button" class="sign-toggle-btn" onclick="toggleSignBtn(this)" style="background: rgba(16, 185, 129, 0.15); border: none; color: #10b981; min-width: 30px; height: 28px; font-weight: bold; cursor: pointer; border-radius: 5px; font-family: monospace; transition: all 0.2s; font-size: 1rem; display: flex; align-items: center; justify-content: center; line-height: 1;" data-sign="+">+</button>`
                     : `<button type="button" class="sign-toggle-btn" style="background: rgba(16, 185, 129, 0.15); border: none; color: #10b981; min-width: 30px; height: 28px; font-weight: bold; cursor: not-allowed; border-radius: 5px; font-family: monospace; font-size: 1rem; display: flex; align-items: center; justify-content: center; line-height: 1;" data-sign="+" title="CEO ยังไม่ได้ให้สิทธิ์ปรับสต็อกลดลง" disabled>+</button>`
                 }
+                ${boxPer ? `<button type="button" class="unit-toggle-btn" data-unit="box" data-per="${boxPer}" onclick="toggleUnitBtn(this)" style="background: rgba(245, 158, 11, 0.18); border: none; color: #d97706; height: 28px; padding: 0 6px; font-weight: 600; cursor: pointer; border-radius: 5px; font-family: 'Kanit', sans-serif; font-size: 0.78rem; white-space: nowrap;" title="ตอนนี้ใส่เป็นกล่อง (กล่องละ ${boxPer} ชิ้น) — กดเพื่อใส่เป็นชิ้น">📦กล่อง</button>` : ''}
                 <input class="quick-qty-input-new" type="number" min="1" step="1" inputmode="numeric" enterkeyhint="done" placeholder="0" aria-label="จำนวนที่จะปรับของ ${escAttr(stock.product_name)}" oninput="markQuickQtyDirty(this)" onkeydown="handleNewQuickQtyKeyDown(event, '${stock.id}', this)" style="border: none; background: transparent; width: 50px; color: var(--text); font-size: 0.9rem; text-align: center; padding: 0.3rem 0.2rem; outline: none; -moz-appearance: textfield;" title="ใส่จำนวนแล้วกด ✓ (หรือ Enter) เพื่อปรับสต็อก">
                 <button type="button" class="quick-qty-save" disabled onclick="submitQuickQty('${stock.id}', this.parentElement.querySelector('.quick-qty-input-new'), this)" title="ใส่จำนวนก่อนจึงจะกดได้">✓</button>
             </div>
@@ -777,13 +809,18 @@ async function submitQuickQty(id, inputEl, btn) {
     const group = inputEl.closest('.qty-adjust-group');
     const toggleBtn = group.querySelector('.sign-toggle-btn');
     const sign = toggleBtn.getAttribute('data-sign') || '+';
-    const delta = sign === '-' ? -qty : qty;
+    const unitBtn = group.querySelector('.unit-toggle-btn');
+    const per = unitBtn && unitBtn.getAttribute('data-unit') === 'box' ? (parseInt(unitBtn.dataset.per, 10) || 0) : 0;
+    const pcs = per ? qty * per : qty;
+    if (per && qty > 30 && !confirm('ใส่ ' + qty.toLocaleString('th-TH') + ' กล่อง = ' + pcs.toLocaleString('th-TH') + ' ชิ้น ใช่ไหม?\n\n'
+            + 'ถ้าตั้งใจใส่เป็นชิ้น กดยกเลิก แล้วกดปุ่ม "📦กล่อง" ให้เปลี่ยนเป็น "ชิ้น" ก่อน')) return;
+    const delta = sign === '-' ? -pcs : pcs;
 
     const saveBtn = btn || group.querySelector('.quick-qty-save');
     inputEl.disabled = true;
     if (saveBtn) saveBtn.disabled = true;
     try {
-        await quickAdjust(id, delta);
+        await quickAdjust(id, delta, per ? { boxes: qty, per } : null);
     } finally {
         inputEl.disabled = false;
         inputEl.value = '';
@@ -825,7 +862,7 @@ async function getLoggedInUserEmail() {
     }
 }
 
-async function quickAdjust(id, delta) {
+async function quickAdjust(id, delta, boxInfo = null) {
     const stock = allStocks.find(s => s.id === id);
     if (!stock) return;
 
@@ -835,7 +872,7 @@ async function quickAdjust(id, delta) {
     }
 
     // ต้องเลือกเหตุผล + ใส่ชื่อคนลง · กล่องนี้บันทึกยอด+ประวัติให้ในขั้นเดียว (ปิดกล่อง = ยกเลิก)
-    const res = await openAdjDialog(stock, delta);
+    const res = await openAdjDialog(stock, delta, boxInfo ? { boxInfo } : {});
     if (!res) {
         showToast('⚠️ ยกเลิกการปรับจำนวน', 'warning');
         return;
@@ -1036,11 +1073,26 @@ function openAdjDialog(stock, delta, opts = {}) {
         document.getElementById('adjCalc').innerHTML =
             `<span>มีอยู่ <b>${oldQty.toLocaleString('th-TH')}</b></span>`
             + `<span class="${delta > 0 ? 'adj-plus' : 'adj-minus'}">${delta > 0 ? '+' : '−'}${Math.abs(delta).toLocaleString('th-TH')}</span>`
-            + `<span>→ เหลือ <b${after < 0 ? ' style="color:#ef4444"' : ''}>${after.toLocaleString('th-TH')}</b> ${escAttr(unit)}</span>`;
+            + `<span>→ เหลือ <b${after < 0 ? ' style="color:#ef4444"' : ''}>${after.toLocaleString('th-TH')}</b> ${escAttr(unit)}</span>`
+            + (opts.boxInfo ? `<span style="flex-basis:100%; font-size:0.85rem; color:#d97706;">📦 ${opts.boxInfo.boxes.toLocaleString('th-TH')} กล่อง × ${opts.boxInfo.per.toLocaleString('th-TH')} ชิ้น</span>` : '');
         document.getElementById('adjNote').value = opts.defaultNote != null ? opts.defaultNote : (reuse ? adjLast.note : '');
         document.getElementById('adjName').value = readAdjName();
         document.getElementById('adjReuse').textContent = (reuse && !opts.defaultType)
             ? '↺ ใช้เหตุผลเดียวกับรายการก่อนหน้า — ถ้าไม่ใช่ กดเลือกใหม่' : '';
+        // 📦 รับเป็นกล่อง → ใส่ "กี่กล่อง" ในรายละเอียดให้ (ไม่ถูกจำไปใช้กับรายการถัดไป)
+        if (opts.boxInfo) {
+            const bn = opts.boxInfo.boxes + ' กล่อง (กล่องละ ' + opts.boxInfo.per + ')';
+            const noteEl = document.getElementById('adjNote');
+            const cur = noteEl.value.trim();
+            noteEl.value = cur ? bn + ' · ' + cur : bn;
+            adjState.boxNote = bn;
+        }
+        // 🔩 หลังเริ่มใช้อะไหล่ QC: เอากล่องไปเติมตู้ QC ต้องใช้ 📦 เปิดกล่องเติม (ยอดรวมไม่ลด) ไม่ใช่จ่ายออกตรงนี้
+        if (delta < 0 && partsStarted && partsIds.has(stock.id)) {
+            const el = document.getElementById('adjReuse');
+            el.textContent = (el.textContent ? el.textContent + ' · ' : '')
+                + '🔩 ถ้าจะเอากล่องไปเติมตู้ QC ให้ใช้ปุ่ม 📦 เปิดกล่องเติม ในหน้า 🔩 อะไหล่ QC แทน (จ่ายออกตรงนี้ = ยอดรวมลด)';
+        }
         setAdjError(after < 0 ? `ลดเกินที่มี — มีอยู่ ${oldQty} ลดได้ไม่เกิน ${oldQty}` : '');
         const save = document.getElementById('adjSave');
         save.disabled = after < 0;
@@ -1088,7 +1140,9 @@ async function submitAdjDialog() {
         });
         if (error) throw error;
         saveAdjName(name);
-        adjLast = { type: t.key, note, sign: st.delta > 0 ? 1 : -1, at: Date.now() };
+        let keepNote = note;
+        if (st.boxNote && keepNote.startsWith(st.boxNote)) keepNote = keepNote.slice(st.boxNote.length).replace(/^\s*·\s*/, '');
+        adjLast = { type: t.key, note: keepNote, sign: st.delta > 0 ? 1 : -1, at: Date.now() };
         st.busy = false;
         closeAdjDialog(data || {});
     } catch (err) {
@@ -1268,6 +1322,14 @@ async function openEditModal(id) {
     document.getElementById('currentQtyUnit').textContent    = ' ' + normalizeUnit(stock.unit, 'ชิ้น');
     document.getElementById('deltaQty').value     = '';
     setAdjustMode('receive');
+    const boxPer = partsBox.get(id);
+    const boxGroup = document.getElementById('boxQtyGroup');
+    if (boxGroup) {
+        boxGroup.style.display = boxPer ? '' : 'none';
+        boxGroup.dataset.per = boxPer || '';
+        document.getElementById('boxQty').value = '';
+        document.getElementById('boxPerLabel').textContent = boxPer ? boxPer.toLocaleString('th-TH') : '-';
+    }
     
     // Hide add section, show edit section
     document.getElementById('addQtySection').style.display  = 'none';
@@ -1277,6 +1339,15 @@ async function openEditModal(id) {
     
     document.getElementById('stockModal').classList.add('active');
     document.getElementById('deltaQty').focus();
+}
+
+// ช่องกล่องในหน้าต่างแก้ไข → เติมจำนวนชิ้นให้ (กล่อง × ชิ้นต่อกล่อง)
+function syncBoxQty() {
+    const g = document.getElementById('boxQtyGroup');
+    const per = parseInt(g && g.dataset.per, 10) || 0;
+    const raw = document.getElementById('boxQty').value.trim();
+    const b = parseInt(raw, 10);
+    document.getElementById('deltaQty').value = (per && raw && b > 0) ? String(b * per) : '';
 }
 
 function closeModal() {
@@ -1343,7 +1414,10 @@ async function handleFormSubmit(e) {
             // ยอด: ถามเหตุผล+ชื่อ แล้วบันทึกผ่านฐานข้อมูล (ยกเลิก = ไม่แก้อะไรเลย)
             let adjRes = null;
             if (delta) {
-                adjRes = await openAdjDialog(stock, delta);
+                const bg = document.getElementById('boxQtyGroup');
+                const bPer = bg && bg.style.display !== 'none' ? (parseInt(bg.dataset.per, 10) || 0) : 0;
+                const bN = parseInt(document.getElementById('boxQty')?.value, 10) || 0;
+                adjRes = await openAdjDialog(stock, delta, (bPer && bN > 0 && bN * bPer === deltaRaw) ? { boxInfo: { boxes: bN, per: bPer } } : {});
                 if (!adjRes) throw new Error('ยกเลิกการปรับจำนวน');
             }
             const { error } = await dbSupabase
