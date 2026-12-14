@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261212-2"></script>
-    <script src="alu-cut-plan.js?v=20261211-3"></script>
+    <script src="alu-cut-plan.js?v=20261214-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -1418,6 +1418,7 @@
         if (T.ok) {
             autoFit(o, g, inOrder, transit, true);
             g.bun = bundlePick(g.res.bars, A);
+            bundleOne(g, inOrder, transit);
             return true;
         }
         const W = bunWays(B0, T), wUp = W.find(x => x.way === 'up'), wDn = W.find(x => x.way === 'down');
@@ -1435,7 +1436,44 @@
         g.res = Object.assign({}, U.res, { extra: [] });
         if (g.fillPcs.some(x => !((U.pool.get(x.len) || []).find(y => y.code === x.code) || {}).confirmed)) g.guess = true;
         g.bun = bundlePick(wUp.to, A);
+        bundleOne(g, inOrder, transit);
         return true;
+    }
+    // 📦 ตัดแบบเดียวทั้งมัด (เจ้าของ 14/12/2569 ใบ AO-0008: "ตัดขนาดเดียวกัน ทำไมแยก 5 เส้นกับ 3 เส้น")
+    //   ใช้มัดเต็มพอดี แต่มีมัดที่ตัดหลายแบบ → จัดใหม่ให้ทุกเส้นในมัดเดียวกันตัดเหมือนกัน (เส้นเท่าเดิม · ช่างตั้งระยะครั้งเดียวต่อมัด)
+    //   ท่อนที่ได้เกินอยู่ในเพดานยอดขายเดียวกับ 🎯/📦 (FILL_DAYS → ไม่พอ FILL_MAX_DAYS)
+    //   ยอมเมื่อ: เศษรวมเพิ่มไม่เกิน ONE_TOL จุด · ไม่มีเส้นที่เศษเกินครึ่งเส้น · ขนาดในใบได้เกินเพิ่มจากเดิมไม่เกินเส้นละ 1 ท่อน
+    //   เส้นที่แกะค้าง / แกะมัดใหม่ / ไม่ลงมัด = ไม่ทำ (แบบเดิม)
+    const ONE_TOL = 1;
+    function bundleAligned(g) {
+        const b = g.bun && g.bun.b, R = g.res;
+        return !!(b > 1 && R && R.ok && !g.bun.no && !g.bun.loose && !g.bun.open && R.bars >= b && R.patterns.every(p => p.bars % b === 0));
+    }
+    function bundleOne(g, inOrder, transit) {
+        const b = g.bun && g.bun.b, R = g.res;
+        if (!(b > 1) || !R || !R.ok || g.bun.no || g.bun.loose || g.bun.open || R.bars < b || R.bars % b || bundleAligned(g) || !window.AluCutPlan.fitBundle) return;
+        const half = (Number(g.prof.bar_mm) - PLAN_TRIM) / 2;
+        const madeOf = r => { const m = new Map(); r.patterns.forEach(p => p.cuts.forEach(c => m.set(c.len, (m.get(c.len) || 0) + c.count * p.bars))); return m; };
+        const m0 = madeOf(R), mine = new Set(g.items.map(it => it.mm));
+        for (const days of [FILL_DAYS, FILL_MAX_DAYS]) {
+            const P = fitPlanInput(g, inOrder, transit, null, days);
+            const k = 'O|' + R.bars + '|' + b + '|' + JSON.stringify(P.input);
+            let res = fitMemo.get(k);
+            if (res === undefined) {
+                const r = window.AluCutPlan.fitBundle(Object.assign({}, P.input, { bars: R.bars, bundle: b }));
+                res = r && r.ok && r.bars === R.bars ? r : null;
+                fitMemo.set(k, res);
+                if (fitMemo.size > 300) fitMemo.delete(fitMemo.keys().next().value);
+            }
+            if (!res || res.patterns.some(p => p.wasteMm > half) || res.wastePct > R.wastePct + ONE_TOL) continue;
+            const m1 = madeOf(res);
+            if ([...mine].some(mm => (m1.get(mm) || 0) - (m0.get(mm) || 0) > R.bars)) continue;
+            if (!g.fit) g.fit = { key: 'bundle', base: { bars: R.bars, wastePct: R.wastePct, wasteMm: R.wasteMm, patternCount: R.patternCount } };
+            g.fillPcs = fitAlloc(res, P.pool);
+            g.res = Object.assign({}, res, { extra: [] });
+            if (g.fillPcs.some(x => !((P.pool.get(x.len) || []).find(y => y.code === x.code) || {}).confirmed)) g.guess = true;
+            return;
+        }
     }
     // ลดท่อนในใบใหม่ให้เส้นไม่เกิน T: ท่อนที่ยังพอใช้นานที่สุดก่อน ทีละท่อน → [{ code, from, to }] · ลดไม่ได้ = null
     //   ไม่ลด: ท่อนที่ไม่มียอดขาย (คนเลือกเอง) · ท่อนที่ลดแล้วพอใช้ไม่ถึงเกณฑ์เตือน (set.alert_days วัน)
@@ -1670,7 +1708,7 @@
         const S = fitSum(r);
         if (!S) return '';
         return '<div class="fitbox"><div class="meta fiton">' + fitLabel(S) + ' — ระบบจัดให้แล้ว: ' + fitSumText(S) + '</div>'
-            + (S.bun ? '<div class="meta">📦 ลงมัด: ปัดจำนวนเส้นที่ใช้ตัดให้เป็นมัดเต็ม ขึ้น/ลงไม่เกิน ' + BUN_STEP + ' เส้น ทางที่ใกล้กว่าก่อน (โรงงานยกมัดมาตัด ไม่ต้องแกะ · ใช้ 1 เส้น / ต้องปัดเกินนี้ = ไม่ปัด หยิบเส้นที่แกะค้าง) · เส้นที่ปัดขึ้นตัดท่อนขายดีของเส้นเดียวกัน ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน (ไม่พอ ' + (FILL_MAX_DAYS / 30) + ' เดือน) · ท่อนขายดีไม่พอ เส้นเหลือเศษเกินครึ่งเส้น = ไม่ปัดขึ้น · รุ่นเส้นที่ลงมัดพอดีอยู่แล้ว 🎯 ไม่เพิ่มเส้น</div>' : '')
+            + (S.bun ? '<div class="meta">📦 ลงมัด: ปัดจำนวนเส้นที่ใช้ตัดให้เป็นมัดเต็ม ขึ้น/ลงไม่เกิน ' + BUN_STEP + ' เส้น ทางที่ใกล้กว่าก่อน (โรงงานยกมัดมาตัด ไม่ต้องแกะ · ใช้ 1 เส้น / ต้องปัดเกินนี้ = ไม่ปัด หยิบเส้นที่แกะค้าง) · เส้นที่ปัดขึ้นตัดท่อนขายดีของเส้นเดียวกัน ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน (ไม่พอ ' + Math.round(FILL_MAX_DAYS / 30.4) + ' เดือน) · ท่อนขายดีไม่พอ เส้นเหลือเศษเกินครึ่งเส้น = ไม่ปัดขึ้น · รุ่นเส้นที่ลงมัดพอดีอยู่แล้ว 🎯 ไม่เพิ่มเส้น</div>' : '')
             + (S.k > S.bun ? '<div class="meta">🎯 จับคู่ขนาดในใบกับขนาดขายดีของเส้นเดียวกัน · ไม่ต่ำกว่าที่สั่ง · ท่อนเพิ่มไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน'
             + ' · จัดใหม่เฉพาะรุ่นเส้นที่เศษลด ≥' + fitGainTxt('sameGain', 0.5) + ' จุด · เพิ่มเส้นเต็มได้ไม่เกิน 1 เส้นต่อรุ่นเส้น (เมื่อเศษลด ≥' + fitGainTxt('minGain', 1) + ' จุด และเส้นเต็มเหลือพอ ไม่แย่งใบที่รอตัด · รุ่นเส้นที่ลงมัดได้ไม่เพิ่มเส้น)</div>' : '')
             + (canFitSet() ? '<button type="button" class="btn fitkeep" data-act="fitKeep" data-id="' + o.id + '">↩ ใช้จำนวนเดิม</button>' : '') + '</div>';
@@ -1701,7 +1739,8 @@
         const p = g.bun;
         return '📦 ' + (p.no ? 'หยิบเส้น' : 'ลงมัด') + ': ใช้ ' + bundlePickText(p) + ' (มัดละ ' + num(p.b) + ') · '
             + (p.open ? (p.loose ? 'เส้นที่แกะค้างไม่พอ ' : '') + 'ต้องแกะมัดใหม่ 1 มัด' : p.no ? 'เศษที่ไม่ถึงมัดใช้เส้นที่แกะค้าง ไม่ต้องแกะมัดใหม่'
-                : p.loose ? 'มัดเต็มหมดแล้ว เรียกเส้นที่แกะค้างมาใช้ด้วย' : 'ยกมัดมาตัด ไม่ต้องแกะมัด');
+                : p.loose ? 'มัดเต็มหมดแล้ว เรียกเส้นที่แกะค้างมาใช้ด้วย' : 'ยกมัดมาตัด ไม่ต้องแกะมัด')
+            + (bundleAligned(g) ? ' · ' + (p.bundles > 1 ? 'แต่ละมัดตัดแบบเดียว' : 'ทั้งมัดตัดแบบเดียว') + ' (ตั้งระยะครั้งเดียวต่อมัด)' : '');
     }
     function bunNoText(g) {
         const n = g.bunNo;
@@ -1736,7 +1775,7 @@
         r.groups.forEach(g => {
             const R = g.res, have = live ? barHave(g.prof.code) : null;
             h += '<div class="pgrp"><div class="pgrp-head"><b>' + esc(g.prof.code + ' ' + g.prof.name) + (g.guess ? ' <span class="pill amb">⚠️ เดา</span>' : '')
-                + (g.fit ? (g.fit.key === 'bundle' ? ' <span class="pill bunpill">📦 ลงมัด +' + num(R.bars - g.fit.base.bars) + ' เส้น</span>'
+                + (g.fit ? (g.fit.key === 'bundle' ? ' <span class="pill bunpill">📦 ลงมัด' + (R.bars > g.fit.base.bars ? ' +' + num(R.bars - g.fit.base.bars) + ' เส้น' : '') + (bundleAligned(g) ? ' · แบบเดียวทั้งมัด' : '') + '</span>'
                     : ' <span class="pill fitpill">🎯 ให้ลงตัว' + (g.fit.key === 'plus1' ? ' +1 เส้น' : '') + '</span>') : '') + '</b>'
                 + (R.ok ? '<span class="meta">เส้น ' + num(g.prof.bar_mm) + ' มม. · <b>' + bundleText(R.bars, g.prof.bundle) + '</b> · ' + num(R.patternCount) + ' แบบ · เศษ ' + R.wastePct + '%</span>' : '') + '</div>'
                 + '<div class="meta">' + esc(g.parts.join(' · ')) + '</div>';
@@ -1762,7 +1801,7 @@
             if (!snap && g.fitNo) h += '<div class="meta">🎯 เพิ่ม 1 เส้น เศษจะเหลือ ' + g.fitNo.pct + '% แต่เส้นเต็มเหลือไม่พอ (ไม่แย่งใบที่รอตัด · ไม่ให้ต่ำกว่าขั้นต่ำ) — ใช้แบบไม่เพิ่มเส้น</div>';
             if ((g.fillPcs || []).length) h += g.fit
                 ? (g.fit.key === 'bundle'
-                    ? '<div class="meta over">📦 ได้เพิ่ม (ลงมัด · เส้นที่ปัดขึ้นตัดท่อนขายดี · เกินที่สั่ง ไม่เกินยอดขาย ' + (FILL_MAX_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ลงมัด)').join(' · ')) + '</div>'
+                    ? '<div class="meta over">📦 ได้เพิ่ม (ลงมัด · ' + (R.bars > g.fit.base.bars ? 'เส้นที่ปัดขึ้นตัดท่อนขายดี' : 'ตัดแบบเดียวทั้งมัด') + ' · เกินที่สั่ง ไม่เกินยอดขาย ' + Math.round(FILL_MAX_DAYS / 30.4) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ลงมัด)').join(' · ')) + '</div>'
                     : '<div class="meta over">🎯 ได้เพิ่ม (ให้ลงตัว · เกินที่สั่ง ไม่เกินยอดขาย ' + (FILL_DAYS / 30) + ' เดือน): ' + esc(g.fillPcs.map(x => fillText(x) + ' (ให้ลงตัว)').join(' · ')) + '</div>')
                 : '<div class="meta over">♻️ ตัดเพิ่มจากเศษ (ไม่ได้อยู่ในใบ · ใกล้หมดก่อน แล้วขนาดที่ยังขายอยู่): ' + esc(g.fillPcs.map(fillText).join(' · ')) + '</div>';
             h += '</div>';
@@ -1806,7 +1845,8 @@
                 + (R.ok ? ' · รวม ' + bundleText(R.bars, g.prof.bundle) : '') + (g.parts.length ? '<div class="pn">' + esc(g.parts.join(' · ')) + '</div>' : '')
                 + (R.ok && g.bun ? '<div class="pn"><b>' + esc(bunText(g)) + '</b></div>' : '') + '</td></tr>';
             if (!R.ok) return h + '<tr><td colspan="6">❌ ' + esc(R.errors.join(' · ')) + '</td></tr>';
-            h += R.patterns.map(pt => '<tr><td>' + (++n) + '</td><td class="n"><b>' + num(pt.bars) + '</b></td><td>'
+            const al = bundleAligned(g);
+            h += R.patterns.map(pt => '<tr><td>' + (++n) + '</td><td class="n"><b>' + num(pt.bars) + '</b>' + (al ? '<br><small>(' + num(pt.bars / g.bun.b) + ' มัด)</small>' : '') + '</td><td>'
                 + pt.cuts.map(c => '<b>' + c.len + '</b>×' + c.count).join(' + ') + '</td><td class="n">'
                 + pt.cuts.map(c => num(c.count * pt.bars)).join(' + ') + '</td><td class="n">' + num(pt.wasteMm) + '</td><td class="ck"></td></tr>').join('');
             if (R.extra.length) h += '<tr><td colspan="6">ได้เกินที่สั่ง (จากเศษ): ' + esc(R.extra.map(e => e.len + ' มม. +' + e.count).join(', ')) + '</td></tr>';
@@ -2845,6 +2885,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261212-4"></script>
+<script src="help-alu_order.js?v=20261214-1"></script>
 </body>
 </html>
