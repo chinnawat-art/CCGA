@@ -1120,6 +1120,13 @@
             #panel-stock .stock-table .qty-adjust-group .sign-toggle-btn { min-width: 38px !important; height: 36px !important; }
             #panel-stock .stock-table .qty-adjust-group .quick-qty-save { width: 40px; height: 36px; font-size: 1.15rem; }
             #panel-stock .table-footer-bar { flex-wrap: wrap; gap: 0.5rem; }
+            /* แท็บประวัติรับเข้า/จ่ายออก: ช่องค้นหา/เลขใบงาน/วันที่ เต็มจอ ไม่ล้น (ช่องวันที่เคยกว้างขั้นต่ำ 220px → แถวล้นแล้วถูกตัดขวา · 14/12/2569) */
+            #panel-receive .table-card, #panel-issue .table-card { padding: 1rem 0.75rem !important; }
+            #panel-receive .table-card > div:first-child > div, #panel-issue .table-card > div:first-child > div { flex: 1 1 100% !important; max-width: 100% !important; min-width: 0; }
+            #panel-receive .table-card > div:first-child > div > div, #panel-issue .table-card > div:first-child > div > div { flex: 1 1 100%; min-width: 0; }
+            #panel-receive .search-input, #panel-issue .search-input { min-width: 0 !important; max-width: none !important; }
+            #receiveSearchInput, #issueSearchInput, #issueJobInput { flex: 1 1 100% !important; }
+            #panel-receive input[type="date"], #panel-issue input[type="date"] { flex: 1 1 0; width: auto; }
         }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
@@ -1336,6 +1343,7 @@
                         <h3 style="margin:0; font-size:1.1rem; color:#f87171; white-space: nowrap;">📤 ประวัติการจ่ายออกวัสดุ</h3>
                         <div style="display: flex; gap: 0.5rem; flex: 1; max-width: 700px; justify-content: flex-end; align-items: center; flex-wrap: wrap;">
                             <input type="text" id="issueSearchInput" class="search-input" style="padding: 0.4rem 0.85rem; font-size: 0.85rem; flex: 1.5; min-width: 140px;" placeholder="🔍 ค้นหาเลขออเดอร์, สินค้า, ผู้ปฏิบัติการ, เหตุผล..." oninput="scheduleRenderLogs()">
+                            <input type="text" id="issueJobInput" class="search-input" inputmode="numeric" style="padding: 0.4rem 0.85rem; font-size: 0.85rem; flex: 0.7; min-width: 120px; max-width: 170px;" placeholder="📦 เลขใบงาน เช่น 255/14" title="ออเดอร์เดียวมีหลายพัสดุ: ใส่เลขใบงานเพื่อดูเฉพาะพัสดุนั้น (ใส่คู่กับเลขออเดอร์ได้)" oninput="scheduleRenderLogs()">
                             <div style="display: flex; align-items: center; gap: 0.25rem;">
                                 <input type="date" id="issueDateStart" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่เริ่มต้น">
                                 <span style="color: var(--muted); font-size: 0.85rem;">ถึง</span>
@@ -1480,7 +1488,7 @@
     <!-- Toast Notification -->
     <div id="toast"></div>
 
-    <script src="stock_management.js?v=20261211-1"></script>
+    <script src="stock_management.js?v=20261214-1"></script>
 </body>
 
 </html>
