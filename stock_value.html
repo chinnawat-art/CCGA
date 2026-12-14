@@ -99,6 +99,18 @@
                        background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:220px; flex:1; }
         .notes { font-size:.84rem; line-height:1.7; color: var(--muted-strong,#64748b); margin:0; padding-left:18px; }
         a.fix { color: var(--sv-accent); }
+
+        /* 🤝 ของร้านชินวัฒน์ (ไม่นับ) */
+        .chw { display:block; width:100%; text-align:left; font:inherit; color:inherit; cursor:pointer;
+               border:1.5px dashed var(--border-strong,#cbd5e1); background: var(--surface,#fff); }
+        .chw:hover, .chw.on { border-color: var(--sv-accent); background: var(--sv-accent-soft); }
+        .chw .top { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; }
+        .chw .top b { font-size:1.45rem; font-weight:600; font-variant-numeric: tabular-nums; }
+        .chw .ttl { font-weight:500; }
+        .chw .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+        .chw .chips span { font-size:.8rem; padding:2px 9px; border-radius:999px; border:1px solid var(--border-strong,#cbd5e1);
+                           color: var(--muted-strong,#64748b); white-space:nowrap; }
+        .seam { font-size:.8rem; color: var(--muted-strong,#64748b); margin-top:6px; line-height:1.5; }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
 </head>
@@ -106,7 +118,7 @@
     <div class="shell">
         <a href="executive_dashboard.html" class="back">← กลับแดชบอร์ดผู้บริหาร</a>
         <h1>💰 มูลค่าสต็อกทั้งหมด</h1>
-        <p class="sub">มูลค่าตามทุนวัสดุ ณ ตอนนี้ (ไม่รวมค่าแรง) · เห็นเฉพาะ CEO · ระบบจดยอดเองทุกคืน 23:55 ไว้ดูย้อนหลัง</p>
+        <p class="sub">มูลค่าตามทุนวัสดุ ณ ตอนนี้ (ไม่รวมค่าแรง) · นับเฉพาะของ CGA — วัสดุ/บานของร้านชินวัฒน์แยกไว้ ไม่นับ · เห็นเฉพาะ CEO · ระบบจดยอดเองทุกคืน 23:55 ไว้ดูย้อนหลัง</p>
 
         <div id="user-display-area"></div>
 
@@ -155,6 +167,14 @@
     function todayBkk() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
     function areaOf(k) { return (data.areas || []).find(a => a.key === k) || { key: k, baht: 0, qty: 0, n: 0, noprice_qty: 0, noprice_n: 0, partial_qty: 0 }; }
     function sumGroup(areas, g) { return (areas || []).filter(a => AREAS[a.key] && AREAS[a.key].group === g).reduce((s, a) => s + Number(a.baht || 0), 0); }
+    // 🤝 ของร้านชินวัฒน์ (ไม่นับ) · ไม่มี = ฐานข้อมูลยังไม่ได้รัน stock-value-no-site2-20261214.sql
+    function chwTotal() { return data.chw ? Number(data.chw.total) || 0 : null; }
+    function toHist(list) { return (list || []).map(h => ({ d: String(h.d).slice(0, 10), t: Number(h.t), a: h.a || [], w: h.w == null ? null : Number(h.w) })); }
+    // เทียบยอดสองวันแบบเดียวกัน: วันที่จดก่อนแยก (w ว่าง) ยอดยังรวมของร้าน → เทียบแบบรวมของร้านทั้งคู่
+    function cmp(cur, prev) {
+        if (prev.w == null && cur.w != null) return { now: cur.t + cur.w, then: prev.t, mixed: true };
+        return { now: cur.t, then: prev.t, mixed: false };
+    }
     function deltaHtml(now, then, label) {
         if (then == null) return '';
         const d = now - then, p = then > 0 ? d / then * 100 : 0;
@@ -188,7 +208,9 @@
     function render() {
         const box = document.getElementById('box');
         const total = Number(data.total) || 0;
-        const hist = (data.history || []).map(h => ({ d: String(h.d).slice(0, 10), t: Number(h.t), a: h.a || [] }));
+        const hist = toHist(data.history);
+        const chw = chwTotal();
+        const cur = { t: total, w: chw };
         const today = todayBkk();
         const before = hist.filter(h => h.d < today);
         const prev = before.length ? before[before.length - 1] : null;
@@ -199,19 +221,22 @@
         const at = new Date(data.at).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
         let h = '<div class="card hero">'
-            + '<div class="main"><span>มูลค่าสต็อกรวม (ตอนนี้ ' + esc(at) + ')</span><b>' + baht(total) + '</b>'
+            + '<div class="main"><span>' + (chw == null ? 'มูลค่าสต็อกรวม (ยังรวมของร้านชินวัฒน์)' : 'มูลค่าสต็อกของ CGA') + ' (ตอนนี้ ' + esc(at) + ')</span><b>' + baht(total) + '</b>'
             + '<div class="delta">'
-            + (prev ? deltaHtml(total, prev.t, 'เทียบสิ้นวัน ' + thDate(prev.d) + ':') : '<div class="muted">เริ่มจดยอดวันนี้ — พรุ่งนี้เริ่มเทียบกับเมื่อวานได้</div>')
-            + (lm ? deltaHtml(total, lm.t, 'เทียบสิ้นเดือน ' + thDate(lm.d, true) + ':') : '')
+            + (prev ? deltaLine(cur, prev, 'เทียบสิ้นวัน ' + thDate(prev.d)) : '<div class="muted">เริ่มจดยอดวันนี้ — พรุ่งนี้เริ่มเทียบกับเมื่อวานได้</div>')
+            + (lm ? deltaLine(cur, lm, 'เทียบสิ้นเดือน ' + thDate(lm.d, true)) : '')
             + '</div></div>'
             + '<div class="tile"><span>วัสดุ (อลู · เส้นเต็ม · กระจก · อะไหล่)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '<div class="tile"><span>สินค้าสำเร็จ + บาน</span><b>' + baht(fg) + '</b><span>' + pct(fg, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '</div>';
 
+        // ── 🤝 ของร้านชินวัฒน์ (ไม่นับ) ──
+        h += chwCard();
+
         // ── แยกกอง: เรียงมากไปน้อย ──
         const rows = Object.keys(AREAS).map(k => areaOf(k)).sort((a, b) => b.baht - a.baht || (AREAS[a.key].name < AREAS[b.key].name ? -1 : 1));
         const maxB = Math.max(1, ...rows.map(r => Number(r.baht)));
-        h += '<div class="card"><h2>แยกตามกอง <span class="muted small">— แตะแถวเพื่อดูรายการ</span></h2><div class="meters">';
+        h += '<div class="card"><h2>แยกตามกอง (ของ CGA) <span class="muted small">— แตะแถวเพื่อดูรายการ</span></h2><div class="meters">';
         rows.forEach(r => {
             const m = AREAS[r.key];
             const notes = [];
@@ -245,6 +270,8 @@
             + '<li>กระจก = กว้าง × สูง (ตร.ฟุต) × ทุนต่อ ตร.ฟุต ของสีนั้น — ทุนกระจกในหน้าขาย</li>'
             + '<li>อะไหล่ / วัสดุอื่น = จำนวน × ทุนรายรหัส (หน้าขาย 💵 ต้นทุน) · อะไหล่ 32 ตัวใส่จากไฟล์ต้นทุนวัตถุดิบ 11/12/2569</li>'
             + '<li>สินค้าสำเร็จ (สต็อกสำรอง) = วัสดุตามสูตร BOM ต่อชุด · บานในสต๊อกบาน = วัสดุของบานนั้นตามสูตรบาน</li>'
+            + '<li>🤝 ของร้านชินวัฒน์ ไม่นับในยอด CGA (โชว์แยกไว้ในการ์ดเส้นประ): ร้านผลิตบานกระทุ้ง ANWD · บานเปิด CMWD · บานฟิก FXWD ด้วยวัสดุของร้าน แล้วขายส่งให้ CGA เต็มราคาบาน — '
+            + 'ของร้าน = วัสดุที่อยู่ในสูตรของ 3 รุ่นนี้อย่างเดียว (วัสดุจุดที่ 2: อลูยูเนี่ยน · กระจก GLS- · อะไหล่ HW-) + บาน 3 รุ่นนี้ในสต็อกสำรอง/สต๊อกบาน + เส้นเต็มยูเนี่ยน · วัสดุที่ใช้ร่วมกับบานเลื่อนนับเป็นของ CGA</li>'
             + '<li>ไม่รวมค่าแรง และของที่ไม่อยู่ในสูตร (ผ้ามุ้ง ยาง สกรู ซิลิโคน กล่อง) · ราคาไม่รวม VAT</li>'
             + '<li>แก้ราคาแล้ว ยอดตอนนี้เปลี่ยนทันที · ยอดที่จดไปแล้วของวันก่อน ๆ ไม่เปลี่ยน</li>'
             + '</ul></div>';
@@ -252,7 +279,7 @@
         box.innerHTML = h;
         box.querySelectorAll('[data-area]').forEach(b => b.addEventListener('click', () => {
             area = b.dataset.area; search = ''; showAll = false;
-            box.querySelectorAll('.meter').forEach(x => x.classList.toggle('on', x.dataset.area === area));
+            box.querySelectorAll('.meter, .chw').forEach(x => x.classList.toggle('on', x.dataset.area === area));
             renderDetail();
             document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }));
@@ -266,6 +293,31 @@
         renderDetail();
     }
 
+    function deltaLine(cur, prev, label) {
+        const c = cmp(cur, prev);
+        return deltaHtml(c.now, c.then, label + (c.mixed ? ' (นับรวมของร้านทั้งสองวัน)' : '') + ':');
+    }
+
+    // 🤝 การ์ดเส้นประ: ยอดของร้านชินวัฒน์ (ไม่นับ) แยกตามกอง · แตะดูรายการ
+    const CHW = { icon: '🤝', name: 'ของร้านชินวัฒน์ (ไม่นับ)', unit: '', group: 'chw' };
+    function chwCard() {
+        if (!data.chw) {
+            return '<div class="card"><div class="warn"><b>⚠️ ยังไม่ได้แยกของร้านชินวัฒน์</b></div><div class="muted small" style="margin-top:4px;">'
+                + 'ยอดข้างบนยังรวมวัสดุจุดที่ 2 และบานกระทุ้ง/บานเปิด/บานฟิกของร้านอยู่ — ต้องรัน stock-value-no-site2-20261214.sql ในฐานข้อมูลก่อน</div></div>';
+        }
+        const parts = [...(data.chw.areas || [])].filter(x => Number(x.baht) > 0 || Number(x.noprice_n) > 0).sort((a, b) => b.baht - a.baht);
+        const nop = (data.chw.areas || []).reduce((s, x) => s + Number(x.noprice_n || 0), 0);
+        return '<button type="button" class="card chw' + (area === 'chw' ? ' on' : '') + '" data-area="chw">'
+            + '<div class="top"><span class="ttl">🤝 วัสดุ/บานของร้านชินวัฒน์ (ไม่นับ)</span><b>' + baht(chwTotal()) + '</b></div>'
+            + '<div class="muted small" style="margin-top:2px;">วัสดุจุดที่ 2 + บานกระทุ้ง/บานเปิด/บานฟิกที่ CGA ยังไม่ได้ซื้อ — เป็นของร้าน ไม่รวมในยอด CGA ข้างบน · แตะดูรายการ</div>'
+            + (parts.length ? '<div class="chips">' + parts.map(x => {
+                    const m = AREAS[x.key] || { icon: '', name: x.key };
+                    return '<span>' + m.icon + ' ' + esc(m.name) + ' ' + baht(x.baht) + '</span>';
+                }).join('') + '</div>' : '<div class="muted small" style="margin-top:6px;">ตอนนี้ไม่มีของร้านในสต็อก</div>')
+            + (nop ? '<div class="warn small" style="margin-top:6px;">ไม่มีราคา ' + nop + ' รายการ (ไม่ถูกนับในยอดของร้าน)</div>' : '')
+            + '</button>';
+    }
+
     // ตารางสิ้นเดือน (ยอดวันสุดท้ายที่จดของแต่ละเดือน) — ใช้แทนการอ่านจากกราฟ
     function monthTable(hist) {
         if (!hist.length) return '';
@@ -273,15 +325,20 @@
         hist.forEach(x => { byM[x.d.slice(0, 7)] = x; });
         const ms = Object.keys(byM).sort().reverse().slice(0, 13);
         let t = '<details style="margin-top:10px;"><summary class="muted small" style="cursor:pointer;">📋 ตารางยอดสิ้นเดือน (' + ms.length + ' เดือน)</summary>'
-            + '<div class="tblWrap"><table class="t"><thead><tr><th>เดือน (วันที่จด)</th><th class="n">รวม</th><th class="n">วัสดุ</th><th class="n">สินค้าสำเร็จ + บาน</th><th class="n">เปลี่ยนจากเดือนก่อน</th></tr></thead><tbody>';
+            + '<div class="tblWrap"><table class="t"><thead><tr><th>เดือน (วันที่จด)</th><th class="n">รวม (CGA)</th><th class="n">วัสดุ</th><th class="n">สินค้าสำเร็จ + บาน</th><th class="n">🤝 ของร้าน (ไม่นับ)</th><th class="n">เปลี่ยนจากเดือนก่อน</th></tr></thead><tbody>';
+        let old = false;
         ms.forEach((m, i) => {
             const x = byM[m], p = byM[ms[i + 1]];
-            const d = p ? x.t - p.t : null;
-            t += '<tr><td>' + thDate(x.d, true) + '</td><td class="n">' + baht(x.t) + '</td><td class="n">' + baht(sumGroup(x.a, 'mat'))
-                + '</td><td class="n">' + baht(sumGroup(x.a, 'fg')) + '</td><td class="n">'
-                + (d == null ? '-' : (d >= 0 ? '+' : '−') + baht(Math.abs(d))) + '</td></tr>';
+            const c = p ? cmp(x, p) : null, d = c ? c.now - c.then : null;
+            const star = x.w == null ? '*' : '';
+            if (star) old = true;
+            t += '<tr><td>' + thDate(x.d, true) + '</td><td class="n">' + baht(x.t) + star + '</td><td class="n">' + baht(sumGroup(x.a, 'mat')) + star
+                + '</td><td class="n">' + baht(sumGroup(x.a, 'fg')) + star + '</td><td class="n">' + (x.w == null ? '-' : baht(x.w)) + '</td><td class="n">'
+                + (d == null ? '-' : (d >= 0 ? '+' : '−') + baht(Math.abs(d)) + (c.mixed ? '*' : '')) + '</td></tr>';
         });
-        return t + '</tbody></table></div></details>';
+        t += '</tbody></table></div>';
+        if (old) t += '<div class="seam">* จดก่อนแยกของร้านชินวัฒน์ — ยอดวันนั้นยังรวมวัสดุ/บานของร้านอยู่ (ช่องเปลี่ยนที่มี * = เทียบแบบรวมของร้านทั้งสองฝั่ง)</div>';
+        return t + '</details>';
     }
 
     // กราฟเส้นเดียว 2px · เส้นตาราง 1px จาง · ชี้/แตะดูค่า
@@ -318,8 +375,15 @@
             s += '<text x="' + x(d).toFixed(1) + '" y="' + (H - 6) + '" font-size="11" fill="var(--muted-strong,#64748b)" text-anchor="'
                 + (i === 0 ? 'start' : i === arr.length - 1 ? 'end' : 'middle') + '">' + esc(thDate(d, range === 0 || range >= 365)) + '</text>';
         });
-        const path = pts.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.t).toFixed(1)).join(' ');
-        s += '<path d="' + path + '" fill="none" stroke="var(--sv-accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+        // ช่วงที่แตะวันจดก่อนแยก (w ว่าง = ยอดยังรวมของร้าน) → เส้นประจาง · ช่วงหลังแยก → เส้นทึบ
+        let solid = '', dash = '';
+        pts.forEach((p, i) => {
+            if (!i) return;
+            const seg = 'M' + x(pts[i - 1].d).toFixed(1) + ' ' + y(pts[i - 1].t).toFixed(1) + ' L' + x(p.d).toFixed(1) + ' ' + y(p.t).toFixed(1) + ' ';
+            if (p.w == null || pts[i - 1].w == null) dash += seg; else solid += seg;
+        });
+        if (dash) s += '<path d="' + dash + '" fill="none" stroke="var(--sv-accent)" stroke-width="2" stroke-dasharray="5 4" stroke-opacity=".55" stroke-linecap="round"/>';
+        if (solid) s += '<path d="' + solid + '" fill="none" stroke="var(--sv-accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
         const last = pts[pts.length - 1];
         s += '<circle cx="' + x(last.d).toFixed(1) + '" cy="' + y(last.t).toFixed(1) + '" r="4.5" fill="var(--sv-accent)" stroke="var(--surface,#fff)" stroke-width="2"/>'
             + '<text x="' + (x(last.d) + 9).toFixed(1) + '" y="' + y(last.t).toFixed(1) + '" dy="4" font-size="12" font-weight="600" fill="var(--text-main,#0f172a)">' + esc(compact(last.t)) + '</text>';
@@ -327,6 +391,11 @@
             + '<circle id="cd" r="5" fill="var(--sv-accent)" stroke="var(--surface,#fff)" stroke-width="2" style="display:none"/>'
             + '<rect id="hit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent" style="cursor:crosshair"/>';
         s += '</svg><div class="tip" id="tip"></div>';
+        if (pts.some(p => p.w == null)) {
+            const first = hist.find(p => p.w != null);
+            s += '<div class="seam">- - เส้นประ = วันที่จดก่อนแยกของร้านชินวัฒน์ ยอดวันนั้นยังรวมวัสดุ/บานของร้านอยู่'
+                + (first ? ' · ตั้งแต่ ' + esc(thDate(first.d, true)) + ' นับเฉพาะของ CGA (กราฟจึงลดลงตรงรอยต่อ ไม่ใช่ของหาย)' : '') + '</div>';
+        }
         el.innerHTML = s;
 
         const svg = el.querySelector('svg'), tip = el.querySelector('#tip'), cx = el.querySelector('#cx'), cd = el.querySelector('#cd');
@@ -339,9 +408,10 @@
             const X = x(best.d), Y = y(best.t);
             cx.setAttribute('x1', X); cx.setAttribute('x2', X); cx.style.display = '';
             cd.setAttribute('cx', X); cd.setAttribute('cy', Y); cd.style.display = '';
-            const ch = pv ? best.t - pv.t : null;
+            const c = pv ? cmp(best, pv) : null, ch = c ? c.now - c.then : null;
             tip.innerHTML = thDate(best.d, true) + '<br><b>' + baht(best.t) + '</b>'
-                + (ch == null ? '' : '<br><span class="muted">จากวันก่อน ' + (ch >= 0 ? '+' : '−') + baht(Math.abs(ch)) + '</span>');
+                + (best.w == null ? '<br><span class="muted">ยังรวมของร้านชินวัฒน์ (ก่อนแยก)</span>' : '<br><span class="muted">🤝 ของร้าน (ไม่นับ) ' + baht(best.w) + '</span>')
+                + (ch == null ? '' : '<br><span class="muted">จากวันก่อน ' + (ch >= 0 ? '+' : '−') + baht(Math.abs(ch)) + (c.mixed ? ' (รวมของร้านทั้งคู่)' : '') + '</span>');
             tip.style.display = 'block';
             const tx = X / k, ty = Y / k;
             tip.style.left = Math.min(Math.max(0, tx - tip.offsetWidth / 2), r.width - tip.offsetWidth) + 'px';
@@ -362,25 +432,30 @@
     function renderDetail() {
         const el = document.getElementById('detail');
         if (!el) return;
-        const m = AREAS[area], a = areaOf(area);
+        const isChw = area === 'chw' && !!data.chw;
+        if (area === 'chw' && !isChw) area = 'alu';
+        const m = isChw ? CHW : AREAS[area];
+        const a = isChw ? { baht: chwTotal(), qty: 0, n: (data.items || []).filter(x => x.w).length } : areaOf(area);
         const q = search.trim().toLowerCase();
-        let list = (data.items || []).filter(x => x.a === area);
+        let list = (data.items || []).filter(x => isChw ? x.w : (x.a === area && !x.w));
         if (q) list = list.filter(x => (String(x.c) + ' ' + String(x.n || '') + ' ' + (PANEL_LABEL[x.t] || '')).toLowerCase().includes(q));
         const LIMIT = 200, shown = showAll ? list : list.slice(0, LIMIT);
         const fg = m.group === 'fg';
         let h = '<div class="row" style="justify-content:space-between;margin-bottom:10px;"><h2 style="margin:0">' + m.icon + ' ' + esc(m.name)
-            + '<span class="meta">' + baht(a.baht) + ' · ' + num(a.qty) + ' ' + m.unit + ' · ' + a.n + ' รายการ</span></h2>'
+            + '<span class="meta">' + baht(a.baht) + (isChw ? ' · ไม่นับในยอด CGA' : ' · ' + num(a.qty) + ' ' + m.unit) + ' · ' + a.n + ' รายการ</span></h2>'
             + '<button type="button" class="btn" id="btnCsv">⬇️ ดาวน์โหลดทุกกอง (CSV)</button></div>'
             + '<div class="row" style="margin-bottom:8px;"><input class="search" id="q" placeholder="🔎 ค้นรหัส / ชื่อ" value="' + esc(search) + '"></div>';
         if (!list.length) {
             h += '<div class="empty">' + (q ? 'ไม่พบรายการที่ค้น' : 'ไม่มีของในกองนี้') + '</div>';
         } else {
-            h += '<div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th class="n">ทุน/' + m.unit + '</th><th class="n">มูลค่า</th><th>ที่มาราคา</th></tr></thead><tbody>';
+            h += '<div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th>' + (isChw ? '<th>กอง</th>' : '') + '<th class="n">จำนวน</th><th class="n">ทุน/' + (isChw ? 'หน่วย' : m.unit) + '</th><th class="n">มูลค่า</th><th>ที่มาราคา</th></tr></thead><tbody>';
             shown.forEach(x => {
                 const nop = x.u == null;
-                const miss = fg && x.m > 0 ? ' <span class="pill warn">ไม่มีราคา ' + x.m + ' รายการในสูตร</span>' : '';
+                const xa = AREAS[x.a] || { icon: '', name: x.a, unit: '', group: '' };
+                const miss = (isChw ? xa.group === 'fg' : fg) && x.m > 0 ? ' <span class="pill warn">ไม่มีราคา ' + x.m + ' รายการในสูตร</span>' : '';
                 h += '<tr class="' + (nop ? 'nop' : '') + '"><td>' + esc(itemName(x)) + (x.n && x.n !== x.c ? '<div class="code">' + esc(x.c) + '</div>' : '') + '</td>'
-                    + '<td class="n">' + num(x.q) + '</td>'
+                    + (isChw ? '<td class="small">' + xa.icon + ' ' + esc(xa.name) + '</td>' : '')
+                    + '<td class="n">' + num(x.q) + (isChw ? ' ' + esc(xa.unit) : '') + '</td>'
                     + '<td class="n">' + (nop ? '-' : baht2(x.u)) + '</td>'
                     + '<td class="n"><b>' + (nop ? '-' : baht(x.v)) + '</b></td>'
                     + '<td class="small">' + (nop ? '<span class="pill warn">' + esc(x.b) + '</span>' : esc(x.b)) + miss + '</td></tr>';
@@ -396,7 +471,7 @@
     }
 
     function missingCard() {
-        const nopMat = (data.items || []).filter(x => x.u == null && AREAS[x.a] && AREAS[x.a].group === 'mat');
+        const nopMat = (data.items || []).filter(x => x.u == null && !x.w && AREAS[x.a] && AREAS[x.a].group === 'mat');
         const miss = data.missing || [];
         if (!nopMat.length && !miss.length) return '<div class="card"><h2>✅ ทุกอย่างมีราคาครบ</h2></div>';
         const where = x => x.a === 'alu' || x.a === 'bars' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
@@ -448,12 +523,13 @@
 
     function downloadCsv() {
         const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-        const lines = [['กอง', 'รหัส', 'ชื่อ', 'ชนิดบาน', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
-        (data.items || []).forEach(x => {
+        const lines = [['เจ้าของ', 'กอง', 'รหัส', 'ชื่อ', 'ชนิดบาน', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
+        [...(data.items || [])].sort((p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0)).forEach(x => {
             const m = AREAS[x.a] || { name: x.a, unit: '' };
-            lines.push([m.name, x.c, x.n || '', PANEL_LABEL[x.t] || x.t || '', x.q, m.unit, x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
+            lines.push([x.w ? 'ร้านชินวัฒน์ (ไม่นับ)' : 'CGA', m.name, x.c, x.n || '', PANEL_LABEL[x.t] || x.t || '', x.q, m.unit, x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
         });
-        lines.push(['รวมทั้งหมด', '', '', '', '', '', '', Number(data.total).toFixed(2), ''].map(cell).join(','));
+        lines.push(['รวมของ CGA', '', '', '', '', '', '', '', Number(data.total).toFixed(2), ''].map(cell).join(','));
+        if (data.chw) lines.push(['ของร้านชินวัฒน์ (ไม่นับ)', '', '', '', '', '', '', '', Number(data.chw.total).toFixed(2), ''].map(cell).join(','));
         const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -465,7 +541,7 @@
     let resizeT = null;
     window.addEventListener('resize', () => {
         clearTimeout(resizeT);
-        resizeT = setTimeout(() => { if (data) renderChart((data.history || []).map(h => ({ d: String(h.d).slice(0, 10), t: Number(h.t), a: h.a || [] }))); }, 200);
+        resizeT = setTimeout(() => { if (data) renderChart(toHist(data.history)); }, 200);
     });
 
     window.addEventListener('auth-ready', () => {
