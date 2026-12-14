@@ -603,6 +603,43 @@
     return out;
   }
 
+  /* fitBundle(เหมือน fit + bars + bundle) → ตัดแบบเดียวทั้งมัด (เจ้าของ 14/12/2569: มัด 8 เส้นไม่ต้องแยกแบบ 5 เส้น + 3 เส้น)
+       ทุกเส้นในมัดเดียวกันตัดเหมือนกัน → แบบตัดแต่ละแบบใช้เส้นเป็นทวีคูณของมัด (หลายมัด = แต่ละมัดเลือกแบบของตัวเอง)
+       = โจทย์ย่อ: 1 "เส้น" ของโจทย์ย่อ = 1 มัด · ต่ำสุด ceil(ที่สั่ง ÷ มัด) · สูงสุด floor(เพดาน ÷ มัด)
+       bars ต้องเป็นมัดเต็มพอดี · ทำไม่ได้ = { ok:false } · ขนาดในใบอาจได้เกินที่สั่ง (ไม่เกินเพดาน more) → extra */
+  function fitBundle(input) {
+    const opt = Object.assign({}, DEFAULTS, input || {});
+    const b = Math.round(Number(opt.bundle)) || 0, B = Math.round(Number(opt.bars)) || 0;
+    if (!(b > 1) || !(B >= b) || B % b) return { ok: false, errors: ['จำนวนเส้นไม่เป็นมัดเต็ม'] };
+    const need = new Map(), hiM = new Map();
+    for (const d of opt.demand || []) {
+      const len = Math.round(Number(d && d.len)), q = Math.round(Number(d && d.qty)), more = Math.max(0, Math.round(Number(d && d.more) || 0));
+      if (!(len > 0) || !(q > 0)) continue;
+      need.set(len, (need.get(len) || 0) + q);
+      hiM.set(len, (hiM.get(len) || 0) + q + more);
+    }
+    if (!need.size) return { ok: false, errors: ['ไม่มีขนาดที่ต้องตัด'] };
+    const dem = [];
+    for (const [len, q] of need) {
+      const lo = Math.ceil(q / b), hi = Math.floor(hiM.get(len) / b);
+      if (hi < lo) return { ok: false, errors: ['ท่อน ' + len + ' มม. ตัดเท่ากันทุกเส้นในมัดแล้วเกินเพดาน'] };
+      dem.push({ len, qty: lo, more: hi - lo });
+    }
+    const ex = (opt.extras || []).map(e => ({ len: e && e.len, max: Math.floor((Math.round(Number(e && e.max)) || 0) / b) })).filter(e => e.max > 0);
+    const r = fit(Object.assign({}, opt, { bars: B / b, demand: dem, extras: ex }));
+    if (!r || !r.ok) return { ok: false, errors: (r && r.errors) || ['ตัดแบบเดียวทั้งมัดไม่ได้'] };
+    const patterns = r.patterns.map(p => Object.assign({}, p, { bars: p.bars * b }));
+    const made = new Map();
+    let wasteMm = 0;
+    patterns.forEach(p => { wasteMm += p.wasteMm * p.bars; p.cuts.forEach(c => made.set(c.len, (made.get(c.len) || 0) + c.count * p.bars)); });
+    const extra = [...made].map(([len, n]) => ({ len, count: n - (need.get(len) || 0) })).filter(x => x.count > 0).sort((x, y) => y.len - x.len);
+    return {
+      barLen: r.barLen, trim: r.trim, kerf: r.kerf, bars: B, patternCount: patterns.length, patterns,
+      wasteMm, wastePct: Math.round(wasteMm / (B * r.barLen) * 1000) / 10, extra,
+      ok: [...need].every(([len, q]) => (made.get(len) || 0) >= q), method: 'แบบเดียวทั้งมัด', bundle: b,
+    };
+  }
+
   /* ---------- รวมแบบตัดซ้ำ + สรุปผล ---------- */
   function summarize(sizes, need0, cap, raw, barLen, opt) {
     const m = sizes.length;
@@ -734,7 +771,7 @@
     }
   }
 
-  const api = { plan, fit, fitOptions, fitAuto, FIT: { minGain: FIT_MIN_GAIN, sameGain: FIT_SAME_GAIN }, DEFAULTS, _internal: { knapsack, solveMaster, columnGen, solveByLP, solveBySHP, lowerBound, normDemand, fitPatterns, fitFixed, lpMax, fitLP, fitGreedy } };
+  const api = { plan, fit, fitBundle, fitOptions, fitAuto, FIT: { minGain: FIT_MIN_GAIN, sameGain: FIT_SAME_GAIN }, DEFAULTS, _internal: { knapsack, solveMaster, columnGen, solveByLP, solveBySHP, lowerBound, normDemand, fitPatterns, fitFixed, lpMax, fitLP, fitGreedy } };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AluCutPlan = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
