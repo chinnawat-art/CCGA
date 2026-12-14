@@ -1464,6 +1464,11 @@
                         <input type="number" id="deltaQty" class="qty-delta-input"
                             min="1" placeholder="0" required>
                     </div>
+                    <!-- 🔩 อะไหล่ QC ที่ตั้งชิ้นต่อกล่องไว้: ใส่เป็นกล่องได้ (14/12/2569) -->
+                    <div class="form-group" id="boxQtyGroup" style="display:none;">
+                        <label for="boxQty">📦 หรือใส่เป็นกล่อง (กล่องละ <span id="boxPerLabel">-</span> ชิ้น)</label>
+                        <input type="number" id="boxQty" min="1" step="1" inputmode="numeric" placeholder="จำนวนกล่อง" oninput="syncBoxQty()">
+                    </div>
                 </div>
 
                 <div class="form-row">
@@ -1488,7 +1493,7 @@
     <!-- Toast Notification -->
     <div id="toast"></div>
 
-    <script src="stock_management.js?v=20261214-1"></script>
+    <script src="stock_management.js?v=20261214-2"></script>
 </body>
 
 </html>

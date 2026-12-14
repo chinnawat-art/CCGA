@@ -59,6 +59,16 @@
                 border:2px solid var(--border-strong,#cbd5e1); border-radius:12px;
                 background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .count-input:focus { outline:none; border-color:#6366f1; }
+        /* 🔩 อะไหล่ QC นับเป็นกล่อง (14/12/2569) */
+        .box-input { flex:0 1 92px; min-width:74px; font-family:inherit;
+                font-size:1.3rem; font-weight:700; text-align:center; padding:11px 6px;
+                border:2px solid #f59e0b; border-radius:12px;
+                background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .box-input:focus { outline:none; border-color:#6366f1; }
+        .box-x { font-size:.86rem; color: var(--muted-strong,#64748b); white-space:nowrap; }
+        .box-note { margin-top:7px; padding:7px 10px; border-radius:9px; font-size:.8rem; line-height:1.4;
+                background: rgba(245,158,11,.12); color:#b45309; }
+        .item.done .box-note, .item.elsewhere .box-note { display:none; }
         .btn-save { padding:12px 20px; border:0; border-radius:12px; cursor:pointer;
                 background: linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff;
                 font:600 .95rem 'Kanit',sans-serif; white-space:nowrap; }
@@ -153,6 +163,7 @@
         @media (max-width:640px) {
             .kpi b { font-size:1.25rem; }
             .count-input { font-size:1.45rem; padding:13px 8px; }
+            .box-input { font-size:1.45rem; padding:13px 6px; }
             .btn-save { flex:1 1 100%; padding:14px; }
         }
     </style>
@@ -276,6 +287,84 @@
         return d <= 0 ? 'วันนี้' : (d === 1 ? 'เมื่อวาน' : d + ' วันก่อน');
     }
 
+    // ── 🔩 อะไหล่ QC นับเป็นกล่อง (เจ้าของ 14/12/2569) ─────────────────
+    // อะไหล่ที่ตั้ง "ชิ้นต่อกล่อง" ไว้ในหน้า 🔩 → ช่องนับเป็น กล่อง + เศษ (ชิ้น) ระบบคูณเป็นชิ้นให้
+    // ยังไม่เริ่มใช้ (CEO ยังไม่กด ▶️): นับทุกที่รวมกัน · เริ่มใช้แล้ว: นับเฉพาะคลังหลัก
+    //   → ระบบบวกยอดว่างที่โต๊ะ QC (อ่านใหม่ตอนกดบันทึก) = ยอดรวมที่บันทึก (ยอดรวม = คลังหลัก + โต๊ะ QC)
+    let partsBox = new Map(), partsIds = new Set(), partsStarted = false, partsReady = null;
+    function loadPartsBox() {
+        if (!partsReady) partsReady = (async () => {
+            try {
+                const [s, st] = await Promise.all([
+                    db.from('parts_sub_settings').select('started_at').eq('id', 1).maybeSingle(),
+                    db.from('parts_sub_stock').select('item_id, pcs_per_box, qty')]);
+                if (s.error || st.error) throw (s.error || st.error);
+                partsStarted = !!(s.data && s.data.started_at);
+                partsIds = new Set((st.data || []).map(r => r.item_id));
+                partsBox = new Map((st.data || []).filter(r => Number(r.pcs_per_box) > 0)
+                    .map(r => [r.item_id, { per: Number(r.pcs_per_box), qty: Number(r.qty) || 0 }]));
+            } catch (e) {
+                // อ่านไม่ได้ → นับเป็นชิ้นแบบเดิม (ครั้งหน้าลองใหม่)
+                partsBox = new Map(); partsIds = new Set(); partsStarted = false;
+                setTimeout(() => { partsReady = null; }, 0);
+            }
+        })();
+        return partsReady;
+    }
+    function boxText(pcs, per) {
+        pcs = Number(pcs) || 0;
+        if (!per || pcs < 0) return pcs.toLocaleString('th-TH') + ' ชิ้น';
+        const b = Math.floor(pcs / per), r = pcs % per;
+        return (b ? b.toLocaleString('th-TH') + ' กล่อง' : '') + (b && r ? ' + ' : '')
+            + (r || !b ? r.toLocaleString('th-TH') + ' ชิ้น' : '');
+    }
+    // ช่องกล่อง (ใส่หน้าช่องนับเดิม · ช่องเดิมกลายเป็น "เศษ (ชิ้น)")
+    function boxInputHtml(id, per) {
+        return '<input class="box-input" type="number" min="0" inputmode="numeric" placeholder="กล่อง" data-id="' + esc(id) + '">'
+            + '<span class="box-x">× ' + Number(per).toLocaleString('th-TH') + ' +</span>';
+    }
+    function boxNoteHtml(id, per) {
+        const p = Number(per).toLocaleString('th-TH');
+        if (partsStarted) return '<div class="box-note">📦 นับ<b>เฉพาะคลังหลัก</b> (กล่องที่ยังไม่แกะ + เศษในคลัง) กล่องละ ' + p
+            + ' · <b>ไม่ต้องนับโต๊ะ QC</b> ระบบบวกให้เอง</div>';
+        return '<div class="box-note">📦 ใส่จำนวนกล่อง (กล่องละ ' + p + ') + เศษเป็นชิ้น ระบบคูณให้ · นับของทุกที่รวมกัน</div>';
+    }
+    function partsTotalNote(id) {
+        // อะไหล่ QC ที่ยังไม่ได้ตั้งชิ้นต่อกล่อง + เริ่มใช้แล้ว → ยังนับยอดรวมเป็นชิ้น ต้องรวมโต๊ะ QC
+        return (partsStarted && partsIds.has(id) && !partsBox.has(id))
+            ? '<div class="box-note">🔩 นับรวมของบนโต๊ะ QC ด้วย (ยังไม่ได้ตั้งชิ้นต่อกล่องในหน้า 🔩)</div>' : '';
+    }
+    // อ่านจำนวนจากแถวนับ → { counted: ยอดรวมที่จะบันทึก, main, boxes, pcs, per, table } หรือ { err, el }
+    async function readCount(row, itemId) {
+        const pcsEl = row.querySelector('.count-input'), boxEl = row.querySelector('.box-input');
+        const pRaw = pcsEl.value.trim(), bRaw = boxEl ? boxEl.value.trim() : '';
+        if (pRaw === '' && bRaw === '') return { err: 'ยังไม่ได้กรอกจำนวนที่นับได้', el: boxEl || pcsEl };
+        if (bRaw !== '' && !/^\d+$/.test(bRaw)) return { err: 'จำนวนกล่องต้องเป็นตัวเลข 0 ขึ้นไป', el: boxEl };
+        if (pRaw !== '' && !/^\d+$/.test(pRaw)) return { err: 'จำนวนต้องเป็นตัวเลข 0 ขึ้นไป', el: pcsEl };
+        const cfg = boxEl && partsBox.get(itemId);
+        if (!cfg) return { counted: parseInt(pRaw, 10) };
+        const boxes = bRaw ? parseInt(bRaw, 10) : 0, pcs = pRaw ? parseInt(pRaw, 10) : 0;
+        const main = boxes * cfg.per + pcs;
+        // อ่านใหม่ตอนกด: CEO อาจเพิ่งกดเริ่ม/หยุด · ใบเริ่มผลิตระหว่างนับขยับยอดโต๊ะ QC
+        const [s, st] = await Promise.all([
+            db.from('parts_sub_settings').select('started_at').eq('id', 1).maybeSingle(),
+            db.from('parts_sub_stock').select('qty').eq('item_id', itemId).maybeSingle()]);
+        if (s.error || st.error || !st.data) return { err: 'อ่านยอดอะไหล่ QC ไม่ได้ — ลองกดบันทึกอีกครั้ง' };
+        if (!!(s.data && s.data.started_at) !== partsStarted)
+            return { err: 'ระบบอะไหล่ QC เพิ่งเริ่ม/หยุดใช้ — รีเฟรชหน้าแล้วนับใหม่ (วิธีนับเปลี่ยน)' };
+        if (!partsStarted) return { counted: main, main, boxes, pcs, per: cfg.per, table: null };
+        const table = Number(st.data.qty) || 0;
+        cfg.qty = table;
+        if (main + table < 0)
+            return { err: 'ยอดว่างที่โต๊ะ QC ติดลบ ' + table + ' ชิ้น — ให้ QC นับโต๊ะในหน้า 🔩 ก่อน แล้วค่อยนับคลังหลัก' };
+        return { counted: main + table, main, boxes, pcs, per: cfg.per, table };
+    }
+    function boxCalcText(r) {
+        if (r.main == null) return '';
+        return (r.table != null ? 'คลังหลักนับได้ ' : 'นับได้ ') + r.boxes + ' กล่อง × ' + r.per + (r.pcs ? ' + ' + r.pcs : '') + ' = ' + r.main.toLocaleString('th-TH')
+            + (r.table != null ? ' · บวกโต๊ะ QC ' + r.table.toLocaleString('th-TH') + ' = รวม ' + r.counted.toLocaleString('th-TH') : '');
+    }
+
     // ── โหลดตัวเลขสรุปด้านบน ─────────────────────────────────────────
     async function loadKpis() {
         const total = await db.from('stock_items').select('id', { count: 'exact', head: true });
@@ -389,6 +478,7 @@
             else toast('โหลดเพิ่มไม่สำเร็จ ลองกดอีกครั้ง', 4000);
             return;
         }
+        await loadPartsBox();
         renderItems(data || [], reset);
         offset += (data || []).length;
         document.getElementById('moreBtn').style.display = (data && data.length === PAGE_SIZE) ? 'block' : 'none';
@@ -426,6 +516,38 @@
         };
     }
 
+    function sysQtyHtml(it) {
+        const cfg = partsBox.get(it.id), total = Number(it.quantity) || 0;
+        if (!cfg) return 'ระบบมี <b>' + total.toLocaleString('th-TH') + '</b> ' + esc(it.unit || 'ชิ้น');
+        if (!partsStarted) return 'ระบบมี <b>' + total.toLocaleString('th-TH') + '</b> ชิ้น<br><small>= ' + esc(boxText(total, cfg.per)) + '</small>';
+        const main = total - cfg.qty;
+        return 'คลังหลักในระบบ <b>' + main.toLocaleString('th-TH') + '</b> ชิ้น<br><small>= ' + esc(boxText(main, cfg.per))
+            + ' · โต๊ะ QC ' + cfg.qty.toLocaleString('th-TH') + '</small>';
+    }
+
+    function itemCard(it) {
+        const last = it.last_stock_check
+            ? 'นับล่าสุด: ' + daysAgo(it.last_stock_check)
+            : '<span class="never">⚠️ ยังไม่เคยนับ</span>';
+        const cfg = partsBox.get(it.id);
+        return '<div class="item" id="it_' + esc(it.id) + '">'
+            + '<div class="item-name">' + esc(it.product_name) + '</div>'
+            + (it.product_code ? '<div class="item-code">รหัส: ' + esc(it.product_code)
+                + (it.storage_location ? ' · 📍 ' + esc(it.storage_location) : '') + '</div>' : '')
+            + '<div class="item-meta">' + last + '</div>'
+            + '<div class="count-row">'
+            +   '<span class="sys-qty">' + sysQtyHtml(it) + '</span>'
+            +   (cfg ? boxInputHtml(it.id, cfg.per) : '')
+            +   '<input class="count-input" type="number" min="0" inputmode="numeric" placeholder="' + (cfg ? 'เศษ (ชิ้น)' : 'นับได้') + '"'
+            +     ' data-id="' + esc(it.id) + '" data-sys="' + Number(it.quantity) + '"'
+            +     ' data-name="' + esc(it.product_name) + '">'
+            +   '<button class="btn-save" type="button" data-id="' + esc(it.id) + '">บันทึก</button>'
+            + '</div>'
+            + (cfg ? boxNoteHtml(it.id, cfg.per) : partsTotalNote(it.id))
+            + '<div class="result" id="res_' + esc(it.id) + '"></div>'
+            + '</div>';
+    }
+
     function renderItems(rows, reset) {
         const box = document.getElementById('list');
         if (reset) box.innerHTML = '';
@@ -433,58 +555,40 @@
             box.innerHTML = '<div class="empty">ไม่พบวัสดุที่ตรงกับเงื่อนไข</div>';
             return;
         }
-        const html = rows.map(it => {
-            const last = it.last_stock_check
-                ? 'นับล่าสุด: ' + daysAgo(it.last_stock_check)
-                : '<span class="never">⚠️ ยังไม่เคยนับ</span>';
-            return '<div class="item" id="it_' + esc(it.id) + '">'
-                + '<div class="item-name">' + esc(it.product_name) + '</div>'
-                + (it.product_code ? '<div class="item-code">รหัส: ' + esc(it.product_code)
-                    + (it.storage_location ? ' · 📍 ' + esc(it.storage_location) : '') + '</div>' : '')
-                + '<div class="item-meta">' + last + '</div>'
-                + '<div class="count-row">'
-                +   '<span class="sys-qty">ระบบมี <b>' + Number(it.quantity).toLocaleString('th-TH') + '</b> ' + esc(it.unit || 'ชิ้น') + '</span>'
-                +   '<input class="count-input" type="number" min="0" inputmode="numeric" placeholder="นับได้"'
-                +     ' data-id="' + esc(it.id) + '" data-sys="' + Number(it.quantity) + '"'
-                +     ' data-name="' + esc(it.product_name) + '">'
-                +   '<button class="btn-save" type="button" data-id="' + esc(it.id) + '">บันทึก</button>'
-                + '</div>'
-                + '<div class="result" id="res_' + esc(it.id) + '"></div>'
-                + '</div>';
-        }).join('');
-        box.insertAdjacentHTML('beforeend', html);
+        box.insertAdjacentHTML('beforeend', rows.map(itemCard).join(''));
     }
 </script>
 <script>
     // ── บันทึกผลการนับ ───────────────────────────────────────────────
     async function saveCount(itemId, btn) {
         const input = document.querySelector('.count-input[data-id="' + itemId + '"]');
-        if (!input) return;
-
-        const raw = input.value.trim();
-        if (raw === '') { toast('ยังไม่ได้กรอกจำนวนที่นับได้'); input.focus(); return; }
-
-        const counted = parseInt(raw, 10);
-        if (!Number.isFinite(counted) || counted < 0) { toast('จำนวนต้องเป็นตัวเลข 0 ขึ้นไป'); input.focus(); return; }
-
-        const sys = parseInt(input.dataset.sys, 10) || 0;
-        const name = input.dataset.name || '';
-        const diff = counted - sys;
-
-        // กันพิมพ์ผิด: ถ้าต่างจากระบบเยอะผิดปกติ ให้ยืนยันก่อน
-        const bigGap = Math.abs(diff) >= 20 || (sys > 0 && Math.abs(diff) / sys >= 0.5);
-        if (diff !== 0 && bigGap) {
-            const ok = confirm('ยืนยันจำนวนที่นับได้?\n\n' + name + '\n\n'
-                + 'ระบบมี: ' + sys + '\nนับได้: ' + counted + '\nส่วนต่าง: ' + (diff > 0 ? '+' : '') + diff
-                + '\n\nส่วนต่างค่อนข้างเยอะ กรุณาตรวจสอบว่าไม่ได้พิมพ์ผิด');
-            if (!ok) { input.focus(); input.select(); return; }
-        }
+        if (!input || btn.disabled) return;
+        const row = input.closest('.count-row');
 
         btn.disabled = true;
         const oldText = btn.textContent;
         btn.textContent = 'กำลังบันทึก...';
 
         try {
+            // 🔩 อะไหล่ QC: กล่อง × ชิ้นต่อกล่อง + เศษ (+ โต๊ะ QC หลังเริ่มใช้)
+            const rc = await readCount(row, itemId);
+            if (rc.err) { toast(rc.err, 5000); if (rc.el) rc.el.focus(); return; }
+            const counted = rc.counted;
+
+            const sys = parseInt(input.dataset.sys, 10) || 0;
+            const name = input.dataset.name || '';
+            const diff = counted - sys;
+
+            // กันพิมพ์ผิด: ถ้าต่างจากระบบเยอะผิดปกติ ให้ยืนยันก่อน
+            const bigGap = Math.abs(diff) >= 20 || (sys > 0 && Math.abs(diff) / sys >= 0.5);
+            if (diff !== 0 && bigGap) {
+                const ok = confirm('ยืนยันจำนวนที่นับได้?\n\n' + name + '\n\n'
+                    + (rc.main != null ? boxCalcText(rc) + '\n\n' : '')
+                    + 'ระบบมี: ' + sys + '\nนับได้: ' + counted + '\nส่วนต่าง: ' + (diff > 0 ? '+' : '') + diff
+                    + '\n\nส่วนต่างค่อนข้างเยอะ กรุณาตรวจสอบว่าไม่ได้พิมพ์ผิด');
+                if (!ok) { (row.querySelector('.box-input') || input).focus(); return; }
+            }
+
             // ลงยอดจากใบนับของคนอื่น (เช่น โรงงานจุดที่ 2 นับ · ฝ่ายสต็อกลง) → เก็บชื่อคนนับไว้ในประวัติ
             const counter = document.getElementById('counter').value.trim();
             const { data, error } = await db.rpc('rpc_record_stock_count', {
@@ -499,14 +603,17 @@
             if (card) card.classList.add('done');
             if (res) {
                 res.className = 'result ' + (diff === 0 ? 'same' : 'diff');
-                res.textContent = diff === 0
+                res.textContent = (diff === 0
                     ? '✅ ยอดตรงพอดี บันทึกแล้ว'
-                    : '✅ ปรับยอดแล้ว: ' + sys + ' → ' + counted + ' (ส่วนต่าง ' + (diff > 0 ? '+' : '') + diff + ')';
+                    : '✅ ปรับยอดแล้ว: ' + sys + ' → ' + counted + ' (ส่วนต่าง ' + (diff > 0 ? '+' : '') + diff + ')')
+                    + (rc.main != null ? ' · ' + boxCalcText(rc) : '');
             }
-            const sysBox = card && card.querySelector('.sys-qty b');
-            if (sysBox) sysBox.textContent = counted.toLocaleString('th-TH');
+            const sysBox = card && card.querySelector('.sys-qty');
+            if (sysBox) sysBox.innerHTML = sysQtyHtml({ id: itemId, quantity: counted, unit: 'ชิ้น' });
             input.dataset.sys = String(counted);
             input.value = '';
+            const boxIn = row.querySelector('.box-input');
+            if (boxIn) boxIn.value = '';
 
             countedToday++;
             document.getElementById('kpiToday').textContent = countedToday.toLocaleString('th-TH');
@@ -527,6 +634,19 @@
     const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3, bar: 4 };
     const CAT_HEAD = { glass: '🪟 กระจก', aluminum: '📐 อลูมิเนียม', tools: '🔩 อะไหล่', bar: '🧱 เส้นเต็ม (เศษนับที่หน้า 🧱 สต็อกเส้น)' };
     const coll = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
+
+    // ใบนับ: อะไหล่ที่นับเป็นกล่อง → หน่วยบอกกล่องละกี่ชิ้น · หลังเริ่มใช้ = นับเฉพาะคลังหลัก
+    function printUnit(id, unit) {
+        const cfg = partsBox.get(id);
+        if (!cfg) return esc(unit || 'ชิ้น');
+        return 'กล่อง(×' + cfg.per.toLocaleString('th-TH') + ')+ชิ้น' + (partsStarted ? '<br><small>เฉพาะคลังหลัก</small>' : '');
+    }
+    function printSys(r) {
+        const cfg = partsBox.get(r.id), total = Number(r.quantity || 0);
+        if (!cfg) return total.toLocaleString('th-TH');
+        const v = partsStarted ? total - cfg.qty : total;
+        return esc(boxText(v, cfg.per));
+    }
 
     async function printSheet() {
         const btn = document.getElementById('printBtn');
@@ -558,6 +678,7 @@
                 || coll.compare(a.product_name || '', b.product_name || ''));
 
             const showSys = document.getElementById('printSys').checked;
+            await loadPartsBox();
             const cols = showSys ? 8 : 7;
             const now = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', hour12: false });
             let i = 0, lastCat = null, body = '';
@@ -572,8 +693,8 @@
                     + '<td class="loc">' + esc(r.storage_location || '') + '</td>'
                     + '<td class="c">' + esc(r.product_code || '') + '</td>'
                     + '<td>' + esc(r.product_name || '') + '</td>'
-                    + '<td>' + esc(r.unit || 'ชิ้น') + '</td>'
-                    + (showSys ? '<td class="n">' + Number(r.quantity || 0).toLocaleString('th-TH') + '</td>' : '')
+                    + '<td>' + printUnit(r.id, r.unit) + '</td>'
+                    + (showSys ? '<td class="n">' + printSys(r) + '</td>' : '')
                     + '<td class="box"></td><td class="memo"></td></tr>';
             });
 
@@ -659,7 +780,7 @@
             if (btn) saveCount(btn.dataset.id, btn);
         });
         document.getElementById('list').addEventListener('keydown', e => {
-            if (e.key === 'Enter' && e.target.classList.contains('count-input')) {
+            if (e.key === 'Enter' && (e.target.classList.contains('count-input') || e.target.classList.contains('box-input'))) {
                 e.preventDefault();
                 const btn = e.target.closest('.count-row').querySelector('.btn-save');
                 if (btn) saveCount(btn.dataset.id, btn);
@@ -709,6 +830,7 @@
         const resCls = it.status === 'recount' ? 'recount'
             : (it.status === 'done' && it.counted_qty !== it.system_qty ? 'diff' : 'same');
         const unit = esc(it.unit || 'ชิ้น');
+        const cfg = partsBox.get(it.item_id);
         return '<div class="item ' + cls + '" id="dc_' + esc(it.item_id) + '">'
             + '<div class="item-name">' + esc(it.product_name) + '</div>'
             + '<div class="item-code">' + (it.product_code ? 'รหัส: ' + esc(it.product_code) + ' · ' : '')
@@ -716,13 +838,17 @@
             + '<div class="chips">' + chips + '</div>'
             + '<div class="count-row">'
             +   '<input class="loc-input" type="text" maxlength="60" placeholder="📍 ช่องเก็บ" value="' + esc(it.storage_location || '') + '">'
+            +   (cfg ? boxInputHtml(it.item_id, cfg.per) : '')
             +   '<input class="count-input" type="number" min="0" inputmode="numeric" placeholder="'
-            +     (it.status === 'recount' ? 'นับรอบสอง (' + unit + ')' : 'นับได้ (' + unit + ')') + '">'
+            +     (cfg ? (it.status === 'recount' ? 'เศษ รอบสอง (ชิ้น)' : 'เศษ (ชิ้น)')
+                       : (it.status === 'recount' ? 'นับรอบสอง (' + unit + ')' : 'นับได้ (' + unit + ')')) + '">'
             +   '<button class="btn-save" type="button" data-id="' + esc(it.item_id) + '">'
             +     (it.status === 'recount' ? 'บันทึกรอบสอง' : 'บันทึก') + '</button>'
             + '</div>'
+            + (cfg ? boxNoteHtml(it.item_id, cfg.per) : partsTotalNote(it.item_id))
             + '<div class="result ' + resCls + '">' + esc(dcResultText(it))
-            +   (it.status === 'done' && it.counted_by ? ' · ' + esc(it.counted_by) : '') + '</div>'
+            +   (it.status === 'done' && it.counted_by ? ' · ' + esc(it.counted_by) : '')
+            +   (it.status === 'done' && it.box_calc ? '<br><small>📦 ' + esc(it.box_calc) + '</small>' : '') + '</div>'
             + '</div>';
     }
 
@@ -760,6 +886,7 @@
     async function loadDaily() {
         const box = document.getElementById('dcList');
         try {
+            await loadPartsBox();
             const { data, error } = await db.rpc('rpc_daily_count_today', { p_limit: DAILY_N });
             if (error) throw error;
             dcDate = data.date;
@@ -775,11 +902,7 @@
         const card = document.getElementById('dc_' + id);
         const it = dcItems.find(x => x.item_id === id);
         if (!card || !it) return;
-        const input = card.querySelector('.count-input');
-        const raw = input.value.trim();
-        if (raw === '') { toast('ยังไม่ได้กรอกจำนวนที่นับได้'); input.focus(); return; }
-        if (!/^\d+$/.test(raw)) { toast('จำนวนต้องเป็นตัวเลข 0 ขึ้นไป'); input.focus(); return; }
-        const counted = parseInt(raw, 10);
+        if (btn.disabled) return;
         const loc = normalizeLocation(card.querySelector('.loc-input').value);
         const counter = document.getElementById('dcCounter').value.trim();
 
@@ -787,6 +910,15 @@
         const label0 = btn.textContent;
         btn.textContent = 'กำลังบันทึก...';
         try {
+            // 🔩 อะไหล่ QC: กล่อง × ชิ้นต่อกล่อง + เศษ (+ โต๊ะ QC หลังเริ่มใช้)
+            const rc = await readCount(card.querySelector('.count-row'), id);
+            if (rc.err) {
+                toast(rc.err, 5000);
+                btn.disabled = false; btn.textContent = label0;
+                if (rc.el) rc.el.focus();
+                return;
+            }
+            const counted = rc.counted;
             const { data, error } = await db.rpc('rpc_daily_count_submit', {
                 p_item_id: id, p_counted_qty: counted, p_location: loc || null, p_counter: counter || null
             });
@@ -797,7 +929,7 @@
                 toast('⚠️ ไม่ตรงกับระบบ — นับอีกรอบแล้วกรอกใหม่', 4500);
             } else {
                 Object.assign(it, { status: 'done', system_qty: data.system_qty, counted_qty: data.counted_qty,
-                                    first_qty: data.first_qty, counted_by: counter || '' });
+                                    first_qty: data.first_qty, counted_by: counter || '', box_calc: boxCalcText(rc) });
                 toast(data.diff === 0 ? '✅ ตรงกับระบบ บันทึกแล้ว' : '✅ ปรับยอดแล้ว ต่าง ' + signed(data.diff));
                 try { sessionStorage.removeItem('ccga.dailyCountAlert.cache'); } catch (e) { /* ป้ายเตือนจะถามใหม่เอง */ }
                 loadKpis();
@@ -807,7 +939,7 @@
             card.outerHTML = dcCard(it);
             renderDailyProgress();
             if (it.status === 'recount') {
-                const next = document.querySelector('#dc_' + CSS.escape(id) + ' .count-input');
+                const next = document.querySelector('#dc_' + CSS.escape(id) + ' .box-input, #dc_' + CSS.escape(id) + ' .count-input');
                 if (next) next.focus();
             }
         } catch (e) {
@@ -869,7 +1001,7 @@
             + '<td class="loc">' + esc(r.storage_location || '') + '</td>'
             + '<td class="c">' + esc(r.product_code || '') + '</td>'
             + '<td>' + esc(r.product_name || '') + '</td>'
-            + '<td>' + esc(r.unit || 'ชิ้น') + '</td>'
+            + '<td>' + printUnit(r.item_id, r.unit) + '</td>'
             + '<td class="box2"></td><td class="box2"></td>'
             + '<td class="memo">' + (r.status === 'done' || r.status === 'elsewhere' ? 'นับแล้ว' : '') + '</td></tr>').join('');
         const now = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', hour12: false });
