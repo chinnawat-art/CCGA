@@ -1482,7 +1482,40 @@ function logFilters(kind) {
     const end = document.getElementById(p + 'DateEnd')?.value || '';
     // ตัดตัวอักษรที่ใช้แยกเงื่อนไขค้นหาออก (, ( ) " ' \ * % :)
     const clean = term.replace(/[,()"'\\*%:]/g, ' ').replace(/\s+/g, ' ').trim();
-    return { clean, start, end, key: [clean.toLowerCase(), start, end].join('|'), active: !!(clean || start || end) };
+    // เลขใบงาน (= เลขที่ผลิต เช่น 255/14) — มูย่าขอ 14/12/2569: ออเดอร์เดียวมีหลายพัสดุ ค้นเลขออเดอร์แล้วมาหมด อยากแยก
+    const jobRaw = kind === 'out' ? (document.getElementById('issueJobInput')?.value || '').trim() : '';
+    const job = jobRaw.replace(/\s+/g, '').replace(/[^0-9/]/g, '');
+    const jobBad = !!jobRaw && !/^\d+\/\d+$/.test(job);
+    return { clean, start, end, job: jobBad ? '' : job, jobBad, key: [clean.toLowerCase(), start, end, job].join('|'), active: !!(clean || start || end || jobRaw) };
+}
+// ── ใบงานของแต่ละแถว ──
+// เริ่มผลิต: เหตุผลจด "ID ออเดอร์: <รหัสพัสดุ>" (1 พัสดุ = 1 แถวใน stock_orders มีเลขใบงานของตัวเอง)
+// ตัดสด / เบิกพิเศษ: เหตุผลจด "ใบงาน 255/14" ตรง ๆ
+const LOG_UUID_RE = /ID ออเดอร์:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+const LOG_JOB_RE = /ใบงาน\s*(\d+\/\d+)(?![0-9])/;
+function jobTextRe(job) { return new RegExp('ใบงาน\\s*' + job.replace('/', '\\/') + '(?![0-9])'); }
+async function jobMapFor(rows) {
+    const ids = [...new Set(rows.map(l => (String(l.reason || '').match(LOG_UUID_RE) || [])[1]).filter(Boolean))];
+    const map = new Map();
+    for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await dbSupabase.from('stock_orders').select('id, order_number, production_number, product_code, quantity').in('id', ids.slice(i, i + 100));
+        if (error) throw error;
+        (data || []).forEach(r => map.set(r.id, r));
+    }
+    return map;
+}
+// → { job: '255/14', code, qty, order } หรือ null (แถวที่ไม่ได้มาจากใบงาน)
+function rowJob(l, map) {
+    const r = String(l.reason || ''), u = r.match(LOG_UUID_RE);
+    const so = u && map && map.get(u[1]);
+    if (so && so.production_number) return { job: so.production_number, code: so.product_code, qty: so.quantity, order: so.order_number };
+    const m = r.match(LOG_JOB_RE);
+    return m ? { job: m[1] } : null;
+}
+function pickIssueJob(job) {
+    const el = document.getElementById('issueJobInput');
+    if (el) el.value = job || '';
+    renderLogs();
 }
 function nextDayStr(d) {
     const x = new Date(d + 'T00:00:00Z');
@@ -1491,11 +1524,19 @@ function nextDayStr(d) {
 }
 async function fetchLogSearch(kind, f) {
     const st = logSearch[kind];
-    st.key = f.key; st.rows = null; st.loading = true; st.err = '';
+    st.key = f.key; st.rows = null; st.loading = true; st.err = ''; st.jobs = null; st.jobHits = null;
     try {
         let q = dbSupabase.from('stock_movement_log').select('*');
         q = kind === 'in' ? q.gt('delta', 0) : q.lt('delta', 0);
-        if (f.clean) {
+        let jobIds = [];
+        if (f.job) {
+            const { data: so, error: e1 } = await dbSupabase.from('stock_orders').select('id, order_number, production_number, product_code, quantity').eq('production_number', f.job).limit(50);
+            if (e1) throw e1;
+            if (st.key !== f.key) return;
+            st.jobHits = so || [];
+            jobIds = st.jobHits.map(r => r.id);
+            q = q.or(jobIds.map(id => 'reason.ilike.%' + id + '%').concat(['reason.ilike.%ใบงาน ' + f.job + '%', 'reason.ilike.%ใบงาน' + f.job + '%']).join(','));
+        } else if (f.clean) {
             const cols = ['item_name', 'reason', 'operator'].concat(kind === 'out' ? ['dispatched_by'] : []);
             q = q.or(cols.map(c => c + '.ilike.%' + f.clean + '%').join(','));   // แบบเดียวกับหน้าอื่นที่ใช้อยู่
         }
@@ -1504,7 +1545,22 @@ async function fetchLogSearch(kind, f) {
         const { data, error } = await q.order('created_at', { ascending: false }).limit(LOG_SEARCH_LIMIT);
         if (st.key !== f.key) return;   // พิมพ์ต่อไปแล้ว ผลนี้เก่า
         if (error) throw error;
-        st.rows = data || [];
+        let rows = data || [];
+        if (f.job) {
+            // "ใบงาน 255/14" ต้องไม่ติด 255/145 · ใส่เลขออเดอร์/คำค้นคู่กัน → ต้องตรงทั้งสองอย่าง
+            const re = jobTextRe(f.job);
+            rows = rows.filter(l => { const r = String(l.reason || ''); return jobIds.some(id => r.includes(id)) || re.test(r); });
+            if (f.clean) {
+                const t = f.clean.toLowerCase();
+                rows = rows.filter(l => ['item_name', 'reason', 'operator', 'dispatched_by'].some(c => String(l[c] || '').toLowerCase().includes(t)));
+            }
+        }
+        if (kind === 'out') {
+            const jobs = await jobMapFor(rows);
+            if (st.key !== f.key) return;
+            st.jobs = jobs;
+        }
+        st.rows = rows;
     } catch (err) {
         if (st.key !== f.key) return;
         console.error('Error searching movement logs:', err);
@@ -1520,13 +1576,47 @@ function logRowsFor(kind) {
         const rows = movementLogs.filter(l => kind === 'in' ? (l.delta ?? 0) > 0 : (l.delta ?? 0) < 0);
         return { rows, note: rows.length ? '🕘 แสดงรายการล่าสุด — งานเก่า: พิมพ์เลขออเดอร์/ชื่อสินค้า หรือเลือกวันที่ ระบบจะค้นจากประวัติทั้งหมด' : '' };
     }
+    if (f.jobBad) return { rows: [], err: 'ใส่เลขใบงานให้ครบ เช่น 255/14' };
     const st = logSearch[kind];
     if (st.key !== f.key) { fetchLogSearch(kind, f); return null; }
     if (st.loading) return null;
     if (st.err) return { rows: [], err: st.err };
     const rows = st.rows || [];
+    if (kind === 'out') return { rows, jobs: st.jobs, f, jobHits: st.jobHits, note: rows.length >= LOG_SEARCH_LIMIT ? '🔎 ค้นจากประวัติทั้งหมด — เจอเกิน ' + LOG_SEARCH_LIMIT + ' รายการ แสดง ' + LOG_SEARCH_LIMIT + ' รายการล่าสุด (ใส่คำค้น/ช่วงวันให้แคบลง)' : '' };
     return { rows, note: rows.length >= LOG_SEARCH_LIMIT ? '🔎 ค้นจากประวัติทั้งหมด — เจอเกิน ' + LOG_SEARCH_LIMIT + ' รายการ แสดง ' + LOG_SEARCH_LIMIT + ' รายการล่าสุด (ใส่คำค้น/ช่วงวันให้แคบลง)'
         : rows.length ? '🔎 ค้นจากประวัติทั้งหมด — เจอ ' + rows.length + ' รายการ' : '' };
+}
+const jobTagStyle = 'display:inline-block; margin-top:3px; padding:0 7px; border:1px solid #3b82f6; border-radius:999px; color:#3b82f6; font-size:0.75rem; font-weight:600; white-space:nowrap;';
+const jobBtnStyle = 'margin:3px 4px 0 0; padding:3px 10px; border:1px solid #3b82f6; border-radius:999px; background:transparent; color:#3b82f6; font-size:0.8rem; cursor:pointer;';
+// แถวบนสุดของแท็บจ่ายออกตอนค้น: ออเดอร์เดียวหลายใบงาน → ปุ่มเลือกดูทีละใบ · กรองใบงานอยู่ → บอก + ปุ่มดูทั้งหมด
+function issueJobRow(R, cols) {
+    if (!R || !R.f || !R.f.active) return '';
+    // ตารางกว้างกว่าจอมือถือ (เลื่อนซ้าย-ขวา) → กล่องนี้ติดซ้ายและกว้างไม่เกินจอ ปุ่มขึ้นบรรทัดใหม่ เห็นครบไม่ต้องเลื่อน
+    const box = h => '<tr><td colspan="' + cols + '" style="padding:0.5rem 0.75rem; font-size:0.85rem; color:var(--text);"><div style="position:sticky; left:0; max-width:calc(100vw - 8rem); white-space:normal;">' + h + '</div></td></tr>';
+    const desc = so => escAttr(so.product_code || '') + (so.quantity ? ' ×' + escAttr(so.quantity) : '');
+    if (R.f.job) {
+        const hits = (R.jobHits || []).filter(so => !R.f.clean || String(so.order_number || '').toLowerCase().includes(R.f.clean.toLowerCase()));
+        return box('📦 ดูเฉพาะ <b>ใบงาน ' + escAttr(R.f.job) + '</b>'
+            + (hits.length ? ' — ' + hits.map(so => desc(so) + ' · ออเดอร์ ' + escAttr(so.order_number || '-')).join(' / ') : '')
+            + ' · เจอ ' + R.rows.length + ' รายการ <button type="button" style="' + jobBtnStyle + '" onclick="pickIssueJob(\'\')">✕ ดูทุกใบงาน</button>'
+            + (new Set(hits.map(so => so.order_number)).size > 1 ? '<div style="color:#d97706; font-size:0.78rem; margin-top:4px;">⚠️ เลขใบงานนี้ซ้ำกันคนละเดือน — ใส่เลขออเดอร์ในช่องค้นหาคู่กัน จะเหลือใบเดียว</div>' : ''));
+    }
+    // แยกตามใบงาน · ปุ่มขึ้นเมื่อผลมาจากออเดอร์เดียว แต่มี 2 ใบงานขึ้นไป
+    const groups = new Map(), orders = new Set();
+    let none = 0;
+    R.rows.forEach(l => {
+        const j = rowJob(l, R.jobs);
+        if (!j) { none++; return; }
+        const g = groups.get(j.job) || { job: j.job, code: j.code, qty: j.qty, n: 0 };
+        if (!g.code && j.code) { g.code = j.code; g.qty = j.qty; }
+        g.n++; groups.set(j.job, g);
+        if (j.order) orders.add(j.order);
+    });
+    if (groups.size < 2 || orders.size !== 1) return '';
+    return box('📦 ออเดอร์ ' + escAttr([...orders][0]) + ' มี <b>' + groups.size + ' ใบงาน</b> — กดเลือกดูทีละใบ:<br>'
+        + [...groups.values()].map(g => '<button type="button" style="' + jobBtnStyle + '" onclick="pickIssueJob(\'' + escAttr(g.job) + '\')">ใบงาน ' + escAttr(g.job)
+            + (g.code ? ' · ' + desc({ product_code: g.code, quantity: g.qty }) : '') + ' · ' + g.n + ' รายการ</button>').join('')
+        + (none ? '<div style="color:var(--muted); font-size:0.78rem; margin-top:4px;">อีก ' + none + ' รายการไม่ได้ระบุใบงาน</div>' : ''));
 }
 function logNoteRow(note, cols) {
     return note ? '<tr><td colspan="' + cols + '" style="color:var(--muted); font-size:0.8rem; padding:0.5rem 0.75rem;">' + note + '</td></tr>' : '';
@@ -1577,19 +1667,23 @@ function renderLogs() {
     } else if (rOut.err) {
         issueLogBody.innerHTML = failRow(rOut.err, 6);
     } else if (issues.length === 0) {
-        issueLogBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:2rem;">ไม่มีประวัติการจ่ายออก</td></tr>`;
+        issueLogBody.innerHTML = rOut.f && rOut.f.job
+            ? issueJobRow(rOut, 6) + `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:2rem;">ไม่เจอการจ่ายออกของใบงาน ${escAttr(rOut.f.job)} — ใบงานนี้ยังไม่เริ่มผลิต หรือเลขใบงาน/เลขออเดอร์ไม่ตรง</td></tr>`
+            : `<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:2rem;">ไม่มีประวัติการจ่ายออก</td></tr>`;
     } else {
-        issueLogBody.innerHTML = logNoteRow(rOut.note, 6) + issues.map(l => {
+        issueLogBody.innerHTML = logNoteRow(rOut.note, 6) + issueJobRow(rOut, 6) + issues.map(l => {
             const dateStr  = new Date(l.created_at).toLocaleString('th-TH', { hour12: false });
             const dispatcher = l.dispatched_by || '—';
             // แถวที่ถูกย้อน (ขึ้นต้น "คืนสต็อกแล้ว") ช่องนี้ยังเป็นคนกดเริ่มผลิต/เริ่มงานเดิม ไม่ใช่คนย้อน (เจ้าของถาม 11/12 ใบ 193/11)
             const reverted   = /^คืนสต็อกแล้ว/.test(String(l.reason || ''));
             const producer   = (l.operator || '—') + (reverted ? '<br><small style="color:#d97706;">คนกดเริ่ม · ไม่ใช่คนย้อน</small>' : '');
             const reason     = l.reason || '—';
+            const job        = rOut.jobs ? rowJob(l, rOut.jobs) : null;   // ตอนค้นเท่านั้น: บอกว่าแถวนี้ของใบงานไหน
+            const jobTag     = job ? `<br><span style="${jobTagStyle}">📦 ใบงาน ${escAttr(job.job)}</span>` : '';
             return `
             <tr>
                 <td style="color:#64748b; font-size:0.8rem;">${dateStr}</td>
-                <td style="font-weight:500; color:var(--text);">${l.item_name}</td>
+                <td style="font-weight:500; color:var(--text);">${l.item_name}${jobTag}</td>
                 <td style="text-align:right; font-weight:bold; color:#f87171; padding-right:1.5rem;">${l.delta}</td>
                 <td style="color:#94a3b8;">${dispatcher}</td>
                 <td style="color:#94a3b8;">${producer}</td>
