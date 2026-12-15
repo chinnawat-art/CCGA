@@ -18,7 +18,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261215-pw1"></script>
+    <script src="auth.js?v=20261215-claim1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -2417,7 +2417,7 @@
         async function loadMissingComponents() {
             try {
                 const groups = Object.values(pendingGroups).filter(g =>
-                    orderSkusMap[g.key] && !g.isRepair && !orderPanelsUsedMap[g.key]);
+                    orderSkusMap[g.key] && !g.isRepair && !g.isClaim && !orderPanelsUsedMap[g.key]);
                 const next = {};
                 if (!groups.length) { missingByGroup = next; return true; }
 
@@ -2575,6 +2575,14 @@
                 target[groupKey].items.push(log);
                 // เบิกวัสดุซ่อมของตีกลับ (หน้า returns.html) — ขึ้นต้นแบบงานผลิต แต่มีคำนี้ในเหตุผล
                 if (String(log.reason || '').includes('ซ่อมของตีกลับ')) target[groupKey].isRepair = true;
+                // 🛠️ เคลมหลังส่งของ (หน้า claims.html · 15/12/2569) — ส่งเฉพาะชิ้นที่เคลม ไม่ใช่ทั้งชุด
+                const claimTag = String(log.reason || '').match(/🛠️เคลม (CL-\d+)/);
+                if (claimTag) {
+                    const g = target[groupKey], nos = String(g.claimNo || '').split(', ').filter(Boolean);
+                    if (!nos.includes(claimTag[1])) nos.push(claimTag[1]);
+                    g.isClaim = true; g.claimNo = nos.join(', ');
+                    g.panels = [];   // บานเก็บของใบเดิม ไม่เกี่ยวกับใบเคลม (บานเคลมหยิบจากหน้าเคลมแล้ว)
+                }
                 // Update dispatch info if available
                 if (log.dispatched_by) {
                     target[groupKey].dispatchedBy = log.dispatched_by;
@@ -3061,7 +3069,7 @@
             const imgBox = imgUrl ? `<figure class="pl-img"><img src="${escHtml(imgUrl)}" alt="รูปสินค้า ${escHtml(group.orderSku || '')}"><figcaption>รูปตัวอย่างสินค้า</figcaption></figure>` : '';
             area.innerHTML = `<div class="pl-wrap${zone2 ? ' pl-z2' : ''}">
                 <div class="pl-head">
-                    <div class="pl-title">ใบเบิกวัสดุ${group.isRepair ? ' (ซ่อมของตีกลับ)' : ''}${skuZone(group.orderSku) === '2' ? ' · เบิกที่จุดที่ 2' : ''}</div>
+                    <div class="pl-title">ใบเบิกวัสดุ${group.isRepair ? ' (ซ่อมของตีกลับ)' : ''}${group.isClaim ? ' (🛠️ เคลม ' + escHtml(group.claimNo || '') + ')' : ''}${skuZone(group.orderSku) === '2' ? ' · เบิกที่จุดที่ 2' : ''}</div>
                     <div class="pl-prod">เลขที่การผลิต<strong>${escHtml(group.productionNumber || 'ยังไม่กำหนด')}</strong></div>
                 </div>
                 ${zone2 ? '<div class="pl-top">' : ''}<table class="pl-meta">
@@ -3217,6 +3225,7 @@
                                 ${group.customSize ? `<span class="order-custom-badge">📐 ขนาดพิเศษ ${fmtCm(group.customSize.w)} x ${fmtCm(group.customSize.h)}</span>` : ''}
                                 ${group.isTest ? `<span class="order-test-badge">🧪 ใบทดลอง</span>` : ''}
                                 ${group.isRepair ? `<span class="order-repair-badge" title="วัสดุที่เบิกไปซ่อมของตีกลับ — จ่ายเฉพาะรายการในการ์ดนี้">🔧 ซ่อมของตีกลับ</span>` : ''}
+                                ${group.isClaim ? `<span class="order-repair-badge" style="background:#7c3aed" title="ชิ้นที่ส่งเคลมให้ลูกค้า (ใบที่ส่งไปแล้ว) — จ่ายเฉพาะรายการในการ์ดนี้ ให้คนแพ็กเคลม">🛠️ เคลม ${escHtml(group.claimNo || '')}</span>` : ''}
                                 <span class="order-quantity-badge" title="จำนวนสินค้าสำเร็จรูปในเลขที่ออเดอร์นี้">📦 จำนวนออเดอร์: ${orderQuantityText} ชิ้น</span>
                                 <div class="production-number-highlight">
                                     <span>🧾 เลขที่การผลิต:</span>
@@ -3803,7 +3812,7 @@
     <script src="big-sheet-engine.js?v=20261212-1"></script>
     <script src="offcut-cutdown.js?v=20261212-1"></script>
     <script src="alu-cut-plan.js?v=20261211-3"></script>
-    <script src="fresh-cut-board.js?v=20261215-fcwait1"></script>
+    <script src="fresh-cut-board.js?v=20261215-claim1"></script>
     <script src="damage-report.js?v=20261215-line1"></script>
     <script src="damage-cut-board.js?v=20261215-allow1"></script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->

@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>เคลมหลังส่งของ | Claims</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261215-claim1"></script>
+    <script src="panel-picker.js?v=20261211-1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:900px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 10px; }
+        h3 { font-size:.95rem; margin:14px 0 6px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(105px, 1fr)); gap:9px; margin-bottom:14px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+               border-radius:14px; padding:11px 8px; text-align:center; cursor:pointer; }
+        .kpi.on { border-color:#6366f1; box-shadow:0 0 0 2px rgba(99,102,241,.25); }
+        .kpi b { display:block; font-size:1.4rem; line-height:1.25; }
+        .kpi span { font-size:.74rem; color: var(--muted-strong,#64748b); }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0);
+                border-radius:15px; padding:14px; margin-bottom:12px; }
+        .search { display:flex; gap:8px; }
+        .search input { flex:1; min-width:0; font-family:inherit; font-size:1.05rem; padding:12px 14px;
+               border:2px solid var(--border-strong,#cbd5e1); border-radius:12px;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .search input:focus { outline:none; border-color:#6366f1; }
+        .btn { padding:12px 18px; border:0; border-radius:12px; cursor:pointer;
+               font:600 .95rem 'Kanit',sans-serif; white-space:nowrap; }
+        .btn-main { background: linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; }
+        .btn-red { background: linear-gradient(135deg,#f97316,#dc2626); color:#fff; }
+        .btn-green { background: linear-gradient(135deg,#16a34a,#15803d); color:#fff; }
+        .btn-ghost { background:transparent; border:1px solid var(--border-strong,#cbd5e1); color: var(--text-main,#0f172a); }
+        .btn-sm { padding:7px 11px; font-size:.84rem; border-radius:10px; }
+        .btn:disabled { opacity:.5; cursor:default; }
+        .hint { font-size:.8rem; color: var(--muted-strong,#64748b); margin-top:7px; }
+        .found-note { font-size:.85rem; margin-top:10px; padding:9px 12px; border-radius:10px; background: rgba(99,102,241,.08); border:1px solid rgba(99,102,241,.25); }
+        .order { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:12px; margin-top:10px; }
+        .order.pick { border-color:#6366f1; box-shadow:0 0 0 2px rgba(99,102,241,.25); }
+        .prod { font-size:1.2rem; font-weight:700; }
+        .meta { font-size:.84rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.78rem; font-weight:700;
+                background: rgba(148,163,184,.18); margin:3px 4px 0 0; }
+        .pill.ok { background: rgba(22,163,74,.15); color:#16a34a; }
+        .pill.warn { background: rgba(217,119,6,.15); color:#d97706; }
+        .pill.bad { background: rgba(220,38,38,.14); color:#dc2626; }
+        .pill.blue { background: rgba(37,99,235,.14); color:#2563eb; }
+        .pill.violet { background: rgba(124,58,237,.14); color:#7c3aed; }
+        .row-actions { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+        .no { font-size:.84rem; color:#d97706; font-weight:600; }
+        #formCard { display:none; border:2px solid #6366f1; }
+        .field { margin-top:13px; }
+        .field > label.t, .field > .t { display:block; font-weight:600; margin-bottom:6px; }
+        .field select, .field input[type=text], .field input[type=number], .field textarea {
+               width:100%; font-family:inherit; font-size:1rem; padding:11px 12px;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:11px;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .choices { display:flex; gap:8px; flex-wrap:wrap; }
+        .choice { flex:1 1 150px; display:flex; align-items:flex-start; gap:8px; cursor:pointer;
+                  border:1.5px solid var(--border-strong,#cbd5e1); border-radius:12px; padding:10px 12px; }
+        .choice input { margin-top:4px; width:18px; height:18px; accent-color:#6366f1; }
+        .choice small { display:block; color: var(--muted-strong,#64748b); font-size:.76rem; }
+        .choice.on { border-color:#6366f1; background: rgba(99,102,241,.08); }
+        .box { margin-top:10px; padding:12px; border-radius:12px; border:1.5px dashed var(--border-strong,#cbd5e1); }
+        .box.alu { border-color:#16a34a; background: rgba(22,163,74,.05); }
+        .box.pan { border-color:#2563eb; background: rgba(37,99,235,.05); }
+        .box.full { border-color:#7c3aed; background: rgba(124,58,237,.05); }
+        .box-t { font-weight:700; margin-bottom:2px; }
+        .rp-row { display:flex; align-items:center; gap:10px; padding:9px 4px;
+                border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .rp-row:last-child { border-bottom:0; }
+        .rp-row input[type=checkbox] { width:22px; height:22px; accent-color:#6366f1; flex:0 0 auto; }
+        .rp-name { flex:1 1 auto; min-width:0; font-size:.9rem; line-height:1.35; }
+        .rp-name small { display:block; color: var(--muted-strong,#64748b); font-size:.76rem; }
+        .rp-loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.78rem; }
+        .rp-row input[type=number] { width:72px; flex:0 0 auto; font-family:inherit; font-size:1rem; padding:7px 6px;
+                text-align:center; border:1px solid var(--border-strong,#cbd5e1); border-radius:9px;
+                background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .rp-row.off .rp-name, .rp-row.off input[type=number] { opacity:.45; }
+        .st-ok { color:#16a34a; font-weight:600; }
+        .st-cut { color:#b45309; font-weight:700; }
+        .st-bad { color:#dc2626; font-weight:700; }
+        .rp-grp { font-weight:700; font-size:.85rem; margin:12px 0 2px; }
+        .rp-grp:first-child { margin-top:0; }
+        .rp-x { border:0; background:transparent; color:#dc2626; font-size:1.1rem; cursor:pointer; }
+        .warn-box { font-size:.82rem; margin:8px 0 2px; padding:7px 10px; border-radius:9px; background: rgba(217,119,6,.12); color:#b45309; }
+        .pick-list { margin-top:6px; }
+        .pick-item { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:7px 8px;
+                border:1px solid var(--border-strong,#e2e8f0); border-radius:10px; margin-top:5px; font-size:.86rem; }
+        .thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+        .thumb { position:relative; width:84px; height:84px; border-radius:10px; overflow:hidden;
+                 border:1px solid var(--border-strong,#cbd5e1); }
+        .thumb img { width:100%; height:100%; object-fit:cover; }
+        .thumb button { position:absolute; top:3px; right:3px; border:0; border-radius:99px; width:24px; height:24px;
+                 background: rgba(15,23,42,.75); color:#fff; cursor:pointer; font-size:.8rem; }
+        #photos { max-width:100%; font-family:inherit; }
+        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+        .tab { border:1px solid var(--border-strong,#cbd5e1); background:transparent; border-radius:99px; padding:5px 12px;
+               font:600 .84rem 'Kanit',sans-serif; cursor:pointer; color: var(--text-main,#0f172a); }
+        .tab.on { background:#6366f1; border-color:#6366f1; color:#fff; }
+        .cl-row { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:11px 12px; margin-bottom:8px; }
+        .cl-row.done { opacity:.75; }
+        .cl-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:baseline; }
+        .cl-no { font-weight:800; color:#6366f1; }
+        .cl-items { font-size:.84rem; margin-top:6px; line-height:1.6; }
+        .sum-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px; }
+        .sum-line { display:flex; justify-content:space-between; gap:8px; font-size:.88rem; padding:4px 0;
+                border-bottom:1px dashed var(--border-strong,#e2e8f0); }
+        .empty { text-align:center; padding:26px 12px; color: var(--muted-strong,#64748b); }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
+                background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
+                max-width:calc(100vw - 32px); text-align:center; white-space:pre-line; }
+        .modal { position:fixed; inset:0; background: rgba(15,23,42,.8); z-index:9000; display:none;
+                 align-items:center; justify-content:center; padding:16px; }
+        .modal.show { display:flex; }
+        .modal-box { max-width:900px; max-height:90vh; overflow:auto; background: var(--surface,#fff);
+                 border-radius:14px; padding:12px; }
+        .modal-box img { max-width:100%; display:block; margin:0 auto 10px; border-radius:10px; }
+        @media (max-width:640px) {
+            .search { flex-direction:column; }
+            .btn-submit { width:100%; padding:15px; }
+        }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="dashboard.html" class="back">← กลับหน้าแดชบอร์ดออเดอร์</a>
+        <h1>🛠️ เคลมหลังส่งของ</h1>
+        <p class="sub">ลูกค้าได้ของแล้วมีของเสีย/ขาด · เปิดใบเคลมผูกกับออเดอร์เดิม แล้วเลือกส่ง <b>ชิ้นส่วน</b> · <b>ทั้งบาน</b> · หรือ <b>ผลิตใหม่ทั้งชุด</b> — ระบบตัดสต็อก/ออกการ์ดตัดสดให้เอง ไม่ต้องบันทึกออเดอร์ซ้ำ</p>
+
+        <div id="user-display-area"></div>
+
+        <div class="kpis">
+            <div class="kpi" data-tab="open"><b id="kOpen" style="color:#d97706">-</b><span>กำลังทำ</span></div>
+            <div class="kpi" data-tab="pending"><b id="kPending" style="color:#7c3aed">-</b><span>ทั้งชุด รอ CEO อนุมัติ</span></div>
+            <div class="kpi" data-tab="shipped"><b id="kShipped" style="color:#16a34a">-</b><span>ส่งแล้ว (เดือนนี้)</span></div>
+            <div class="kpi" data-tab="all"><b id="kMonth">-</b><span>เปิดเคลมเดือนนี้</span></div>
+        </div>
+
+        <div class="card">
+            <h2>1. หาออเดอร์ที่ลูกค้าแจ้งเคลม</h2>
+            <div class="search">
+                <input id="q" type="text" placeholder="เลขที่ผลิต · เลขออเดอร์ · เลขพัสดุ · SKU · ชื่อลูกค้า" autocomplete="off">
+                <button id="btnSearch" class="btn btn-main">🔍 ค้นหา</button>
+            </div>
+            <div class="hint">เลขที่ผลิต/เลขออเดอร์/เลขพัสดุต้องตรงทั้งเลข · <b>SKU</b> พิมพ์แค่ขึ้นต้นก็ได้ · ชื่อลูกค้าพิมพ์บางส่วนได้ · เคลมได้เฉพาะใบที่ผลิตเสร็จ/ส่งไปแล้ว</div>
+            <div id="results"></div>
+        </div>
+
+        <div class="card" id="formCard">
+            <h2>2. เปิดใบเคลม</h2>
+            <div id="formOrder"></div>
+
+            <div class="field">
+                <span class="t">สาเหตุ *</span>
+                <div class="choices" id="causeBox">
+                    <label class="choice"><input type="radio" name="cause" value="shipping"><div>🚚 เสียหายจากขนส่ง<small>กระจกแตก กรอบบุบ กล่องยับ</small></div></label>
+                    <label class="choice"><input type="radio" name="cause" value="production"><div>🏭 ผลิตผิด/ชิ้นส่วนเสีย<small>ขนาดผิด สีผิด ประกอบผิด อะไหล่เสีย</small></div></label>
+                    <label class="choice"><input type="radio" name="cause" value="missing"><div>➖ ของขาด/ส่งไม่ครบ<small>ลืมใส่ชิ้นส่วน/อะไหล่</small></div></label>
+                    <label class="choice"><input type="radio" name="cause" value="customer"><div>🙋 ลูกค้าทำเสีย<small>ช่วยเหลือลูกค้า</small></div></label>
+                    <label class="choice"><input type="radio" name="cause" value="other"><div>อื่น ๆ<small>ต้องพิมพ์หมายเหตุ</small></div></label>
+                </div>
+                <input id="causeNote" type="text" maxlength="200" placeholder="หมายเหตุ เช่น ลูกค้าแจ้งทางแชท กระจกบานเลื่อนแตก 1 แผ่น" style="margin-top:8px;">
+            </div>
+
+            <div class="field">
+                <span class="t">ส่งอะไรให้ลูกค้า * <small style="font-weight:400;color:var(--muted-strong,#64748b)">(เลือกได้หลายแบบในใบเดียว)</small></span>
+
+                <div class="box alu">
+                    <div class="box-t">🔩 ชิ้นส่วน / อะไหล่ / ชิ้นอลู / กระจก</div>
+                    <div class="hint" style="margin-top:0">ติ๊กตัวที่จะส่ง ใส่จำนวน · มีของ = ตัดสต็อก ขึ้นหน้าเตรียมวัสดุ (อะไหล่ QC ขึ้นตู้ QC) · อลู/กระจกไม่มีของ = ออกการ์ด ✂️ ตัดสด ให้แผนกจัดของ</div>
+                    <div id="bomList"><div class="empty">กำลังโหลดสูตรวัสดุ...</div></div>
+                    <div style="margin-top:10px;">
+                        <div style="font-weight:600;font-size:.88rem;">➕ ชิ้นที่ไม่อยู่ในสูตร (ต้องพิมพ์หมายเหตุ)</div>
+                        <div class="search" style="margin-top:5px;">
+                            <input id="xq" type="text" placeholder="พิมพ์ชื่อ/รหัสวัสดุ เช่น ล้อ, มือจับ" autocomplete="off" style="font-size:.95rem;padding:9px 12px;">
+                            <button id="btnXq" class="btn btn-ghost btn-sm" type="button">🔍 หา</button>
+                        </div>
+                        <div id="xList" class="pick-list"></div>
+                    </div>
+                </div>
+
+                <div class="box pan" id="panelBoxWrap">
+                    <div class="box-t">🪟 ทั้งบาน (หยิบจากสต๊อกบาน)</div>
+                    <div class="hint" style="margin-top:0">ใส่จำนวนบานที่จะส่ง · ระบบหยิบจากสต๊อกบานให้ (SKU เดิม → มุ้งรุ่นเดียวกัน/ขนาดใกล้กัน → บานกระจกคู่ N/X) · ไม่มีบาน = กด "ส่งเป็นชิ้นส่วนแทน"</div>
+                    <div id="panelList"></div>
+                </div>
+
+                <div class="box full">
+                    <div class="box-t">📦 ผลิตใหม่ทั้งชุด</div>
+                    <div class="hint" style="margin-top:0" id="fullHint">ออกใบผลิตใหม่ราคา 0 เข้าฝ่ายผลิตตามปกติ (ไม่นับเป็นยอดขาย)</div>
+                    <div class="rp-row" style="border:0;padding-left:0;">
+                        <span class="rp-name">จำนวนชุด<small id="fullMax"></small></span>
+                        <input id="fullQty" type="number" min="0" step="1" value="0" inputmode="numeric">
+                    </div>
+                </div>
+            </div>
+
+            <div class="field">
+                <span class="t">รูปถ่าย (ไม่บังคับ · สูงสุด 5 รูป)</span>
+                <input id="photos" type="file" accept="image/*" multiple>
+                <div class="hint">รูปที่ลูกค้าส่งมา/จุดที่เสียหาย · ระบบย่อรูปให้เล็กลงก่อนส่งเอง</div>
+                <div class="thumbs" id="thumbs"></div>
+            </div>
+
+            <div class="row-actions" style="margin-top:16px;">
+                <button id="btnSubmit" class="btn btn-red btn-submit">🛠️ เปิดใบเคลม</button>
+                <button id="btnCancel" class="btn btn-ghost">ยกเลิก</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>🗂️ ใบเคลม</h2>
+            <div class="tabs" id="tabs">
+                <button class="tab on" data-tab="open">กำลังทำ</button>
+                <button class="tab" data-tab="pending">รออนุมัติทั้งชุด</button>
+                <button class="tab" data-tab="shipped">ส่งแล้ว</button>
+                <button class="tab" data-tab="cancelled">ยกเลิก</button>
+                <button class="tab" data-tab="all">ทั้งหมด</button>
+            </div>
+            <div id="list"><div class="empty">กำลังโหลด...</div></div>
+        </div>
+
+        <div class="card" id="sumCard" style="display:none;border:2px solid #7c3aed;">
+            <h2>💰 สรุปเคลม + ต้นทุน <small style="font-weight:400;color:var(--muted-strong,#64748b)">(CEO เห็นคนเดียว)</small></h2>
+            <div class="row-actions" style="margin-top:0;">
+                <input id="sumMonth" type="month" style="font-family:inherit;font-size:.95rem;padding:7px 10px;border:1px solid var(--border-strong,#cbd5e1);border-radius:10px;background:var(--surface,#fff);color:var(--text-main,#0f172a);">
+                <button id="btnSumAll" class="btn btn-ghost btn-sm" type="button">ทั้งหมด</button>
+            </div>
+            <div id="sumBox" style="margin-top:10px;"><div class="empty">กำลังโหลด...</div></div>
+        </div>
+    </div>
+
+    <div class="modal" id="photoModal"><div class="modal-box" id="photoBox"></div></div>
+
+<script>
+    const BUCKET = 'order-claims';
+    const MAX_PHOTOS = 5;
+    const NOT_CLAIMABLE = ['รอดำเนินการ', 'กำลังผลิต', 'ยกเลิก'];
+    const PANEL_LABEL = { fixed: 'บานตาย (กลาง)', slide: 'บานเลื่อน', slide_left: 'บานเลื่อนซ้าย', slide_right: 'บานเลื่อนขวา', fixed_left: 'บาน 1 ตายซ้าย', slide_plain: 'บาน 2 เลื่อนฝั่งจับเรียบ', slide_handle: 'บาน 3 เลื่อนฝั่งจับล็อค', fixed_right: 'บาน 4 ตายขวา', net: 'บานมุ้ง' };
+    const PANEL_ORDER = ['slide_left', 'fixed', 'slide_right', 'fixed_left', 'slide_plain', 'slide_handle', 'fixed_right', 'slide', 'net'];
+    const CAUSE_LABEL = { shipping: '🚚 เสียหายจากขนส่ง', production: '🏭 ผลิตผิด/ชิ้นส่วนเสีย', missing: '➖ ของขาด/ส่งไม่ครบ', customer: '🙋 ลูกค้าทำเสีย', other: 'อื่น ๆ' };
+    const GROUPS = [['alu', '🟩 อลูมิเนียม'], ['glass', '🟦 กระจก'], ['net', '🦟 มุ้ง/ตาข่าย'], ['parts', '🔩 อะไหล่'], ['other', '📦 อื่น ๆ']];
+
+    let db = null, isCeo = false;
+    let foundOrders = [], current = null, opts = null;
+    let rows = [];            // [{code,name,category,stock,loc,per_set,qc,in_bom,on,qty}]
+    let panelQty = {};        // type → qty
+    let photoBlobs = [];
+    let clientKey = null;
+    let claims = [], tab = 'open';
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    }
+    function toast(msg, ms) {
+        const t = document.createElement('div');
+        t.className = 'toast'; t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), ms || 3000);
+    }
+    function fmtDate(v) {
+        return v ? new Date(v).toLocaleString('th-TH', { hour12:false, day:'2-digit', month:'short', year:'2-digit', hour:'2-digit', minute:'2-digit' }) : '-';
+    }
+    function num(n) { return Number(n || 0).toLocaleString('th-TH'); }
+    function baht(n) { return '฿' + Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 0 }); }
+    function newKey() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)); }
+    function grpOf(r) {
+        if (r.category === 'aluminum') return 'alu';
+        if (r.category === 'glass') return 'glass';
+        if (/มุ้ง|ตาข่าย/.test(r.name || '')) return 'net';
+        if (r.category === 'tools') return 'parts';
+        return 'other';
+    }
+    const cuttable = r => r.category === 'aluminum' || r.category === 'glass';
+
+    // ── 1) ค้นหาออเดอร์ ─────────────────────────────────────────────
+    async function searchOrders() {
+        const raw = String(document.getElementById('q').value || '').trim();
+        const q = raw.replace(/[,()"'\\]/g, '').replace(/\s+/g, '');
+        const box = document.getElementById('results');
+        if (!q) { box.innerHTML = ''; return; }
+        box.innerHTML = '<div class="empty">กำลังค้นหา...</div>';
+        const cols = 'id,order_number,production_number,tracking_number,product_code,product_name,quantity,platform,buyer_name,tracking_status,order_date,is_test,claim_id';
+        let { data, error } = await db.from('stock_orders').select(cols)
+            .or(`tracking_number.eq.${q},order_number.eq.${q},production_number.eq.${q}`)
+            .order('order_date', { ascending: false }).limit(20);
+        if (error) { box.innerHTML = '<div class="empty">❌ ค้นหาไม่สำเร็จ: ' + esc(error.message) + '</div>'; return; }
+        foundOrders = data || [];
+        let mode = '';
+        const sku = q.toUpperCase().replace(/[%_]/g, '');
+        if (!foundOrders.length && /^[A-Z]{2,}[A-Z0-9]*\d/.test(sku) && sku.length >= 4) {
+            const r = await db.from('stock_orders').select(cols).ilike('product_code', sku + '%')
+                .not('tracking_status', 'in', '(' + NOT_CLAIMABLE.map(s => '"' + s + '"').join(',') + ')')
+                .order('order_date', { ascending: false }).limit(30);
+            if (r.error) { box.innerHTML = '<div class="empty">❌ ค้นหาไม่สำเร็จ: ' + esc(r.error.message) + '</div>'; return; }
+            foundOrders = r.data || []; mode = 'SKU';
+        }
+        const name = raw.replace(/[%_,()"'\\]/g, '').trim();
+        if (!foundOrders.length && name.length >= 2) {
+            const r = await db.from('stock_orders').select(cols).ilike('buyer_name', '%' + name + '%')
+                .order('order_date', { ascending: false }).limit(30);
+            if (!r.error) { foundOrders = r.data || []; mode = 'ชื่อลูกค้า'; }
+        }
+        if (!foundOrders.length) {
+            box.innerHTML = '<div class="empty">ไม่พบออเดอร์ "' + esc(raw) + '"<br><small>ลองพิมพ์เลขที่ผลิต เช่น 498/29 เลขออเดอร์เต็ม ๆ SKU หรือชื่อลูกค้า</small></div>';
+            return;
+        }
+        const counts = {};
+        const { data: prev } = await db.from('order_claims').select('order_id,status').in('order_id', foundOrders.map(o => o.id));
+        (prev || []).filter(c => c.status !== 'cancelled').forEach(c => { counts[c.order_id] = (counts[c.order_id] || 0) + 1; });
+        box.innerHTML = (mode ? '<div class="found-note">🔎 ค้นด้วย' + mode + ' · พบ ' + foundOrders.length + ' ใบ (ล่าสุดก่อน) — เลือกใบที่ตรงกับลูกค้า</div>' : '')
+            + foundOrders.map(o => {
+                const ok = !NOT_CLAIMABLE.includes(o.tracking_status);
+                return '<div class="order" id="o_' + o.id + '">'
+                    + '<div class="prod">🧾 ' + esc(o.production_number || 'ไม่มีเลขที่ผลิต') + (o.is_test ? ' <span class="pill warn">🧪 ใบทดลอง</span>' : '')
+                    + (o.claim_id ? ' <span class="pill violet">🛠️ ใบผลิตของเคลม</span>' : '') + '</div>'
+                    + '<div class="meta">' + esc(o.product_name || o.product_code || '-') + ' · ' + esc(o.product_code || '') + ' · x' + (Number(o.quantity) || 1) + '<br>'
+                    + 'วันที่ ' + esc(String(o.order_date || '-').slice(0, 10)) + ' · ออเดอร์ ' + esc(o.order_number || '-') + ' · ' + esc(o.platform || '-') + ' · ' + esc(o.buyer_name || '-')
+                    + (o.tracking_number ? '<br>เลขพัสดุ ' + esc(o.tracking_number) : '') + '</div>'
+                    + '<span class="pill ' + (ok ? 'blue' : 'warn') + '">' + esc(o.tracking_status || '-') + '</span>'
+                    + (counts[o.id] ? '<span class="pill violet">เคยเคลม ' + counts[o.id] + ' ครั้ง</span>' : '')
+                    + '<div class="row-actions">'
+                    + (ok ? '<button class="btn btn-red" data-pick="' + o.id + '">🛠️ เปิดเคลมใบนี้</button>'
+                          : '<span class="no">เคลมไม่ได้ — สถานะ "' + esc(o.tracking_status) + '" (ยังผลิตอยู่ให้แก้ที่งานผลิต)</span>')
+                    + '</div></div>';
+            }).join('');
+        if (!mode && foundOrders.length === 1 && !NOT_CLAIMABLE.includes(foundOrders[0].tracking_status)) openForm(foundOrders[0].id);
+    }
+
+    // ── 2) ฟอร์ม ───────────────────────────────────────────────────
+    async function openForm(id) {
+        current = foundOrders.find(o => o.id === id);
+        if (!current) return;
+        document.querySelectorAll('.order').forEach(el => el.classList.toggle('pick', el.id === 'o_' + id));
+        resetForm(false);
+        const card = document.getElementById('formCard');
+        card.style.display = 'block';
+        document.getElementById('formOrder').innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const { data, error } = await db.rpc('rpc_claim_options', { p_order_id: id });
+        if (error) { document.getElementById('formOrder').innerHTML = '<div class="empty">❌ ' + esc(error.message) + '</div>'; return; }
+        opts = data;
+        const o = opts.order;
+        const prev = (opts.claims || []).filter(c => c.status !== 'cancelled');
+        document.getElementById('formOrder').innerHTML =
+            '<div class="order pick" style="margin-top:0"><div class="prod">🧾 ' + esc(o.production_number || '-') + '</div>'
+            + '<div class="meta">' + esc(o.product_name || o.product_code || '-') + ' · ' + esc(o.product_code || '') + ' · x' + (Number(o.quantity) || 1)
+            + '<br>ออเดอร์ ' + esc(o.order_number || '-') + ' · ' + esc(o.platform || '-') + ' · ' + esc(o.buyer_name || '-')
+            + (o.aluminum_color || o.glass_color ? '<br>สีอลู ' + esc(o.aluminum_color || '-') + ' · กระจก ' + esc(o.glass_color || '-') : '') + '</div>'
+            + (prev.length ? '<div class="warn-box">⚠️ ออเดอร์นี้เคยเปิดเคลมแล้ว: ' + prev.map(c => esc(c.claim_no) + ' (' + fmtDate(c.created_at) + ')').join(', ') + ' — เช็คก่อนว่าไม่ซ้ำ</div>' : '')
+            + (!o.stock_deducted ? '<div class="warn-box">ℹ️ ใบนี้ไม่ได้เริ่มผลิตผ่านระบบ — อลู/กระจกที่ไม่มีของ ออกการ์ดตัดสดไม่ได้ (ต้องรับ/นับเข้าสต็อกก่อน หรือเคลมทั้งชุด)</div>' : '')
+            + '</div>';
+        rows = (opts.bom || []).filter(b => b.exists).map(b => ({
+            code: b.code, name: b.name, category: b.category, stock: Number(b.stock) || 0, loc: b.loc,
+            per_set: Number(b.per_set) || 1, qc: !!b.qc, in_bom: true, part: b.part, on: false, qty: Math.max(1, Math.round(Number(b.per_set) || 1))
+        }));
+        renderBom();
+        renderPanels();
+        const max = Math.max(1, Number(o.quantity) || 1);
+        const fq = document.getElementById('fullQty');
+        fq.max = max; fq.value = 0;
+        document.getElementById('fullMax').textContent = 'ออเดอร์นี้มี ' + max + ' ชุด';
+        document.getElementById('fullHint').textContent = isCeo
+            ? 'ออกใบผลิตใหม่ราคา 0 ทันที เข้าฝ่ายผลิตตามปกติ (ไม่นับเป็นยอดขาย)'
+            : 'ต้องให้ CEO อนุมัติก่อน แล้วระบบจะออกใบผลิตใหม่ราคา 0 เข้าฝ่ายผลิต (ไม่นับเป็นยอดขาย)';
+    }
+
+    function statusOf(r) {
+        if (r.stock >= r.qty) return '<span class="st-ok">✅ มี ' + num(r.stock) + '</span>';
+        if (cuttable(r)) return '<span class="st-cut">✂️ มี ' + num(r.stock) + ' ไม่พอ → ออกการ์ดตัดสด</span>';
+        return '<span class="st-bad">❌ มี ' + num(r.stock) + ' ไม่พอ — ให้ฝ่ายสต๊อกนับ/รับเข้าก่อน</span>';
+    }
+    function renderBom() {
+        const box = document.getElementById('bomList');
+        if (!rows.length) { box.innerHTML = '<div class="empty">สินค้านี้ยังไม่มีสูตรวัสดุ — ใช้ช่อง ➕ ด้านล่าง หรือเคลมทั้งชุด</div>'; return; }
+        box.innerHTML = GROUPS.map(([g, label]) => {
+            const list = rows.map((r, i) => [r, i]).filter(([r]) => grpOf(r) === g);
+            if (!list.length) return '';
+            return '<div class="rp-grp">' + label + '</div>' + list.map(([r, i]) =>
+                '<div class="rp-row' + (r.on ? '' : ' off') + '">'
+                + '<input type="checkbox" data-on="' + i + '"' + (r.on ? ' checked' : '') + ' aria-label="ส่ง ' + esc(r.name) + '">'
+                + '<div class="rp-name">' + esc(r.name) + (r.in_bom ? '' : ' <span class="pill warn">นอกสูตร</span>') + (r.qc ? ' <span class="pill blue">🔩 ตู้ QC</span>' : '')
+                + '<small>' + esc(r.code) + (r.in_bom ? ' · สูตร ' + num(r.per_set) + '/ชุด' : '') + (r.loc ? ' · <span class="rp-loc">📍 ' + esc(r.loc) + '</span>' : '') + '</small>'
+                + '<small>' + statusOf(r) + '</small></div>'
+                + '<input type="number" min="1" max="500" step="1" value="' + r.qty + '" data-qty="' + i + '" inputmode="numeric" aria-label="จำนวน">'
+                + (r.in_bom ? '' : '<button type="button" class="rp-x" data-rm="' + i + '" title="เอาออก">✕</button>')
+                + '</div>').join('');
+        }).join('');
+    }
+
+    // ชิ้นนอกสูตร
+    async function searchExtra() {
+        const q = String(document.getElementById('xq').value || '').replace(/[%_,()"'\\]/g, '').trim();
+        const box = document.getElementById('xList');
+        if (q.length < 2) { box.innerHTML = '<div class="hint">พิมพ์อย่างน้อย 2 ตัวอักษร</div>'; return; }
+        box.innerHTML = '<div class="hint">กำลังหา...</div>';
+        const { data, error } = await db.from('stock_items').select('product_code,product_name,category,quantity,storage_location')
+            .or(`product_name.ilike.%${q}%,product_code.ilike.%${q}%`).order('product_name').limit(20);
+        if (error) { box.innerHTML = '<div class="hint">❌ ' + esc(error.message) + '</div>'; return; }
+        const list = (data || []).filter(s => !rows.some(r => r.code === s.product_code));
+        box._list = list;
+        box.innerHTML = list.length ? list.map((s, i) => '<div class="pick-item"><div>' + esc(s.product_name) + '<div class="meta">' + esc(s.product_code) + ' · มี ' + num(s.quantity) + '</div></div>'
+            + '<button type="button" class="btn btn-ghost btn-sm" data-add="' + i + '">➕ เพิ่ม</button></div>').join('') : '<div class="hint">ไม่พบ</div>';
+    }
+    function addExtra(i) {
+        const box = document.getElementById('xList');
+        const s = (box._list || [])[i];
+        if (!s) return;
+        rows.push({ code: s.product_code, name: s.product_name, category: s.category, stock: Number(s.quantity) || 0, loc: s.storage_location,
+                    per_set: 0, qc: false, in_bom: false, on: true, qty: 1 });
+        box.innerHTML = ''; box._list = [];
+        document.getElementById('xq').value = '';
+        renderBom();
+        toast('เพิ่ม "' + s.product_name + '" แล้ว — อย่าลืมพิมพ์หมายเหตุว่าทำไมต้องส่ง');
+    }
+
+    // บาน
+    function renderPanels() {
+        const wrap = document.getElementById('panelBoxWrap'), box = document.getElementById('panelList');
+        const list = (opts.panels || []).slice().sort((a, b) => PANEL_ORDER.indexOf(a.type) - PANEL_ORDER.indexOf(b.type));
+        if (!list.length) { wrap.style.display = 'none'; return; }
+        wrap.style.display = '';
+        const sets = Math.max(1, Number(opts.order.quantity) || 1);
+        box.innerHTML = list.map(p => {
+            const q = panelQty[p.type] || 0, max = p.per_set * sets;
+            const short = q > p.avail;
+            return '<div class="rp-row"><div class="rp-name">' + (PANEL_LABEL[p.type] || p.type)
+                + '<small>ชุดนี้มี ' + max + ' บาน · ในสต๊อกบาน <b class="' + (p.avail ? 'st-ok' : 'st-bad') + '">' + num(p.avail) + '</b></small>'
+                + (short ? '<small class="st-bad">มีไม่พอ ' + (q - p.avail) + ' บาน → <button type="button" class="btn btn-ghost btn-sm" data-asparts="' + p.type + '">🔩 ส่งเป็นชิ้นส่วนแทน</button></small>' : '')
+                + '</div><input type="number" min="0" max="' + max + '" step="1" value="' + q + '" data-pq="' + p.type + '" inputmode="numeric" aria-label="จำนวน' + (PANEL_LABEL[p.type] || '') + '"></div>';
+        }).join('');
+    }
+    // บานไม่มีในสต๊อก → เติมชิ้นส่วนตามสูตรบาน (บานมุ้ง = สูตรต่อชุด ÷ มุ้งต่อชุด)
+    function panelAsParts(type) {
+        const p = (opts.panels || []).find(x => x.type === type);
+        if (!p) return;
+        const miss = (panelQty[type] || 0) - p.avail;
+        if (miss <= 0) return;
+        const recs = (opts.recipes || []).filter(r => r.type === type);
+        if (!recs.length) { toast('ยังไม่มีสูตรชิ้นส่วนของบานนี้ — ติ๊กชิ้นส่วนเองด้านบน'); return; }
+        const nets = Math.max(1, Number(opts.nets_per_set) || 1);
+        const added = [];
+        rows.forEach(r => {
+            if (!r.in_bom) return;
+            const rc = recs.find(x => x.part === r.part);
+            if (!rc) return;
+            const add = type === 'net' ? Math.max(1, Math.round(r.per_set * miss / nets)) : rc.qty * miss;
+            r.qty = r.on ? r.qty + add : add;
+            r.on = true;
+            added.push(r.name + ' ×' + add);
+        });
+        if (!added.length) { toast('ไม่พบชิ้นส่วนของบานนี้ในสูตร — ติ๊กชิ้นส่วนเองด้านบน แล้วลดจำนวนบานลง', 6000); return; }
+        panelQty[type] = p.avail;
+        renderBom(); renderPanels();
+        toast('🔩 เพิ่มชิ้นส่วนแทน ' + miss + ' บาน:\n' + added.join('\n'), 6000);
+    }
+
+    function resetForm(hide) {
+        document.querySelectorAll('input[name=cause]').forEach(r => { r.checked = false; });
+        document.querySelectorAll('#causeBox .choice').forEach(c => c.classList.remove('on'));
+        document.getElementById('causeNote').value = '';
+        document.getElementById('xq').value = '';
+        document.getElementById('xList').innerHTML = '';
+        document.getElementById('fullQty').value = 0;
+        rows = []; panelQty = {}; opts = null;
+        document.getElementById('bomList').innerHTML = '<div class="empty">กำลังโหลดสูตรวัสดุ...</div>';
+        document.getElementById('panelList').innerHTML = '';
+        photoBlobs.forEach(p => URL.revokeObjectURL(p.url));
+        photoBlobs = [];
+        document.getElementById('photos').value = '';
+        renderThumbs();
+        clientKey = newKey();
+        if (hide) {
+            document.getElementById('formCard').style.display = 'none';
+            current = null;
+            document.querySelectorAll('.order').forEach(el => el.classList.remove('pick'));
+        }
+    }
+
+    function shrinkImage(file) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            const url = URL.createObjectURL(file);
+            img.onload = () => {
+                const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * scale);
+                c.height = Math.round(img.height * scale);
+                c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                URL.revokeObjectURL(url);
+                c.toBlob(b => b ? resolve(b) : reject(new Error('ย่อรูปไม่สำเร็จ')), 'image/jpeg', 0.75);
+            };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('เปิดรูปไม่ได้: ' + file.name)); };
+            img.src = url;
+        });
+    }
+    async function addPhotos(files) {
+        for (const f of files) {
+            if (photoBlobs.length >= MAX_PHOTOS) { toast('แนบรูปได้ไม่เกิน ' + MAX_PHOTOS + ' รูป'); break; }
+            try {
+                const blob = await shrinkImage(f);
+                photoBlobs.push({ blob, url: URL.createObjectURL(blob) });
+            } catch (e) { toast('❌ ' + e.message); }
+        }
+        document.getElementById('photos').value = '';
+        renderThumbs();
+    }
+    function renderThumbs() {
+        document.getElementById('thumbs').innerHTML = photoBlobs.map((p, i) =>
+            '<div class="thumb"><img src="' + p.url + '" alt="รูปที่ ' + (i + 1) + '"><button type="button" data-rm="' + i + '" aria-label="ลบรูป">✕</button></div>'
+        ).join('');
+    }
+
+    async function submitClaim() {
+        if (!current || !opts) return;
+        const cause = document.querySelector('input[name=cause]:checked')?.value;
+        const note = document.getElementById('causeNote').value.trim();
+        if (!cause) { toast('เลือกสาเหตุการเคลมก่อน'); return; }
+        if (cause === 'other' && note.length < 3) { toast('สาเหตุ "อื่น ๆ" ต้องพิมพ์หมายเหตุ'); document.getElementById('causeNote').focus(); return; }
+        const items = rows.filter(r => r.on);
+        const bad = items.find(r => !Number.isInteger(r.qty) || r.qty < 1 || r.qty > 500);
+        if (bad) { toast('จำนวน "' + bad.name + '" ต้องอยู่ระหว่าง 1 ถึง 500'); return; }
+        if (items.some(r => !r.in_bom) && note.length < 3) { toast('มีชิ้นนอกสูตร — พิมพ์หมายเหตุว่าทำไมต้องส่ง'); document.getElementById('causeNote').focus(); return; }
+        const shortNo = items.find(r => r.stock < r.qty && !cuttable(r));
+        if (shortNo) { toast('❌ "' + shortNo.name + '" ในสต็อกมี ' + shortNo.stock + ' (ต้องการ ' + shortNo.qty + ')\nให้ฝ่ายสต๊อกนับ/รับเข้าก่อน', 6000); return; }
+        const cutNoProd = items.find(r => r.stock < r.qty && cuttable(r)) && !opts.order.stock_deducted;
+        if (cutNoProd) { toast('❌ ใบนี้ไม่ได้เริ่มผลิตผ่านระบบ — อลู/กระจกที่ไม่มีของออกการ์ดตัดสดไม่ได้', 6000); return; }
+        const panels = Object.entries(panelQty).filter(([, q]) => q > 0).map(([type, qty]) => ({ type, qty }));
+        const pShort = panels.find(p => p.qty > ((opts.panels || []).find(x => x.type === p.type) || {}).avail);
+        if (pShort) { toast('บาน "' + (PANEL_LABEL[pShort.type] || pShort.type) + '" ในสต๊อกบานไม่พอ — กด "ส่งเป็นชิ้นส่วนแทน"'); return; }
+        const fq = document.getElementById('fullQty');
+        const full = parseInt(fq.value, 10) || 0;
+        if (full < 0 || full > Number(fq.max)) { toast('จำนวนชุดต้องอยู่ระหว่าง 0 ถึง ' + fq.max); return; }
+        if (!items.length && !panels.length && !full) { toast('ยังไม่ได้เลือกว่าจะส่งอะไร (ชิ้นส่วน / บาน / ทั้งชุด)'); return; }
+
+        const lines = [];
+        items.forEach(r => lines.push('• ' + r.name + ' × ' + r.qty + (r.stock >= r.qty ? (r.qc ? ' (ตู้ QC)' : ' (ตัดสต็อก)') : ' (✂️ การ์ดตัดสด)')));
+        panels.forEach(p => lines.push('• 🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' × ' + p.qty + ' (สต๊อกบาน)'));
+        if (full) lines.push('• 📦 ผลิตใหม่ทั้งชุด × ' + full + (isCeo ? ' (ออกใบผลิตทันที)' : ' (รอ CEO อนุมัติ)'));
+        if (!confirm('ยืนยันเปิดใบเคลม\n\nเลขที่ผลิต: ' + (opts.order.production_number || '-') + '\nสาเหตุ: ' + CAUSE_LABEL[cause].replace(/^\S+ /, '') + (note ? ' — ' + note : '')
+            + '\nรูป: ' + photoBlobs.length + ' รูป\n\nส่งให้ลูกค้า:\n' + lines.join('\n'))) return;
+
+        const btn = document.getElementById('btnSubmit');
+        btn.disabled = true;
+        const uploaded = [];
+        try {
+            for (let i = 0; i < photoBlobs.length; i++) {
+                btn.textContent = '⏳ ส่งรูป ' + (i + 1) + '/' + photoBlobs.length + '...';
+                const path = current.id + '/' + Date.now() + '-' + (i + 1) + '.jpg';
+                const { error } = await db.storage.from(BUCKET).upload(path, photoBlobs[i].blob, { contentType: 'image/jpeg', upsert: false });
+                if (error) throw new Error('ส่งรูปไม่สำเร็จ: ' + error.message);
+                uploaded.push(path);
+            }
+            btn.textContent = '⏳ กำลังบันทึก...';
+            const { data, error } = await db.rpc('rpc_claim_create', {
+                p_order_id: current.id, p_cause: cause, p_cause_note: note || null, p_photo_paths: uploaded,
+                p_items: items.map(r => ({ code: r.code, qty: r.qty })), p_panels: panels, p_full_qty: full, p_client_key: clientKey
+            });
+            if (error) throw error;
+            if (data && data.status === 'dup') {
+                if (uploaded.length) await db.storage.from(BUCKET).remove(uploaded);
+                toast('ℹ️ ใบเคลมนี้บันทึกไปแล้ว (' + data.claim_no + ') — ไม่ได้บันทึกซ้ำ', 5000);
+            } else {
+                toast('✅ เปิดใบเคลม ' + data.claim_no + ' แล้ว'
+                    + (data.stock_lines ? '\n📋 ' + data.stock_lines + ' รายการ ขึ้นหน้าเตรียมวัสดุ/ตู้ QC' : '')
+                    + (data.cut_cards ? '\n✂️ การ์ดตัดสด ' + data.cut_cards + ' ใบ' : '')
+                    + (data.panels ? '\n🪟 หยิบบาน ' + data.panels + ' บาน จากสต๊อกบาน' : '')
+                    + (data.full_qty ? '\n📦 ทั้งชุด ' + data.full_qty + ' ชุด ' + (data.full_state === 'approved' ? 'ออกใบผลิตแล้ว' : 'รอ CEO อนุมัติ') : ''), 7000);
+            }
+            resetForm(true);
+            document.getElementById('results').innerHTML = '';
+            loadList();
+        } catch (e) {
+            if (uploaded.length) await db.storage.from(BUCKET).remove(uploaded);
+            toast('❌ ' + ((e && e.message) ? e.message : String(e)), 7000);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '🛠️ เปิดใบเคลม';
+        }
+    }
+
+    // ── 3) รายการใบเคลม ────────────────────────────────────────────
+    async function loadList() {
+        const box = document.getElementById('list');
+        const { data, error } = await db.rpc('rpc_claim_list', { p_limit: 300 });
+        if (error) { box.innerHTML = '<div class="empty">❌ โหลดไม่สำเร็จ: ' + esc(error.message) + '</div>'; return; }
+        claims = data || [];
+        const mStart = new Date(); mStart.setDate(1); mStart.setHours(0, 0, 0, 0);
+        document.getElementById('kOpen').textContent = claims.filter(c => c.status === 'open').length;
+        document.getElementById('kPending').textContent = claims.filter(c => c.full_state === 'pending' && c.status !== 'cancelled').length;
+        document.getElementById('kShipped').textContent = claims.filter(c => c.status === 'shipped' && new Date(c.shipped_at) >= mStart).length;
+        document.getElementById('kMonth').textContent = claims.filter(c => c.status !== 'cancelled' && new Date(c.created_at) >= mStart).length;
+        renderList();
+    }
+    function itemsText(c) {
+        const out = [];
+        (c.items || []).forEach(x => out.push((x.from === 'cut' ? '✂️ ' : '• ') + esc(x.name || x.code) + ' ×' + x.qty
+            + (x.loc ? ' <span class="rp-loc">📍 ' + esc(x.loc) + '</span>' : '')));
+        (c.panels || []).forEach(p => out.push('🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' ×' + p.qty
+            + (p.sku && p.sku !== c.product_code ? ' <small>(จาก ' + esc(p.sku) + ')</small>' : '') + (p.loc ? ' <span class="rp-loc">📍 ' + esc(p.loc) + '</span>' : '')));
+        if (c.full_qty) out.push('📦 ผลิตใหม่ทั้งชุด ×' + c.full_qty);
+        return out.join('<br>');
+    }
+    function progress(c) {
+        const p = [];
+        if (c.stock_total) p.push('<span class="pill ' + (c.stock_done >= c.stock_total ? 'ok' : 'warn') + '">📋 จ่ายของ ' + c.stock_done + '/' + c.stock_total + '</span>');
+        if (c.cut_total) p.push('<span class="pill ' + (c.cut_done >= c.cut_total ? 'ok' : 'warn') + '">✂️ ตัดสด ' + c.cut_done + '/' + c.cut_total + '</span>');
+        if ((c.panels || []).length) p.push('<span class="pill ok">🪟 หยิบบานแล้ว</span>');
+        if (c.full_qty) {
+            if (c.full_state === 'pending') p.push('<span class="pill violet">📦 ทั้งชุด รอ CEO อนุมัติ</span>');
+            else if (c.full_state === 'rejected') p.push('<span class="pill bad">📦 ทั้งชุด ไม่อนุมัติ</span>');
+            else p.push('<span class="pill ' + (['ผลิตสำเร็จแล้ว', 'ตรวจเสร็จรอจัดส่ง', 'จัดส่งสำเร็จ', 'ระหว่างการขนส่ง'].includes(c.full_status) ? 'ok' : 'blue') + '">📦 ใบผลิต ' + esc(c.full_pn || '-') + ' · ' + esc(c.full_status || '-') + '</span>');
+        }
+        if (c.status === 'shipped') p.push('<span class="pill ok">🚚 ส่งแล้ว' + (c.ship_tracking ? ' ' + esc(c.ship_tracking) : '') + '</span>');
+        if (c.status === 'cancelled') p.push('<span class="pill bad">✖ ยกเลิก</span>');
+        return p.join('');
+    }
+    function renderList() {
+        document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+        document.querySelectorAll('.kpi').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+        const box = document.getElementById('list');
+        const list = claims.filter(c => tab === 'all' ? true
+            : tab === 'pending' ? (c.full_state === 'pending' && c.status !== 'cancelled')
+            : c.status === tab);
+        if (!list.length) { box.innerHTML = '<div class="empty">ไม่มีใบเคลม' + (tab === 'open' ? 'ที่กำลังทำ' : '') + '</div>'; return; }
+        box.innerHTML = list.map(c => '<div class="cl-row' + (c.status !== 'open' ? ' done' : '') + '">'
+            + '<div class="cl-head"><div><span class="cl-no">' + esc(c.claim_no) + '</span> · 🧾 ' + esc(c.production_number || '-') + ' · ' + esc(c.product_name || c.product_code || '-') + '</div>'
+            + '<div class="meta">' + fmtDate(c.created_at) + ' · ' + esc(c.created_by || '-') + '</div></div>'
+            + '<div class="meta">' + esc(CAUSE_LABEL[c.cause] || c.cause) + (c.cause_note ? ' — ' + esc(c.cause_note) : '')
+            + ' · ออเดอร์ ' + esc(c.order_number || '-') + ' · ' + esc(c.buyer_name || '-') + '</div>'
+            + '<div class="cl-items">' + itemsText(c) + '</div>'
+            + '<div>' + progress(c) + '</div>'
+            + (c.status === 'cancelled' && c.cancel_note ? '<div class="meta">ยกเลิกโดย ' + esc(c.cancelled_by || '-') + ': ' + esc(c.cancel_note) + '</div>' : '')
+            + '<div class="row-actions">'
+            + (c.status === 'open' ? '<button class="btn btn-green btn-sm" data-ship="' + c.id + '">🚚 ส่งของเคลมแล้ว</button>' : '')
+            + (isCeo && c.full_state === 'pending' && c.status !== 'cancelled'
+                ? '<button class="btn btn-main btn-sm" data-approve="' + c.id + '">✅ อนุมัติทั้งชุด</button><button class="btn btn-ghost btn-sm" data-reject="' + c.id + '">❌ ไม่อนุมัติ</button>' : '')
+            + '<button class="btn btn-ghost btn-sm" data-print="' + c.id + '">🖨️ ใบแพ็กเคลม</button>'
+            + ((c.photo_paths || []).length ? '<button class="btn btn-ghost btn-sm" data-photos="' + c.id + '">📷 ' + c.photo_paths.length + '</button>' : '')
+            + (c.status === 'open' ? '<button class="btn btn-ghost btn-sm" data-cancel="' + c.id + '" style="color:#dc2626">✖ ยกเลิกใบ</button>' : '')
+            + '</div></div>').join('');
+    }
+
+    async function doShip(id) {
+        const c = claims.find(x => x.id === id);
+        if (!c) return;
+        const waiting = [];
+        if (c.stock_total > c.stock_done) waiting.push('📋 ยังไม่จ่ายของ ' + (c.stock_total - c.stock_done) + ' รายการ');
+        if (c.cut_total > c.cut_done) waiting.push('✂️ ยังตัดสดไม่เสร็จ ' + (c.cut_total - c.cut_done) + ' ใบ');
+        if (c.full_qty && c.full_state === 'pending') waiting.push('📦 ทั้งชุด ยังรอ CEO อนุมัติ');
+        const tr = prompt((waiting.length ? '⚠️ ยังมีงานค้าง:\n' + waiting.join('\n') + '\n\n' : '') + 'ส่งของเคลม ' + c.claim_no + ' แล้ว\nเลขพัสดุ (ไม่บังคับ):', '');
+        if (tr === null) return;
+        const { error } = await db.rpc('rpc_claim_ship', { p_id: id, p_tracking: tr.trim() || null });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ' + c.claim_no + ' ส่งแล้ว');
+        loadList();
+    }
+    async function doCancel(id) {
+        const c = claims.find(x => x.id === id);
+        if (!c) return;
+        const why = prompt('ยกเลิกใบเคลม ' + c.claim_no + '\nระบบจะคืนของที่ตัดสต็อก/บานกลับเข้าสต็อก (ได้เฉพาะยังไม่จ่าย/ยังไม่ตัด)\n\nเหตุผลที่ยกเลิก:', '');
+        if (why === null) return;
+        if (why.trim().length < 3) { toast('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
+        const { data, error } = await db.rpc('rpc_claim_cancel', { p_id: id, p_note: why.trim() });
+        if (error) { toast('❌ ' + error.message, 7000); return; }
+        toast('✅ ยกเลิก ' + c.claim_no + ' แล้ว · คืนสต็อก ' + (data && data.returned) + ' รายการ', 5000);
+        loadList();
+    }
+    async function doDecide(id, approve) {
+        const c = claims.find(x => x.id === id);
+        if (!c) return;
+        const note = prompt((approve ? '✅ อนุมัติผลิตใหม่ทั้งชุด ' : '❌ ไม่อนุมัติทั้งชุด ') + c.claim_no + ' × ' + c.full_qty + ' ชุด\n' + (c.product_name || c.product_code) + '\n\nหมายเหตุ (ไม่บังคับ):', '');
+        if (note === null) return;
+        const { data, error } = await db.rpc('rpc_claim_full_decide', { p_id: id, p_approve: approve, p_note: note.trim() || null });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast(approve ? '✅ อนุมัติแล้ว · ออกใบผลิตใหม่เข้าฝ่ายผลิตแล้ว' : 'บันทึกไม่อนุมัติแล้ว', 5000);
+        loadList();
+        if (isCeo) loadSummary();
+    }
+    function printSlip(id) {
+        const c = claims.find(x => x.id === id);
+        if (!c) return;
+        const w = window.open('', '_blank');
+        if (!w) { toast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์'); return; }
+        w.document.write('<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>' + esc(c.claim_no) + '</title>'
+            + '<style>body{font-family:Kanit,Tahoma,sans-serif;padding:18px;font-size:15px}h1{font-size:20px;margin:0 0 6px}table{border-collapse:collapse;width:100%;margin-top:10px}td,th{border:1px solid #333;padding:6px 8px;text-align:left}.ck{width:34px}</style></head><body>'
+            + '<h1>🛠️ ใบแพ็กเคลม ' + esc(c.claim_no) + '</h1>'
+            + '<div>เลขที่ผลิตเดิม <b>' + esc(c.production_number || '-') + '</b> · ออเดอร์ ' + esc(c.order_number || '-') + ' · ' + esc(c.platform || '-') + '</div>'
+            + '<div>ลูกค้า ' + esc(c.buyer_name || '-') + ' · สินค้า ' + esc(c.product_name || c.product_code || '-') + '</div>'
+            + '<div>สาเหตุ ' + esc(CAUSE_LABEL[c.cause] || c.cause) + (c.cause_note ? ' — ' + esc(c.cause_note) : '') + '</div>'
+            + '<table><tr><th class="ck">✓</th><th>รายการ</th><th>จำนวน</th><th>มาจาก</th></tr>'
+            + (c.items || []).map(x => '<tr><td></td><td>' + esc(x.name || x.code) + '<br><small>' + esc(x.code) + '</small></td><td>' + x.qty + '</td><td>'
+                + (x.from === 'cut' ? '✂️ การ์ดตัดสด' : 'หน้าเตรียมวัสดุ/ตู้ QC') + (x.loc ? ' · 📍' + esc(x.loc) : '') + '</td></tr>').join('')
+            + (c.panels || []).map(p => '<tr><td></td><td>🪟 ' + esc(PANEL_LABEL[p.type] || p.type) + (p.sku && p.sku !== c.product_code ? '<br><small>' + esc(p.sku) + '</small>' : '') + '</td><td>' + p.qty + '</td><td>สต๊อกบาน' + (p.loc ? ' · 📍' + esc(p.loc) : '') + '</td></tr>').join('')
+            + (c.full_qty ? '<tr><td></td><td>📦 ผลิตใหม่ทั้งชุด</td><td>' + c.full_qty + '</td><td>ใบผลิต ' + esc(c.full_pn || 'รออนุมัติ') + '</td></tr>' : '')
+            + '</table><p style="margin-top:24px">ผู้แพ็ก ____________________ วันที่ ____________</p>'
+            + '<script>setTimeout(()=>window.print(),300)<\/script></body></html>');
+        w.document.close();
+    }
+    async function showPhotos(id) {
+        const c = claims.find(x => x.id === id);
+        if (!c) return;
+        const box = document.getElementById('photoBox');
+        box.innerHTML = '<div class="empty">กำลังโหลดรูป...</div>';
+        document.getElementById('photoModal').classList.add('show');
+        const { data, error } = await db.storage.from(BUCKET).createSignedUrls(c.photo_paths, 600);
+        if (error) { box.innerHTML = '<div class="empty">❌ โหลดรูปไม่ได้: ' + esc(error.message) + '</div>'; return; }
+        box.innerHTML = '<div style="font-weight:700;margin-bottom:8px;">' + esc(c.claim_no) + ' · ' + esc(c.production_number || '-') + ' <span style="float:right;cursor:pointer;" data-close>✕ ปิด</span></div>'
+            + (data || []).filter(x => x.signedUrl).map(x => '<img src="' + esc(x.signedUrl) + '" alt="รูปเคลม">').join('');
+    }
+
+    // ── 4) สรุป CEO ─────────────────────────────────────────────────
+    async function loadSummary(all) {
+        const box = document.getElementById('sumBox');
+        const m = document.getElementById('sumMonth').value;
+        let from = null, to = null;
+        if (!all && m) {
+            const [y, mo] = m.split('-').map(Number);
+            from = m + '-01';
+            to = new Date(y, mo, 0).getDate();
+            to = m + '-' + String(to).padStart(2, '0');
+        }
+        box.innerHTML = '<div class="empty">กำลังโหลด...</div>';
+        const { data, error } = await db.rpc('rpc_claim_summary', { p_from: from, p_to: to });
+        if (error) { box.innerHTML = '<div class="empty">❌ ' + esc(error.message) + '</div>'; return; }
+        const s = data || {};
+        const line = (a, b) => '<div class="sum-line"><span>' + a + '</span><b>' + b + '</b></div>';
+        box.innerHTML = '<div class="kpis" style="margin-bottom:8px;">'
+            + '<div class="kpi"><b>' + num(s.claims) + '</b><span>ใบเคลม' + (all ? 'ทั้งหมด' : 'เดือนนี้') + '</span></div>'
+            + '<div class="kpi"><b style="color:#dc2626">' + baht(s.cost) + '</b><span>ต้นทุนวัสดุเคลม (ประมาณ)</span></div></div>'
+            + (s.no_price_lines ? '<div class="warn-box">⚠️ มี ' + num(s.no_price_lines) + ' รายการที่ยังไม่มีราคาทุน — ต้นทุนจริงสูงกว่านี้</div>' : '')
+            + '<div class="sum-grid">'
+            + '<div><h3>ตามสาเหตุ</h3>' + ((s.by_cause || []).map(x => line(esc(CAUSE_LABEL[x.cause] || x.label) + ' · ' + x.n + ' ใบ', baht(x.cost))).join('') || '<div class="hint">-</div>') + '</div>'
+            + '<div><h3>ตามรุ่นสินค้า</h3>' + ((s.by_product || []).slice(0, 10).map(x => line(esc(x.product) + ' · ' + x.n + ' ใบ', baht(x.cost))).join('') || '<div class="hint">-</div>') + '</div>'
+            + '<div><h3>ชิ้นที่เคลมบ่อย</h3>' + ((s.top_items || []).slice(0, 10).map(x => line(esc(x.name || x.code), num(x.qty) + ' ชิ้น')).join('') || '<div class="hint">-</div>') + '</div>'
+            + '</div>';
+    }
+
+    // ── เริ่มทำงาน ───────────────────────────────────────────────────
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { document.getElementById('list').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        isCeo = window.auth.role === 'Ceo';
+        clientKey = newKey();
+        loadList();
+        if (isCeo) {
+            document.getElementById('sumCard').style.display = '';
+            const d = new Date();
+            document.getElementById('sumMonth').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+            loadSummary();
+            document.getElementById('sumMonth').addEventListener('change', () => loadSummary());
+            document.getElementById('btnSumAll').addEventListener('click', () => loadSummary(true));
+        }
+
+        const q = document.getElementById('q');
+        document.getElementById('btnSearch').addEventListener('click', searchOrders);
+        q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchOrders(); } });
+        document.getElementById('results').addEventListener('click', e => {
+            const b = e.target.closest('[data-pick]');
+            if (b) openForm(b.dataset.pick);
+        });
+        document.getElementById('causeBox').addEventListener('change', () => {
+            document.querySelectorAll('#causeBox .choice').forEach(c => c.classList.toggle('on', c.querySelector('input').checked));
+        });
+        const bom = document.getElementById('bomList');
+        bom.addEventListener('change', e => {
+            const cb = e.target.closest('input[data-on]');
+            if (cb) { rows[+cb.dataset.on].on = cb.checked; renderBom(); }
+        });
+        bom.addEventListener('input', e => {
+            const n = e.target.closest('input[data-qty]');
+            if (!n) return;
+            const r = rows[+n.dataset.qty];
+            r.qty = parseInt(n.value, 10) || 0;
+            if (r.qty > 0 && !r.on) { r.on = true; n.closest('.rp-row').classList.remove('off'); n.closest('.rp-row').querySelector('input[data-on]').checked = true; }
+            n.closest('.rp-row').querySelector('.rp-name small:last-child').innerHTML = statusOf(r);
+        });
+        bom.addEventListener('click', e => {
+            const x = e.target.closest('[data-rm]');
+            if (x) { rows.splice(+x.dataset.rm, 1); renderBom(); }
+        });
+        document.getElementById('btnXq').addEventListener('click', searchExtra);
+        document.getElementById('xq').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchExtra(); } });
+        document.getElementById('xList').addEventListener('click', e => {
+            const b = e.target.closest('[data-add]');
+            if (b) addExtra(+b.dataset.add);
+        });
+        const pl = document.getElementById('panelList');
+        pl.addEventListener('change', e => {
+            const n = e.target.closest('input[data-pq]');
+            if (n) { panelQty[n.dataset.pq] = Math.max(0, parseInt(n.value, 10) || 0); renderPanels(); }
+        });
+        pl.addEventListener('click', e => {
+            const b = e.target.closest('[data-asparts]');
+            if (b) panelAsParts(b.dataset.asparts);
+        });
+        document.getElementById('photos').addEventListener('change', e => addPhotos([...e.target.files]));
+        document.getElementById('thumbs').addEventListener('click', e => {
+            const b = e.target.closest('[data-rm]');
+            if (!b) return;
+            const [p] = photoBlobs.splice(Number(b.dataset.rm), 1);
+            if (p) URL.revokeObjectURL(p.url);
+            renderThumbs();
+        });
+        document.getElementById('btnSubmit').addEventListener('click', submitClaim);
+        document.getElementById('btnCancel').addEventListener('click', () => resetForm(true));
+        document.getElementById('tabs').addEventListener('click', e => {
+            const b = e.target.closest('[data-tab]');
+            if (b) { tab = b.dataset.tab; renderList(); }
+        });
+        document.querySelectorAll('.kpi[data-tab]').forEach(k => k.addEventListener('click', () => { tab = k.dataset.tab; renderList(); }));
+        document.getElementById('list').addEventListener('click', e => {
+            const t = e.target.closest('button');
+            if (!t) return;
+            if (t.dataset.ship) doShip(t.dataset.ship);
+            else if (t.dataset.cancel) doCancel(t.dataset.cancel);
+            else if (t.dataset.approve) doDecide(t.dataset.approve, true);
+            else if (t.dataset.reject) doDecide(t.dataset.reject, false);
+            else if (t.dataset.print) printSlip(t.dataset.print);
+            else if (t.dataset.photos) showPhotos(t.dataset.photos);
+        });
+        document.getElementById('photoModal').addEventListener('click', e => {
+            if (e.target.id === 'photoModal' || e.target.closest('[data-close]')) e.currentTarget.classList.remove('show');
+        });
+        q.focus();
+    });
+</script>
+</body>
+</html>

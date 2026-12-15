@@ -98,6 +98,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['parts.html', 'อะไหล่ QC (สต็อกย่อย)', '🔩'],
     ['shipping_labels.html', 'ลาเบลส่งของ', '🚚'],
     ['returns.html', 'ของตีกลับ', '🔄'],
+    ['claims.html', 'เคลมหลังส่งของ', '🛠️'],
     ['panels.html', 'สต๊อกบาน', '🪟'],
     ['prebuilt.html', 'ประตูประกอบรอ', '🧰'],
     ['stock_management.html', 'จัดการสต็อก', '📦'],
@@ -119,7 +120,7 @@ const PERMISSION_PAGE_CATALOG = [
 // หมวดของเมนู (เจ้าของขอ 11/12/2569 · แบ่งหัวข้อแบบรูปตัวอย่าง) — หน้าที่ไม่อยู่ในหมวดไหน ไปอยู่ "อื่น ๆ" ท้ายสุด
 const PERMISSION_PAGE_GROUPS = [
     ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'stock_value.html', 'chw_purchase.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
-    ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html']],
+    ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html', 'claims.html']],
     ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
     ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'damage_report.html']],
     ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'alu_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],

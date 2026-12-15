@@ -504,7 +504,9 @@
     //   ระบบช่วยบอกว่าในสต็อกมีท่อน/แผ่นที่ใหญ่กว่าไหม (⭐ เศษน้อยสุด) แต่ไม่เลือกให้ — คนตัดเลือกเองตอนกด ✅
     function nsCard(j) {
         const glass = j.is_glass, unit = glass ? 'แผ่น' : 'ท่อน';
-        const jk = kindOf(j.item_code, glass), top = topRow('❓ ไม่เคยมีในสต็อก', j.created_at, jk);
+        // 🛠️ การ์ดเคลมหลังส่งของ (claims.html · 15/12/2569) — ชิ้นที่ส่งเคลมให้ลูกค้า ไม่ใช่งานผลิต
+        const claim = String(j.note || '').startsWith('🛠️ เคลม');
+        const jk = kindOf(j.item_code, glass), top = topRow(claim ? '🛠️ เคลม (ไม่มีในสต็อก)' : '❓ ไม่เคยมีในสต็อก', j.created_at, jk);
         const left = leftOf(j), doneN = (Number(j.cut_fresh_qty) || 0) + (Number(j.cut_shelf_qty) || 0);
         const near = Array.isArray(j._near) ? j._near : null;
         const t = glass ? glassOf(j.item_code) : null, m = glass ? null : String(j.item_code || '').match(ALU_RE);
@@ -524,7 +526,7 @@
             + '<div class="fcb-meta">ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
             + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
             + '<ol class="fcb-steps">'
-            + '<li>ตัดชิ้นนี้ ' + num(left) + ' ชิ้น จาก' + (glass ? 'แผ่นที่ใหญ่กว่า หรือเศษ' : 'ท่อนที่ยาวกว่า เส้นเต็ม หรือเศษ') + ' ส่งให้ฝ่ายผลิต</li>'
+            + '<li>ตัดชิ้นนี้ ' + num(left) + ' ชิ้น จาก' + (glass ? 'แผ่นที่ใหญ่กว่า หรือเศษ' : 'ท่อนที่ยาวกว่า เส้นเต็ม หรือเศษ') + (claim ? ' ส่งให้<b>คนแพ็กเคลม</b> (ไม่ต้องผ่านฝ่ายผลิต)' : ' ส่งให้ฝ่ายผลิต') + '</li>'
             + (glass ? '<li>จะตัดจาก<b>แผ่นใหญ่</b>? กด <b>📐 ส่งให้ออฟฟิศจัดผัง</b> ก่อน (ยังไม่ต้องตัด) — รูปตัดจะขึ้นบนจอนี้</li>' : '')
             + '<li>ตัดเสร็จ กด <b>✅ ตัดเสร็จ</b> แล้วเลือกว่าตัดจากอะไร (ระบบหักชิ้นที่หยิบมาตัดให้)</li></ol>'
             + (!glass ? '<div class="fcb-warn">⚠️ ท่อนที่หยิบมาตัด ดูก่อนว่ายังไม่เจาะ/บาก</div>' : '');

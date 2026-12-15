@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261215-pw1"></script>
+    <script src="auth.js?v=20261215-claim1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -362,7 +362,9 @@
         a.unshift(v);
         lsSet(RECENT_KEY, JSON.stringify(a.slice(0, 12)));
     }
-    function orderKey(p) { const r = parseReason(p.reason); return r.id || ('no:' + (r.no || p.id)); }
+    // 🛠️ อะไหล่ที่ส่งเคลมให้ลูกค้า (claims.html · 15/12/2569) — แยกการ์ดจากงานผลิตของใบเดิม
+    function claimOf(reason) { return (String(reason || '').match(/🛠️เคลม (CL-\d+)/) || [])[1] || ''; }
+    function orderKey(p) { const r = parseReason(p.reason), c = claimOf(p.reason); return (r.id || ('no:' + (r.no || p.id))) + (c ? '|' + c : ''); }
     function orderLabel(p) {
         const r = parseReason(p.reason);
         const o = r.id ? ordersMap[r.id] : null;
@@ -372,7 +374,8 @@
             sku: (o && o.product_code) || r.sku || '-',
             name: (o && o.product_name) || '',
             qty: o && o.quantity != null ? Number(o.quantity) : null,
-            test: !!(o && o.is_test)
+            test: !!(o && o.is_test),
+            claim: claimOf(p.reason)
         };
     }
     function summarize(lines) {
@@ -747,6 +750,7 @@
                     <span class="prod-big${l.prod ? '' : ' none'}"><span class="meta">🏭 เลขที่ผลิต</span><b>${esc(l.prod || 'ยังไม่กำหนด')}</b></span>
                     <span class="tag">${DEPT_ICON[dept]} ${esc(dept)}</span>
                     ${l.test ? '<span class="tag tag-old">🧪 ใบทดลอง</span>' : ''}
+                    ${l.claim ? '<span class="tag" style="background:#7c3aed;color:#fff" title="อะไหล่ส่งเคลมให้ลูกค้า (ใบนี้ส่งของไปแล้ว)">🛠️ เคลม ' + esc(l.claim) + ' · ส่งให้คนแพ็กเคลม</span>' : ''}
                     <div class="oc-sub">ออเดอร์ <b class="ord-no">${esc(l.no)}</b> · ${esc(l.sku)}${l.qty != null ? ' · สั่ง ' + n(l.qty) + ' ชุด' : ''}
                         ${l.name ? `<br>📦 ${esc(l.name)}` : ''}</div>
                     ${canAct ? `<span class="pick-progress${done === o.lines.length ? ' complete' : ''}">☑️ หยิบแล้ว ${n(done)}/${n(o.lines.length)} รายการ</span>` : ''}
@@ -1033,7 +1037,7 @@
                 const x = itemMap[p.item_id] || {};
                 return `<tr><td class="box"></td><td>${esc(x.location || '-')}</td><td>${esc(p.item_name)}</td><td>${DEPT_ICON[s.dept]} ${esc(s.dept)}</td><td class="n">${n(p.qty)}</td></tr>`;
             }).join('')).join('');
-            return `<div class="pbreak"><div class="pdept">🏭 ${esc(l.prod || 'ยังไม่กำหนดเลขที่ผลิต')} · ออเดอร์ ${esc(l.no)} · ${esc(l.sku)} — ${n(pcs)} ชิ้น${l.test ? ' (ใบทดลอง)' : ''}</div>
+            return `<div class="pbreak"><div class="pdept">🏭 ${esc(l.prod || 'ยังไม่กำหนดเลขที่ผลิต')} · ออเดอร์ ${esc(l.no)} · ${esc(l.sku)} — ${n(pcs)} ชิ้น${l.test ? ' (ใบทดลอง)' : ''}${l.claim ? ' · 🛠️ เคลม ' + esc(l.claim) : ''}</div>
                 <table><thead><tr><th class="c">✓</th><th>ช่อง</th><th>อะไหล่</th><th>ส่วน</th><th class="c">จำนวน</th></tr></thead><tbody>${rows}</tbody></table>
                 ${signedHtml ? `<div class="psign"><div>${signedHtml}</div></div>`
                     : '<div class="psign"><div>ผู้จ่าย (QC) ____________________</div><div>ผู้รับ (ฝ่ายผลิต) ____________________</div><div>วันที่/เวลา ______________</div></div>'}</div>`;
