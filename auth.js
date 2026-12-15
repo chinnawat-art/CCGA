@@ -540,6 +540,8 @@ function initPermissionNavigation(role, pagePermissions = []) {
             .permission-nav-link.active .permission-nav-badge { background:#fff; color:#1d4ed8; }
             #permission-page-navigation .permission-nav-alert { display:inline-grid; place-items:center; min-width:24px; height:24px; padding:0 7px; border-radius:99px; background:#dc2626; color:#fff; font-size:.75rem; font-weight:700; }
             #permission-page-navigation .permission-nav-alert[hidden] { display:none; }
+            /* 🔑 เปลี่ยนรหัสผ่าน (หมวด "บัญชีของฉัน" ท้ายเมนู · 15/12/2569) — เป็นปุ่ม ไม่ใช่ลิงก์หน้า */
+            .permission-nav-link.permission-nav-pw { width:100%; box-sizing:border-box; background:transparent; font-family:'Kanit',sans-serif; cursor:pointer; text-align:left; }
         `;
         document.head.appendChild(style);
     }
@@ -616,6 +618,16 @@ function initPermissionNavigation(role, pagePermissions = []) {
         panel.appendChild(link);
     }
 
+    // 🔑 เปลี่ยนรหัสผ่านเอง — ทุกบัญชีเห็น (เจ้าของขอ 15/12/2569) · ไม่ใช่หน้าใหม่ ไม่ต้องติ๊กสิทธิ์ให้ใคร
+    addGroupHead('บัญชีของฉัน');
+    const pwButton = document.createElement('button');
+    pwButton.type = 'button';
+    pwButton.className = 'permission-nav-link permission-nav-pw';
+    pwButton.dataset.action = 'change-password';
+    pwButton.title = 'ตั้งรหัสผ่านใหม่ของบัญชีนี้ (ต้องใส่รหัสตอนนี้ก่อน)';
+    pwButton.innerHTML = '<span class="permission-nav-icon">🔑</span><span class="permission-nav-label">เปลี่ยนรหัสผ่าน</span>';
+    panel.appendChild(pwButton);
+
     const closePanel = () => {
         panel.hidden = true;
         toggle.setAttribute('aria-expanded', 'false');
@@ -662,6 +674,13 @@ function initPermissionNavigation(role, pagePermissions = []) {
     side.appendChild(head);
     panel.querySelectorAll('.permission-nav-group, .permission-nav-link').forEach(el => side.appendChild(el.cloneNode(true)));
     document.body.appendChild(side);
+    [panel, side].forEach(host => host.addEventListener('click', event => {
+        const btn = event.target.closest('[data-action="change-password"]');
+        if (!btn) return;
+        event.preventDefault();
+        closePanel();
+        openChangePassword();
+    }));
 
     const pinBtn = document.createElement('button');
     pinBtn.type = 'button';
@@ -816,6 +835,188 @@ function canAccessPage(pageKey) {
     return hasPermission(pageKey);
 }
 
+// ─── 🔑 เปลี่ยนรหัสผ่านเอง (เจ้าของขอ 15/12/2569 · มูย่าเคยพิมพ์รหัสลงแชท) ───
+// ทุกบัญชีเปลี่ยนรหัสตัวเองได้จากเมนู หมวด "บัญชีของฉัน" · ต้องใส่รหัสตอนนี้ก่อน กันคนอื่นแอบเปลี่ยนจากเครื่องที่ล็อกอินค้างไว้
+// ขั้นตอน: ① เช็ครหัสตอนนี้ (signInWithPassword — ได้ล็อกอินสด ผ่านด่าน "ต้องล็อกอินไม่นาน" ของ Supabase ด้วย)
+//          ② ตั้งรหัสใหม่ (updateUser)
+//          ③ ติ๊กไว้ (ค่าเริ่ม) = เครื่องอื่นที่ใช้บัญชีนี้ออกจากระบบ (signOut scope 'others' · เครื่องนี้ไม่หลุด
+//             · เครื่องอื่นจะเด้งออกตอนต่ออายุล็อกอิน ภายในไม่เกิน 1 ชม.)
+// รหัสใหม่: ≥ 8 ตัว (เท่าตอนสร้างบัญชีในหน้าจัดการสมาชิก) · แป้นอังกฤษเท่านั้น (กันพิมพ์ไทยแล้วเข้าเครื่องอื่นไม่ได้) · ห้ามเว้นวรรคหัวท้าย
+// ไม่มีตารางใหม่ ไม่มี SQL — Supabase จดประวัติเปลี่ยนรหัสใน Auth logs เอง · โค้ดนี้ไม่เก็บ ไม่จด ไม่ส่งรหัสไปที่อื่น
+const PW_MIN_LENGTH = 8;
+let pwModalOpen = false;
+
+function pwCheckInput(cur, nw, again) {
+    if (!cur) return 'ใส่รหัสผ่านตอนนี้ก่อน';
+    if (!nw) return 'ใส่รหัสผ่านใหม่';
+    if (/[^\x20-\x7E]/.test(nw)) return 'รหัสใหม่มีตัวอักษรไทยหรือตัวพิเศษ — เปลี่ยนแป้นเป็นภาษาอังกฤษก่อน (ใช้ได้: a-z A-Z 0-9 และสัญลักษณ์)';
+    if (nw !== nw.trim()) return 'รหัสใหม่มีเว้นวรรคข้างหน้าหรือข้างหลัง — ลบออกก่อน';
+    if (nw.length < PW_MIN_LENGTH) return 'รหัสใหม่ต้องยาวอย่างน้อย ' + PW_MIN_LENGTH + ' ตัว (ตอนนี้ ' + nw.length + ' ตัว)';
+    if (nw !== again) return 'รหัสใหม่ 2 ช่องไม่ตรงกัน — พิมพ์ใหม่ให้เหมือนกัน';
+    if (nw === cur) return 'รหัสใหม่ต้องไม่ซ้ำรหัสตอนนี้';
+    return '';
+}
+
+function pwErrorText(err, step) {
+    const code = String((err && err.code) || '');
+    const msg = String((err && err.message) || err || '');
+    const status = err && err.status;
+    if ((err && err.name === 'AuthRetryableFetchError') || status === 0 || /เชื่อมต่อช้า|เน็ตช้า|Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+        return step === 'update'
+            ? 'เน็ตหลุดตอนบันทึก — ไม่แน่ใจว่าเปลี่ยนสำเร็จหรือยัง · ลองออกจากระบบแล้วเข้าด้วยรหัสใหม่ ถ้าเข้าไม่ได้ให้ใช้รหัสเดิม'
+            : 'เน็ตหลุด — ยังไม่ได้เปลี่ยนอะไร ลองกดใหม่อีกครั้ง';
+    }
+    if (step === 'verify' && (code === 'invalid_credentials' || /invalid login credentials/i.test(msg))) return 'รหัสผ่านตอนนี้ไม่ถูก — ลองพิมพ์ใหม่ (ดูว่าแป้นเป็นภาษาอังกฤษ)';
+    if (code === 'same_password' || /should be different/i.test(msg)) return 'รหัสใหม่ต้องไม่ซ้ำรหัสเดิม';
+    if (code === 'weak_password' || /weak|easy to guess|pwned|leak/i.test(msg)) return 'รหัสใหม่ง่ายเกินไป หรือเคยหลุดในอินเทอร์เน็ต — ลองรหัสอื่นที่ยาวขึ้น ผสมตัวเลข';
+    if (code === 'reauthentication_needed' || /reauthenticat/i.test(msg)) return 'ระบบขอให้ยืนยันตัวตนใหม่ — ออกจากระบบแล้วเข้าใหม่ แล้วค่อยเปลี่ยนรหัส';
+    if (status === 429 || code === 'over_request_rate_limit' || /rate limit|too many/i.test(msg)) return 'ลองบ่อยเกินไป — รอสักครู่ (ประมาณ 5 นาที) แล้วลองใหม่';
+    if (/at least \d+ characters|password should/i.test(msg)) return 'รหัสใหม่สั้นหรือง่ายเกินที่ระบบกำหนด — ลองรหัสที่ยาวขึ้น';
+    return (step === 'update' ? 'ตั้งรหัสใหม่ไม่สำเร็จ: ' : 'เช็ครหัสไม่สำเร็จ: ') + msg;
+}
+
+function pwInjectStyles() {
+    if (document.getElementById('ccga-pw-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'ccga-pw-styles';
+    style.textContent = `
+        #ccga-pw-modal { position:fixed; inset:0; z-index:2147483100; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; background:rgba(2,6,23,.55); font-family:'Kanit',sans-serif; }
+        #ccga-pw-modal .ccga-pw-box { width:min(430px,100%); max-height:calc(100vh - 32px); overflow:auto; box-sizing:border-box; margin:0; padding:18px 18px 14px; border-radius:16px; background:var(--bg-card,#fff); color:var(--text-main,#111827); border:1px solid var(--border-strong,#cbd5e1); box-shadow:0 24px 60px rgba(2,6,23,.4); }
+        #ccga-pw-modal h3 { margin:0 0 4px; font-size:1.15rem; }
+        #ccga-pw-modal p { margin:8px 0; line-height:1.5; }
+        #ccga-pw-modal .ccga-pw-who { color:var(--muted-strong,#475569); font-size:.85rem; margin-bottom:8px; word-break:break-all; }
+        #ccga-pw-modal label { display:block; margin:9px 0; font-size:.92rem; font-weight:600; }
+        #ccga-pw-modal label small { font-weight:400; color:var(--muted-strong,#475569); }
+        #ccga-pw-modal .ccga-pw-in { display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:10px 12px; font:500 1rem 'Kanit',sans-serif; border:1px solid var(--border-strong,#94a3b8); border-radius:10px; background:var(--surface,#f8fafc); color:var(--text-main,#111827); }
+        #ccga-pw-modal .ccga-pw-row { display:flex; gap:8px; align-items:flex-start; font-weight:500; }
+        #ccga-pw-modal .ccga-pw-row input { margin:3px 0 0; width:18px; height:18px; flex:0 0 18px; }
+        #ccga-pw-modal .ccga-pw-tip { margin:10px 0 4px; padding:8px 10px; border-radius:10px; background:rgba(234,179,8,.16); font-size:.84rem; }
+        #ccga-pw-modal .ccga-pw-msg { margin:10px 0 0; padding:9px 11px; border-radius:10px; font-size:.9rem; font-weight:600; }
+        #ccga-pw-modal .ccga-pw-msg[hidden] { display:none; }
+        #ccga-pw-modal .ccga-pw-msg.err { background:rgba(220,38,38,.13); color:#dc2626; }
+        #ccga-pw-modal .ccga-pw-msg.info { background:rgba(37,99,235,.13); color:#2563eb; }
+        #ccga-pw-modal .ccga-pw-ok { padding:10px 12px; border-radius:12px; background:rgba(22,163,74,.13); color:var(--status-success-text,#15803d); font-weight:600; }
+        #ccga-pw-modal .ccga-pw-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:14px; }
+        #ccga-pw-modal .ccga-pw-actions button { min-height:44px; padding:10px 16px; border-radius:12px; border:1px solid var(--border-strong,#94a3b8); background:transparent; color:var(--text-main,#111827); font:600 .95rem 'Kanit',sans-serif; cursor:pointer; }
+        #ccga-pw-modal .ccga-pw-actions .ccga-pw-primary { background:#2563eb; border-color:#2563eb; color:#fff; }
+        #ccga-pw-modal button:disabled, #ccga-pw-modal input:disabled { opacity:.6; cursor:wait; }
+    `;
+    document.head.appendChild(style);
+}
+
+async function openChangePassword() {
+    if (pwModalOpen || !supabaseClient) return;
+    pwModalOpen = true;
+    pwInjectStyles();
+    let email = '';
+    try { const { data } = await supabaseClient.auth.getSession(); email = (data && data.session && data.session.user && data.session.user.email) || ''; } catch (_) {}
+
+    const wrap = document.createElement('div');
+    wrap.id = 'ccga-pw-modal';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-labelledby', 'ccgaPwTitle');
+    wrap.innerHTML = `
+        <form class="ccga-pw-box" novalidate>
+            <h3 id="ccgaPwTitle">🔑 เปลี่ยนรหัสผ่าน</h3>
+            <div class="ccga-pw-who">บัญชี <b data-f="email"></b></div>
+            <input type="text" name="username" autocomplete="username" data-f="user" hidden>
+            <label>รหัสผ่านตอนนี้<input class="ccga-pw-in" type="password" data-f="cur" autocomplete="current-password"></label>
+            <label>รหัสผ่านใหม่ <small>(อย่างน้อย 8 ตัว · แป้นภาษาอังกฤษ)</small><input class="ccga-pw-in" type="password" data-f="nw" autocomplete="new-password"></label>
+            <label>พิมพ์รหัสใหม่อีกครั้ง<input class="ccga-pw-in" type="password" data-f="again" autocomplete="new-password"></label>
+            <label class="ccga-pw-row"><input type="checkbox" data-f="show"><span>แสดงรหัสที่พิมพ์</span></label>
+            <label class="ccga-pw-row"><input type="checkbox" data-f="kick" checked><span>ให้เครื่องอื่นที่ใช้บัญชีนี้ออกจากระบบ <small>(ต้องเข้าใหม่ด้วยรหัสใหม่ · เครื่องนี้ไม่หลุด)</small></span></label>
+            <div class="ccga-pw-tip">💡 อย่าบอกรหัสใคร และอย่าพิมพ์รหัสลงแชท / ไลน์ / ChatGPT</div>
+            <div class="ccga-pw-msg" data-f="msg" role="alert" hidden></div>
+            <div class="ccga-pw-actions">
+                <button type="button" data-f="cancel">ยกเลิก</button>
+                <button type="submit" data-f="ok" class="ccga-pw-primary">บันทึกรหัสใหม่</button>
+            </div>
+        </form>`;
+    document.body.appendChild(wrap);
+    const $f = k => wrap.querySelector('[data-f="' + k + '"]');
+    $f('email').textContent = email || '-';
+    $f('user').value = email;
+
+    let busy = false;
+    const onKey = event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } };
+    function close() {
+        if (busy) return;
+        wrap.remove();
+        pwModalOpen = false;
+        document.removeEventListener('keydown', onKey, true);
+    }
+    document.addEventListener('keydown', onKey, true);
+    wrap.addEventListener('mousedown', event => { if (event.target === wrap) close(); });
+    $f('cancel').addEventListener('click', close);
+    $f('show').addEventListener('change', event => {
+        ['cur', 'nw', 'again'].forEach(k => { $f(k).type = event.target.checked ? 'text' : 'password'; });
+    });
+    const say = (text, kind) => {
+        const box = $f('msg');
+        box.hidden = !text;
+        box.className = 'ccga-pw-msg ' + (kind || 'err');
+        box.textContent = text || '';
+    };
+    const setBusy = on => {
+        busy = on;
+        wrap.querySelectorAll('input, button').forEach(el => { el.disabled = on; });
+        $f('ok').textContent = on ? 'กำลังบันทึก...' : 'บันทึกรหัสใหม่';
+    };
+
+    wrap.querySelector('form').addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy) return;
+        const cur = $f('cur').value;
+        const nw = $f('nw').value;
+        const again = $f('again').value;
+        const bad = pwCheckInput(cur, nw, again);
+        if (bad) { say(bad); return; }
+        let step = 'verify';
+        let focusCur = false;
+        setBusy(true);
+        say('⏳ กำลังเช็ครหัสตอนนี้...', 'info');
+        try {
+            const { data: s } = await supabaseClient.auth.getSession();
+            const who = (s && s.session && s.session.user && s.session.user.email) || '';
+            if (!who) { say('หลุดจากระบบแล้ว — รีเฟรชหน้าแล้วเข้าระบบใหม่ก่อน'); return; }
+            const verify = await supabaseClient.auth.signInWithPassword({ email: who, password: cur });
+            if (verify.error) { say(pwErrorText(verify.error, 'verify')); focusCur = true; return; }
+            step = 'update';
+            say('⏳ กำลังตั้งรหัสใหม่...', 'info');
+            const upd = await supabaseClient.auth.updateUser({ password: nw });
+            if (upd.error) { say(pwErrorText(upd.error, 'update')); return; }
+            step = 'done';
+            let kickLine = '';
+            if ($f('kick').checked) {
+                let kickErr = null;
+                try { kickErr = (await supabaseClient.auth.signOut({ scope: 'others' })).error; } catch (e) { kickErr = e; }
+                kickLine = kickErr
+                    ? '⚠️ สั่งให้เครื่องอื่นออกจากระบบไม่สำเร็จ — รหัสใหม่ใช้ได้แล้ว แต่เครื่องอื่นที่ค้างล็อกอินอยู่ยังใช้ต่อได้ แจ้ง CEO'
+                    : 'เครื่องอื่นที่ใช้บัญชีนี้จะเด้งออกภายในไม่เกิน 1 ชั่วโมง แล้วต้องเข้าใหม่ด้วยรหัสใหม่';
+            }
+            busy = false;
+            const box = wrap.querySelector('form');
+            box.innerHTML = '<h3>✅ เปลี่ยนรหัสผ่านแล้ว</h3>'
+                + '<div class="ccga-pw-ok">ครั้งหน้าเข้าระบบด้วยรหัสใหม่ · เครื่องนี้ใช้งานต่อได้เลย ไม่ต้องเข้าใหม่</div>'
+                + (kickLine ? '<p data-f="kickLine"></p>' : '')
+                + '<p style="font-size:.85rem;color:var(--muted-strong,#475569)">ถ้าเบราว์เซอร์ถามว่าจะบันทึกรหัสใหม่ไหม — เครื่องส่วนตัวกดบันทึกได้ · เครื่องส่วนกลางของโรงงานอย่าบันทึก</p>'
+                + '<div class="ccga-pw-actions"><button type="button" class="ccga-pw-primary" data-f="close">ปิด</button></div>';
+            if (kickLine) box.querySelector('[data-f="kickLine"]').textContent = kickLine;
+            box.querySelector('[data-f="close"]').addEventListener('click', close);
+            box.querySelector('[data-f="close"]').focus();
+        } catch (err) {
+            say(pwErrorText(err, step));
+        } finally {
+            if (step !== 'done') {
+                setBusy(false);
+                if (focusCur) { $f('cur').focus(); $f('cur').select(); }
+            }
+        }
+    });
+    setTimeout(() => { const c = $f('cur'); if (c) c.focus(); }, 30);
+}
+
 // Run auth check on load
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', checkAuth);
@@ -829,6 +1030,7 @@ window.auth = {
     logout: logout,
     hasPermission: hasPermission,
     canAccessPage: canAccessPage,
+    changePassword: openChangePassword,
     role: null, // Will be set after checkAuth
     pagePermissions: []
 };
