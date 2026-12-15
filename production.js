@@ -1698,6 +1698,13 @@ function renderOrderCard(o) {
         <button class="btn btn-outline btn-sm" style="color:#f87171;border-color:rgba(239,68,68,0.35);" title="ลูกค้ายกเลิกระหว่างผลิต — ยังไม่จ่ายวัสดุ: คืนทั้งหมด · ผลิตเสร็จแล้ว: เก็บเป็นสต็อกสำรอง" onclick="openCancelInProduction('${o.id}')">❌ ยกเลิก</button>`;
     }
 
+    // 🔁 ยกให้ใบอื่น (15/12/2569) — ใบติดป้ายลูกค้ายกเลิกที่ผลิตเสร็จแล้ว + มีใบ SKU เดียวกันรอผลิต → ยกให้ในคลิกเดียว
+    const xferN = canCancel && o.cancel_requested_at && [STATUS_DONE, STATUS_QC_DONE].includes(status) ? transferTargetsFor(o).length : 0;
+    if (xferN) {
+        actionsHtml += `
+        <button class="btn btn-sm" style="background:#0284c7;color:#fff;border:1px solid transparent;" title="ยกชิ้นที่ผลิตเสร็จให้ใบใหม่ SKU เดียวกัน — ใบนี้ยกเลิก ใบนั้นไปรอ QC ตรวจ ไม่ตัดวัสดุ" onclick="openTransferCancelled('${o.id}')">🔁 ยกให้ใบอื่น (${xferN} ใบรอ)</button>`;
+    }
+
     actionsHtml += `
         ${canDelete ? `<button class="btn btn-outline btn-sm" style="color:#f87171;border-color:rgba(239,68,68,0.45);" title="ลบออเดอร์ออกจาก Supabase" onclick="deleteProductionOrder('${o.id}',this)">🗑️ ลบ</button>` : ''}
         <button class="btn btn-outline btn-sm" title="ดูประวัติ" onclick="viewHistory('${o.id}')">📜</button>`;
@@ -1789,9 +1796,10 @@ function renderOrderCard(o) {
     if (cancelReq) {
         const cd = new Date(o.cancel_requested_at);
         const when = isNaN(cd.getTime()) ? '' : `${cd.toLocaleDateString('th-TH')} ${cd.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}`;
+        const xferWait = transferTargetsFor(o).length;   // 🔁 ใบ SKU เดียวกันที่รอผลิต (15/12/2569)
         const next = status === STATUS_PRODUCING
-            ? 'ผลิตให้เสร็จตามปกติ · เสร็จแล้วกด ❌ ยกเลิก เก็บเข้าสต็อกสำรอง'
-            : 'ผลิตเสร็จแล้ว → กด ❌ ยกเลิก เพื่อเก็บเข้าสต็อกสำรอง';
+            ? (xferWait ? `ผลิตให้เสร็จตามปกติ · มีใบ SKU เดียวกันรอผลิต ${xferWait} ใบ — เสร็จแล้วกด 🔁 ยกให้ใบอื่น (ไม่ต้องผลิตใหม่)` : 'ผลิตให้เสร็จตามปกติ · เสร็จแล้วกด ❌ ยกเลิก เก็บเข้าสต็อกสำรอง')
+            : (xferWait ? `ผลิตเสร็จแล้ว → มีใบ SKU เดียวกันรอผลิต ${xferWait} ใบ กด 🔁 ยกให้ใบอื่น ได้เลย (ไม่ต้องผลิตใหม่)` : 'ผลิตเสร็จแล้ว → กด ❌ ยกเลิก เพื่อเก็บเข้าสต็อกสำรอง');
         cancelReqHtml = `<div class="cancel-req-banner">🚫 ลูกค้ายกเลิกแล้ว — ห้ามแพ็กส่ง
             <small>${next}</small>
             <small>เหตุผล: ${esc(o.cancel_request_reason || '-')} · ${esc(o.cancel_requested_by || '')}${when ? ' · ' + when : ''}</small></div>`;
@@ -2707,7 +2715,43 @@ function cancelProductionOrder(id, btnEl) {
 }
 
 // ❌ ยกเลิกใบ กำลังผลิต / รอ QC / ตรวจเสร็จรอจัดส่ง (หน้าต่างอยู่ใน cancel-in-production.js)
-function openCancelInProduction(id) {
+// 🔁 ยกให้ใบอื่น (15/12/2569) — ใบ SKU เดียวกันที่รับชิ้นได้ (ฐานข้อมูลตรวจซ้ำอีกชั้นตอนกดยืนยัน)
+function transferTargetsFor(o) {
+    if (!o || !o.product_code || hasCustomSize(o)) return [];
+    const sets = Math.max(1, parseInt(o.quantity, 10) || 1);
+    return allOrders.filter(x => x.id !== o.id && x.product_code === o.product_code
+        && (x.tracking_status === STATUS_PENDING || x.tracking_status === STATUS_PRODUCING)
+        && !x.cancel_requested_at && !hasCustomSize(x)
+        && Math.max(1, parseInt(x.quantity, 10) || 1) <= sets);
+}
+// ใบที่ลูกค้ายกเลิก SKU เดียวกัน ที่กำลังผลิต/ผลิตเสร็จแล้ว (เตือนก่อนเริ่มผลิตใบใหม่ · ใบ 301/302 เคยกดเริ่มผลิตไปก่อน ต้องย้อน)
+function cancelledTwinsFor(o) {
+    if (!o || !o.product_code || hasCustomSize(o)) return [];
+    return allOrders.filter(x => x.id !== o.id && x.product_code === o.product_code && x.cancel_requested_at
+        && [STATUS_PRODUCING, STATUS_DONE, STATUS_QC_DONE].includes(x.tracking_status) && !hasCustomSize(x));
+}
+// ย้อนใบที่กดเริ่มผลิตแล้ว (ยังไม่จ่ายวัสดุ) กลับเป็นรอผลิต ด้วยปุ่ม ↩ ย้อนกลับตัวเดิม (คืนวัสดุ ฯลฯ) → true = อยู่ที่รอผลิตแล้ว
+async function revertForTransfer(orderId) {
+    const read = async () => {
+        const { data, error } = await db.from(TABLE).select('tracking_status,stock_deducted').eq('id', orderId).maybeSingle();
+        if (error) throw error;
+        return data || null;
+    };
+    const now = await read();
+    if (now && now.tracking_status === STATUS_PENDING && now.stock_deducted !== true) return true;   // ย้อนไว้แล้ว
+    const o = allOrders.find(x => x.id === orderId);
+    if (!now || now.tracking_status !== STATUS_PRODUCING || !o || o.tracking_status !== STATUS_PRODUCING) {
+        alert('❌ สถานะใบนี้เปลี่ยนไปแล้ว — รีเฟรชหน้าแล้วลองใหม่');
+        return false;
+    }
+    await updateStatus(orderId, STATUS_PENDING);
+    const after = await read();
+    return !!after && after.tracking_status === STATUS_PENDING && after.stock_deducted !== true;
+}
+function openTransferCancelled(id) { openCancelInProduction(id, 'transfer'); }
+window.openTransferCancelled = openTransferCancelled;
+
+function openCancelInProduction(id, preset) {
     if (window.auth?.hasPermission?.('action_cancel_order') !== true) {
         alert('❌ คุณไม่มีสิทธิ์ยกเลิกออเดอร์');
         return;
@@ -2725,6 +2769,9 @@ function openCancelInProduction(id) {
         db,
         log,
         label: formatProductionNumberLabel(order),
+        preset: preset || '',
+        canRevert: window.auth?.role === 'Ceo' || window.auth?.hasPermission?.('action_revert_production_order') === true,
+        revertToPending: revertForTransfer,
         onDone: () => loadData()
     });
 }
@@ -3058,6 +3105,21 @@ async function updateStatus(id, newStatus, btnEl) {
         const shouldDeduct = isMovingToProducing && !isAlreadyProducing && !isAlreadyDeducted && !isRevertingFromDone;
 
         if (shouldDeduct) {
+            // 🔁 มีใบที่ลูกค้ายกเลิก SKU เดียวกัน → ใช้แทนได้ ไม่ต้องผลิตใหม่ (15/12/2569)
+            const twins = cancelledTwinsFor(order);
+            if (twins.length) {
+                const lines = twins.map(x => `• ${formatProductionNumberLabel(x)} — ${x.tracking_status === STATUS_PRODUCING ? 'กำลังผลิต (รอผลิตเสร็จ)' : (x.tracking_status === STATUS_DONE ? 'ผลิตเสร็จแล้ว รอ QC' : 'ตรวจเสร็จแล้ว')}`).join('\n');
+                const goOn = confirm(`⚠️ มีใบที่ลูกค้ายกเลิก SKU เดียวกับใบนี้ ใช้แทนได้ ไม่ต้องผลิตใหม่\n\n${lines}\n\nวิธีใช้: ยังไม่ต้องเริ่มผลิตใบนี้ · ใบนั้นผลิตเสร็จแล้วกด 🔁 ยกให้ใบอื่น ที่การ์ดใบนั้น แล้วเลือกใบนี้ (${formatProductionNumberLabel(order)})\n\nกด "ตกลง" = เริ่มผลิตใบนี้ใหม่อยู่ดี\nกด "ยกเลิก" = ยังไม่เริ่ม`);
+                if (!goOn) {
+                    log(`🔁 ยังไม่เริ่มผลิต [${order?.order_number || id}] — รอใช้ใบที่ลูกค้ายกเลิก SKU เดียวกัน`, 'info');
+                    if (card) card.style.opacity = '1';
+                    if (btnEl) {
+                        btnEl.disabled = false;
+                        btnEl.innerHTML = '🔨 เริ่มผลิต';
+                    }
+                    return;
+                }
+            }
             log(`📦 ระบบกำลังตรวจสอบส่วนประกอบสำหรับ [${order?.order_number || id}]...`);
             const deductionMode = await performDeduction(order);
             if (!deductionMode) {

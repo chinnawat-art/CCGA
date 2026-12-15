@@ -5,6 +5,8 @@
 //   · กำลังผลิต + จ่ายแล้ว → ยังยกเลิกไม่ได้ (บอกให้ผลิตให้เสร็จก่อน)
 //   · ผลิตเสร็จแล้ว → เก็บเป็นสต็อกสำรอง หรือ ไม่เข้าสต็อก (ขนาดพิเศษ / บานเสีย)
 // ฐานข้อมูลตัดสินเองและทำทุกอย่างในฟังก์ชันเดียว (rpc_cancel_in_production) — พลาดข้อไหน = ไม่บันทึกอะไรเลย
+// 15/12/2569 🔁 ยกให้ใบอื่น: ผลิตเสร็จแล้ว → ยกให้ใบใหม่ SKU เดียวกันในคลิกเดียว (rpc_transfer_cancelled_to_order)
+//   ใบนี้ยกเลิก · ใบที่เลือกไปรอ QC ตรวจ · ไม่ตัด/ไม่คืนวัสดุ · ใบที่กดเริ่มผลิตแล้ว (ยังไม่จ่าย) ย้อนกลับด้วยปุ่มย้อนกลับตัวเดิมก่อน
 (function () {
     'use strict';
 
@@ -48,6 +50,7 @@
 #cipModal .cip-flag-form{border:1px dashed rgba(220,38,38,.55);border-radius:10px;padding:.75rem .85rem;margin:.7rem 0}
 #cipModal .cip-flag-form .cip-step{margin-top:0}
 #cipModal .cip-flag-form .btn{margin-top:.55rem}
+#cipModal .cip-mode.cip-to.on{border-color:rgba(2,132,199,.7);box-shadow:0 0 0 1px rgba(2,132,199,.45)}
 #cipModal .cip-link{background:none;border:0;padding:.2rem 0;color:var(--muted);text-decoration:underline;font-size:.8rem;cursor:pointer}
 @media (max-width:640px){
  #cipModal.modal-overlay{padding:.5rem}
@@ -80,8 +83,9 @@
     function box() { return document.querySelector('#cipModal .modal-content'); }
 
     function header() {
+        const t = st && st.choice === 'transfer' ? '🔁 ยกให้ใบอื่น (ลูกค้ายกเลิก)' : '❌ ยกเลิกออเดอร์ระหว่างผลิต';
         return `<div class="modal-header">
-            <h3 class="modal-heading-alert" id="cipTitle">❌ ยกเลิกออเดอร์ระหว่างผลิต</h3>
+            <h3 class="modal-heading-alert" id="cipTitle">${t}</h3>
             <button type="button" class="modal-close-btn" data-cip="close" aria-label="ปิด">✕</button>
         </div>`;
     }
@@ -90,7 +94,8 @@
 
     async function open(order, opts) {
         if (!order || !opts || !opts.db) return;
-        st = { db: opts.db, order, data: null, onDone: opts.onDone, log: opts.log || function () {}, label: opts.label || order.production_number || '-', busy: false, choice: '', reason: '' };
+        st = { db: opts.db, order, data: null, onDone: opts.onDone, log: opts.log || function () {}, label: opts.label || order.production_number || '-', busy: false, choice: '', reason: '',
+            preset: opts.preset || '', canRevert: opts.canRevert === true, revertToPending: opts.revertToPending, xfer: null, toId: '' };
         const el = ensureModal();
         box().innerHTML = header() + '<div class="cip-note">⏳ กำลังตรวจใบนี้...</div>';
         el.style.display = 'flex';
@@ -103,12 +108,44 @@
             const d = st.data;
             const canBackup = !d.custom_size && !!(d.order && d.order.product_code);
             st.choice = d.mode === 'finished' ? (canBackup ? 'backup' : 'nostock') : '';
+            // 🔁 ผลิตเสร็จแล้ว → ดูว่ามีใบ SKU เดียวกันรอผลิตไหม (ยกให้ใบอื่น)
+            if (d.mode === 'finished') {
+                try {
+                    const { data: xd, error: xe } = await st.db.rpc('rpc_transfer_cancelled_preview', { p_from_order_id: order.id });
+                    if (xe) throw xe;
+                    if (!st || st.order.id !== order.id) return;
+                    st.xfer = xd || null;
+                } catch (xe) {
+                    if (!st || st.order.id !== order.id) return;
+                    st.xfer = { ok: false, why: 'โหลดรายการใบไม่สำเร็จ: ' + ((xe && xe.message) || xe), candidates: [] };
+                }
+                if (st.preset === 'transfer' && xferSelectable().length) {
+                    st.choice = 'transfer';
+                    autoPickTarget();
+                }
+            }
             st.reason = d.cancel_request_reason || '';   // ติดป้ายไว้แล้ว → ใช้เหตุผลเดิม
             render();
         } catch (e) {
             if (!st) return;
             box().innerHTML = header() + `<div class="modal-info-box">❌ โหลดไม่สำเร็จ: ${esc(e.message || e)}</div>${closeOnly}`;
         }
+    }
+
+    // 🔁 ใบที่รับได้ / เลือกได้ (ใบที่กดเริ่มผลิตแล้ว ต้องมีสิทธิ์ย้อนกลับ)
+    function xferList() {
+        const x = st && st.xfer;
+        return x && x.ok && Array.isArray(x.candidates) ? x.candidates : [];
+    }
+    function xferSelectable() { return xferList().filter(c => !c.need_revert || st.canRevert); }
+    function xferTarget() { return xferSelectable().find(c => c.id === st.toId) || null; }
+    function autoPickTarget() {
+        const s = xferSelectable();
+        if (!xferTarget()) st.toId = s.length === 1 ? s[0].id : '';
+    }
+    function fmtDay(v) {
+        const dt = new Date(v);
+        return isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
     }
 
     function orderBox(o, sets) {
@@ -191,6 +228,31 @@
                 + opt('backup', '📦', `เก็บเป็นสต็อกสำรอง ${num(sets)} ชุด`,
                     canBackup ? 'ออเดอร์ SKU เดียวกันครั้งหน้าดึงไปใช้ได้ · ไม่คืนวัสดุ ไม่ตัดวัสดุซ้ำ' : why, !canBackup)
                 + opt('nostock', '🗑️', 'ไม่เข้าสต็อก', 'ใช้กับงานขนาดพิเศษ หรือบานเสียใช้ต่อไม่ได้ · ไม่คืนวัสดุ', false);
+            // 🔁 ยกให้ใบอื่น (15/12/2569)
+            const xf = st.xfer || {};
+            const xl = xferList();
+            const xs = xferSelectable();
+            const xsub = !xf.ok ? esc(xf.why || 'ยกให้ใบอื่นไม่ได้')
+                : (xl.length ? `มีใบ SKU เดียวกันรอผลิต ${num(xl.length)} ใบ · ใบนี้ยกเลิก · ใบที่เลือกไปรอ QC ตรวจ · ไม่ตัดวัสดุ ไม่คืนวัสดุ`
+                    : 'ตอนนี้ไม่มีใบ SKU เดียวกันที่รอผลิต');
+            body += opt('transfer', '🔁', 'ยกให้ใบอื่น (SKU เดียวกัน)', xsub, !xs.length);
+            if (st.choice === 'transfer') {
+                body += `<div class="cip-step">${step++}. ยกให้ใบไหน <span style="color:#ef4444">*</span></div>`
+                    + xl.map(c => {
+                        const dis = !!c.need_revert && !st.canRevert;
+                        const ship = c.ship_by_date ? ` · ส่งภายใน ${esc(fmtDay(c.ship_by_date))}` : '';
+                        const sub = c.need_revert
+                            ? (dis ? '🔨 กดเริ่มผลิตไปแล้ว — ให้คนที่มีสิทธิ์ ↩ ย้อนกลับ ย้อนใบนี้เป็นรอผลิตก่อน'
+                                : '🔨 กดเริ่มผลิตไปแล้ว (ยังไม่จ่ายวัสดุ) — ระบบจะย้อนกลับเป็นรอผลิตให้ก่อน (คืนวัสดุ)')
+                            : '⏳ รอผลิต';
+                        return `<label class="cip-mode cip-to${st.toId === c.id ? ' on' : ''}${dis ? ' off' : ''}">
+                            <input type="radio" name="cipTo" value="${esc(c.id)}"${st.toId === c.id ? ' checked' : ''}${dis ? ' disabled' : ''}>
+                            <span><b>เลขที่ผลิต ${esc(c.production_number || '-')} · ออเดอร์ ${esc(c.order_number || '-')}</b>
+                            <small>${esc(c.platform || '-')} · ${num(c.quantity)} ชุด${ship} · ${sub}</small></span></label>`;
+                    }).join('')
+                    + (Number(xf.hidden_dispatched) > 0
+                        ? `<div class="cip-note">มีอีก ${num(xf.hidden_dispatched)} ใบ SKU เดียวกันที่จ่ายวัสดุให้ช่างแล้ว — ไม่ขึ้นให้เลือก (ให้ผลิตใบนั้นต่อ)</div>` : '');
+            }
         }
 
         if (dmg.length) {
@@ -203,9 +265,13 @@
             <div class="cip-sum" id="cipSum"></div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-outline" data-cip="close">ปิด</button>
-                <button type="button" class="btn btn-danger-soft" data-cip="submit" id="cipSubmit" disabled>❌ ยืนยันยกเลิกออเดอร์</button>
+                <button type="button" class="btn btn-danger-soft" data-cip="submit" id="cipSubmit" disabled>${submitLabel()}</button>
             </div>`;
         updateSummary();
+    }
+
+    function submitLabel() {
+        return st && st.choice === 'transfer' ? '🔁 ยืนยันยกให้ใบนี้' : '❌ ยืนยันยกเลิกออเดอร์';
     }
 
     // อ่านค่าจากหน้าต่าง → ตรวจครบไหม
@@ -232,6 +298,17 @@
         if (f.mode === 'return_all') {
             txt = f.retN ? `คืนวัสดุเข้าสต็อก ${num(f.retPcs)} ชิ้น (${num(f.retN)} รายการ)` : 'ไม่มีวัสดุให้คืน';
             if (f.panels) txt += ' · คืนบานเก็บเข้าสต๊อกบาน';
+        } else if (f.choice === 'transfer') {
+            const t = xferTarget();
+            if (!t) {
+                txt = 'ยกให้ใบอื่น — ยังไม่ได้เลือกใบ';
+            } else {
+                const pn = t.production_number || '-';
+                const left = sets - Math.max(Number(t.quantity) || 1, 1);
+                txt = `ยกให้ใบ ${pn} (${num(t.quantity)} ชุด) · ใบนี้ → ยกเลิก · ใบ ${pn} → รอ QC ตรวจ · ไม่ตัดวัสดุ ไม่คืนวัสดุ`
+                    + (left > 0 ? ` · เหลือเก็บสต็อกสำรอง ${num(left)} ชุด` : '')
+                    + (t.need_revert ? ` · ย้อนใบ ${pn} กลับเป็นรอผลิตก่อน (คืนวัสดุ)` : '');
+            }
         } else if (f.choice === 'backup') {
             txt = `เก็บเป็นสต็อกสำรอง ${num(sets)} ชุด · ไม่คืนวัสดุ`;
         } else {
@@ -248,6 +325,7 @@
         const f = readForm();
         let warn = '';
         if (f.mode === 'finished' && !f.choice) warn = 'เลือกข้อ 1 ก่อน';
+        else if (f.mode === 'finished' && f.choice === 'transfer' && !xferTarget()) warn = 'เลือกใบที่จะยกให้ก่อน';
         else if (f.mode === 'return_all' && f.missingStock) warn = 'มีวัสดุที่ไม่พบในสต็อก ยกเลิกไม่ได้';
         else if (f.reason.length < 3) warn = 'ใส่เหตุผลอย่างน้อย 3 ตัวอักษร';
         sumEl.innerHTML = esc(outcomeText(f)) + (warn ? `<br><span style="color:#f59e0b">⚠️ ${esc(warn)}</span>` : '');
@@ -315,10 +393,20 @@
     function onInput(e) {
         if (!st || !st.data) return;
         if (e.target.id === 'cipFlagReason') { st.flagReason = e.target.value; updateFlagBtn(); return; }
+        if (e.target.name === 'cipTo') {
+            const r = document.getElementById('cipReason');
+            if (r) st.reason = r.value;
+            st.toId = e.target.value;
+            render();
+            const r2 = document.getElementById('cipReason');
+            if (r2 && !r2.value) r2.focus();
+            return;
+        }
         if (e.target.name === 'cipChoice') {
             const r = document.getElementById('cipReason');
             if (r) st.reason = r.value;
             st.choice = e.target.value;
+            if (st.choice === 'transfer') autoPickTarget();
             render();
             const r2 = document.getElementById('cipReason');
             if (r2 && !r2.value) r2.focus();
@@ -337,6 +425,7 @@
         const f = readForm();
         const btn = document.getElementById('cipSubmit');
         if (!btn || btn.disabled) { updateSummary(); return; }
+        if (f.mode === 'finished' && f.choice === 'transfer') { await submitTransfer(f, btn); return; }
         const o = st.data.order || {};
         const ok = confirm(`ยืนยันยกเลิกออเดอร์\n\nเลขที่ผลิต: ${st.label}\nออเดอร์: ${o.order_number || '-'}\n${outcomeText(f)}\nเหตุผล: ${f.reason}\n\nยกเลิกแล้วย้อนกลับไม่ได้`);
         if (!ok) return;
@@ -370,6 +459,57 @@
             st.log('ยกเลิกไม่สำเร็จ: ' + msg, 'error');
             alert('❌ ยกเลิกไม่สำเร็จ: ' + msg + '\n\nยังไม่ได้บันทึกอะไร');
             btn.textContent = '❌ ยืนยันยกเลิกออเดอร์';
+            updateSummary();
+        }
+    }
+
+    // 🔁 ยกให้ใบอื่น — ใบรับที่กดเริ่มผลิตแล้ว ย้อนกลับเป็นรอผลิตก่อน (ปุ่มย้อนกลับตัวเดิม) แล้วฐานข้อมูลยกให้ในครั้งเดียว
+    async function submitTransfer(f, btn) {
+        const t = xferTarget();
+        if (!t) { updateSummary(); return; }
+        const o = st.data.order || {};
+        const pn = t.production_number || '-';
+        const ok = confirm(`ยืนยันยกให้ใบอื่น\n\nจาก: เลขที่ผลิต ${st.label} (ออเดอร์ ${o.order_number || '-'}) → ยกเลิก\nให้: เลขที่ผลิต ${pn} (ออเดอร์ ${t.order_number || '-'}) → ไปรอ QC ตรวจ\n`
+            + (t.need_revert ? `\n⚠️ ใบ ${pn} กดเริ่มผลิตไปแล้ว — ระบบจะย้อนกลับเป็นรอผลิตก่อน (คืนวัสดุ) แล้วค่อยยกให้\n` : '')
+            + `\nไม่ตัดวัสดุ · ไม่คืนวัสดุ\nเหตุผล: ${f.reason}\n\nยกแล้วย้อนกลับไม่ได้`);
+        if (!ok) return;
+
+        st.busy = true;
+        btn.disabled = true;
+        btn.textContent = '⏳ กำลังบันทึก...';
+        const order = st.order;
+        const label = st.label;
+        let reverted = false;
+        try {
+            if (t.need_revert) {
+                if (typeof st.revertToPending !== 'function') throw new Error(`หน้านี้ย้อนใบให้ไม่ได้ — กด ↩ ย้อนกลับ ที่การ์ดใบ ${pn} ก่อน`);
+                reverted = await st.revertToPending(t.id);
+                if (!st) return;
+                if (!reverted) throw new Error(`ยังไม่ได้ย้อนใบ ${pn} กลับเป็นรอผลิต`);
+                t.need_revert = false;   // ย้อนแล้ว · กดยกอีกครั้งไม่ต้องย้อนซ้ำ
+            }
+            const { data, error } = await st.db.rpc('rpc_transfer_cancelled_to_order', {
+                p_from_order_id: order.id,
+                p_to_order_id: t.id,
+                p_reason: f.reason
+            });
+            if (error) throw error;
+            const r = data || {};
+            st.log(`🔁 ยกใบ ${label} (${order.order_number || order.id}) ให้ใบ ${r.to_production_number || pn} ${num(r.qty || t.quantity)} ชุด · ใบ ${r.to_production_number || pn} ไปรอ QC ตรวจ`
+                + (Number(r.left_in_backup) > 0 ? ` · เหลือเก็บสต็อกสำรอง ${num(r.left_in_backup)} ชุด` : ''), 'success');
+            const done = st.onDone;
+            st.busy = false;
+            close();
+            if (typeof done === 'function') await done(r);
+        } catch (e) {
+            if (!st) return;
+            st.busy = false;
+            const msg = (e && e.message) ? e.message : String(e);
+            st.log('ยกให้ใบอื่นไม่สำเร็จ: ' + msg, 'error');
+            alert('❌ ยกให้ใบอื่นไม่สำเร็จ: ' + msg + (reverted
+                ? `\n\nใบ ${pn} ย้อนกลับเป็นรอผลิตแล้ว (คืนวัสดุแล้ว) แต่ยังไม่ได้ยกให้ — กดยืนยันอีกครั้งได้`
+                : '\n\nยังไม่ได้บันทึกอะไร'));
+            btn.textContent = submitLabel();
             updateSummary();
         }
     }
