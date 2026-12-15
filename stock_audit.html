@@ -136,6 +136,15 @@
             table.t { font-size:.8rem; }
             table.t th, table.t td { padding:5px 3px; }
         }
+        /* ⏳ ฝ่ายผลิตรอการ์ดตัดสด (15/12/2569) */
+        .fcw { border: 1px solid #fecaca; background: #fff7f7; border-radius: 10px; padding: 8px 12px; margin: 8px 0 12px; }
+        .fcw summary { cursor: pointer; font-weight: 600; }
+        .fcw-red { color: #dc2626; }
+        .fcw-note { font-size: .82rem; color: #64748b; margin: 6px 0; }
+        .fcw-wrap { overflow-x: auto; }
+        .fcw-t { width: 100%; border-collapse: collapse; font-size: .85rem; }
+        .fcw-t th, .fcw-t td { border-bottom: 1px solid #f1f5f9; padding: 5px 6px; text-align: left; vertical-align: top; }
+        .fcw-t th { background: #fef2f2; white-space: nowrap; }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
 </head>
@@ -232,6 +241,7 @@
                 <label>ชื่อคนลงยอด <input type="text" id="skipName" maxlength="60" placeholder="ชื่อคุณ"></label>
                 <label>หมายเหตุ <input type="text" id="skipNote" maxlength="200" placeholder="(ถ้ามี) เช่น ลงรับ 2 ชิ้นแล้ว"></label>
             </div>
+            <div id="skipWaitBox"></div>
             <div id="skipList"><div class="empty">⏳ กำลังโหลด...</div></div>
         </div>
 
@@ -321,6 +331,7 @@
     let openPair = null;
     // ✂️ ข้ามตัดตอนเริ่มผลิต (production_skip_log) — โหลดแยก: ยังไม่รัน SQL ก็ไม่ทำให้แท็บอื่นพัง
     let skips = [], skipErr = '';
+    let blocks = null;   // ⏳ ฝ่ายผลิตรอการ์ดตัดสด (15/12/2569) · ยังไม่รัน fresh-cut-prod-wait-20261215.sql = null ไม่โชว์
     const SKIP_TH = {
         cut_fresh:       ['✂️ ตัดสด ยังไม่ลงรับ', 'amb', 'ตัดชิ้นใหม่ใช้เลย — ลงรับชิ้นที่ตัด/ตัดเส้นเต็มที่ใช้ ให้ยอดตรงของจริง'],
         stock_mismatch:  ['📦 ยอดในระบบไม่ตรง', 'red', 'ของมีจริงแต่ระบบบอกไม่พอ — นับของจริงแล้วปรับยอด'],
@@ -508,12 +519,15 @@
 
     // ───────── ✂️ ข้ามตัดตอนเริ่มผลิต ─────────
     async function loadSkips(r) {
+        const bl = db.rpc('rpc_fresh_cut_block_list', { p_from: r.from, p_to: r.to })
+            .then(({ data, error }) => { blocks = error ? null : (data || []); }, () => { blocks = null; });
         try {
             skips = await pageAll(() => db.rpc('rpc_production_skip_list', { p_from: r.from, p_to: r.to }));
             skipErr = '';
         } catch (e) {
             skips = []; skipErr = errText(e);
         }
+        await bl;
     }
     function skipShown() {
         const show = document.getElementById('sShow').value;
@@ -555,7 +569,41 @@
                     : skipCutWait(s) ? '' : '<button type="button" class="btn btn-ok sm" data-act="sres" data-ids="' + esc(s.id) + '">✔ ลงยอดแล้ว</button>')
             + '</div></div>';
     }
+    // ⏳ ฝ่ายผลิตกดผลิตสำเร็จแล้วติดการ์ดตัดสด — รอกี่ครั้ง รอนานเท่าไร (เจ้าของขอดูย้อนหลัง 15/12/2569)
+    function renderBlocks() {
+        const box = document.getElementById('skipWaitBox');
+        if (!box) return;
+        if (!Array.isArray(blocks)) { box.innerHTML = ''; return; }
+        const mins = b => Math.max(0, Math.round(((b.cleared_at ? new Date(b.cleared_at) : new Date()) - new Date(b.first_at)) / 60000));
+        const dur = m => m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที';
+        const now = blocks.filter(b => !b.cleared_at && b.still_wait);
+        const done = blocks.filter(b => b.cleared_at);
+        const avg = done.length ? Math.round(done.reduce((s, b) => s + mins(b), 0) / done.length) : 0;
+        const max = done.length ? Math.max(...done.map(mins)) : 0;
+        const head = '⏳ ฝ่ายผลิตรอการ์ดตัดสด (กดผลิตสำเร็จแล้วติด) — ' + num(blocks.length) + ' ใบ'
+            + (done.length ? ' · รอเฉลี่ย ' + dur(avg) + ' · นานสุด ' + dur(max) : '')
+            + (now.length ? ' · <b class="fcw-red">กำลังรออยู่ ' + num(now.length) + ' ใบ</b>' : '');
+        const rows = blocks.slice(0, 300).map(b => {
+            const st = b.cleared_at ? dur(mins(b))
+                : b.still_wait ? '<b class="fcw-red">กำลังรอ ' + dur(mins(b)) + '</b>' : 'การ์ดไม่มีแล้ว';
+            return '<tr><td>' + fmt(b.first_at) + '</td>'
+                + '<td><b>' + esc(b.production_number || '-') + '</b>' + (b.order_number ? '<br><small>#' + esc(b.order_number) + '</small>' : '') + '</td>'
+                + '<td>' + esc(b.items || '-') + '</td>'
+                + '<td>' + esc(acct(b.first_email)) + (Number(b.tries) > 1 ? '<br><small>กด ' + num(b.tries) + ' ครั้ง</small>' : '') + '</td>'
+                + '<td>' + st + '</td>'
+                + '<td>' + esc(b.cleared_by || '-') + '</td>'
+                + '<td>' + (b.done_at ? fmt(b.done_at) : '-') + '</td></tr>';
+        }).join('');
+        box.innerHTML = '<details class="fcw"' + (now.length ? ' open' : '') + '><summary>' + head + '</summary>'
+            + (blocks.length
+                ? '<div class="fcw-note">นับตั้งแต่ 15/12/2569 · ใบละ 1 แถวต่อรอบที่รอ · "รอนาน" = จากกดผลิตสำเร็จครั้งแรกที่ติด ถึงการ์ดใบสุดท้ายปิด · แสดงตามช่วงวันที่ที่เลือก (ที่ยังรอขึ้นเสมอ)</div>'
+                  + '<div class="fcw-wrap"><table class="fcw-t"><thead><tr><th>กดผลิตสำเร็จครั้งแรก</th><th>ใบงาน</th><th>การ์ดที่ค้าง</th><th>คนกด</th><th>รอนาน</th><th>ปิดการ์ดโดย</th><th>ผลิตสำเร็จ</th></tr></thead><tbody>'
+                  + rows + '</tbody></table></div>'
+                : '<div class="fcw-note">✅ ช่วงนี้ฝ่ายผลิตไม่เคยติดการ์ดตัดสด</div>')
+            + '</details>';
+    }
     function renderSkips() {
+        renderBlocks();
         const box = document.getElementById('skipList');
         const open = skips.filter(s => !s.resolved_at).length;
         document.getElementById('nSkip').textContent = skipErr ? '!' : num(open);

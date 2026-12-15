@@ -36,6 +36,73 @@
     };
     const toast = (m, t) => (typeof window.showToast === 'function' ? window.showToast(m, t) : alert(m));
     const hoursAgo = t => Math.max(0, (Date.now() - new Date(t).getTime()) / 36e5);
+    // 🚨 ฝ่ายผลิตรออยู่ (15/12/2569 · เจ้าของเลือกแบบ ก): ฝ่ายผลิตกดผลิตสำเร็จแล้วติดการ์ด → การ์ดของใบนั้นเป็นสีแดง ขึ้นบนสุด + เสียงเตือน
+    //   ฐาน: rpc_fresh_cut_waiting (fresh-cut-prod-wait-20261215.sql — ยังไม่รัน = ไม่มีการ์ดแดง หน้าทำงานแบบเดิม) · เช็คทุก 20 วิ
+    let waits = [], waitSeen = new Set(), waitBusy = false, waitOff = false, actx = null;
+    function waitIn(list) {
+        if (!waits.length) return null;
+        for (const j of (list || [])) {
+            if (!j) continue;
+            const w = waits.find(x => (j.order_id ? x.order_id === j.order_id
+                : (j.production_number && x.production_number === j.production_number && (x.order_number || '') === (j.order_number || ''))));
+            if (w) return w;
+        }
+        return null;
+    }
+    function waitBanner(w) {
+        const m = Math.max(0, Math.round((Date.now() - new Date(w.first_at).getTime()) / 60000));
+        return '<div class="fcb-pwait">🚨 ฝ่ายผลิตรออยู่ — ใบ ' + esc(w.production_number || '-') + ' กดผลิตสำเร็จไม่ได้จนกว่าจะปิดการ์ดนี้'
+            + '<small>รอมา ' + (m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที')
+            + (Number(w.tries) > 1 ? ' · กดไปแล้ว ' + num(w.tries) + ' ครั้ง' : '') + ' — ตัดเสร็จกด ✅ · หยิบชิ้นในชั้นกด 🧺</small></div>';
+    }
+    const isPw = c => (c.html.indexOf('fcb-pwait') >= 0 ? 1 : 0);
+    function beep() {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+                actx = actx || new AC();
+                if (actx.state === 'suspended') actx.resume();
+                const t0 = actx.currentTime + 0.05;
+                [0, 0.35, 0.7].forEach(dt => {
+                    const o = actx.createOscillator(), g = actx.createGain();
+                    o.type = 'square'; o.frequency.value = 880;
+                    g.gain.setValueAtTime(0.0001, t0 + dt);
+                    g.gain.exponentialRampToValueAtTime(0.2, t0 + dt + 0.02);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.25);
+                    o.connect(g); g.connect(actx.destination);
+                    o.start(t0 + dt); o.stop(t0 + dt + 0.3);
+                });
+            }
+        } catch (_) { /* เบราว์เซอร์ไม่ให้เล่นเสียงก่อนแตะจอ = เงียบ (การ์ดแดงยังขึ้น) */ }
+        try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([200, 100, 200]); } catch (_) { }
+    }
+    async function loadWaiting(quiet) {
+        const c = db();
+        if (!c || waitBusy || waitOff) return;
+        waitBusy = true;
+        try {
+            const { data, error } = await c.rpc('rpc_fresh_cut_waiting');
+            if (error) throw error;
+            const mine = (Array.isArray(data) ? data : []).filter(w => jobs.some(j => j.order_id === w.order_id));   // เฉพาะงานที่เห็นบนจอนี้
+            const sig = a => a.map(w => w.order_id + ':' + w.tries).sort().join(',');
+            const changed = sig(mine) !== sig(waits);
+            const fresh = mine.filter(w => !waitSeen.has(w.order_id + '|' + w.first_at));
+            fresh.forEach(w => waitSeen.add(w.order_id + '|' + w.first_at));
+            waits = mine;
+            if (fresh.length) {
+                beep();
+                if (typeof window.showToast === 'function') {
+                    window.showToast('🚨 ฝ่ายผลิตรอการ์ดตัดสด ใบ ' + fresh.map(w => w.production_number || '-').join(', ') + ' — ปิดการ์ดสีแดงก่อน', 'error');
+                }
+            }
+            if (!quiet && changed && !document.getElementById('fcbModal')) render();
+        } catch (e) {
+            if (/rpc_fresh_cut_waiting|schema cache|function/i.test(String(e?.message || ''))) waitOff = true;   // ยังไม่รัน SQL = เลิกถาม
+            else console.warn('fresh cut waiting:', e);
+        } finally {
+            waitBusy = false;
+        }
+    }
     const ageText = h => h < 1 ? Math.round(h * 60) + ' นาที' : (h < 24 ? Math.floor(h) + ' ชม.' : Math.floor(h / 24) + ' วัน');
     const ddmm = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] : '-'; };
     const whenTxt = t => { const d = new Date(t); return isNaN(d) ? '-' : d.toLocaleString('th-TH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }); };
@@ -273,7 +340,8 @@
             + (r.on ? '<span class="fcb-ord">ออเดอร์ <b>#' + esc(r.on) + '</b></span>' : '')
             + (r.sku ? '<span class="fcb-sku">📦 สินค้า <b>' + esc(r.sku) + '</b></span>' : '')
             + (r.parts.length ? '<span class="fcb-part">🔩 ชิ้นส่วน/วัสดุ (BOM) <b>' + r.parts.map(esc).join(', ') + '</b></span>' : '') + '</span></span>');
-        return rows.length ? '<div class="fcb-job">' + rows.join('') + '</div>' : '';
+        const w = waitIn(list);
+        return (w ? waitBanner(w) : '') + (rows.length ? '<div class="fcb-job">' + rows.join('') + '</div>' : '');
     }
 
     // 🖼️ รูปแบบบาน (รูปสินค้าในตาราง product_images) ขนาดเล็กหน้าแถบใบงาน (เจ้าของขอ 12/12/2569)
@@ -533,7 +601,7 @@
             }
             out.push(card(j, null));
         });
-        return out.sort((a, b) => new Date(a.t) - new Date(b.t));
+        return out.sort((a, b) => (isPw(b) - isPw(a)) || (new Date(a.t) - new Date(b.t)));   // 🚨 ฝ่ายผลิตรออยู่ ขึ้นก่อน
     }
 
     function render() {
@@ -544,8 +612,10 @@
         box.hidden = cards.length === 0 && !fx;
         if (!cards.length && !fx) { box.innerHTML = ''; return; }
         const late = cards.filter(c => hoursAgo(c.t) >= LATE_H).length;
+        const pw = cards.filter(isPw).length;
         box.innerHTML = (cards.length ? '<div class="fcb-head">✂️ งานตัดสด — ดูรูปบนจอแล้วตัดตามได้เลย <span class="fcb-n">' + cards.length + '</span>'
             + (late ? ' <span class="fcb-n late">🟥 ค้างเกิน ' + LATE_H + ' ชม. ' + late + '</span>' : '')
+            + (pw ? ' <span class="fcb-n pw">🚨 ฝ่ายผลิตรออยู่ ' + pw + ' การ์ด — ทำก่อน</span>' : '')
             + '<div class="fcb-legend fcb-legk">สีการ์ด = ชนิดชิ้น <span class="fcb-kind fk-gls">กระจก</span><span class="fcb-kind fk-post">เสาเกี่ยว · เสากุญแจ · เสาตาย</span><span class="fcb-kind fk-net">กรอบมุ้ง</span><span class="fcb-kind fk-frm">เฟรมบน · ล่าง · ข้าง</span><span class="fcb-kind fk-oth">ชิ้นอื่น</span></div>'
             + '<div class="fcb-legend">หยิบตามที่การ์ดบอก → ตัดตามรูป → กด ✅ · หัวการ์ดบอกว่าตัดจากอะไร: 📐 แผ่นใหญ่ · ♻️ แผ่นเศษ · 🧱 เส้นเต็ม · 🔽 ชิ้นที่ใหญ่กว่าในชั้น · ❓ ไม่เคยมีในสต็อก (ตัดแล้วบอกว่าตัดจากอะไร) · 🟥 ค้างนาน · ตัวเลขในรูป = มม.</div></div>'
             + '<div class="fcb-grid">' + cards.map(c => c.html).join('') + '</div>' : '') + fx;
@@ -563,7 +633,8 @@
             if (r1.error) throw r1.error;
             jobs = (r1.data || []).filter(j => mineSku(j.product_code))
                 .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-            sheets = !r2.error && Array.isArray(r2.data) && seesSite1() ? r2.data : [];   // ยังไม่รัน step5 = ไม่มีการ์ดใบ 📐
+            sheets = !r2.error && Array.isArray(r2.data) && seesSite1() ? r2.data : [];
+            await loadWaiting(true);   // 🚨 ใบที่ฝ่ายผลิตรออยู่ (render ข้างล่างวาดให้)   // ยังไม่รัน step5 = ไม่มีการ์ดใบ 📐
             fixes = !r3.error && Array.isArray(r3.data) ? r3.data.filter(f => mineSku(f.product_code)) : [];   // ยังไม่รัน SQL 🔁 = ไม่โชว์
             for (const j of jobs.filter(x => (x.cut_from === 'bigger' || isNs(x)) && leftOf(x) > 0)) {
                 try { j._near = nearest(j, await sourceOptions(j)); } catch (e) { j._near = null; }
@@ -1309,7 +1380,12 @@ html.dark-theme .fk-gls { --kt: #93c5fd; } html.dark-theme .fk-post { --kt: #fde
 .fcb-rsum.ok { background: #dcfce7; color: #166534; }
 .fcb-rsum.bad { background: #fee2e2; color: #991b1b; }
 .fcb-addrow { width: 100%; justify-content: center; margin: 2px 0 4px; border-style: dashed; }
-.fcb-addrow[hidden], .fcb-rdel[hidden], #fcbFreshWrap[hidden] { display: none; }`;
+.fcb-addrow[hidden], .fcb-rdel[hidden], #fcbFreshWrap[hidden] { display: none; }
+.fcb-pwait { background: #dc2626; color: #fff; font-weight: 700; border-radius: 10px; padding: 8px 11px; margin: 4px 0 8px; line-height: 1.45; animation: fcbPw 1s ease-in-out 4; }
+.fcb-pwait small { display: block; font-weight: 400; opacity: .95; }
+.fcb-card:has(.fcb-pwait) { border: 3px solid #dc2626 !important; box-shadow: 0 0 0 4px rgba(220, 38, 38, .22); }
+.fcb-n.pw { background: #dc2626; color: #fff; }
+@keyframes fcbPw { 50% { background: #f87171; } }`;
     const css = document.createElement('style');
     css.textContent = CSS;
     document.head.appendChild(css);
@@ -1319,5 +1395,10 @@ html.dark-theme .fk-gls { --kt: #93c5fd; } html.dark-theme .fk-post { --kt: #fde
     window.addEventListener('auth-ready', load);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     setInterval(() => { if (!document.hidden && !document.getElementById('fcbModal')) load(); }, 60000);
+    setInterval(() => { if (!document.hidden) loadWaiting(false); }, 20000);   // 🚨 ฝ่ายผลิตรออยู่ — เช็คถี่กว่าการ์ด
+    // เบราว์เซอร์ให้เล่นเสียงได้หลังแตะจอครั้งแรก → ปลดล็อกเสียงไว้ก่อน
+    document.addEventListener('pointerdown', () => {
+        try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { actx = actx || new AC(); actx.resume(); } } catch (_) { }
+    }, { once: true });
     if (window.auth?.supabase) setTimeout(load, 0);
 })();
