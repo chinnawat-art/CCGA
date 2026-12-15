@@ -1,7 +1,8 @@
 // ⚠️ การ์ดวัสดุเสียหาย บนหน้าจัดเตรียมวัสดุ — เจ้าของสั่ง 14/12/2569 "ใช้การ์ดเป็นตัวบังคับตัด หรือตัดลงไซส์นั้น ๆ
 //    ถ้าตัดได้แล้วเพิ่มเข้าสต็อกได้เลย"
 //   ♻️ ตัดชิ้นเสียลงไซส์ = ส่วนที่ยังดีของอลูที่เสีย → ตัดเป็นรหัสที่สั้นกว่า (รุ่น-ชิ้น-สีเดียวกัน) → ✅ เข้าสต็อกทันที
-//        ตัดไม่ได้จริง → 🗑️ ทิ้ง (ต้องบอกเหตุผล) · ⭐ = รหัสที่ใกล้หมด ควรตัดก่อน · เผื่อตัดชิ้นละ 2 ซม.
+//        ตัดไม่ได้จริง → 🗑️ ทิ้ง (ต้องบอกเหตุผล) · ⭐ = รหัสที่ใกล้หมด · เรียงเศษน้อยสุดก่อน · เผื่อตัดชิ้นละ 2 ซม.
+//        ไซส์ประตู↔หน้าต่างที่ตัดจากเส้นโรงงานเดียวกันขึ้นด้วย ติดป้าย 🪟/🚪 (damage-salvage-same-line-20261215.sql)
 //   🔁 ชิ้นทดแทน = อลูเสียในใบงาน → ต้องทำชิ้นใหม่ให้ฝ่ายผลิต: 🧺 หยิบจากชั้น · 🟨 ตัดจากท่อนที่ยาวกว่า · 🧱 เส้นเต็ม · ♻️ เศษ
 //        ใบนั้นกด ✅ ผลิตสำเร็จไม่ได้จนกว่าการ์ดนี้ปิด · ใบถูกย้อนกลับ = ระบบปิดการ์ดเอง
 // ฐาน: rpc_damage_cut_list · rpc_damage_cut_done (damage-report-cards-20261214.sql) — ยังไม่รัน = ไม่โชว์อะไร
@@ -22,6 +23,10 @@
     const bar = j => window.DamageBar ? window.DamageBar.svg({ len: j.item_len, color: j.item_code, spots: j.spots || [], good: j.kind === 'salvage' ? (j.good_cm || []) : false }) : '';
     const spotTxt = j => window.DamageBar ? window.DamageBar.spotText(j.spots || []) : (j.spots || []).join(',');
     const allowCm = 2;
+    // ชิ้นของอีกแบบ (ประตู↔หน้าต่าง) ที่ตัดจากเส้นโรงงานเดียวกัน → ติดป้ายให้รู้ว่าเข้าสต็อก/หักสต็อกไหน (15/12/2569)
+    const mdl = c => String(c || '').split('-')[0];
+    const kinTxt = (code, base) => mdl(code) === mdl(base) ? '' : (mdl(code) === 'SLWD' ? '🪟 หน้าต่าง' : mdl(code) === 'SLD' ? '🚪 ประตู' : mdl(code));
+    const kin = (code, base) => { const t = kinTxt(code, base); return t ? ` <b class="dcb-kin">${esc(t)}</b>` : ''; };
 
     function head(j) {
         const h = hoursAgo(j.created_at);
@@ -39,8 +44,8 @@
         const good = (j.good_cm || []).filter(v => Number(v) > 0);
         return `<article class="dcb-card salv${hoursAgo(j.created_at) >= LATE_H ? ' late' : ''}">${head(j)}`
             + `<div class="dcb-take">ส่วนที่ยังดี ${good.length ? good.map(v => '<b>' + cm(v) + ' ซม.</b>').join(' + ') : '-'}${j.qty > 1 ? ' (ต่อชิ้น)' : ''} → ตัดเป็น:</div>`
-            + (t.length ? `<div class="dcb-chips">${t.slice(0, 8).map(x => `<span class="dcb-tg${x.low ? ' low' : ''}">${x.low ? '⭐ ' : ''}${cm(x.len)} ซม. <small>มี ${Number(x.qty) || 0}</small></span>`).join('')}</div>`
-                    + '<div class="dcb-note">⭐ = ใกล้หมด ตัดก่อน · เผื่อตัดชิ้นละ ' + allowCm + ' ซม.</div>'
+            + (t.length ? `<div class="dcb-chips">${t.slice(0, 8).map(x => `<span class="dcb-tg${x.low ? ' low' : ''}">${x.low ? '⭐ ' : ''}${cm(x.len)} ซม.${kin(x.code, j.item_code)} <small>มี ${Number(x.qty) || 0}</small></span>`).join('')}</div>`
+                    + '<div class="dcb-note">เรียงเศษน้อยสุดก่อน · ⭐ = ใกล้หมด' + (t.slice(0, 8).some(x => kinTxt(x.code, j.item_code)) ? ' · 🪟/🚪 = ของอีกแบบ เส้นโรงงานเดียวกัน ใช้แทนกันได้' : '') + ' · เผื่อตัดชิ้นละ ' + allowCm + ' ซม.</div>'
                     : '<div class="dcb-note">ไม่มีไซส์ที่สั้นพอให้ตัดลงแล้ว — กด 🗑️ ทิ้ง</div>')
             + (canDo() ? `<div class="dcb-act"><button type="button" class="dcb-btn ok" data-dcb="cut" data-id="${j.id}"${t.length ? '' : ' disabled'}>✅ ตัดเสร็จ → เข้าสต็อก</button>`
                 + `<button type="button" class="dcb-btn ghost" data-dcb="scrap" data-id="${j.id}">🗑️ ทิ้ง (ตัดไม่ได้)</button></div>` : '<div class="dcb-note">ต้องมีสิทธิ์จ่ายวัสดุถึงจะกดปิดการ์ดได้</div>')
@@ -62,7 +67,7 @@
             + `<button type="button" class="dcb-btn ghost" data-dcb="cancel" data-id="${j.id}">✖ ไม่ต้องทำ</button></div>`;
         return `<article class="dcb-card repl${hoursAgo(j.created_at) >= LATE_H ? ' late' : ''}${live ? '' : ' dead'}">${head(j)}`
             + `<div class="dcb-take">ต้องการชิ้นใหม่ <b>${esc(j.item_code)} × ${j.qty}</b>${live ? '' : ' — ไม่ต้องทำแล้ว'}</div>`
-            + (live && !enough ? `<div class="dcb-note">ในชั้นมี ${Number(j.shelf_qty) || 0} ไม่พอ${src.length ? ' — ตัดจากท่อนที่ยาวกว่า: ' + src.slice(0, 3).map(s => cm(s.len) + ' (มี ' + s.qty + ')').join(', ') : ''}</div>` : '')
+            + (live && !enough ? `<div class="dcb-note">ในชั้นมี ${Number(j.shelf_qty) || 0} ไม่พอ${src.length ? ' — ตัดจากท่อนที่ยาวกว่า: ' + src.slice(0, 3).map(s => cm(s.len) + (kinTxt(s.code, j.item_code) ? ' ' + kinTxt(s.code, j.item_code) : '') + ' (มี ' + s.qty + ')').join(', ') : ''}</div>` : '')
             + (live ? '<div class="dcb-note">⛔ ใบนี้กดผลิตสำเร็จไม่ได้จนกว่าจะปิดการ์ด</div>' : '')
             + act + '</article>';
     }
@@ -121,13 +126,13 @@
             const good = (j.good_cm || []).map(Number);
             body += `<div class="dcb-mi">ส่วนที่ยังดี ${good.filter(v => v > 0).map(v => cm(v) + ' ซม.').join(' + ') || '-'}${j.qty > 1 ? ' × ' + j.qty + ' ชิ้น' : ''} · ใส่จำนวนที่ตัดได้จริง</div>`;
             rows = '<div class="dcb-rows">' + (j.targets || []).map(t => `
-<label class="dcb-row${t.low ? ' low' : ''}"><span>${t.low ? '⭐ ' : ''}<b>${cm(t.len)} ซม.</b> <small>${esc(t.code)} · มี ${Number(t.qty) || 0}</small></span>
+<label class="dcb-row${t.low ? ' low' : ''}"><span>${t.low ? '⭐ ' : ''}<b>${cm(t.len)} ซม.</b>${kin(t.code, j.item_code)} <small>${esc(t.code)} · มี ${Number(t.qty) || 0}</small></span>
 <input type="number" min="0" max="200" step="1" inputmode="numeric" value="0" data-code="${esc(t.code)}" data-len="${Number(t.len)}" class="dcb-q"></label>`).join('') + '</div>'
                 + '<div class="dcb-sum" id="dcbSum"></div>';
         } else if (mode === 'bigger') {
             body += `<div class="dcb-mi">เลือกท่อนที่ใช้ตัด (รวมไม่เกิน ${j.qty} ท่อน) · ระบบหักท่อนนั้นออกจากสต็อก</div>`;
             rows = '<div class="dcb-rows">' + (j.sources || []).map((s, i) => `
-<label class="dcb-row"><span><b>${cm(s.len)} ซม.</b> <small>${esc(s.code)} · มี ${Number(s.qty) || 0}${s.len - j.item_len > 0 ? ' · เศษ ' + cm(s.len - j.item_len) + ' ซม.' : ''}</small></span>
+<label class="dcb-row"><span><b>${cm(s.len)} ซม.</b>${kin(s.code, j.item_code)} <small>${esc(s.code)} · มี ${Number(s.qty) || 0}${s.len - j.item_len > 0 ? ' · เศษ ' + cm(s.len - j.item_len) + ' ซม.' : ''}</small></span>
 <input type="number" min="0" max="${Math.min(j.qty, Number(s.qty) || 0)}" step="1" inputmode="numeric" value="${i === 0 ? Math.min(j.qty, Number(s.qty) || 0) : 0}" data-code="${esc(s.code)}" class="dcb-q"></label>`).join('') + '</div>';
         } else if (mode === 'shelf') {
             body += `<div class="dcb-mi">หักจากชั้น ${esc(j.item_code)} ${j.qty} ชิ้น (มี ${Number(j.shelf_qty) || 0} → ${(Number(j.shelf_qty) || 0) - j.qty})${j.location ? ' · 📍 ' + esc(j.location) : ''}</div>`;
@@ -241,6 +246,7 @@
 .dcb-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .dcb-tg { background: #fff; border: 1px solid #16a34a; color: #166534; border-radius: 8px; padding: 2px 9px; font-weight: 700; }
 .dcb-tg.low { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.dcb-kin { color: #1d4ed8; font-weight: 800; }
 .dcb-note { font-size: .82rem; color: #64748b; }
 .dcb-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .dcb-btn { border: 1px solid #94a3b8; background: #f8fafc; color: #0f172a; font: inherit; font-weight: 700; font-size: .92rem; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
