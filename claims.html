@@ -100,6 +100,9 @@
         .rp-grp { font-weight:700; font-size:.85rem; margin:12px 0 2px; }
         .rp-grp:first-child { margin-top:0; }
         .rp-x { border:0; background:transparent; color:#dc2626; font-size:1.1rem; cursor:pointer; }
+        .asm-box { margin:8px 0; padding:8px 10px; border:1.5px dashed #7c3aed; border-radius:10px; background: rgba(124,58,237,.05); }
+        .asm-head { font-weight:700; color:#7c3aed; display:flex; align-items:center; gap:8px; justify-content:space-between; }
+        .asm-part { font-size:.85rem; padding:3px 0; }
         .warn-box { font-size:.82rem; margin:8px 0 2px; padding:7px 10px; border-radius:9px; background: rgba(217,119,6,.12); color:#b45309; }
         .pick-list { margin-top:6px; }
         .pick-item { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:7px 8px;
@@ -201,7 +204,7 @@
 
                 <div class="box pan" id="panelBoxWrap">
                     <div class="box-t">🪟 ทั้งบาน (หยิบจากสต๊อกบาน)</div>
-                    <div class="hint" style="margin-top:0">ใส่จำนวนบานที่จะส่ง · ระบบหยิบจากสต๊อกบานให้ (SKU เดิม → มุ้งรุ่นเดียวกัน/ขนาดใกล้กัน → บานกระจกคู่ N/X) · ไม่มีบาน = กด "ส่งเป็นชิ้นส่วนแทน"</div>
+                    <div class="hint" style="margin-top:0">ใส่จำนวนบานที่จะส่ง · ระบบหยิบจากสต๊อกบานให้ (SKU เดิม → มุ้งรุ่นเดียวกัน/ขนาดใกล้กัน → บานกระจกคู่ N/X) · ไม่มีบาน = กด <b>🏭 ให้ฝ่ายผลิตประกอบบาน</b> (หรือ 🔩 ส่งเป็นชิ้นส่วนให้ลูกค้าประกอบเอง)</div>
                     <div id="panelList"></div>
                 </div>
 
@@ -265,6 +268,8 @@
     let foundOrders = [], current = null, opts = null;
     let rows = [];            // [{code,name,category,stock,loc,per_set,qc,in_bom,on,qty}]
     let panelQty = {};        // type → qty
+    let asmQty = {};          // 🏭 type → จำนวนบานที่ให้ฝ่ายผลิตประกอบ
+    let asmParts = {};        // 🏭 type → [{code,name,category,stock,loc,qc,qty}] ชิ้นส่วนตามสูตรบาน
     let photoBlobs = [];
     let clientKey = null;
     let claims = [], tab = 'open';
@@ -385,9 +390,17 @@
             : 'ต้องให้ CEO อนุมัติก่อน แล้วระบบจะออกใบผลิตใหม่ราคา 0 เข้าฝ่ายผลิต (ไม่นับเป็นยอดขาย)';
     }
 
-    function statusOf(r) {
-        if (r.stock >= r.qty) return '<span class="st-ok">✅ มี ' + num(r.stock) + '</span>';
-        if (cuttable(r)) return '<span class="st-cut">✂️ มี ' + num(r.stock) + ' ไม่พอ → ออกการ์ดตัดสด</span>';
+    // จำนวนที่ต้องใช้ทั้งใบ ของรหัสนี้ (ชิ้นที่ติ๊ก + ชิ้นส่วนประกอบบาน)
+    function needOf(code) {
+        let n = 0;
+        rows.forEach(r => { if (r.on && r.code === code) n += r.qty || 0; });
+        Object.values(asmParts).forEach(list => list.forEach(a => { if (a.code === code) n += a.qty; }));
+        return n;
+    }
+    function statusOf(r, asmRow) {
+        const need = asmRow ? needOf(r.code) : needOf(r.code) + (r.on ? 0 : (r.qty || 0));
+        if (r.stock >= need) return '<span class="st-ok">✅ มี ' + num(r.stock) + '</span>';
+        if (cuttable(r)) return '<span class="st-cut">✂️ มี ' + num(r.stock) + ' ไม่พอ' + (need > r.qty ? ' (รวมใช้ ' + num(need) + ')' : '') + ' → ออกการ์ดตัดสด</span>';
         return '<span class="st-bad">❌ มี ' + num(r.stock) + ' ไม่พอ — ให้ฝ่ายสต๊อกนับ/รับเข้าก่อน</span>';
     }
     function renderBom() {
@@ -454,7 +467,8 @@
                 drawn[type] = true;
                 const max = p.per_set * sets;
                 return '<div class="pp-extra">ในสต๊อกบาน <b class="' + (p.avail ? 'st-ok' : 'st-bad') + '">' + num(p.avail) + '</b>'
-                    + (type === 'net' ? '' : '<br>ชุดนี้มี ' + max) + '</div>' + qtyInput(p, max);
+                    + (type === 'net' ? '' : '<br>ชุดนี้มี ' + max) + '</div>' + qtyInput(p, max)
+                    + (asmQty[type] ? '<div class="pp-extra" style="color:#7c3aed;font-weight:700">🏭 ประกอบใหม่ ' + asmQty[type] + '</div>' : '');
             }, 'มองจากรูปสินค้า ซ้าย → ขวา · ใส่จำนวนตรงบานที่ลูกค้าแจ้งว่าเสีย');
         }
         // บานที่ไม่อยู่ในภาพ (รุ่นเก่า/ไม่รู้ตำแหน่ง) → แถวแบบเดิม
@@ -464,10 +478,19 @@
                 + '<small>ชุดนี้มี ' + max + ' บาน · ในสต๊อกบาน <b class="' + (p.avail ? 'st-ok' : 'st-bad') + '">' + num(p.avail) + '</b></small>'
                 + '</div>' + qtyInput(p, max) + '</div>';
         }).join('');
-        // บานที่ขอเกินของในสต๊อก → ปุ่มส่งเป็นชิ้นส่วนแทน
+        // บานที่ขอเกินของในสต๊อก → 🏭 ให้ฝ่ายผลิตประกอบ (แนะนำ) / 🔩 ส่งเป็นชิ้นส่วนให้ลูกค้าประกอบเอง
         h += list.filter(p => (panelQty[p.type] || 0) > p.avail).map(p =>
             '<div class="warn-box">🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' ในสต๊อกบานมีไม่พอ ' + ((panelQty[p.type] || 0) - p.avail) + ' บาน → '
-            + '<button type="button" class="btn btn-ghost btn-sm" data-asparts="' + p.type + '">🔩 ส่งเป็นชิ้นส่วนแทน</button></div>').join('');
+            + '<button type="button" class="btn btn-main btn-sm" data-asm="' + p.type + '">🏭 ให้ฝ่ายผลิตประกอบบาน</button> '
+            + '<button type="button" class="btn btn-ghost btn-sm" data-asparts="' + p.type + '">🔩 ส่งเป็นชิ้นส่วน (ลูกค้าประกอบเอง)</button></div>').join('');
+        // 🏭 บานที่สั่งฝ่ายผลิตประกอบ + ชิ้นส่วนตามสูตรบาน
+        h += Object.keys(asmQty).filter(t => asmQty[t] > 0).map(t =>
+            '<div class="asm-box"><div class="asm-head"><span>🏭 ให้ฝ่ายผลิตประกอบ ' + (PANEL_LABEL[t] || t) + ' × ' + asmQty[t] + ' บาน</span>'
+            + '<button type="button" class="rp-x" data-asmrm="' + t + '" title="ยกเลิกประกอบบานนี้">✕</button></div>'
+            + (asmParts[t] || []).map(a => '<div class="asm-part">• ' + esc(a.name) + ' × ' + num(a.qty)
+                + (a.qc ? ' <span class="pill blue">🔩 ตู้ QC</span>' : '') + (a.loc ? ' <span class="rp-loc">📍 ' + esc(a.loc) + '</span>' : '')
+                + ' · ' + statusOf(a, true) + '</div>').join('')
+            + '<div class="hint" style="margin-top:4px">ชิ้นส่วนตามสูตรบาน · ขึ้นหน้าเตรียมวัสดุ/ตู้ QC/การ์ดตัดสด ติดป้าย 🏭 = ส่งฝ่ายผลิต · ฝ่ายผลิตประกอบเสร็จกด ✅ ที่หน้าฝ่ายผลิต</div></div>').join('');
         box.innerHTML = h;
         if (window.PanelPicker) PanelPicker.loadPhotos(db, box);
     }
@@ -496,6 +519,35 @@
         toast('🔩 เพิ่มชิ้นส่วนแทน ' + miss + ' บาน:\n' + added.join('\n'), 6000);
     }
 
+    // 🏭 บานไม่มีในสต๊อก → ให้ฝ่ายผลิตประกอบบานใหม่ (ชิ้นส่วนตามสูตรบาน ส่งฝ่ายผลิต ไม่ใช่คนแพ็ก)
+    function panelAssemble(type) {
+        const p = (opts.panels || []).find(x => x.type === type);
+        if (!p) return;
+        const miss = (panelQty[type] || 0) - p.avail;
+        if (miss <= 0) return;
+        const recs = (opts.recipes || []).filter(r => r.type === type);
+        if (!recs.length) { toast('ยังไม่มีสูตรชิ้นส่วนของบานนี้ — ใช้ "ส่งเป็นชิ้นส่วน" แล้วติ๊กชิ้นส่วนเอง', 6000); return; }
+        const nets = Math.max(1, Number(opts.nets_per_set) || 1);
+        const list = (asmParts[type] || []).map(a => Object.assign({}, a));
+        let n = 0;
+        (opts.bom || []).filter(b => b.exists).forEach(b => {
+            const rc = recs.find(x => x.part === b.part);
+            if (!rc) return;
+            const per = Number(b.per_set) || 1;
+            const add = type === 'net' ? Math.max(1, Math.round(per * miss / nets)) : rc.qty * miss;
+            const ex = list.find(a => a.code === b.code);
+            if (ex) ex.qty += add;
+            else list.push({ code: b.code, name: b.name, category: b.category, stock: Number(b.stock) || 0, loc: b.loc, qc: !!b.qc, qty: add });
+            n++;
+        });
+        if (!n) { toast('ไม่พบชิ้นส่วนของบานนี้ในสูตร — ใช้ "ส่งเป็นชิ้นส่วน" แล้วติ๊กชิ้นส่วนเอง', 6000); return; }
+        asmParts[type] = list;
+        asmQty[type] = (asmQty[type] || 0) + miss;
+        panelQty[type] = p.avail;
+        renderBom(); renderPanels();
+        toast('🏭 ให้ฝ่ายผลิตประกอบ ' + (PANEL_LABEL[type] || type) + ' ' + miss + ' บาน\nชิ้นส่วน ' + list.length + ' รายการ (กรอบสีม่วงใต้ภาพบาน)', 6000);
+    }
+
     function resetForm(hide) {
         document.querySelectorAll('input[name=cause]').forEach(r => { r.checked = false; });
         document.querySelectorAll('#causeBox .choice').forEach(c => c.classList.remove('on'));
@@ -503,7 +555,7 @@
         document.getElementById('xq').value = '';
         document.getElementById('xList').innerHTML = '';
         document.getElementById('fullQty').value = 0;
-        rows = []; panelQty = {}; opts = null;
+        rows = []; panelQty = {}; asmQty = {}; asmParts = {}; opts = null;
         document.getElementById('bomList').innerHTML = '<div class="empty">กำลังโหลดสูตรวัสดุ...</div>';
         document.getElementById('panelList').innerHTML = '';
         photoBlobs.forEach(p => URL.revokeObjectURL(p.url));
@@ -562,21 +614,35 @@
         const bad = items.find(r => !Number.isInteger(r.qty) || r.qty < 1 || r.qty > 500);
         if (bad) { toast('จำนวน "' + bad.name + '" ต้องอยู่ระหว่าง 1 ถึง 500'); return; }
         if (items.some(r => !r.in_bom) && note.length < 3) { toast('มีชิ้นนอกสูตร — พิมพ์หมายเหตุว่าทำไมต้องส่ง'); document.getElementById('causeNote').focus(); return; }
-        const shortNo = items.find(r => r.stock < r.qty && !cuttable(r));
-        if (shortNo) { toast('❌ "' + shortNo.name + '" ในสต็อกมี ' + shortNo.stock + ' (ต้องการ ' + shortNo.qty + ')\nให้ฝ่ายสต๊อกนับ/รับเข้าก่อน', 6000); return; }
-        const cutNoProd = items.find(r => r.stock < r.qty && cuttable(r)) && !opts.order.stock_deducted;
+        // 🏭 ชิ้นส่วนประกอบบาน (รวมรหัสซ้ำ) + บานที่ให้ประกอบ
+        const asmItems = [];
+        Object.values(asmParts).forEach(list => list.forEach(a => {
+            const ex = asmItems.find(x => x.code === a.code);
+            if (ex) ex.qty += a.qty; else asmItems.push(Object.assign({}, a));
+        }));
+        const assemble = Object.entries(asmQty).filter(([, q]) => q > 0).map(([type, qty]) => ({ type, qty }));
+        const badA = asmItems.find(a => a.qty > 500);
+        if (badA) { toast('ชิ้นส่วนประกอบ "' + badA.name + '" เกิน 500 ชิ้น'); return; }
+        const shortNo = [...items, ...asmItems].find(r => r.stock < needOf(r.code) && !cuttable(r));
+        if (shortNo) { toast('❌ "' + shortNo.name + '" ในสต็อกมี ' + shortNo.stock + ' (ต้องการ ' + needOf(shortNo.code) + ')\nให้ฝ่ายสต๊อกนับ/รับเข้าก่อน', 6000); return; }
+        const cutNoProd = [...items, ...asmItems].find(r => r.stock < needOf(r.code) && cuttable(r)) && !opts.order.stock_deducted;
         if (cutNoProd) { toast('❌ ใบนี้ไม่ได้เริ่มผลิตผ่านระบบ — อลู/กระจกที่ไม่มีของออกการ์ดตัดสดไม่ได้', 6000); return; }
         const panels = Object.entries(panelQty).filter(([, q]) => q > 0).map(([type, qty]) => ({ type, qty }));
         const pShort = panels.find(p => p.qty > ((opts.panels || []).find(x => x.type === p.type) || {}).avail);
-        if (pShort) { toast('บาน "' + (PANEL_LABEL[pShort.type] || pShort.type) + '" ในสต๊อกบานไม่พอ — กด "ส่งเป็นชิ้นส่วนแทน"'); return; }
+        if (pShort) { toast('บาน "' + (PANEL_LABEL[pShort.type] || pShort.type) + '" ในสต๊อกบานไม่พอ — กด 🏭 ให้ฝ่ายผลิตประกอบบาน หรือ 🔩 ส่งเป็นชิ้นส่วน'); return; }
+        const sets = Math.max(1, Number(opts.order.quantity) || 1);
+        const over = (opts.panels || []).find(p => (panelQty[p.type] || 0) + (asmQty[p.type] || 0) > p.per_set * sets);
+        if (over) { toast('บาน "' + (PANEL_LABEL[over.type] || over.type) + '" (หยิบ + ประกอบ) เกินจำนวนในออเดอร์ (' + over.per_set * sets + ' บาน)'); return; }
         const fq = document.getElementById('fullQty');
         const full = parseInt(fq.value, 10) || 0;
         if (full < 0 || full > Number(fq.max)) { toast('จำนวนชุดต้องอยู่ระหว่าง 0 ถึง ' + fq.max); return; }
-        if (!items.length && !panels.length && !full) { toast('ยังไม่ได้เลือกว่าจะส่งอะไร (ชิ้นส่วน / บาน / ทั้งชุด)'); return; }
+        if (!items.length && !panels.length && !full && !assemble.length) { toast('ยังไม่ได้เลือกว่าจะส่งอะไร (ชิ้นส่วน / บาน / ทั้งชุด)'); return; }
 
         const lines = [];
-        items.forEach(r => lines.push('• ' + r.name + ' × ' + r.qty + (r.stock >= r.qty ? (r.qc ? ' (ตู้ QC)' : ' (ตัดสต็อก)') : ' (✂️ การ์ดตัดสด)')));
+        items.forEach(r => lines.push('• ' + r.name + ' × ' + r.qty + (r.stock >= needOf(r.code) ? (r.qc ? ' (ตู้ QC)' : ' (ตัดสต็อก)') : ' (✂️ การ์ดตัดสด)')));
         panels.forEach(p => lines.push('• 🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' × ' + p.qty + ' (สต๊อกบาน)'));
+        assemble.forEach(a => lines.push('• 🏭 ' + (PANEL_LABEL[a.type] || a.type) + ' × ' + a.qty + ' (ฝ่ายผลิตประกอบใหม่)'));
+        if (asmItems.length) lines.push('   ชิ้นส่วนประกอบ: ' + asmItems.map(a => a.name + ' ×' + a.qty + (a.stock >= needOf(a.code) ? '' : ' ✂️')).join(', '));
         if (full) lines.push('• 📦 ผลิตใหม่ทั้งชุด × ' + full + (isCeo ? ' (ออกใบผลิตทันที)' : ' (รอ CEO อนุมัติ)'));
         if (!confirm('ยืนยันเปิดใบเคลม\n\nเลขที่ผลิต: ' + (opts.order.production_number || '-') + '\nสาเหตุ: ' + CAUSE_LABEL[cause].replace(/^\S+ /, '') + (note ? ' — ' + note : '')
             + '\nรูป: ' + photoBlobs.length + ' รูป\n\nส่งให้ลูกค้า:\n' + lines.join('\n'))) return;
@@ -595,7 +661,8 @@
             btn.textContent = '⏳ กำลังบันทึก...';
             const { data, error } = await db.rpc('rpc_claim_create', {
                 p_order_id: current.id, p_cause: cause, p_cause_note: note || null, p_photo_paths: uploaded,
-                p_items: items.map(r => ({ code: r.code, qty: r.qty })), p_panels: panels, p_full_qty: full, p_client_key: clientKey
+                p_items: items.map(r => ({ code: r.code, qty: r.qty })).concat(asmItems.map(a => ({ code: a.code, qty: a.qty, asm: true }))),
+                p_panels: panels, p_full_qty: full, p_client_key: clientKey, p_assemble: assemble
             });
             if (error) throw error;
             if (data && data.status === 'dup') {
@@ -606,6 +673,7 @@
                     + (data.stock_lines ? '\n📋 ' + data.stock_lines + ' รายการ ขึ้นหน้าเตรียมวัสดุ/ตู้ QC' : '')
                     + (data.cut_cards ? '\n✂️ การ์ดตัดสด ' + data.cut_cards + ' ใบ' : '')
                     + (data.panels ? '\n🪟 หยิบบาน ' + data.panels + ' บาน จากสต๊อกบาน' : '')
+                    + (data.assemble ? '\n🏭 ส่งงานประกอบบาน ' + data.assemble + ' บาน ให้ฝ่ายผลิต' : '')
                     + (data.full_qty ? '\n📦 ทั้งชุด ' + data.full_qty + ' ชุด ' + (data.full_state === 'approved' ? 'ออกใบผลิตแล้ว' : 'รอ CEO อนุมัติ') : ''), 7000);
             }
             resetForm(true);
@@ -635,10 +703,11 @@
     }
     function itemsText(c) {
         const out = [];
-        (c.items || []).forEach(x => out.push((x.from === 'cut' ? '✂️ ' : '• ') + esc(x.name || x.code) + ' ×' + x.qty
+        (c.items || []).forEach(x => out.push((x.asm ? '🏭 ' : '') + (x.from === 'cut' ? '✂️ ' : '• ') + esc(x.name || x.code) + ' ×' + x.qty
             + (x.loc ? ' <span class="rp-loc">📍 ' + esc(x.loc) + '</span>' : '')));
         (c.panels || []).forEach(p => out.push('🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' ×' + p.qty
             + (p.sku && p.sku !== c.product_code ? ' <small>(จาก ' + esc(p.sku) + ')</small>' : '') + (p.loc ? ' <span class="rp-loc">📍 ' + esc(p.loc) + '</span>' : '')));
+        (c.assemble || []).forEach(a => out.push('🏭 ประกอบใหม่ ' + (PANEL_LABEL[a.type] || a.type) + ' ×' + a.qty + ' <small>(ฝ่ายผลิตประกอบจากชิ้นส่วน 🏭 ด้านบน)</small>'));
         if (c.full_qty) out.push('📦 ผลิตใหม่ทั้งชุด ×' + c.full_qty);
         return out.join('<br>');
     }
@@ -647,6 +716,8 @@
         if (c.stock_total) p.push('<span class="pill ' + (c.stock_done >= c.stock_total ? 'ok' : 'warn') + '">📋 จ่ายของ ' + c.stock_done + '/' + c.stock_total + '</span>');
         if (c.cut_total) p.push('<span class="pill ' + (c.cut_done >= c.cut_total ? 'ok' : 'warn') + '">✂️ ตัดสด ' + c.cut_done + '/' + c.cut_total + '</span>');
         if ((c.panels || []).length) p.push('<span class="pill ok">🪟 หยิบบานแล้ว</span>');
+        if (c.assemble_state === 'wait') p.push('<span class="pill warn">🏭 รอฝ่ายผลิตประกอบบาน</span>');
+        else if (c.assemble_state === 'done') p.push('<span class="pill ok">🏭 ประกอบบานเสร็จ' + (c.assemble_done_by ? ' · ' + esc(c.assemble_done_by) : '') + '</span>');
         if (c.full_qty) {
             if (c.full_state === 'pending') p.push('<span class="pill violet">📦 ทั้งชุด รอ CEO อนุมัติ</span>');
             else if (c.full_state === 'rejected') p.push('<span class="pill bad">📦 ทั้งชุด ไม่อนุมัติ</span>');
@@ -674,11 +745,12 @@
             + (c.status === 'cancelled' && c.cancel_note ? '<div class="meta">ยกเลิกโดย ' + esc(c.cancelled_by || '-') + ': ' + esc(c.cancel_note) + '</div>' : '')
             + '<div class="row-actions">'
             + (c.status === 'open' ? '<button class="btn btn-green btn-sm" data-ship="' + c.id + '">🚚 ส่งของเคลมแล้ว</button>' : '')
+            + (c.status === 'open' && c.assemble_state === 'wait' ? '<button class="btn btn-ghost btn-sm" data-asmdone="' + c.id + '">🏭 ประกอบบานเสร็จแล้ว</button>' : '')
             + (isCeo && c.full_state === 'pending' && c.status !== 'cancelled'
                 ? '<button class="btn btn-main btn-sm" data-approve="' + c.id + '">✅ อนุมัติทั้งชุด</button><button class="btn btn-ghost btn-sm" data-reject="' + c.id + '">❌ ไม่อนุมัติ</button>' : '')
             + '<button class="btn btn-ghost btn-sm" data-print="' + c.id + '">🖨️ ใบแพ็กเคลม</button>'
             + ((c.photo_paths || []).length ? '<button class="btn btn-ghost btn-sm" data-photos="' + c.id + '">📷 ' + c.photo_paths.length + '</button>' : '')
-            + (c.status === 'open' ? '<button class="btn btn-ghost btn-sm" data-cancel="' + c.id + '" style="color:#dc2626">✖ ยกเลิกใบ</button>' : '')
+            + (c.status === 'open' && c.assemble_state !== 'done' ? '<button class="btn btn-ghost btn-sm" data-cancel="' + c.id + '" style="color:#dc2626">✖ ยกเลิกใบ</button>' : '')
             + '</div></div>').join('');
     }
 
@@ -689,11 +761,23 @@
         if (c.stock_total > c.stock_done) waiting.push('📋 ยังไม่จ่ายของ ' + (c.stock_total - c.stock_done) + ' รายการ');
         if (c.cut_total > c.cut_done) waiting.push('✂️ ยังตัดสดไม่เสร็จ ' + (c.cut_total - c.cut_done) + ' ใบ');
         if (c.full_qty && c.full_state === 'pending') waiting.push('📦 ทั้งชุด ยังรอ CEO อนุมัติ');
+        if (c.assemble_state === 'wait') waiting.push('🏭 ฝ่ายผลิตยังไม่กดประกอบบานเสร็จ');
         const tr = prompt((waiting.length ? '⚠️ ยังมีงานค้าง:\n' + waiting.join('\n') + '\n\n' : '') + 'ส่งของเคลม ' + c.claim_no + ' แล้ว\nเลขพัสดุ (ไม่บังคับ):', '');
         if (tr === null) return;
         const { error } = await db.rpc('rpc_claim_ship', { p_id: id, p_tracking: tr.trim() || null });
         if (error) { toast('❌ ' + error.message, 6000); return; }
         toast('✅ ' + c.claim_no + ' ส่งแล้ว');
+        loadList();
+    }
+    async function doAsmDone(id) {
+        const c = claims.find(x => x.id === id);
+        if (!c) return;
+        const what = (c.assemble || []).map(a => (PANEL_LABEL[a.type] || a.type) + ' × ' + a.qty).join(', ');
+        const note = prompt('🏭 ประกอบบานเคลม ' + c.claim_no + ' เสร็จแล้ว\n' + what + '\n(ปกติฝ่ายผลิตกดเองที่หน้าฝ่ายผลิต)\n\nหมายเหตุ (ไม่บังคับ):', '');
+        if (note === null) return;
+        const { error } = await db.rpc('rpc_claim_assembly_done', { p_id: id, p_note: note.trim() || null });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ' + c.claim_no + ' ประกอบบานเสร็จ → ส่งคนแพ็กเคลม');
         loadList();
     }
     async function doCancel(id) {
@@ -730,9 +814,12 @@
             + '<div>ลูกค้า ' + esc(c.buyer_name || '-') + ' · สินค้า ' + esc(c.product_name || c.product_code || '-') + '</div>'
             + '<div>สาเหตุ ' + esc(CAUSE_LABEL[c.cause] || c.cause) + (c.cause_note ? ' — ' + esc(c.cause_note) : '') + '</div>'
             + '<table><tr><th class="ck">✓</th><th>รายการ</th><th>จำนวน</th><th>มาจาก</th></tr>'
-            + (c.items || []).map(x => '<tr><td></td><td>' + esc(x.name || x.code) + '<br><small>' + esc(x.code) + '</small></td><td>' + x.qty + '</td><td>'
+            + (c.items || []).filter(x => !x.asm).map(x => '<tr><td></td><td>' + esc(x.name || x.code) + '<br><small>' + esc(x.code) + '</small></td><td>' + x.qty + '</td><td>'
                 + (x.from === 'cut' ? '✂️ การ์ดตัดสด' : 'หน้าเตรียมวัสดุ/ตู้ QC') + (x.loc ? ' · 📍' + esc(x.loc) : '') + '</td></tr>').join('')
             + (c.panels || []).map(p => '<tr><td></td><td>🪟 ' + esc(PANEL_LABEL[p.type] || p.type) + (p.sku && p.sku !== c.product_code ? '<br><small>' + esc(p.sku) + '</small>' : '') + '</td><td>' + p.qty + '</td><td>สต๊อกบาน' + (p.loc ? ' · 📍' + esc(p.loc) : '') + '</td></tr>').join('')
+            + (c.assemble || []).map(a => '<tr><td></td><td>🏭 ' + esc(PANEL_LABEL[a.type] || a.type) + ' (ประกอบใหม่)<br><small>ชิ้นส่วน: '
+                + esc((c.items || []).filter(x => x.asm).map(x => (x.name || x.code) + ' ×' + x.qty).join(', ')) + '</small></td><td>' + a.qty + '</td><td>ฝ่ายผลิต'
+                + (c.assemble_state === 'done' ? ' (ประกอบเสร็จ)' : ' (ยังประกอบไม่เสร็จ)') + '</td></tr>').join('')
             + (c.full_qty ? '<tr><td></td><td>📦 ผลิตใหม่ทั้งชุด</td><td>' + c.full_qty + '</td><td>ใบผลิต ' + esc(c.full_pn || 'รออนุมัติ') + '</td></tr>' : '')
             + '</table><p style="margin-top:24px">ผู้แพ็ก ____________________ วันที่ ____________</p>'
             + '<script>setTimeout(()=>window.print(),300)<\/script></body></html>');
@@ -815,6 +902,7 @@
             r.qty = parseInt(n.value, 10) || 0;
             if (r.qty > 0 && !r.on) { r.on = true; n.closest('.rp-row').classList.remove('off'); n.closest('.rp-row').querySelector('input[data-on]').checked = true; }
             n.closest('.rp-row').querySelector('.rp-name small:last-child').innerHTML = statusOf(r);
+            if (Object.keys(asmQty).length) renderPanels();
         });
         bom.addEventListener('click', e => {
             const x = e.target.closest('[data-rm]');
@@ -833,7 +921,11 @@
         });
         pl.addEventListener('click', e => {
             const b = e.target.closest('[data-asparts]');
-            if (b) panelAsParts(b.dataset.asparts);
+            if (b) { panelAsParts(b.dataset.asparts); return; }
+            const a = e.target.closest('[data-asm]');
+            if (a) { panelAssemble(a.dataset.asm); return; }
+            const x = e.target.closest('[data-asmrm]');
+            if (x) { delete asmQty[x.dataset.asmrm]; delete asmParts[x.dataset.asmrm]; renderBom(); renderPanels(); }
         });
         document.getElementById('photos').addEventListener('change', e => addPhotos([...e.target.files]));
         document.getElementById('thumbs').addEventListener('click', e => {
@@ -859,6 +951,7 @@
             else if (t.dataset.reject) doDecide(t.dataset.reject, false);
             else if (t.dataset.print) printSlip(t.dataset.print);
             else if (t.dataset.photos) showPhotos(t.dataset.photos);
+            else if (t.dataset.asmdone) doAsmDone(t.dataset.asmdone);
         });
         document.getElementById('photoModal').addEventListener('click', e => {
             if (e.target.id === 'photoModal' || e.target.closest('[data-close]')) e.currentTarget.classList.remove('show');
