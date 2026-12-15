@@ -83,6 +83,41 @@
         .up { color:#16a34a; font-weight:800; } .down { color:#dc2626; font-weight:800; }
         .rnd { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; padding:8px 2px; border-bottom:1px solid var(--border-strong,#e2e8f0); font-size:.86rem; }
         .rnd:last-child { border-bottom:0; }
+        /* การ์ดทีละใบงาน (แบบหน้าจัดเตรียมวัสดุเดิม · เจ้าของสั่ง 15/12/2569) */
+        .toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+        .toolbar input[type=search] { flex:1 1 230px; min-width:0; font-family:inherit; font-size:.95rem; padding:9px 11px;
+               border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .chip { padding:6px 12px; border-radius:99px; border:1px solid var(--border-strong,#cbd5e1); background:transparent; cursor:pointer;
+                font:600 .84rem 'Kanit',sans-serif; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .chip.on { background:#2563eb; border-color:#2563eb; color:#fff; }
+        .oc { border:1px solid var(--border-strong,#e2e8f0); border-left:5px solid #2563eb; border-radius:14px; padding:12px; margin-bottom:12px; }
+        .oc.old { border-left-color:#dc2626; }
+        .oc-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; }
+        .prod-big { display:inline-flex; align-items:baseline; gap:6px; padding:4px 12px; border-radius:10px; background: rgba(37,99,235,.1); margin-right:4px; }
+        .prod-big b { font-size:1.45rem; color:#1d4ed8; font-family:ui-monospace,monospace; }
+        .prod-big.none b { color:#94a3b8; font-size:1rem; font-family:inherit; }
+        .oc-sub { font-size:.85rem; color: var(--muted-strong,#64748b); margin-top:5px; line-height:1.55; }
+        .oc-age { text-align:right; font-size:.8rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .oc-age b { font-size:1rem; color: var(--text-main,#0f172a); }
+        .sec-h { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:12px 0 4px; padding:6px 10px;
+                 border-radius:9px; background: rgba(148,163,184,.14); font-weight:700; font-size:.9rem; }
+        .sec-h .btn { padding:5px 10px; font-size:.8rem; }
+        .pline { display:flex; align-items:center; gap:10px; padding:7px 4px; border-bottom:1px dashed var(--border-strong,#e2e8f0); }
+        .pline:last-child { border-bottom:0; }
+        .pline .pn { flex:1 1 auto; min-width:0; }
+        .pline .pq { font-size:1.25rem; font-weight:800; color:#2563eb; white-space:nowrap; }
+        .pline.is-picked { background: rgba(22,163,74,.07); }
+        .pline.is-picked .pn, .pline.is-picked .pq { opacity:.45; }
+        .pline.is-picked .pn b { text-decoration:line-through; }
+        .pick-check { flex:0 0 auto; width:42px; height:42px; border-radius:10px; border:2px solid var(--border-strong,#cbd5e1);
+               background: var(--surface,#fff); color:#16a34a; font-size:1.35rem; font-weight:800; line-height:1; cursor:pointer;
+               display:inline-flex; align-items:center; justify-content:center; }
+        .pick-check.on { background:#16a34a; border-color:#16a34a; color:#fff; }
+        .pick-progress { display:inline-block; margin-top:6px; padding:3px 12px; border-radius:99px; background: rgba(59,130,246,.12);
+               color:#2563eb; font-size:.8rem; font-weight:700; }
+        .pick-progress.complete { background: rgba(34,197,94,.16); color:#16a34a; }
+        .oc-acts { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; align-items:center; margin-top:10px; }
+        .info-box { border-radius:10px; padding:9px 11px; background: rgba(37,99,235,.07); font-size:.9rem; line-height:1.6; }
         /* หน้าต่างกรอก */
         .modal-bg { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:9000; padding:16px; }
         .modal-bg.show { display:flex; }
@@ -120,6 +155,8 @@
         @media (max-width: 560px) {
             .nums { grid-template-columns:repeat(2, minmax(0,1fr)); }
             .f > label { min-width:0; width:100%; }
+            .pick-check { width:50px; height:50px; font-size:1.55rem; }
+            .oc-age { text-align:left; }
         }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
@@ -130,7 +167,7 @@
         <h1>🔩 อะไหล่ QC (สต็อกย่อย)</h1>
         <p class="sub">อะไหล่จุดที่ 1 (ล้อ · ยางกันชน · มือจับ · ชิ้นมุ้ง) แยกเป็น 2 ที่:
             <b>คลังหลัก</b> = กล่องใหญ่จากโรงงาน · <b>สต็อกย่อย</b> = ในตู้ QC นับเป็นชิ้น ไว้แจกช่าง
-            → ใบที่เริ่มผลิตแล้วจะมารอที่หน้านี้ QC จัดรวมเป็นรอบแยกตามแผนก แล้วกด "✅ จ่ายรอบนี้"
+            → ใบที่เริ่มผลิตแล้วจะขึ้นเป็น <b>การ์ดทีละใบงาน</b> (เลขที่ผลิต) QC หยิบตามการ์ด แล้วกด "✅ จ่ายอะไหล่แล้ว" ลงชื่อคนจ่าย + คนรับ
             · ยอดรวมในสต็อก = คลังหลัก + สต็อกย่อย (เปิดกล่องเติม = ย้ายของ ยอดรวมไม่เปลี่ยน)</p>
 
         <div id="user-display-area"></div>
@@ -146,8 +183,13 @@
 
         <div class="card" id="roundCard">
             <div class="card-head">
-                <h2>📤 อะไหล่รอจ่าย (รอบนี้)</h2>
+                <h2>📤 อะไหล่รอจ่าย — ทีละใบงาน</h2>
                 <span class="meta"><span class="dot off" id="rtDot"></span><span id="rtText">กำลังเชื่อมต่อ</span></span>
+            </div>
+            <div class="toolbar" id="toolbar" style="display:none">
+                <input type="search" id="q" placeholder="🔎 ค้นเลขที่ผลิต / เลขออเดอร์ / SKU / ชื่ออะไหล่" autocomplete="off">
+                <span id="chips"></span>
+                <button type="button" class="btn" data-act="print-all">🖨️ พิมพ์ทุกใบที่แสดง</button>
             </div>
             <div id="round"><div class="empty">กำลังโหลด...</div></div>
         </div>
@@ -165,7 +207,7 @@
         </div>
 
         <div class="card">
-            <h2 style="margin-bottom:8px;">🧾 รอบที่จ่ายแล้ว</h2>
+            <h2 style="margin-bottom:8px;">🧾 ประวัติการจ่าย — ใบไหน · ใครจ่าย · ใครรับ</h2>
             <div id="rounds"><div class="empty">กำลังโหลด...</div></div>
         </div>
 
@@ -196,7 +238,9 @@
     const KIND_LABEL = { deduct: '🏭 ตัดตอนเริ่มผลิต', 'return': '↩️ คืนจากใบย้อนกลับ', refill: '📦 เปิดกล่องเติม',
                          count: '🔢 นับ', setting: '⚙️ ตั้งค่า', start: '▶️ เริ่มใช้', stop: '⏸ หยุดใช้' };
     const NAME_KEY = 'parts_qc_name';
-    const DRAFT_KEY = 'parts_round_draft';
+    const DRAFT_KEY = 'parts_round_draft';      // ของเดิม (จ่ายรวมเป็นรอบ) — ล้างทิ้งตอนเปิดหน้า
+    const PICK_KEY = 'parts_picked_ids';        // ติ๊ก "หยิบแล้ว" ในเครื่องนี้
+    const RECENT_KEY = 'parts_recent_names';    // ชื่อที่เคยพิมพ์ (ขึ้นให้เลือก)
 
     let db = null;
     let started = false, startedAt = null, startedBy = null;
@@ -207,6 +251,8 @@
     let rounds = [];
     let busy = false, loadSeq = 0, loadTimer = null, lastLoadAt = 0, realtimeOk = false, channel = null;
     let modalOk = null;
+    let filterText = '', filterDept = 'all';
+    let picked = new Set();     // id แถวที่ติ๊กหยิบแล้ว
 
     // ── ตัวช่วย ──
     function esc(s) {
@@ -268,19 +314,25 @@
     function pendingOf(itemId) { return pending.filter(p => p.item_id === itemId).reduce((s, p) => s + p.qty, 0); }
     function isLow(it) { return started && it.qty <= it.refill_point; }
 
-    // ── รอบที่พิมพ์ไว้ (ล็อกรายการตอนพิมพ์ · ใบที่เข้ามาทีหลังไปรอบถัดไป) ──
-    function getDraft() {
-        try { const d = JSON.parse(lsGet(DRAFT_KEY) || 'null'); return d && Array.isArray(d.ids) ? d : null; } catch (_) { return null; }
+    // ── ติ๊ก "หยิบแล้ว" (ช่วยจำในเครื่องนี้ ไม่บังคับ ไม่บันทึกลงฐานข้อมูล · แบบหน้าจัดเตรียมวัสดุเดิม) ──
+    function loadPicked() {
+        try { const a = JSON.parse(lsGet(PICK_KEY) || '[]'); picked = new Set((Array.isArray(a) ? a : []).map(Number)); }
+        catch (_) { picked = new Set(); }
     }
-    function setDraft(ids) { lsSet(DRAFT_KEY, ids ? JSON.stringify({ ids, at: new Date().toISOString() }) : null); }
-    // แยกรายการรอจ่ายเป็น "รอบนี้" กับ "รอบถัดไป"
-    function splitRound() {
-        const d = getDraft();
-        if (!d) return { lines: pending.slice(), later: [], draft: null };
-        const set = new Set(d.ids);
-        const lines = pending.filter(p => set.has(p.id));
-        if (!lines.length) { setDraft(null); return { lines: pending.slice(), later: [], draft: null }; }
-        return { lines, later: pending.filter(p => !set.has(p.id)), draft: d };
+    function savePicked() {      // เก็บเฉพาะแถวที่ยังรอจ่าย ไม่ให้ค้างสะสม
+        const live = new Set(pending.map(p => p.id));
+        picked = new Set([...picked].filter(id => live.has(id)));
+        lsSet(PICK_KEY, picked.size ? JSON.stringify([...picked]) : null);
+    }
+    // ชื่อที่เคยพิมพ์ในเครื่องนี้ → ขึ้นให้เลือก (ไม่ใส่ให้เอง ต้องลงชื่อทุกครั้ง)
+    function recentNames() {
+        try { const a = JSON.parse(lsGet(RECENT_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string').slice(0, 12) : []; }
+        catch (_) { return []; }
+    }
+    function rememberName(v) {
+        const a = recentNames().filter(x => x !== v);
+        a.unshift(v);
+        lsSet(RECENT_KEY, JSON.stringify(a.slice(0, 12)));
     }
     function orderKey(p) { const r = parseReason(p.reason); return r.id || ('no:' + (r.no || p.id)); }
     function orderLabel(p) {
@@ -290,6 +342,8 @@
             prod: (o && o.production_number) || '',
             no: (o && o.order_number) || r.no || '-',
             sku: (o && o.product_code) || r.sku || '-',
+            name: (o && o.product_name) || '',
+            qty: o && o.quantity != null ? Number(o.quantity) : null,
             test: !!(o && o.is_test)
         };
     }
@@ -363,7 +417,7 @@
             const nextOrders = {};
             for (let i = 0; i < orderIds.length; i += 100) {
                 const { data, error } = await db.from('stock_orders')
-                    .select('id, order_number, production_number, product_code, is_test')
+                    .select('id, order_number, production_number, product_code, product_name, quantity, is_test')
                     .in('id', orderIds.slice(i, i + 100));
                 if (error) throw error;
                 (data || []).forEach(o => { nextOrders[o.id] = o; });
@@ -390,18 +444,27 @@
     }
 
     async function loadRounds() {
-        const { data, error } = await db.from('parts_rounds')
-            .select('id, round_no, dispatcher, log_ids, orders, lines, pieces, summary, created_at')
-            .order('created_at', { ascending: false }).limit(15);
+        const cols = 'id, round_no, dispatcher, log_ids, orders, lines, pieces, summary, created_at';
+        let res = await db.from('parts_rounds').select(cols + ', receiver, prod_nos')
+            .order('created_at', { ascending: false }).limit(30);
+        if (res.error && /receiver|prod_nos/i.test(res.error.message || '')) {   // ยังไม่ได้รัน SQL จ่ายทีละใบ
+            res = await db.from('parts_rounds').select(cols).order('created_at', { ascending: false }).limit(30);
+        }
         const el = document.getElementById('rounds');
-        if (error) { el.innerHTML = '<div class="empty">โหลดไม่ได้</div>'; return; }
-        rounds = data || [];
-        if (!rounds.length) { el.innerHTML = '<div class="empty">ยังไม่มีรอบที่จ่าย</div>'; return; }
-        el.innerHTML = rounds.map(r => `<div class="rnd">
-                <div><b class="ord-no">${esc(r.round_no)}</b> · ${esc(fmtDate(r.created_at))} · จ่ายโดย ${esc(r.dispatcher)}
-                    <div class="meta">${n(r.orders)} ใบ · ${n(r.pieces)} ชิ้น · ${esc(deptTotalsText(r.summary))}</div></div>
+        if (res.error) { el.innerHTML = '<div class="empty">โหลดไม่ได้</div>'; return; }
+        rounds = res.data || [];
+        if (!rounds.length) { el.innerHTML = '<div class="empty">ยังไม่มีการจ่าย</div>'; return; }
+        el.innerHTML = rounds.map(r => {
+            const prods = Array.isArray(r.prod_nos) ? r.prod_nos : [];
+            const prodText = prods.length
+                ? prods.slice(0, 8).join(', ') + (prods.length > 8 ? ` … +${prods.length - 8} ใบ` : '')
+                : n(r.orders) + ' ใบ';
+            return `<div class="rnd">
+                <div><b>🏭 ${esc(prodText)}</b> <span class="meta">${esc(r.round_no)} · ${esc(fmtDate(r.created_at))}${prods.length > 1 ? ' · จ่ายรวม ' + n(prods.length) + ' ใบ (แบบเดิม)' : ''}</span>
+                    <div class="meta">👤 จ่ายโดย <b>${esc(r.dispatcher)}</b> → 🏭 รับโดย <b>${esc(r.receiver || '-')}</b> · ${n(r.pieces)} ชิ้น · ${esc(deptTotalsText(r.summary))}</div></div>
                 <button type="button" class="btn" data-act="reprint" data-id="${r.id}">🖨️ พิมพ์</button>
-            </div>`).join('');
+            </div>`;
+        }).join('');
     }
     function deptTotalsText(summary) {
         const t = {};
@@ -447,7 +510,7 @@
     function renderAll() {
         renderStart();
         renderKpis();
-        renderRound();
+        renderOrders();
         renderItems();
     }
 
@@ -483,50 +546,102 @@
         document.getElementById('kLow').textContent = started ? n(items.filter(isLow).length) : '-';
     }
 
-    function renderRound() {
+    // ── การ์ดทีละใบงาน ──
+    function orderDept(o) { return deptOf('', o.first.reason); }
+    // แยกชิ้นในใบเป็นส่วน: ประตู/หน้าต่าง (ช่างประกอบ) กับ มุ้ง (ช่างมุ้ง)
+    function sectionsOf(o) {
+        const m = {};
+        o.lines.forEach(p => { const d = deptOf(p.item_name, p.reason); (m[d] || (m[d] = [])).push(p); });
+        return DEPT_ORDER.filter(d => m[d]).map(d => ({
+            dept: d, lines: m[d].slice().sort((a, b) => String(a.item_name).localeCompare(String(b.item_name), 'th'))
+        }));
+    }
+    function matchOrder(o) {
+        if (filterDept !== 'all' && orderDept(o) !== filterDept) return false;
+        const q = filterText.trim().toLowerCase();
+        if (!q) return true;
+        const l = orderLabel(o.first);
+        const hay = [l.prod, l.no, l.sku, l.name].concat(o.lines.map(p => p.item_name)).join(' ').toLowerCase();
+        return q.split(/\s+/).every(w => hay.includes(w));
+    }
+    function findOrder(key) { return summarize(pending).orders.find(o => o.key === key) || null; }
+
+    function renderOrders() {
         const el = document.getElementById('round');
+        const bar = document.getElementById('toolbar');
         if (!started) {
+            bar.style.display = 'none';
             el.innerHTML = '<div class="empty">ยังไม่เริ่มใช้ — อะไหล่ยังอยู่ในการ์ดหน้าจัดเตรียมวัสดุ</div>';
             return;
         }
         if (!pending.length) {
-            setDraft(null);
+            bar.style.display = 'none';
             el.innerHTML = '<div class="empty">✅ ไม่มีอะไหล่รอจ่าย</div>';
             return;
         }
-        const { lines, later, draft } = splitRound();
-        const sum = summarize(lines);
-        const depts = DEPT_ORDER.filter(d => sum.byDept[d]).map(d => {
-            const g = sum.byDept[d];
-            const rows = Object.values(g.items).sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'))
-                .map(it => `<div class="dept-row"><span>${esc(it.name)}</span><b>${n(it.qty)}</b></div>`).join('');
-            return `<div class="dept"><div class="dept-h"><span>${DEPT_ICON[d]} ${d}</span><span>${n(g.pcs)} ชิ้น</span></div>${rows}</div>`;
+        savePicked();
+        bar.style.display = '';
+        const all = summarize(pending).orders;
+        const cnt = { all: all.length };
+        all.forEach(o => { const d = orderDept(o); cnt[d] = (cnt[d] || 0) + 1; });
+        document.getElementById('chips').innerHTML = [['all', 'ทั้งหมด']]
+            .concat(['ประตู', 'หน้าต่าง', 'อื่น ๆ'].filter(d => cnt[d] || filterDept === d).map(d => [d, DEPT_ICON[d] + ' ' + d]))
+            .map(([k, t]) => `<button type="button" class="chip${filterDept === k ? ' on' : ''}" data-act="dept" data-dept="${esc(k)}">${esc(t)} ${n(cnt[k] || 0)}</button>`)
+            .join(' ');
+        const list = all.filter(matchOrder);
+        el.innerHTML = list.length ? list.map(orderCard).join('') : '<div class="empty">ไม่พบใบที่ตรงกับที่ค้น</div>';
+    }
+
+    function orderCard(o) {
+        const l = orderLabel(o.first);
+        const secs = sectionsOf(o);
+        const multi = secs.length > 1;
+        const canAct = canDispatch();
+        const pcs = o.lines.reduce((s, p) => s + p.qty, 0);
+        const done = o.lines.filter(p => picked.has(p.id)).length;
+        const old = Date.now() - new Date(o.at).getTime() > 3 * 3600000;
+        const key = esc(o.key);
+        const dept = orderDept(o);
+        const body = secs.map(s => {
+            const sp = s.lines.reduce((a, p) => a + p.qty, 0);
+            const rows = s.lines.map(p => {
+                const it = itemMap[p.item_id] || {};
+                const on = picked.has(p.id);
+                return `<div class="pline${on ? ' is-picked' : ''}">
+                    ${canAct ? `<button type="button" class="pick-check${on ? ' on' : ''}" data-act="pick" data-id="${p.id}" aria-label="ติ๊กเมื่อหยิบชิ้นนี้แล้ว">${on ? '✓' : ''}</button>` : ''}
+                    <div class="pn">${it.location ? `<span class="loc">📍 ${esc(it.location)}</span>` : ''}<b>${esc(p.item_name)}</b>
+                        ${it.code && it.code !== '-' ? `<div class="item-code">${esc(it.code)}</div>` : ''}</div>
+                    <div class="pq">${n(p.qty)} <span class="meta">ชิ้น</span></div>
+                </div>`;
+            }).join('');
+            return `<div class="sec-h"><span>${DEPT_ICON[s.dept]} ${s.dept === 'มุ้ง' ? 'ส่วนมุ้ง (ให้ช่างมุ้ง)' : 'ส่วน' + esc(s.dept)} · ${n(sp)} ชิ้น</span>
+                    ${multi && canAct ? `<button type="button" class="btn" data-act="dispatch" data-key="${key}" data-dept="${esc(s.dept)}">✅ จ่ายเฉพาะส่วนนี้</button>` : ''}</div>${rows}`;
         }).join('');
-        const oldest = sum.orders.length ? sum.orders[0].at : null;
-        const orders = sum.orders.map(o => {
-            const l = orderLabel(o.first);
-            const per = {};
-            o.lines.forEach(p => { per[p.item_name] = (per[p.item_name] || 0) + p.qty; });
-            const old = Date.now() - new Date(o.at).getTime() > 3 * 3600000;
-            return `<div class="ord">
-                <div><span class="ord-no">${esc(l.prod || l.no)}</span> ${l.prod ? `<span class="meta">ออเดอร์ ${esc(l.no)}</span>` : ''}
-                    <span class="tag">${esc(deptOf('', o.first.reason))}</span> <span class="meta">${esc(l.sku)}</span>
-                    ${l.test ? '<span class="tag tag-old">🧪 ทดลอง</span>' : ''}
-                    <div class="ord-items">${Object.entries(per).map(([k, v]) => esc(k) + ' ×' + n(v)).join(' · ')}</div></div>
-                <div class="meta" style="text-align:right;">${old ? '<span class="tag tag-old">' : ''}รอ ${esc(fmtAge(o.at))}${old ? '</span>' : ''}<br>เริ่ม ${esc(fmtTime(o.at))}</div>
-            </div>`;
-        }).join('');
-        el.innerHTML = `
-            ${draft ? `<div class="ok-box">🖨️ ล็อกรอบนี้ตอนพิมพ์ ${esc(fmtTime(draft.at))} — ${n(sum.orders.length)} ใบ ${n(sum.pcs)} ชิ้น</div>` : ''}
-            ${later.length ? `<div class="warn-box">🆕 มีใบใหม่เข้ามาหลังพิมพ์ ${n(summarize(later).orders.length)} ใบ (${n(summarize(later).pcs)} ชิ้น) → ไปรอบถัดไป
-                <button type="button" class="btn" data-act="merge" style="margin-left:6px;">รวมเข้ารอบนี้ + พิมพ์ใหม่</button></div>` : ''}
-            <div class="depts">${depts}</div>
-            <details class="orders"><summary class="meta" style="cursor:pointer;">ดูทีละใบ (${n(sum.orders.length)} ใบ · รอนานสุด ${esc(fmtAge(oldest))})</summary>${orders}</details>
-            <div class="round-acts">
-                <button type="button" class="btn" data-act="print">🖨️ พิมพ์ใบจัดรอบนี้</button>
-                ${canDispatch() ? `<button type="button" class="btn btn-ok" data-act="dispatch">✅ จ่ายรอบนี้ (${n(sum.orders.length)} ใบ · ${n(sum.pcs)} ชิ้น)</button>`
-                    : '<span class="meta">ดูได้อย่างเดียว — การจ่ายต้องมีสิทธิ์ 🔩</span>'}
-            </div>`;
+        return `<div class="oc${old ? ' old' : ''}">
+            <div class="oc-head">
+                <div>
+                    <span class="prod-big${l.prod ? '' : ' none'}"><span class="meta">🏭 เลขที่ผลิต</span><b>${esc(l.prod || 'ยังไม่กำหนด')}</b></span>
+                    <span class="tag">${DEPT_ICON[dept]} ${esc(dept)}</span>
+                    ${l.test ? '<span class="tag tag-old">🧪 ใบทดลอง</span>' : ''}
+                    <div class="oc-sub">ออเดอร์ <b class="ord-no">${esc(l.no)}</b> · ${esc(l.sku)}${l.qty != null ? ' · สั่ง ' + n(l.qty) + ' ชุด' : ''}
+                        ${l.name ? `<br>📦 ${esc(l.name)}` : ''}</div>
+                    ${canAct ? `<span class="pick-progress${done === o.lines.length ? ' complete' : ''}">☑️ หยิบแล้ว ${n(done)}/${n(o.lines.length)} รายการ</span>` : ''}
+                </div>
+                <div class="oc-age">${old ? '<span class="tag tag-old">' : ''}รอ ${esc(fmtAge(o.at))}${old ? '</span>' : ''}<br>เริ่มผลิต ${esc(fmtDate(o.at))}<br><b>${n(pcs)} ชิ้น</b></div>
+            </div>
+            ${body}
+            <div class="oc-acts">
+                <button type="button" class="btn" data-act="print-one" data-key="${key}">🖨️ พิมพ์ใบนี้</button>
+                ${canAct ? `<button type="button" class="btn btn-ok" data-act="dispatch" data-key="${key}">✅ ${multi ? 'จ่ายทั้งใบ' : 'จ่ายอะไหล่แล้ว'} (${n(pcs)} ชิ้น)</button>`
+                    : '<span class="meta">👁️ ดูได้อย่างเดียว — การจ่ายต้องมีสิทธิ์ 🔩</span>'}
+            </div>
+        </div>`;
+    }
+    function togglePick(id) {
+        id = Number(id);
+        if (picked.has(id)) picked.delete(id); else picked.add(id);
+        savePicked();
+        renderOrders();
     }
 
     function renderItems() {
@@ -618,7 +733,6 @@
                 const { data, error } = await db.rpc('rpc_parts_start');
                 if (error) { toast('❌ ' + error.message, 6000); return; }
                 closeModal();
-                setDraft(null);
                 toast('✅ เริ่มใช้แล้ว · มีอะไหล่รอจ่าย ' + n(data && data.pending_lines) + ' รายการ', 5000);
                 loadAll();
             }));
@@ -633,33 +747,52 @@
                 const { error } = await db.rpc('rpc_parts_stop');
                 if (error) { toast('❌ ' + error.message, 6000); return; }
                 closeModal();
-                setDraft(null);
                 toast('⏸ หยุดใช้แล้ว');
                 loadAll();
             }));
     }
 
-    // ✅ จ่ายรอบนี้
-    function askDispatch() {
-        const { lines, later } = splitRound();
+    // ✅ จ่ายอะไหล่ทีละใบงาน (ทั้งใบ หรือเฉพาะส่วนประตู/หน้าต่าง/มุ้ง) · ลงชื่อคนจ่าย + คนรับทุกครั้ง แบบหน้าจัดเตรียมวัสดุเดิม
+    function askDispatch(key, dept) {
+        const o = findOrder(key);
+        if (!o) { toast('ใบนี้ไม่มีอะไหล่รอจ่ายแล้ว'); loadSoon(200); return; }
+        const lines = dept ? o.lines.filter(p => deptOf(p.item_name, p.reason) === dept) : o.lines.slice();
         if (!lines.length) { toast('ไม่มีรายการรอจ่าย'); return; }
-        const sum = summarize(lines);
-        const deptText = DEPT_ORDER.filter(d => sum.byDept[d]).map(d => `<div>${DEPT_ICON[d]} ${d}: <b>${n(sum.byDept[d].pcs)}</b> ชิ้น</div>`).join('');
-        const key = uuid();
-        openModal('✅ จ่ายอะไหล่รอบนี้', `
-            <div class="calc">${n(sum.orders.length)} ใบ · ${n(lines.length)} รายการ · <b>${n(sum.pcs)} ชิ้น</b>${deptText}</div>
-            ${later.length ? `<div class="warn-box">ใบที่เข้ามาหลังพิมพ์ ${n(summarize(later).orders.length)} ใบ ยังไม่รวมในรอบนี้</div>` : ''}
-            ${nameField('ชื่อคนจ่าย')}`,
-            '✅ ยืนยันจ่ายแล้ว', () => runModal(async () => {
-                const name = readName();
-                if (!name) return;
+        const l = orderLabel(o.first);
+        const pcs = lines.reduce((s, p) => s + p.qty, 0);
+        const ids = lines.map(p => p.id);
+        const ck = uuid();
+        openModal('✅ ยืนยันการจ่ายอะไหล่', `
+            <div class="info-box">
+                <div>🏭 เลขที่ผลิต: <b style="font-size:1.2rem">${esc(l.prod || 'ยังไม่กำหนด')}</b></div>
+                <div class="meta">ออเดอร์ ${esc(l.no)} · ${esc(l.sku)}</div>
+                ${dept ? `<div>${DEPT_ICON[dept]} เฉพาะส่วน${esc(dept)}</div>` : ''}
+                <div style="margin-top:4px;">อะไหล่ที่จะยืนยันว่าจ่ายแล้ว: <b>${n(lines.length)} รายการ · ${n(pcs)} ชิ้น</b></div>
+                <div class="meta">${lines.map(p => '• ' + esc(p.item_name) + ' ×' + n(p.qty)).join('<br>')}</div>
+            </div>
+            <datalist id="mNames">${recentNames().map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+            <div class="f"><label for="mName">👤 ชื่อผู้จ่ายอะไหล่ (QC) *</label><input id="mName" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อผู้จ่าย..."></div>
+            <div class="f"><label for="mRecv">🏭 ชื่อผู้รับ (ฝ่ายผลิต) *</label><input id="mRecv" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อคนที่มารับอะไหล่..."></div>`,
+            '✅ ยืนยันจ่ายอะไหล่', () => runModal(async () => {
+                const nameEl = document.getElementById('mName'), recvEl = document.getElementById('mRecv');
+                const name = nameEl.value.trim(), recv = recvEl.value.trim();
+                if (!name) { toast('กรุณาใส่ชื่อผู้จ่ายอะไหล่'); nameEl.focus(); return; }
+                if (!recv) { toast('กรุณาใส่ชื่อผู้รับ (ฝ่ายผลิต)'); recvEl.focus(); return; }
                 const { data, error } = await db.rpc('rpc_parts_dispatch_round', {
-                    p_log_ids: lines.map(p => p.id), p_dispatcher: name, p_client_key: key
+                    p_log_ids: ids, p_dispatcher: name, p_client_key: ck, p_receiver: recv
                 });
-                if (error) { toast('❌ ' + error.message, 7000); loadSoon(300); return; }
+                if (error) {
+                    const msg = String(error.message || '');
+                    toast(/p_receiver|could not find the function/i.test(msg)
+                        ? '❌ ฐานข้อมูลยังไม่อัปเดต — ต้องรัน SQL "จ่ายอะไหล่ทีละใบ" ก่อน' : '❌ ' + msg, 7000);
+                    loadSoon(300);
+                    return;
+                }
+                rememberName(recv);
+                rememberName(name);
+                ids.forEach(id => picked.delete(id));
                 closeModal();
-                setDraft(null);
-                toast(`✅ จ่ายแล้ว ${data.round_no} · ${n(data.orders)} ใบ ${n(data.pieces)} ชิ้น`
+                toast(`✅ จ่ายแล้ว ${data.round_no} · 🏭 ${l.prod || l.no} · ${n(data.pieces)} ชิ้น → ${recv}`
                     + (data.skipped ? ` · ข้าม ${n(data.skipped)} รายการ (ถูกจ่าย/ย้อนกลับไปก่อนแล้ว)` : ''), 6000);
                 loadAll();
             }));
@@ -767,45 +900,36 @@
             }));
     }
 
-    // ── พิมพ์ ──
-    function printSheet(title, metaHtml, lines) {
-        const sum = summarize(lines);
-        const deptHtml = DEPT_ORDER.filter(d => sum.byDept[d]).map(d => {
-            const g = sum.byDept[d];
-            const rows = Object.values(g.items).sort((a, b) => String(a.name).localeCompare(String(b.name), 'th')).map(it => {
-                const x = itemMap[it.item_id] || {};
-                return `<tr><td class="box"></td><td>${esc(x.location || '-')}</td><td>${esc(it.name)}</td><td class="n">${n(it.qty)}</td></tr>`;
-            }).join('');
-            return `<div class="pbreak"><div class="pdept">${DEPT_ICON[d]} แผนก${d} — ${n(g.pcs)} ชิ้น</div>
-                <table><thead><tr><th class="c">✓</th><th>ช่อง</th><th>อะไหล่</th><th class="c">จำนวน</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-        }).join('');
-        const ordRows = sum.orders.map((o, i) => {
+    // ── พิมพ์ (ทีละใบงาน · ช่องเซ็นผู้จ่าย/ผู้รับ ทุกใบ) ──
+    function printOrders(title, metaHtml, orders, signedHtml) {
+        const blocks = orders.map(o => {
             const l = orderLabel(o.first);
-            const per = {};
-            o.lines.forEach(p => { per[p.item_name] = (per[p.item_name] || 0) + p.qty; });
-            return `<tr><td class="c">${i + 1}</td><td>${esc(l.prod || '-')}</td><td>${esc(l.no)}</td><td>${esc(l.sku)}</td><td>${esc(deptOf('', o.first.reason))}</td>
-                <td>${Object.entries(per).map(([k, v]) => esc(k) + ' ×' + n(v)).join(', ')}</td></tr>`;
+            const pcs = o.lines.reduce((s, p) => s + p.qty, 0);
+            const rows = sectionsOf(o).map(s => s.lines.map(p => {
+                const x = itemMap[p.item_id] || {};
+                return `<tr><td class="box"></td><td>${esc(x.location || '-')}</td><td>${esc(p.item_name)}</td><td>${DEPT_ICON[s.dept]} ${esc(s.dept)}</td><td class="n">${n(p.qty)}</td></tr>`;
+            }).join('')).join('');
+            return `<div class="pbreak"><div class="pdept">🏭 ${esc(l.prod || 'ยังไม่กำหนดเลขที่ผลิต')} · ออเดอร์ ${esc(l.no)} · ${esc(l.sku)} — ${n(pcs)} ชิ้น${l.test ? ' (ใบทดลอง)' : ''}</div>
+                <table><thead><tr><th class="c">✓</th><th>ช่อง</th><th>อะไหล่</th><th>ส่วน</th><th class="c">จำนวน</th></tr></thead><tbody>${rows}</tbody></table>
+                ${signedHtml ? `<div class="psign"><div>${signedHtml}</div></div>`
+                    : '<div class="psign"><div>ผู้จ่าย (QC) ____________________</div><div>ผู้รับ (ฝ่ายผลิต) ____________________</div><div>วันที่/เวลา ______________</div></div>'}</div>`;
         }).join('');
+        const pcs = orders.reduce((s, o) => s + o.lines.reduce((a, p) => a + p.qty, 0), 0);
         document.getElementById('printArea').innerHTML = `
             <h2>${esc(title)}</h2>
-            <div class="pmeta">${metaHtml} · ${n(sum.orders.length)} ใบ · ${n(sum.pcs)} ชิ้น · พิมพ์เมื่อ ${esc(new Date().toLocaleString('th-TH', { hour12:false }))}</div>
-            ${deptHtml}
-            <div class="pbreak"><div class="pdept">📋 แยกตามใบ</div>
-                <table><thead><tr><th class="c">#</th><th>เลขที่การผลิต</th><th>ออเดอร์</th><th>SKU</th><th>แผนก</th><th>อะไหล่</th></tr></thead><tbody>${ordRows}</tbody></table></div>
-            <div class="psign"><div>ผู้จ่าย (QC) ____________________</div><div>ผู้รับ ประตู ____________</div><div>ผู้รับ หน้าต่าง ____________</div><div>ผู้รับ มุ้ง ____________</div></div>`;
+            <div class="pmeta">${metaHtml ? metaHtml + ' · ' : ''}${n(orders.length)} ใบ · ${n(pcs)} ชิ้น · พิมพ์เมื่อ ${esc(new Date().toLocaleString('th-TH', { hour12:false }))}</div>
+            ${blocks}`;
         setTimeout(() => window.print(), 80);
     }
-    function printRound() {
-        const { lines, draft } = splitRound();
-        if (!lines.length) { toast('ไม่มีรายการรอจ่าย'); return; }
-        if (!draft) setDraft(lines.map(p => p.id));      // ล็อกรอบตามที่พิมพ์ ใบใหม่ไปรอบถัดไป
-        renderRound();
-        printSheet('ใบจัดอะไหล่ QC (ยังไม่กดจ่าย)', 'ล็อกรอบ ' + esc(fmtTime((getDraft() || {}).at)), splitRound().lines);
+    function printOne(key) {
+        const o = findOrder(key);
+        if (!o) { toast('ใบนี้ไม่มีอะไหล่รอจ่ายแล้ว'); return; }
+        printOrders('ใบจัดอะไหล่ QC (ยังไม่กดจ่าย)', '', [o]);
     }
-    function mergeRound() {
-        setDraft(pending.map(p => p.id));
-        renderRound();
-        printSheet('ใบจัดอะไหล่ QC (ยังไม่กดจ่าย · รวมใบใหม่แล้ว)', 'ล็อกรอบ ' + esc(fmtTime((getDraft() || {}).at)), splitRound().lines);
+    function printAll() {
+        const list = summarize(pending).orders.filter(matchOrder);
+        if (!list.length) { toast('ไม่มีใบที่แสดงอยู่'); return; }
+        printOrders('ใบจัดอะไหล่ QC ทีละใบงาน (ยังไม่กดจ่าย)', filterDept !== 'all' ? DEPT_ICON[filterDept] + ' ' + esc(filterDept) : '', list);
     }
     async function reprint(roundId) {
         const r = rounds.find(x => String(x.id) === String(roundId));
@@ -822,10 +946,11 @@
         }
         const missIds = [...new Set(lines.map(p => parseReason(p.reason).id).filter(id => id && !ordersMap[id] && /^[0-9a-f-]{36}$/i.test(id)))];
         for (let i = 0; i < missIds.length; i += 100) {
-            const { data } = await db.from('stock_orders').select('id, order_number, production_number, product_code, is_test').in('id', missIds.slice(i, i + 100));
+            const { data } = await db.from('stock_orders').select('id, order_number, production_number, product_code, product_name, quantity, is_test').in('id', missIds.slice(i, i + 100));
             (data || []).forEach(o => { ordersMap[o.id] = o; });
         }
-        printSheet('ใบจ่ายอะไหล่ QC ' + r.round_no, 'จ่ายเมื่อ ' + esc(fmtDate(r.created_at)) + ' · โดย ' + esc(r.dispatcher), lines);
+        printOrders('ใบจ่ายอะไหล่ QC ' + r.round_no, 'จ่ายเมื่อ ' + esc(fmtDate(r.created_at)), summarize(lines).orders,
+            '✅ จ่ายแล้ว · ผู้จ่าย (QC): <b>' + esc(r.dispatcher) + '</b> · ผู้รับ (ฝ่ายผลิต): <b>' + esc(r.receiver || '-') + '</b>');
     }
 
     // ── เรียลไทม์ (เฉพาะอะไหล่ QC) + ตาข่ายดึงซ้ำ ──
@@ -836,7 +961,7 @@
             loadAll();
         }, 30000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) loadSoon(200); });
-        setInterval(() => { if (!document.hidden && started && pending.length) { renderKpis(); } }, 60000);
+        setInterval(() => { if (!document.hidden && started && pending.length) { renderKpis(); renderOrders(); } }, 60000);
         channel = db.channel('parts-qc-realtime')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_movement_log' }, payload => {
                 const row = payload.new && payload.new.item_id ? payload.new : payload.old;
@@ -853,8 +978,11 @@
     window.addEventListener('auth-ready', () => {
         db = window.auth && window.auth.supabase;
         if (!db) { document.getElementById('round').innerHTML = '<div class="empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        lsSet(DRAFT_KEY, null);     // ล้างรอบที่ล็อกไว้ตอนพิมพ์แบบเดิม
+        loadPicked();
         loadAll();
         startRealtime();
+        document.getElementById('q').addEventListener('input', e => { filterText = e.target.value; renderOrders(); });
         document.getElementById('onlyLow').addEventListener('change', renderItems);
         document.getElementById('mCancel').addEventListener('click', closeModal);
         document.getElementById('modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg' && !busy) closeModal(); });
@@ -867,9 +995,11 @@
             const act = b.dataset.act;
             if (act === 'start') askStart();
             if (act === 'stop') askStop();
-            if (act === 'dispatch') askDispatch();
-            if (act === 'print') printRound();
-            if (act === 'merge') mergeRound();
+            if (act === 'dispatch') askDispatch(b.dataset.key, b.dataset.dept || null);
+            if (act === 'pick') togglePick(b.dataset.id);
+            if (act === 'dept') { filterDept = b.dataset.dept || 'all'; renderOrders(); }
+            if (act === 'print-one') printOne(b.dataset.key);
+            if (act === 'print-all') printAll();
             if (act === 'reprint') reprint(b.dataset.id);
             if (act === 'refill') askRefill(b.dataset.id);
             if (act === 'count') askCount(b.dataset.id);
