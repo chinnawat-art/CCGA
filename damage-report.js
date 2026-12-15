@@ -366,9 +366,13 @@
         const si = salvInfo();
         if (!si) { box.innerHTML = ''; box.className = 'dr-salv'; return; }
         box.className = 'dr-salv dr-salv-' + si.kind;
-        box.innerHTML = `<div>${esc(si.text)}</div>` + (si.targets ? `<div class="dr-tg">${si.targets.slice(0, 6).map(t =>
-            `<span class="dr-tgc${t.low ? ' low' : ''}">${t.low ? '⭐ ' : ''}${cm(t.len)} ซม. <small>(มี ${Number(t.qty) || 0})</small></span>`).join('')}</div>`
-            + `<div class="dr-in2">⭐ = ใกล้หมด ควรตัดก่อน · เผื่อตัดชิ้นละ ${cm(st.preview.allow_cm || 2)} ซม.</div>` : '');
+        // ไซส์ของอีกแบบ (ประตู↔หน้าต่าง) ที่ตัดจากเส้นโรงงานเดียวกัน → ติดป้ายให้รู้ว่าเข้าสต็อกไหน (15/12/2569)
+        const mdl = c => String(c || '').split('-')[0], srcM = mdl(st.item.product_code);
+        const kin = t => mdl(t.code) === srcM ? '' : ` <b class="dr-kin">${mdl(t.code) === 'SLWD' ? '🪟 หน้าต่าง' : mdl(t.code) === 'SLD' ? '🚪 ประตู' : esc(mdl(t.code))}</b>`;
+        const shown = (si.targets || []).slice(0, 8);
+        box.innerHTML = `<div>${esc(si.text)}</div>` + (si.targets ? `<div class="dr-tg">${shown.map(t =>
+            `<span class="dr-tgc${t.low ? ' low' : ''}">${t.low ? '⭐ ' : ''}${cm(t.len)} ซม.${kin(t)} <small>(มี ${Number(t.qty) || 0})</small></span>`).join('')}</div>`
+            + `<div class="dr-in2">เรียงเศษน้อยสุดก่อน · ⭐ = ใกล้หมด${shown.some(t => kin(t)) ? ' · 🪟/🚪 = ของอีกแบบที่ตัดจากเส้นโรงงานเดียวกัน ใช้แทนกันได้' : ''} · เผื่อตัดชิ้นละ ${cm(st.preview.allow_cm || 2)} ซม.</div>` : '');
     }
 
     function renderPlan() {
@@ -578,6 +582,7 @@ body.dr-lock { overflow: hidden; }
 .dr-tg { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 3px; }
 .dr-tgc { background: #fff; border: 1px solid #16a34a; color: #166534; border-radius: 8px; padding: 2px 8px; font-weight: 700; font-size: .88rem; }
 .dr-tgc.low { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+.dr-kin { color: #1d4ed8; font-weight: 800; }
 .dr-plan { margin-top: 14px; background: var(--surface, #f8fafc); border: 1px dashed var(--border-strong, #94a3b8); border-radius: 10px; padding: 9px 12px; font-size: .88rem; line-height: 1.55; }
 .dr-plan:empty { display: none; }
 .dr-plan-h { font-weight: 700; margin-bottom: 2px; }
