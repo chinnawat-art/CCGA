@@ -6,6 +6,10 @@
 //   • ไม่ผูกออเดอร์ (ของในสต็อก เสียจากขนส่ง ฯลฯ) = ตัดยอดของเสียออกทันที
 // ฐาน: rpc_damage_report · rpc_damage_salvage_preview (damage-report-cards-20261214.sql)
 // ใช้: DamageReport.open({ order, source, extraCodes, fallbackCodes, onDone })
+// 🔄 15/12/2569 เจ้าของสั่ง "เปลี่ยนชิ้นเสียให้ฝ่ายผลิต" — mode 'return' (หน้าจัดเตรียม): ชิ้นที่ฝ่ายผลิตส่งคืน
+//      เลือกชิ้น → เลือกใบที่กำลังผลิต (ใบที่ใช้ชิ้นนี้ขึ้นก่อน) → แจ้งเสียผูกใบงาน · สาเหตุได้แค่ ตอนตัด/ตอนประกอบ/อื่น ๆ
+//      แจ้งของเสียในสต็อกกับชิ้นที่ใบกำลังผลิตใช้อยู่ → เตือน + ปุ่มสลับมาแบบนี้ (เดิมพนักงานแจ้งเป็น "เสียในที่เก็บ" ไม่ผูกใบงาน)
+//      DamageReport.open({ mode: 'return', source: 'prep_order', onDone, onReturnDone })
 //      DamageBar.svg({ len, color, spots, good, interactive }) — รูปเส้น (การ์ดในหน้าจัดเตรียมใช้ด้วย)
 (function () {
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -19,6 +23,8 @@
         ['transport', '🚚 เสียจากการขนส่ง'], ['cutting', '✂️ เสียตอนตัด'], ['assembly', '🔧 เสียตอนประกอบ'],
         ['storage', '📦 เสียในที่เก็บ'], ['other', '❓ อื่น ๆ']
     ];
+    const RET_CAUSES = ['cutting', 'assembly', 'other'];   // 🔄 ชิ้นที่ฝ่ายผลิตส่งคืน — ไม่ใช่ขนส่ง/ที่เก็บ
+    const PRODUCING = 'กำลังผลิต';
     const lenOf = code => { const m = String(code || '').match(/^[^-]+-.+-[^-]+-([0-9]+(?:\.[0-9]+)?)$/); return m ? Number(m[1]) : null; };
     const isAlu = it => it && it.category === 'aluminum' && lenOf(it.product_code) != null;
     const notReady = e => /Could not find the function|PGRST202|does not exist/i.test(String(e?.message || e || ''));
@@ -113,6 +119,51 @@
         return rows;
     }
 
+    // ── 🔄 ใบที่กำลังผลิต + ชิ้นที่แต่ละใบใช้ (order_components ก่อน ไม่มีค่อยใช้สูตร stock_bom ตาม SKU — แบบเดียวกับหน้าฝ่ายผลิต) ──
+    async function pageAll(build) {
+        let rows = [];
+        for (let p = 0; p < 30; p++) {
+            const { data, error } = await build().range(p * 1000, p * 1000 + 999);
+            if (error) throw error;
+            rows = rows.concat(data || []);
+            if (!data || data.length < 1000) break;
+        }
+        return rows;
+    }
+    async function loadProducing() {
+        const { data, error } = await db().from('stock_orders')
+            .select('id,order_number,production_number,product_code,product_name,production_started_at')
+            .eq('tracking_status', PRODUCING).eq('stock_deducted', true)
+            .order('production_started_at', { ascending: false }).limit(500);
+        if (error) throw error;
+        const canSee = typeof window.canViewOrderSku === 'function' ? window.canViewOrderSku : () => true;   // จุดที่ 2 เห็นเฉพาะ SKU ตัวเอง
+        const orders = (data || []).filter(o => canSee(o.product_code));
+        const codes = new Map(orders.map(o => [o.id, new Set()]));
+        const ids = orders.map(o => o.id);
+        for (let i = 0; i < ids.length; i += 100) {
+            const part = ids.slice(i, i + 100);
+            const oc = await pageAll(() => db().from('order_components').select('order_id,component_product_code').in('order_id', part).order('order_id'));
+            oc.forEach(r => codes.get(r.order_id)?.add(r.component_product_code));
+        }
+        const skus = [...new Set(orders.filter(o => !codes.get(o.id).size && o.product_code).map(o => o.product_code))];
+        const bom = new Map();
+        for (let i = 0; i < skus.length; i += 100) {
+            const part = skus.slice(i, i + 100);
+            const b = await pageAll(() => db().from('stock_bom').select('product_code,component_product_code').in('product_code', part).order('product_code'));
+            b.forEach(r => { if (!bom.has(r.product_code)) bom.set(r.product_code, new Set()); bom.get(r.product_code).add(r.component_product_code); });
+        }
+        orders.forEach(o => { if (!codes.get(o.id).size && bom.has(o.product_code)) codes.set(o.id, bom.get(o.product_code)); });
+        return { orders, codes };
+    }
+    const usesCode = (p, o, code) => Boolean(p && p.codes.get(o.id) && p.codes.get(o.id).has(code));
+    const whenTxt = t => {
+        if (!t) return '-';
+        const d = new Date(t);
+        return d.toDateString() === new Date().toDateString()
+            ? d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+            : d.toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    };
+
     // ── หน้าต่าง ──
     let st = null;   // สถานะของหน้าต่างที่เปิดอยู่
     function ensureDom() {
@@ -132,6 +183,11 @@
     <div class="dr-res" id="drRes" role="listbox" aria-label="ผลค้นหา"></div>
   </div>
   <div class="dr-sel" id="drSel" hidden></div>
+  <div class="dr-warn" id="drWarn" hidden></div>
+  <div id="drOrdBox" hidden>
+    <label class="dr-l">ใบงานที่ได้ชิ้นนี้ไป <b>*</b> <small>แตะเลือก 1 ใบ</small></label>
+    <div class="dr-ords" id="drOrds" role="listbox" aria-label="ใบที่กำลังผลิต"></div>
+  </div>
   <label class="dr-l" for="drQty">จำนวนที่เสียหาย <b>*</b></label>
   <input type="number" id="drQty" class="dr-in dr-qty" min="1" max="1000" value="1" inputmode="numeric">
   <div id="drBarBox" hidden>
@@ -175,7 +231,11 @@
         const act = t.closest('[data-act]')?.dataset.act;
         if (act === 'close') return close();
         if (act === 'go') return submit();
-        if (act === 'change') { st.item = null; paintItem(); document.getElementById('drSearch').focus(); return; }
+        if (act === 'change') { st.item = null; if (st.mode === 'return') st.order = null; paintItem(); document.getElementById('drSearch').focus(); return; }
+        if (act === 'toreturn') return switchToReturn();
+        if (act === 'allord') { st.showAllOrd = true; renderOrders(); return; }
+        const ordBtn = t.closest('[data-ord]');
+        if (ordBtn) return pickOrder(ordBtn.dataset.ord);
         const pick = t.closest('[data-pick]');
         if (pick) return selectItem(pick.dataset.pick);
         const zone = t.closest('.dr-zone,[data-spotbtn]');
@@ -213,7 +273,7 @@
     }
 
     function pool() {
-        if (!st.order || document.getElementById('drWide').checked) return st.all || st.own || [];
+        if (st.mode !== 'order' || document.getElementById('drWide').checked) return st.all || st.own || [];
         return st.own || [];
     }
 
@@ -230,7 +290,7 @@
         });
         list.sort((a, b) => (own.has(b.id) - own.has(a.id)) || ((Number(b.quantity) > 0) - (Number(a.quantity) > 0)) || String(a.product_name || '').localeCompare(String(b.product_name || ''), 'th'));
         if (!list.length) {
-            res.innerHTML = `<div class="dr-empty">${st.loading ? '⏳ กำลังโหลด...' : (toks.length ? 'ไม่เจอ "' + esc(q) + '"' + (st.order && !document.getElementById('drWide').checked ? ' — ลองติ๊ก "ค้นจากวัสดุทั้งหมด"' : '') : 'ไม่มีรายการ')}</div>`;
+            res.innerHTML = `<div class="dr-empty">${st.loading ? '⏳ กำลังโหลด...' : (toks.length ? 'ไม่เจอ "' + esc(q) + '"' + (st.mode === 'order' && !document.getElementById('drWide').checked ? ' — ลองติ๊ก "ค้นจากวัสดุทั้งหมด"' : '') : 'ไม่มีรายการ')}</div>`;
             return;
         }
         const max = 40;
@@ -249,8 +309,111 @@
         st.good = [];
         st.preview = null;
         setErr('');
+        if (st.mode === 'return') { st.order = null; st.showAllOrd = false; }
         paintItem();
         if (isAlu(it)) loadPreview(null);
+        if (st.mode === 'return') renderOrders();
+        else if (st.mode === 'stock') checkReturnHint(it);
+    }
+
+    // ── 🔄 โหมดเปลี่ยนชิ้นเสียให้ฝ่ายผลิต ──
+    function ensureProducing() {
+        if (!st.prodP) {
+            const mine = st;
+            st.prodP = loadProducing().catch(err => { mine.prodErr = err; return { orders: [], codes: new Map() }; })
+                .then(p => { mine.prod = p; return p; });
+        }
+        return st.prodP;
+    }
+    const goText = () => (st && st.mode === 'return' ? '🔄 ยืนยัน → เลือกชิ้นใหม่' : '⚠️ ยืนยันวัสดุเสียหาย');
+    function paintMode() {
+        const ret = st.mode === 'return', order = st.mode === 'order' ? st.order : null;
+        document.querySelector('#drOverlay .dr-box').classList.toggle('dr-ret', ret);
+        document.getElementById('drTitle').textContent = ret ? '🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต' : (order ? '⚠️ รายงานวัสดุเสียหาย' : '⚠️ แจ้งของเสียในสต็อก');
+        document.getElementById('drInfo').innerHTML = ret
+            ? '🔄 <b>ชิ้นที่ฝ่ายผลิตส่งคืนเพราะเสีย</b> — เลือกชิ้นที่ถือมา → เลือกใบงาน → กดยืนยัน แล้วเลือกว่าชิ้นใหม่เอามาจากไหน (ระบบหักยอดตามนั้น)'
+            : order
+                ? `📦 ออเดอร์: <b>${esc(order.order_number || '-')}</b>${order.production_number ? ` · 🧾 ${esc(order.production_number)}` : ''}${order.product_name ? ` — ${esc(order.product_name)}` : ''}`
+                : '📦 <b>ของในสต็อก</b> (ไม่ผูกออเดอร์ เช่น เสียจากขนส่ง / ตกหล่น) — ระบบจะตัดยอดของเสียออกจากสต็อก';
+        document.getElementById('drWideBox').hidden = st.mode !== 'order';
+        if (ret && st.cause && !RET_CAUSES.includes(st.cause)) {
+            st.cause = null;
+            document.getElementById('drNoteReq').textContent = '(ไม่บังคับ)';
+        }
+        document.querySelectorAll('#drCauses .dr-chip').forEach(b => {
+            b.hidden = ret && !RET_CAUSES.includes(b.dataset.cause);
+            b.classList.toggle('on', b.dataset.cause === st.cause);
+        });
+        document.getElementById('drGo').textContent = goText();
+    }
+    function renderOrders() {
+        const box = document.getElementById('drOrds');
+        if (!box || !st || st.mode !== 'return' || !st.item) return;
+        const it = st.item, mine = st;
+        if (!st.prod) {
+            box.innerHTML = '<div class="dr-empty">⏳ กำลังหาใบที่กำลังผลิต...</div>';
+            ensureProducing().then(() => { if (st === mine && st.item === it) { renderOrders(); renderPlan(); } });
+            return;
+        }
+        if (st.prodErr) {
+            box.innerHTML = `<div class="dr-empty">❌ โหลดใบงานไม่สำเร็จ: ${esc(st.prodErr.message || st.prodErr)} — ปิดหน้าต่างแล้วเปิดใหม่</div>`;
+            return;
+        }
+        const all = st.prod.orders;
+        if (!all.length) {
+            box.innerHTML = '<div class="dr-empty">ไม่มีใบที่กำลังผลิตอยู่ — ถ้าเป็นของที่เสียบนชั้น ใช้ปุ่ม ⚠️ แจ้งของเสียในสต็อก</div>';
+            return;
+        }
+        const hit = new Set(all.filter(o => usesCode(st.prod, o, it.product_code)).map(o => o.id));
+        const showAll = st.showAllOrd || !hit.size;
+        const list = (showAll ? all : all.filter(o => hit.has(o.id))).slice()
+            .sort((a, b) => (hit.has(b.id) - hit.has(a.id)) || (new Date(b.production_started_at || 0) - new Date(a.production_started_at || 0)));
+        const max = 60;
+        let h = hit.size ? '' : '<div class="dr-hint">ไม่เจอใบที่กำลังผลิตและใช้ชิ้นนี้ตามสูตร (อาจได้ชิ้นแทน/ตัดสดไป) — เลือกจากทุกใบที่กำลังผลิต</div>';
+        h += list.slice(0, max).map(o => {
+            const on = Boolean(st.order && st.order.id === o.id);
+            return `<button type="button" class="dr-ord${on ? ' on' : ''}" role="option" aria-selected="${on}" data-ord="${esc(o.id)}">`
+                + `<span class="dr-in1">${on ? '✅ ' : ''}🧾 ${esc(o.production_number || 'ยังไม่มีเลขที่ผลิต')} <small>· ${esc(o.order_number || '-')}</small></span>`
+                + `<span class="dr-in2">${esc(o.product_name || o.product_code || '-')} · เริ่มผลิต ${esc(whenTxt(o.production_started_at))}${hit.has(o.id) ? ' · <b class="dr-hit">ใช้ชิ้นนี้</b>' : ''}</span></button>`;
+        }).join('');
+        if (list.length > max) h += `<div class="dr-empty">แสดง ${max} จาก ${list.length} ใบ</div>`;
+        if (!showAll && all.length > hit.size) h += `<button type="button" class="dr-btn dr-sm dr-allord" data-act="allord">ไม่ใช่ใบเหล่านี้ — แสดงทุกใบที่กำลังผลิต (${all.length})</button>`;
+        box.innerHTML = h;
+    }
+    function pickOrder(id) {
+        const o = (st.prod?.orders || []).find(x => String(x.id) === String(id));
+        if (!o) return;
+        st.order = { id: o.id, order_number: o.order_number, production_number: o.production_number, product_code: o.product_code, product_name: o.product_name };
+        setErr('');
+        renderOrders();
+        renderPlan();
+    }
+    // แจ้งของเสียในสต็อก แต่ใบที่กำลังผลิตใช้ชิ้นนี้อยู่ → เตือนว่าถ้าฝ่ายผลิตส่งคืน ให้ใช้แบบเปลี่ยนชิ้น
+    function checkReturnHint(it) {
+        const box = document.getElementById('drWarn');
+        box.hidden = true;
+        box.innerHTML = '';
+        const mine = st;
+        ensureProducing().then(p => {
+            if (st !== mine || st.item !== it || st.mode !== 'stock') return;
+            const hits = p.orders.filter(o => usesCode(p, o, it.product_code));
+            if (!hits.length) return;
+            box.innerHTML = `<div>⚠️ ใบที่กำลังผลิตใช้ชิ้นนี้อยู่ <b>${hits.length} ใบ</b> (${hits.slice(0, 3).map(o => esc(o.production_number || o.order_number || '-')).join(', ')}${hits.length > 3 ? ' …' : ''})</div>`
+                + '<div>ถ้าชิ้นนี้ <b>ฝ่ายผลิตส่งคืนมาเพราะเสีย</b> อย่าแจ้งเป็นของเสียในสต็อก — ให้แจ้งแบบเปลี่ยนชิ้น จะผูกกับใบงาน และหักยอดตามที่หยิบชิ้นใหม่จริง</div>'
+                + '<button type="button" class="dr-btn dr-sm dr-ret-go" data-act="toreturn">🔄 เปลี่ยนเป็น "เปลี่ยนชิ้นเสียให้ฝ่ายผลิต"</button>';
+            box.hidden = false;
+        });
+    }
+    function switchToReturn() {
+        if (!st || st.mode !== 'stock') return;
+        st.mode = 'return';
+        st.source = 'prep_order';
+        st.order = null;
+        st.showAllOrd = false;
+        setErr('');
+        paintMode();
+        paintItem();
+        renderOrders();
     }
 
     function paintItem() {
@@ -264,6 +427,8 @@
         } else {
             renderResults();
         }
+        document.getElementById('drOrdBox').hidden = !(it && st.mode === 'return');
+        if (!it || st.mode !== 'stock') { const w = document.getElementById('drWarn'); w.hidden = true; w.innerHTML = ''; }
         document.getElementById('drBarBox').hidden = !(it && isAlu(it));
         if (it && isAlu(it)) paintBar();
         renderPlan();
@@ -382,7 +547,17 @@
         const qty = Math.max(1, parseInt(document.getElementById('drQty').value, 10) || 1);
         if (!it) { box.innerHTML = ''; return; }
         const lines = [];
-        if (st.order) {
+        const ret = st.mode === 'return';
+        const ordTxt = st.order ? esc(st.order.production_number || st.order.order_number || '-') : '';
+        if (ret && !st.order) {
+            lines.push('👆 แตะเลือก <b>ใบงานที่ได้ชิ้นนี้ไป</b> ก่อน');
+        } else if (ret && isAlu(it)) {
+            lines.push(`🔁 ผูกกับใบ <b>${ordTxt}</b> · กดยืนยันแล้ว<b>เลือกว่าชิ้นใหม่ ${qty} ชิ้นเอามาจากไหน</b>: 🧺 หยิบจากชั้น (มี ${Number(it.quantity) || 0}) · 🟨 ตัดจากท่อนที่ยาวกว่า · 🧱 เส้นเต็ม · ♻️ เศษ — ระบบหักยอดตามที่เลือก`);
+            lines.push('⛔ ฝ่ายผลิตกดผลิตสำเร็จได้หลังเลือกที่มาของชิ้นใหม่ (ทำต่อในหน้าต่างถัดไปได้เลย)');
+        } else if (ret) {
+            lines.push(`📦 ผูกกับใบ <b>${ordTxt}</b> · หักชิ้นใหม่ <b>${qty} ชิ้น</b> จากสต็อกทันที (มี ${Number(it.quantity) || 0}) แล้วยืนยันว่าจ่ายให้ฝ่ายผลิตแล้ว ในหน้าต่างถัดไป`);
+            if ((Number(it.quantity) || 0) < qty) lines.push('⚠️ ในสต็อกไม่พอเป็นชิ้นใหม่ — บันทึกไม่ได้ ให้ฝ่ายสต๊อกตรวจยอดก่อน');
+        } else if (st.order) {
             if (isAlu(it)) {
                 lines.push(`🔁 ขึ้นการ์ด <b>ตัดชิ้นทดแทน ${qty} ชิ้น</b> ที่หน้าจัดเตรียมวัสดุ (ยังไม่หักสต็อกตอนนี้ — หักตอนปิดการ์ดตามที่หยิบ/ตัดจริง)`);
                 lines.push('⛔ ใบนี้กด ✅ ผลิตสำเร็จไม่ได้ จนกว่าแผนกจัดเตรียมจะปิดการ์ด');
@@ -413,6 +588,7 @@
         const name = document.getElementById('drName').value.trim();
         const fail = (m, focusId) => { setErr('⚠️ ' + m); if (focusId) document.getElementById(focusId)?.focus(); };
         if (!it) return fail('เลือกชิ้นส่วนที่เสียหายก่อน (พิมพ์ค้นหาแล้วแตะรายการ)', 'drSearch');
+        if (st.mode === 'return' && !st.order) return fail('แตะเลือกใบงานที่ได้ชิ้นนี้ไปก่อน');
         if (!qty || qty < 1) return fail('ใส่จำนวนที่เสียหาย', 'drQty');
         let spots = null, good = null;
         if (isAlu(it)) {
@@ -425,6 +601,7 @@
             if (good.reduce((a, b) => a + b, 0) >= len) return fail(`ส่วนที่ยังดีรวมต้องสั้นกว่าเส้นทั้งเส้น (${cm(len)} ซม.)`);
         }
         if (!st.cause) return fail('เลือกสาเหตุที่เสีย');
+        if (st.mode === 'return' && !RET_CAUSES.includes(st.cause)) return fail('เลือกสาเหตุ: เสียตอนตัด / ตอนประกอบ / อื่น ๆ');
         if (st.cause === 'other' && note.length < 3) return fail('เลือก "อื่น ๆ" ต้องพิมพ์หมายเหตุ', 'drNote');
         if (name.length < 2) return fail('ใส่ชื่อผู้รายงาน', 'drName');
         setErr('');
@@ -440,11 +617,14 @@
             });
             if (error) throw error;
             try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ไม่เป็นไร */ }
-            const msg = data.status === 'card' ? '✅ บันทึกแล้ว — ขึ้นการ์ด 🔁 ตัดชิ้นทดแทนที่หน้าจัดเตรียมวัสดุ'
+            const msg = st.mode === 'return' && data.status === 'card' ? '✅ ผูกกับใบงานแล้ว — เลือกว่าชิ้นใหม่เอามาจากไหน'
+                : st.mode === 'return' && data.status === 'pending' ? `✅ หักชิ้นใหม่ ${qty} ชิ้นแล้ว — ยืนยันว่าจ่ายให้ฝ่ายผลิตแล้ว`
+                : data.status === 'card' ? '✅ บันทึกแล้ว — ขึ้นการ์ด 🔁 ตัดชิ้นทดแทนที่หน้าจัดเตรียมวัสดุ'
                 : data.status === 'pending' ? `✅ บันทึกแล้ว — หักชิ้นทดแทน ${qty} ชิ้น รอจ่ายของ`
                 : `✅ ตัดยอดของเสียแล้ว (เหลือ ${data.quantity})`;
             toast(msg + (data.salvage_job ? ' · ♻️ ขึ้นการ์ดตัดลงไซส์' : ''), 'success');
-            const cb = st.onDone;
+            const cb = st.mode === 'return' && typeof st.onReturnDone === 'function' ? st.onReturnDone : st.onDone;
+            allCache = null;   // ยอดเปลี่ยนแล้ว — เปิดครั้งหน้าโหลดยอดใหม่
             close();
             window.dispatchEvent(new CustomEvent('damage-report-saved', { detail: data }));
             if (typeof cb === 'function') cb(data);
@@ -454,7 +634,7 @@
             if (st) {
                 st.busy = false;
                 btn.disabled = false;
-                btn.textContent = '⚠️ ยืนยันวัสดุเสียหาย';
+                btn.textContent = goText();
             }
         }
     }
@@ -463,21 +643,21 @@
     // opts.source       = 'production' | 'prep_order' | 'prep_stock'
     // opts.extraCodes   = รหัสวัสดุเพิ่ม (เช่น ที่หักไปแล้วของใบนี้)
     // opts.fallbackCodes = async () => [รหัส] ใช้เมื่อหาสูตรไม่เจอ
+    // opts.mode         = 'return' → 🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต (ไม่ต้องส่ง order — ให้เลือกในหน้าต่าง)
+    // opts.onReturnDone = ฟังก์ชันหลังบันทึกแบบเปลี่ยนชิ้น (รวมกรณีสลับมาจากแจ้งของเสียในสต็อก) — ไม่ส่ง = ใช้ onDone
     async function open(opts) {
         opts = opts || {};
         if (!db()) { alert('❌ ยังเชื่อมต่อฐานข้อมูลไม่ได้'); return; }
         ensureDom();
-        const order = opts.order && opts.order.id ? opts.order : null;
-        st = { order, source: opts.source || (order ? 'production' : 'prep_stock'), onDone: opts.onDone,
+        const ret = opts.mode === 'return';
+        const order = !ret && opts.order && opts.order.id ? opts.order : null;
+        st = { mode: ret ? 'return' : (order ? 'order' : 'stock'), order,
+               source: opts.source || (ret ? 'prep_order' : (order ? 'production' : 'prep_stock')),
+               onDone: opts.onDone, onReturnDone: opts.onReturnDone, showAllOrd: false, prod: null, prodP: null, prodErr: null,
                key: newKey(), item: null, spots: [], good: [], cause: null, own: null, all: null, loading: true };
         const el = document.getElementById('drOverlay');
-        document.getElementById('drInfo').innerHTML = order
-            ? `📦 ออเดอร์: <b>${esc(order.order_number || '-')}</b>${order.production_number ? ` · 🧾 ${esc(order.production_number)}` : ''}${order.product_name ? ` — ${esc(order.product_name)}` : ''}`
-            : '📦 <b>ของในสต็อก</b> (ไม่ผูกออเดอร์ เช่น เสียจากขนส่ง / ตกหล่น) — ระบบจะตัดยอดของเสียออกจากสต็อก';
-        document.getElementById('drTitle').textContent = order ? '⚠️ รายงานวัสดุเสียหาย' : '⚠️ แจ้งของเสียในสต็อก';
         document.getElementById('drSearch').value = '';
         document.getElementById('drWide').checked = false;
-        document.getElementById('drWideBox').hidden = !order;
         document.getElementById('drQty').value = 1;
         document.getElementById('drNote').value = '';
         document.getElementById('drNoteReq').textContent = '(ไม่บังคับ)';
@@ -486,11 +666,14 @@
         document.getElementById('drName').value = nm;
         document.querySelectorAll('#drCauses .dr-chip').forEach(b => b.classList.remove('on'));
         setErr('');
+        document.getElementById('drGo').disabled = false;   // บันทึกสำเร็จครั้งก่อน หน้าต่างปิดไปก่อนปลดปุ่ม → เปิดใหม่ต้องปลดเอง (เดิมแจ้งครั้งที่ 2 ต้องรีเฟรชหน้า)
+        paintMode();
         paintItem();
         el.hidden = false;
         document.body.classList.add('dr-lock');
         setTimeout(() => document.getElementById('drSearch')?.focus(), 60);
         const mine = st;
+        if (ret) ensureProducing();   // โหลดใบที่กำลังผลิตรอไว้ระหว่างพิมพ์ค้นหา
         try {
             if (order) {
                 let codes = [];
@@ -586,6 +769,19 @@ body.dr-lock { overflow: hidden; }
 .dr-plan { margin-top: 14px; background: var(--surface, #f8fafc); border: 1px dashed var(--border-strong, #94a3b8); border-radius: 10px; padding: 9px 12px; font-size: .88rem; line-height: 1.55; }
 .dr-plan:empty { display: none; }
 .dr-plan-h { font-weight: 700; margin-bottom: 2px; }
+/* 🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต (15/12/2569) */
+.dr-box.dr-ret .dr-head h3 { color: #1d4ed8; }
+.dr-box.dr-ret .dr-info { background: rgba(37,99,235,.1); border-color: rgba(37,99,235,.35); }
+.dr-box.dr-ret .dr-go { background: rgba(37,99,235,.14); border-color: rgba(37,99,235,.5); color: #1d4ed8; }
+.dr-warn { margin-top: 8px; background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.6); border-radius: 10px; padding: 9px 12px; font-size: .9rem; line-height: 1.5; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.dr-ret-go { border-color: #2563eb; color: #1d4ed8; }
+.dr-ords { display: grid; gap: 6px; max-height: 300px; overflow-y: auto; }
+.dr-ord { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; border: 1px solid var(--border-strong, #94a3b8); border-radius: 10px; background: var(--surface, #f8fafc); color: inherit; font: inherit; padding: 9px 12px; cursor: pointer; }
+.dr-ord:hover, .dr-ord:focus { border-color: #2563eb; outline: none; }
+.dr-ord.on { border: 2px solid #16a34a; background: rgba(22,163,74,.1); }
+.dr-ord small { font-weight: 400; color: var(--muted, #556077); }
+.dr-hit { color: var(--status-success-text, #15803d); }
+.dr-allord { justify-self: start; }
 .dr-err { margin-top: 10px; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-weight: 600; }
 @media (max-width: 640px) {
   .dr-ov { padding: 0; align-items: stretch; }
@@ -600,4 +796,5 @@ body.dr-lock { overflow: hidden; }
 
     window.DamageBar = { svg: barSvg, goodSlots, spotText, normSpots };
     window.DamageReport = { open, close };
+    window.addEventListener('damage-card-closed', () => { allCache = null; });   // ปิดการ์ดแล้วยอดเปลี่ยน — โชว์ "มี N" ให้ตรง
 })();

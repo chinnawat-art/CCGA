@@ -7,6 +7,7 @@
 //        ใบนั้นกด ✅ ผลิตสำเร็จไม่ได้จนกว่าการ์ดนี้ปิด · ใบถูกย้อนกลับ = ระบบปิดการ์ดเอง
 // ฐาน: rpc_damage_cut_list · rpc_damage_cut_done (damage-report-cards-20261214.sql) — ยังไม่รัน = ไม่โชว์อะไร
 // รูปเส้น: damage-report.js (DamageBar.svg) — โหลดก่อนไฟล์นี้
+// 🔄 15/12/2569: openReplace(id) = เปิดการ์ด 🔁 เป็นหน้าต่างทันที หลังกด "เปลี่ยนชิ้นเสียให้ฝ่ายผลิต" (เลือกว่าชิ้นใหม่เอามาจากไหน)
 (function () {
     const LATE_H = 4;
     const NAME_KEY = 'ccga.damageCutter';
@@ -106,6 +107,39 @@
 
     // ── หน้าต่างปิดการ์ด ──
     function closeModal() { document.getElementById('dcbModal')?.remove(); }
+    // 🔄 การ์ด 🔁 ที่เพิ่งสร้าง → เปิดเป็นหน้าต่างให้เลือกเลย (ไม่เลือก = การ์ดรออยู่บนหน้าเหมือนเดิม)
+    let pickJob = null;
+    function closePick() { document.getElementById('dcbPick')?.remove(); pickJob = null; }
+    async function openReplace(id) {
+        const c = db();
+        if (!c) return false;
+        let j = null;
+        try {
+            const { data, error } = await c.rpc('rpc_damage_cut_list');
+            if (error) throw error;
+            j = (Array.isArray(data) ? data : []).find(x => String(x.id) === String(id) && x.kind === 'replace') || null;
+        } catch (e) {
+            console.warn('damage cut board openReplace:', e);
+        }
+        load();
+        if (!j) return false;
+        closePick();
+        closeModal();
+        pickJob = j;
+        const wrap = document.createElement('div');
+        wrap.id = 'dcbPick';
+        wrap.className = 'dcb-modal';
+        wrap.innerHTML = '<div class="dcb-box dcb-pickbox" role="dialog" aria-modal="true" aria-labelledby="dcbPickTitle">'
+            + '<h3 id="dcbPickTitle">🔁 ชิ้นใหม่เอามาจากไหน?</h3>'
+            + '<div class="dcb-mi">เลือกตามที่ทำจริง — ระบบหักยอดตามนั้น แล้วฝ่ายผลิตกดผลิตสำเร็จได้</div>'
+            + replaceCard(j)
+            + '<div class="dcb-mact"><button type="button" class="dcb-btn ghost" data-dcm="later">ไว้ทีหลัง (การ์ดรออยู่บนหน้านี้)</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-dcm="later"]')) closePick(); });
+        wrap.addEventListener('keydown', e => { if (e.key === 'Escape') closePick(); });
+        setTimeout(() => wrap.querySelector('[data-dcb]:not([disabled])')?.focus(), 50);
+        return true;
+    }
     function lastName() { try { return localStorage.getItem(NAME_KEY) || ''; } catch (e) { return ''; } }
 
     function openModal(j, mode) {
@@ -212,8 +246,11 @@
 
     document.addEventListener('click', e => {
         const b = e.target.closest?.('[data-dcb]');
-        if (!b || !b.closest('#damageCutBoard')) return;
-        const j = jobs.find(x => String(x.id) === String(b.dataset.id));
+        if (!b) return;
+        const inPick = b.closest('#dcbPick');
+        if (!inPick && !b.closest('#damageCutBoard')) return;
+        const j = inPick ? pickJob : jobs.find(x => String(x.id) === String(b.dataset.id));
+        if (inPick) closePick();
         if (j) openModal(j, b.dataset.dcb);
     });
 
@@ -258,6 +295,8 @@
 .dcb-box { width: min(100%, 520px); background: #fff; color: #0f172a; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 50px rgba(0,0,0,.35); margin: auto 0; font-family: Kanit, Tahoma, sans-serif; }
 .dcb-box h3 { margin: 0 0 8px; }
 .dcb-mi { font-size: .92rem; margin-bottom: 6px; }
+.dcb-pickbox { width: min(100%, 560px); }
+.dcb-pickbox .dcb-card { margin: 8px 0 4px; }
 .dcb-rows { display: grid; gap: 6px; margin: 8px 0; max-height: 46vh; overflow-y: auto; }
 .dcb-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 10px; }
 .dcb-row.low { border-color: #f59e0b; background: #fffbeb; }
@@ -277,9 +316,9 @@
     css.textContent = CSS;
     document.head.appendChild(css);
 
-    window.DamageCutBoard = { load, render, get jobs() { return jobs; } };
+    window.DamageCutBoard = { load, render, openReplace, get jobs() { return jobs; } };
     window.addEventListener('auth-ready', load);
     window.addEventListener('damage-report-saved', load);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-    setInterval(() => { if (!document.hidden && !document.getElementById('dcbModal')) load(); }, 60000);
+    setInterval(() => { if (!document.hidden && !document.getElementById('dcbModal') && !document.getElementById('dcbPick')) load(); }, 60000);
 })();
