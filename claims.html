@@ -441,14 +441,35 @@
         if (!list.length) { wrap.style.display = 'none'; return; }
         wrap.style.display = '';
         const sets = Math.max(1, Number(opts.order.quantity) || 1);
-        box.innerHTML = list.map(p => {
-            const q = panelQty[p.type] || 0, max = p.per_set * sets;
-            const short = q > p.avail;
+        const sku = opts.order.product_code;
+        const byType = Object.fromEntries(list.map(p => [p.type, p]));
+        const qtyInput = (p, max) => '<input type="number" min="0" max="' + max + '" step="1" value="' + (panelQty[p.type] || 0) + '" data-pq="' + p.type
+            + '" inputmode="numeric" aria-label="จำนวน' + (PANEL_LABEL[p.type] || '') + '">';
+        let h = '', drawn = {};
+        // 🖼️ ภาพบานแบบหน้าสต๊อกบาน/ของตีกลับ (มองจากรูปสินค้า ซ้าย → ขวา) — ใส่จำนวนตรงบานที่ลูกค้าแจ้งว่าเสีย
+        if (window.PanelPicker && PanelPicker.positions(sku)) {
+            h = PanelPicker.html(sku, type => {
+                const p = byType[type];
+                if (!p) return null;
+                drawn[type] = true;
+                const max = p.per_set * sets;
+                return '<div class="pp-extra">ในสต๊อกบาน <b class="' + (p.avail ? 'st-ok' : 'st-bad') + '">' + num(p.avail) + '</b>'
+                    + (type === 'net' ? '' : '<br>ชุดนี้มี ' + max) + '</div>' + qtyInput(p, max);
+            }, 'มองจากรูปสินค้า ซ้าย → ขวา · ใส่จำนวนตรงบานที่ลูกค้าแจ้งว่าเสีย');
+        }
+        // บานที่ไม่อยู่ในภาพ (รุ่นเก่า/ไม่รู้ตำแหน่ง) → แถวแบบเดิม
+        h += list.filter(p => !drawn[p.type]).map(p => {
+            const max = p.per_set * sets;
             return '<div class="rp-row"><div class="rp-name">' + (PANEL_LABEL[p.type] || p.type)
                 + '<small>ชุดนี้มี ' + max + ' บาน · ในสต๊อกบาน <b class="' + (p.avail ? 'st-ok' : 'st-bad') + '">' + num(p.avail) + '</b></small>'
-                + (short ? '<small class="st-bad">มีไม่พอ ' + (q - p.avail) + ' บาน → <button type="button" class="btn btn-ghost btn-sm" data-asparts="' + p.type + '">🔩 ส่งเป็นชิ้นส่วนแทน</button></small>' : '')
-                + '</div><input type="number" min="0" max="' + max + '" step="1" value="' + q + '" data-pq="' + p.type + '" inputmode="numeric" aria-label="จำนวน' + (PANEL_LABEL[p.type] || '') + '"></div>';
+                + '</div>' + qtyInput(p, max) + '</div>';
         }).join('');
+        // บานที่ขอเกินของในสต๊อก → ปุ่มส่งเป็นชิ้นส่วนแทน
+        h += list.filter(p => (panelQty[p.type] || 0) > p.avail).map(p =>
+            '<div class="warn-box">🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' ในสต๊อกบานมีไม่พอ ' + ((panelQty[p.type] || 0) - p.avail) + ' บาน → '
+            + '<button type="button" class="btn btn-ghost btn-sm" data-asparts="' + p.type + '">🔩 ส่งเป็นชิ้นส่วนแทน</button></div>').join('');
+        box.innerHTML = h;
+        if (window.PanelPicker) PanelPicker.loadPhotos(db, box);
     }
     // บานไม่มีในสต๊อก → เติมชิ้นส่วนตามสูตรบาน (บานมุ้ง = สูตรต่อชุด ÷ มุ้งต่อชุด)
     function panelAsParts(type) {
