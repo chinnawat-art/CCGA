@@ -295,6 +295,28 @@ async function enrichOrdersWithDispatchStatus() {
     }
 }
 
+// ข้อความบอกว่าใบนี้ยังรอใครจ่ายอะไร (15/12/2569): อะไหล่ QC = กดที่หน้า 🔩 อะไหล่ QC · วัสดุอื่น = คลังวัสดุ
+async function undispatchedMessage(logs) {
+    const names = arr => {
+        const u = [...new Set(arr.map(l => l.item_name || '-'))];
+        return u.slice(0, 4).join(', ') + (u.length > 4 ? ` และอีก ${u.length - 4} รายการ` : '');
+    };
+    let partIds = new Set();
+    try {
+        const [st, ps] = await Promise.all([
+            db.from('parts_sub_settings').select('started_at').eq('id', 1).maybeSingle(),
+            db.from('parts_sub_stock').select('item_id')
+        ]);
+        if (!st.error && !ps.error && st.data && st.data.started_at) partIds = new Set((ps.data || []).map(r => r.item_id));
+    } catch (e) { /* อ่านไม่ได้ = นับเป็นวัสดุทั่วไป */ }
+    const parts = logs.filter(l => partIds.has(l.item_id));
+    const others = logs.filter(l => !partIds.has(l.item_id));
+    let msg = '❌ ไม่สามารถกดผลิตสำเร็จได้ — ยังจ่ายของให้ฝ่ายผลิตไม่ครบ\n';
+    if (parts.length) msg += `\n🔩 อะไหล่ ${new Set(parts.map(l => l.item_name)).size} รายการ (${names(parts)})\n→ รอ QC กด "จ่ายอะไหล่แล้ว" ที่หน้า "🔩 อะไหล่ QC"\n`;
+    if (others.length) msg += `\n📦 วัสดุ ${new Set(others.map(l => l.item_name)).size} รายการ (${names(others)})\n→ รอฝ่ายคลังวัสดุกด "จ่ายวัสดุแล้ว" ที่หน้า "คลังวัสดุ"\n`;
+    return msg;
+}
+
 async function enrichOrdersWithDamageStatus() {
     ordersWithPendingDamaged.clear();
     try {
@@ -1647,7 +1669,7 @@ function renderOrderCard(o) {
                 const btnStyle = hasUndispatched
                     ? `background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.4);color:#fbbf24;`
                     : ``;
-                const btnTitle = hasUndispatched ? `title="⚠️ วัสดุยังไม่เรียบร้อย — กรุณาตรวจสอบในหน้ารายงานวัสดุเสียหาย / คลังวัสดุ"` : ``;
+                const btnTitle = hasUndispatched ? `title="⚠️ วัสดุยังไม่เรียบร้อย — กดดูว่ารอใครจ่าย (คลังวัสดุ / 🔩 อะไหล่ QC / รายงานวัสดุเสียหาย)"` : ``;
                 const btnLabel = hasUndispatched ? `⚠️ วัสดุยังไม่เรียบร้อย` : `✅ ผลิตสำเร็จ`;
                 return `<button class="btn btn-done btn-sm" style="${btnStyle}" ${btnTitle} onclick="updateStatus('${o.id}','${STATUS_DONE}',this)">${btnLabel}</button>`;
             })() : ''}`;  
@@ -3080,7 +3102,7 @@ async function updateStatus(id, newStatus, btnEl) {
             if (order?.tracking_status === STATUS_PRODUCING && order?.stock_deducted === true) {
                 const { data: undispatchedLogs, error: dispatchCheckErr } = await db
                     .from('stock_movement_log')
-                    .select('id')
+                    .select('id, item_id, item_name')
                     .eq('dispatched', false)
                     .like('reason', 'ตัดสต็อกอัตโนมัติ (เริ่มผลิต%')
                     .like('reason', `%ID ออเดอร์: ${id}%`);
@@ -3089,7 +3111,7 @@ async function updateStatus(id, newStatus, btnEl) {
                     console.error('Dispatch check error:', dispatchCheckErr);
                 } else if (undispatchedLogs && undispatchedLogs.length > 0) {
                     log(`❌ ไม่สามารถกดผลิตสำเร็จได้ เนื่องจากยังไม่ได้จ่ายวัสดุให้ฝ่ายผลิต`, 'error');
-                    alert(`❌ ไม่สามารถกดผลิตสำเร็จได้\n\nกรุณาไปที่หน้า "คลังวัสดุ" แล้วกด "จ่ายวัสดุแล้ว" สำหรับออเดอร์นี้ก่อน`);
+                    alert(await undispatchedMessage(undispatchedLogs));
                     if (card) card.style.opacity = '1';
                     if (btnEl) {
                         btnEl.disabled = false;
