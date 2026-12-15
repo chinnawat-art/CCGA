@@ -1525,6 +1525,7 @@
         .btn-damage { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); color: #dc2626; }
         .btn-damage:hover { background: rgba(239,68,68,.2); }
         .btn-damage-head { color: #dc2626; border-color: rgba(239,68,68,.45); }
+        .btn-return-head { color: #1d4ed8; border-color: rgba(37,99,235,.5); }
         .badge-status-dmg.card { background: rgba(234,88,12,.14); border: 1px solid rgba(234,88,12,.4); color: #c2410c; }
         .badge-status-dmg.writeoff { background: rgba(100,116,139,.14); border: 1px solid rgba(100,116,139,.35); color: #475569; }
         .btn-print:hover { background: #334155; }
@@ -1790,6 +1791,7 @@
                 <a href="backup_stock.html" class="btn btn-outline btn-aside-blue">📦 สต็อกสำรอง</a>
                     <button class="btn btn-outline" onclick="loadData()">🔄 รีเฟรช</button>
                     <button class="btn btn-outline btn-damage-head" onclick="openStockDamage()" title="ของในสต็อกเสียจากขนส่ง / ตกหล่น / ในที่เก็บ — ไม่ผูกออเดอร์">⚠️ แจ้งของเสียในสต็อก</button>
+                    <button class="btn btn-outline btn-return-head" onclick="openReturnDamage()" title="ชิ้นที่ฝ่ายผลิตส่งคืนเพราะเสีย — ผูกกับใบงาน แล้วเลือกว่าชิ้นใหม่เอามาจากไหน">🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต</button>
                 </div>
                 <div class="header-group header-group-secondary">
                     <div id="user-display-area"></div>
@@ -3446,7 +3448,27 @@
         }
         function openStockDamage() {
             if (!window.DamageReport) { alert('❌ โหลดหน้าต่างรายงานวัสดุเสียหายไม่สำเร็จ — รีเฟรชหน้า'); return; }
-            window.DamageReport.open({ source: 'prep_stock', onDone: afterDamageSaved });
+            window.DamageReport.open({ source: 'prep_stock', onDone: afterDamageSaved, onReturnDone: afterReturnSaved });
+        }
+        // 🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต (เจ้าของสั่ง 15/12/2569) — ชิ้นที่ฝ่ายผลิตส่งคืน: แจ้งเสียผูกใบงาน แล้วทำต่อทันที
+        //   อลู → เปิดการ์ด 🔁 ให้เลือกว่าชิ้นใหม่เอามาจากไหน (หยิบชั้น/ท่อนยาวกว่า/เส้นเต็ม/เศษ) · อื่น ๆ → ยืนยันว่าจ่ายชิ้นใหม่แล้ว
+        function openReturnDamage() {
+            if (!window.DamageReport) { alert('❌ โหลดหน้าต่างรายงานวัสดุเสียหายไม่สำเร็จ — รีเฟรชหน้า'); return; }
+            window.DamageReport.open({ mode: 'return', source: 'prep_order', onDone: afterReturnSaved, onReturnDone: afterReturnSaved });
+        }
+        async function afterReturnSaved(data) {
+            if (typeof dmgLoadData === 'function') { try { await dmgLoadData(true); } catch (e) { /* แท็บของเสียโหลดใหม่ทีหลังได้ */ } }
+            if (data && data.replace_job && window.DamageCutBoard?.openReplace) {
+                const ok = await window.DamageCutBoard.openReplace(data.replace_job);
+                if (!ok) showToast('🔁 การ์ดชิ้นใหม่รออยู่บนหน้านี้ — กดเลือกว่าเอามาจากไหน', 'warn');
+                return;
+            }
+            window.DamageCutBoard?.load();
+            if (data && data.status === 'pending' && data.damage_id && canDispatchMaterial()) {
+                dmgConfirmIssue(data.damage_id);
+                const nm = document.getElementById('dmgIssuerName');
+                try { if (nm && !nm.value) nm.value = localStorage.getItem('ccga.damageReporter') || ''; } catch (e) { /* ไม่เป็นไร */ }
+            }
         }
 
         function escHtml(str) {
@@ -3814,11 +3836,11 @@
     <script src="offcut-cutdown.js?v=20261212-1"></script>
     <script src="alu-cut-plan.js?v=20261211-3"></script>
     <script src="fresh-cut-board.js?v=20261215-asm1"></script>
-    <script src="damage-report.js?v=20261215-line1"></script>
-    <script src="damage-cut-board.js?v=20261215-allow1"></script>
+    <script src="damage-report.js?v=20261215-ret1"></script>
+    <script src="damage-cut-board.js?v=20261215-ret1"></script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-material_prep.js?v=20261215-allow1"></script>
+<script src="help-material_prep.js?v=20261215-ret1"></script>
 </body>
 
 </html>
