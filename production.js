@@ -2808,6 +2808,30 @@ function canFinishProducing() {
     return window.auth?.role === 'Ceo' || window.auth?.hasPermission?.('action_complete_production') === true;
 }
 
+// ✂️ ฝ่ายผลิตรอการ์ดตัดสด (15/12/2569 · เจ้าของเลือกแบบ ก "คงด่าน + แจ้งคลังทันที + จดประวัติ")
+//   กดผลิตสำเร็จ → ถามฐานก่อน: ยังมีการ์ดตัดสดรอ = ฐานจด + แจ้งแผนกจัดของ (การ์ดแดง + เสียง ที่หน้าจัดเตรียมวัสดุ)
+//   ยังไม่รัน fresh-cut-prod-wait-20261215.sql = คืน null → ไปต่อแบบเดิม (ด่านในฐานข้อมูลยังกันเหมือนเดิม)
+async function reportFreshCutBlock(orderId) {
+    try {
+        const { data, error } = await db.rpc('rpc_fresh_cut_block_report', { p_order_id: orderId });
+        if (error) throw error;
+        return data || null;
+    } catch (e) {
+        if (!/rpc_fresh_cut_block_report|schema cache|function/i.test(String(e?.message || ''))) console.warn('fresh cut block report:', e);
+        return null;
+    }
+}
+function freshCutBlockMessage(fc) {
+    const items = String(fc.items || '').split(' · ').filter(Boolean);
+    const lines = items.slice(0, 8).map(s => '• ' + s);
+    if (items.length > 8) lines.push('…อีก ' + (items.length - 8) + ' ชิ้น');
+    return '⏳ ยังกดผลิตสำเร็จไม่ได้ — ใบ ' + (fc.production_number || '-') + ' ยังมีการ์ดตัดสดรออยู่ ' + (fc.n || items.length) + ' ใบ\n\n'
+        + lines.join('\n') + '\n\n'
+        + '✅ ระบบแจ้งแผนกจัดของแล้ว (การ์ดขึ้นสีแดง + มีเสียง ที่หน้าจัดเตรียมวัสดุ)\n'
+        + 'รอแผนกจัดของปิดการ์ด (✅ ตัดเสร็จ / 🧺 ใช้ชิ้นในชั้น) แล้วกดผลิตสำเร็จใหม่อีกครั้ง'
+        + (Number(fc.tries) > 1 ? '\n\n(ใบนี้กดไปแล้ว ' + fc.tries + ' ครั้ง)' : '');
+}
+
 async function updateStatus(id, newStatus, btnEl) {
     getAudioContext();
     if (pendingStatusUpdates.has(id)) {
@@ -3137,6 +3161,19 @@ async function updateStatus(id, newStatus, btnEl) {
                 console.error('Error checking damaged_materials:', err);
             }
 
+            // ✂️ การ์ดตัดสดยังรอ → ฐานไม่ให้กดผลิตสำเร็จ (ด่าน 08/12) · 15/12 ถามก่อน: ติด = จด + แจ้งแผนกจัดของ แล้วบอกว่ารอชิ้นอะไร
+            const fcBlock = await reportFreshCutBlock(id);
+            if (fcBlock && fcBlock.blocked) {
+                log(`⏳ ยังกดผลิตสำเร็จไม่ได้ — การ์ดตัดสดค้าง ${fcBlock.n} ใบ (แจ้งแผนกจัดของแล้ว)`, 'warn');
+                alert(freshCutBlockMessage(fcBlock));
+                if (card) card.style.opacity = '1';
+                if (btnEl) {
+                    btnEl.disabled = false;
+                    if (btnEl.dataset.originalText) btnEl.innerHTML = btnEl.dataset.originalText;
+                }
+                pendingStatusUpdates.delete(id);
+                return;
+            }
         }
 
         const { data: updatedOrder, error } = await db
@@ -3206,7 +3243,9 @@ async function updateStatus(id, newStatus, btnEl) {
                 btnEl.innerHTML = btnEl.dataset.originalText;
             }
         }
-        alert(`❌ อัปเดตสถานะล้มเหลว: ${err.message}`);
+        // ด่านการ์ดตัดสดในฐานข้อมูลกันไว้ (ถามก่อนแล้วยังหลุดมา เช่น การ์ดเพิ่งเกิด) → จด + แจ้งแผนกจัดของ แล้วบอกเป็นภาษาคน
+        const fcBlock = newStatus === STATUS_DONE && /การ์ดตัดสดรออยู่/.test(String(err?.message || '')) ? await reportFreshCutBlock(id) : null;
+        alert(fcBlock && fcBlock.blocked ? freshCutBlockMessage(fcBlock) : `❌ อัปเดตสถานะล้มเหลว: ${err.message}`);
     } finally {
         pendingStatusUpdates.delete(id);
         if (btnEl && btnEl.dataset.originalText) {
