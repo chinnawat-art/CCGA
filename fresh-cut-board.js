@@ -79,7 +79,7 @@
     //   (เคส 200/12: ต้องตัด 40 ซม. × 2 · ระบบเดิมเลือกท่อน 60 ซม. 2 ท่อน เศษ ~40 ซม. ทั้งที่ท่อน 90 ซม. 1 ท่อน เศษแค่ ~10 ซม.)
     // กติกาเดียวกับฐานข้อมูล (rpc_fresh_cut_done): กระจกสีเดียวกัน ใหญ่กว่าหรือเท่าทั้ง 2 ด้าน (หมุนได้)
     //   บานเลื่อน SLD/SLWD ข้ามกันได้ · บานกระทุ้ง/บานเปิด GLS แยก (เจ้าของ 13/11) · ไม่เอาแผ่นใหญ่ BIG (แผ่นใหญ่ตัดผ่านหน้า 📐)
-    //   อลู SLD/SLWD/ALU-UNION = รุ่น/สีเดียวกัน ยาวกว่า · รหัสที่อ่านขนาดไม่ได้ = ให้พิมพ์เลือกเองแบบเดิม
+    //   อลู SLD/SLWD/ALU-UNION = รุ่น/สีเดียวกัน ยาวกว่า (หรือประตู↔หน้าต่างเส้นโรงงานเดียวกัน 15/12) · รหัสที่อ่านขนาดไม่ได้ = ให้พิมพ์เลือกเองแบบเดิม
     const GLS_COLOR = { C: 'ใส', G: 'เขียว', B: 'ชาดำ', F: 'ฝ้า' };
     function glassOf(code) {
         code = String(code || '');
@@ -99,6 +99,26 @@
     // กรอบมุ้งกว้าง ↔ กรอบมุ้งสูง ตัดจากเส้นโรงงานเดียวกัน (P027 ขาว · P028 ดำ) → ตัดลงแทนกันได้ (เจ้าของสั่ง 12/12/2569 · ฐาน fresh-cut-net-swap-20261212)
     //   ยังต้องรุ่นเดียวกัน (หน้าต่าง/ประตู) สีเดียวกัน และยาวกว่า · รายการบอกชื่อชิ้นเมื่อคนละชื่อ เช่น "กรอบมุ้งกว้าง ยาว 829 มม."
     const aluKey = pre => String(pre || '').replace(/-กรอบมุ้ง(กว้าง|สูง)-/, '-กรอบมุ้ง-');
+    // ประตู ↔ หน้าต่าง ใช้แทนกันได้ ถ้าตัดจากเส้นโรงงานรหัสเดียวกัน (พี่จั๊บขอ 15/12/2569 · ฐาน fresh-cut-same-line-20261215)
+    //   ตามตาราง "🧩 ชิ้นใน ERP ตัดจากเส้นไหน" หน้า 🪚 สั่งตัดอลูมิเนียม (แถวที่ยืนยันแล้ว) เช่น ขวางบน ขาว ประตู/หน้าต่าง = P009
+    //   เฟรมบน ประตู P020 / หน้าต่าง P-034 คนละเส้น → ไม่ขึ้น · ฐานยังไม่รัน/โหลดไม่ได้ = เหมือนเดิม (รุ่นเดียวกันเท่านั้น)
+    let lineMap = null, lineFailAt = 0;
+    async function loadLineMap() {
+        if (lineMap || Date.now() - lineFailAt < SRC_TTL) return lineMap;
+        try {
+            const { data, error } = await db().rpc('rpc_alu_line_map');
+            if (error) throw error;
+            lineMap = data && typeof data === 'object' ? data : {};
+        } catch (_) { lineFailAt = Date.now(); }
+        return lineMap;
+    }
+    const sameLine = (a, b) => aluKey(a) === aluKey(b) || !!(lineMap && lineMap[a] && lineMap[a] === lineMap[b]);
+    // ท่อนคนละรุ่น/คนละชื่อกับที่ต้องการ → บอกในรายการให้หยิบถูกชั้น เช่น "🚪 ขวางบน ประตู ยาว 878 มม."
+    function otherTxt(src, need) {
+        const ms = String(src).split('-')[0], mn = String(need).split('-')[0];
+        if (ms !== mn) return (ms === 'SLD' ? '🚪 ' : '🪟 ') + partName(src) + ' ' + (ms === 'SLD' ? 'ประตู' : ms === 'SLWD' ? 'หน้าต่าง' : ms) + ' ';
+        return partName(src) !== partName(need) ? partName(src) + ' ' : '';
+    }
     // เศษรวมของทั้งงาน = (ท่อน/แผ่นที่ต้องหยิบ × ขนาด) − (ชิ้นที่ได้ × ขนาดชิ้น) · อลูคิดเป็นความยาว กระจกคิดเป็นพื้นที่
     //   มีพอทำครบขึ้นก่อน → เศษรวมน้อยสุด → เศษเท่ากัน: ขนาดเล็กกว่าก่อน (เก็บอันใหญ่ไว้งานใหญ่)
     //   ไม่พอทำครบทุกอัน → อันที่ได้ชิ้นมากสุดก่อน แล้วค่อยดูเศษ
@@ -132,10 +152,10 @@
         const tl = Number(t[2]);
         return rankWaste(others.map(s => {
             const m = String(s.product_code).match(ALU_RE);
-            if (!m || aluKey(m[1]) !== aluKey(t[1]) || !(Number(m[2]) > tl)) return null;
+            if (!m || !sameLine(m[1], t[1]) || !(Number(m[2]) > tl)) return null;
             const L = Number(m[2]), per = Math.max(1, Math.floor((L + KERF) / (tl + KERF) + 1e-9));
             return Object.assign({}, s, { per, area: L, side: L, sz: L, tsz: tl,
-                size: (m[1] !== t[1] ? partName(s.product_code) + ' ' : '') + 'ยาว ' + mmInt(L) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
+                size: otherTxt(s.product_code, j.item_code) + 'ยาว ' + mmInt(L) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
         }).filter(Boolean), leftOf(j));
     }
 
@@ -426,7 +446,7 @@
                 + near.slice(0, 2).map(s => '<b>' + esc(s.size) + '</b> มี ' + num(s.quantity)
                     + (s.storage_location ? ' <span class="fcb-loc">📍 ' + esc(s.storage_location) + '</span>' : '')).join(' · ')
                 + (near.length > 2 ? ' <small>(+อีก ' + (near.length - 2) + ' ขนาด)</small>' : '') + '</div>'
-            : (near ? '<div class="fcb-meta">ในระบบไม่มี' + unit + (glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'รุ่น/สีเดียวกันที่ยาวกว่า') + ' — ตัดจาก'
+            : (near ? '<div class="fcb-meta">ในระบบไม่มี' + unit + (glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'เส้น/สีเดียวกันที่ยาวกว่า') + ' — ตัดจาก'
                 + (glass ? 'แผ่นใหญ่ หรือเศษ' : 'เส้นเต็ม หรือเศษ') + '</div>' : '');
         let h = '<div class="fcb-card fk-' + jk.k + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html + jobBar([j])
             + '<div class="fcb-who">✋ ตัดจากที่มีได้เลย — ตัดเสร็จแล้วกด ✅ บอกระบบว่าตัดจากอะไร</div>'
@@ -452,9 +472,9 @@
     // การ์ดแบบเดิม (ข้อความ) — กระจกรอออฟฟิศจัดผัง · อลูที่ไม่มีข้อมูลเส้น · ชิ้นที่ใหญ่กว่าที่อ่านขนาดไม่ได้/ไม่มีในระบบ
     function steps(j, pk) {
         if (j.cut_from === 'bigger') {
-            if (pk && pk.none) return ['ไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'ท่อนรุ่น/สีเดียวกันที่ยาวกว่า') + 'ที่ใช้ได้แล้ว'
+            if (pk && pk.none) return ['ไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'ท่อนเส้น/สีเดียวกันที่ยาวกว่า') + 'ที่ใช้ได้แล้ว'
                 + (pk.skipped ? ' (บอกว่าใช้ไม่ได้ ' + pk.skipped + ' อัน)' : '') + ' — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือแจ้งออฟฟิศ'];
-            if (Array.isArray(j._near) && !j._near.length) return ['ในระบบไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'ท่อนรุ่น/สีเดียวกันที่ยาวกว่า')
+            if (Array.isArray(j._near) && !j._near.length) return ['ในระบบไม่มี' + (j.is_glass ? 'แผ่นสีเดียวกันที่ใหญ่กว่า' : 'ท่อนเส้น/สีเดียวกันที่ยาวกว่า')
                 + ' (ยอดมากกว่า 0) — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือแจ้งออฟฟิศ'];
             return ['หา' + (j.is_glass ? 'แผ่นกระจกที่ใหญ่กว่า (สีเดียวกัน)' : 'ท่อนที่ยาวกว่า (รุ่น/สีเดียวกัน)') + 'ในชั้น',
                 'ตัดลงเป็น <b>' + esc(j.item_name || j.item_code) + '</b> ให้ครบ ' + num(leftOf(j)) + ' ชิ้น ส่งให้ฝ่ายผลิต',
@@ -568,6 +588,7 @@
 
     // ── รายการชิ้นในสต็อก (🔽) ──
     async function sourceOptions(j, force) {
+        if (!j.is_glass) await loadLineMap();   // ประตู↔หน้าต่างเส้นเดียวกัน (15/12)
         const key = j.category || '-', c = srcCache[key];
         if (c && !force && Date.now() - c.t < SRC_TTL) return c.list;
         const out = [];
@@ -737,7 +758,7 @@
             ready = true;
             box.innerHTML = Array.isArray(near)
                 ? (near.length ? '<div class="fcb-rnote">เศษน้อยสุดอยู่บนสุด · หยิบมาหลายขนาด กด ➕ เพิ่มทีละขนาด</div>'
-                    : '<small class="fcb-rnone">ไม่มี' + unit + (j.is_glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'รุ่น/สีเดียวกันที่ยาวกว่า') + 'ในระบบ — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือเลือกทางอื่น</small>')
+                    : '<small class="fcb-rnone">ไม่มี' + unit + (j.is_glass ? 'สีเดียวกันที่ใหญ่กว่า' : 'เส้น/สีเดียวกันที่ยาวกว่า') + 'ในระบบ — ถ้าในชั้นมีจริง ให้นับในหน้า 📋 ตรวจนับสต็อกก่อน หรือเลือกทางอื่น</small>')
                 : (list.length ? '<datalist id="fcbSrcList">' + list.filter(s => s.product_code !== j.item_code).map(s => '<option value="' + esc(s.product_code) + '">' + esc(s.product_name || '') + ' · มี ' + num(s.quantity) + '</option>').join('') + '</datalist>' : '');
             if (!Array.isArray(near) || near.length) add();
             sync();
