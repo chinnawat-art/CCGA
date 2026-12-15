@@ -294,14 +294,16 @@
     function parseReason(reason) {
         const r = String(reason || '');
         const id = (r.match(/ID ออเดอร์:\s*(\S+)/) || [])[1] || null;
-        const no = (r.match(/เลขที่ออเดอร์:\s*(\S+)/) || [])[1] || null;
+        const no = (r.match(/เลข(?:ที่)?ออเดอร์:\s*([^\s|]+)/) || [])[1] || null;   // ของจริง = "| เลขออเดอร์: …"
         const sku = (r.match(/SKU ?ออเดอร์:\s*(\S+)\s*$/) || [])[1] || '';
         return { id, no, sku };
     }
     // แผนกที่รับ (ตรงกับ parts_dept ในฐานข้อมูล): ชิ้นมุ้ง → มุ้ง · SLD → ประตู · SLWD → หน้าต่าง
     function deptOf(itemName, reason) {
         if (String(itemName || '').includes('มุ้ง')) return 'มุ้ง';
-        const sku = parseReason(reason).sku;
+        const r = parseReason(reason);
+        const o = r.id ? ordersMap[r.id] : null;   // เหตุผลจริงไม่มี SKU (มีแค่ ID ออเดอร์ | เลขออเดอร์) → ใช้ SKU จากใบ (15/12/2569)
+        const sku = String((o && o.product_code) || r.sku || '');
         if (sku.startsWith('SLD')) return 'ประตู';
         if (sku.startsWith('SLWD')) return 'หน้าต่าง';
         return 'อื่น ๆ';
@@ -469,7 +471,8 @@
     function deptTotalsText(summary) {
         const t = {};
         (summary || []).forEach(s => { t[s.dept] = (t[s.dept] || 0) + (Number(s.qty) || 0); });
-        return DEPT_ORDER.filter(d => t[d]).map(d => DEPT_ICON[d] + ' ' + d + ' ' + n(t[d])).join(' · ');
+        // ฐานข้อมูลแยกแผนกจาก SKU ในเหตุผล ซึ่งของจริงไม่มี → อะไหล่ประตู/หน้าต่างตกเป็น "อื่น ๆ" (อะไหล่ QC ใช้กับ SLD/SLWD เท่านั้น)
+        return DEPT_ORDER.filter(d => t[d]).map(d => (d === 'อื่น ๆ' ? '🚪🪟 ประตู/หน้าต่าง' : DEPT_ICON[d] + ' ' + d) + ' ' + n(t[d])).join(' · ');
     }
 
     async function loadLog() {
