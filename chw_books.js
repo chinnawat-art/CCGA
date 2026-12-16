@@ -105,10 +105,12 @@ async function start() {
     try { boot = await call('rpc_cwb_boot'); }
     catch (e) { $('box').innerHTML = '<div class="card empty">' + (/rpc_cwb_boot|PGRST202/.test(errText(e) + (e.code || '')) ? '⏳ ยังไม่ได้เปิดใช้ (รอรันไฟล์ฐานข้อมูล)' : '❌ ' + esc(errText(e))) + '</div>'; return; }
     month = month || boot.today.slice(0, 8) + '01'; vatM = vatM || addM(boot.today, -1);
-    const t = [['sales', '🧾 บิลขาย'], ['buy', '🛒 บิลซื้อ/ค่าใช้จ่าย'], ['party', '👥 รายชื่อ']];
+    drawTabs(); await load();
+}
+function drawTabs() {
+    const t = [['sales', '🧾 บิลขาย'], ['buy', '🛒 บิลซื้อ/ค่าใช้จ่าย' + (inbox.length ? ' <span class="pill warn">📷 ' + inbox.length + '</span>' : '')], ['party', '👥 รายชื่อ']];
     if (boot.ceo) t.splice(1, 0, ['cga', '🤝 ขายให้ CGA']), t.push(['pl', '📊 กำไรขาดทุน'], ['vat', '🧮 ภาษี'], ['set', '⚙️ ตั้งค่า']);
     $('tabs').innerHTML = t.map(([k, n]) => '<button class="btn' + (k === tab ? ' on' : '') + '" onclick="go(\'' + k + '\')">' + n + '</button>').join('');
-    await load();
 }
 async function reboot() { boot = await call('rpc_cwb_boot'); }
 function go(k) {
@@ -121,24 +123,27 @@ async function load() {
     if (!$('qBox') || document.activeElement !== $('qBox')) box.innerHTML = '<div class="card empty">กำลังโหลด...</div>';
     try {
         const rng = q ? ['2025-01-01', boot.today] : [month, lastDay(month)];
-        const la = { p_from: rng[0], p_to: rng[1], p_q: q || null, p_open: openOnly };
+        const la = { p_from: rng[0], p_to: rng[1], p_q: q || null, p_open: openOnly }, pics = my === 'buy' ? null : loadPics();
         const d = my === 'sales' ? await call('rpc_cwb_bills', la) : my === 'buy' ? await call('rpc_cwb_purchases', la) : my === 'cga' ? await call('rpc_cwb_cga_list')
             : my === 'pl' ? await call('rpc_cwb_report', { p_from: addM(boot.today, 1 - repN), p_to: addM(boot.today, 0) }) : my === 'vat' ? await call('rpc_cwb_vat_report', { p_month: vatM }) : null;
+        await (pics || loadPics(d.map(b => b.id), no));
         if (no !== seq || my !== tab) return;
         if (my === 'sales' || my === 'buy') list = d; else if (my === 'cga') cga = d; else if (my === 'pl') rep = d; else if (my === 'vat') vat = d;
         render();
     } catch (e) { if (no === seq && my === tab) box.innerHTML = '<div class="card empty">❌ โหลดไม่สำเร็จ: ' + esc(errText(e)) + '<br><br><button class="btn" onclick="load()">ลองใหม่</button></div>'; }
 }
 function render() {
+    const vw = $('vw'); if (pf && vw) { pf.sx = vw.scrollLeft; pf.sy = vw.scrollTop; }   // ดูรูปบิลค้างไว้ตรงไหน อยู่ตรงนั้นต่อ
     const s = (boot.seller || {}), noHead = !s.address || !/^\d{13}$/.test(s.tax_id || '');
     const warn = noHead ? '<div class="card" style="border-color:#f59e0b"><b class="warnT">⚠️ ยังไม่ได้ตั้งหัวร้าน (ที่อยู่ · เลขผู้เสียภาษี 13 หลัก)</b><div class="small muted">ยังออกใบกำกับไม่ได้ — '
         + (boot.ceo ? '<a href="#" onclick="go(\'set\');return false">ไปตั้งที่แท็บ ⚙️</a>' : 'แจ้งพี่เจ้าของให้ตั้งก่อน') + '</div></div>' : '';
     $('box').innerHTML = (tab === 'set' ? '' : warn) + ({ sales: () => sf ? saleForm() : saleList(), buy: () => pf ? buyForm() : buyList(), party: partyTab, cga: cgaTab, pl: plTab, vat: vatTab, set: setTab }[tab])();
-    if (sf) { drawLines(sf, 'sale'); drawSum(); } if (pf) { drawLines(pf, 'buy'); drawBuySum(); }
+    document.querySelector('.shell').classList.toggle('wide', !!(pf && pf.photos.length)); drawTabs();
+    if (sf) { drawLines(sf, 'sale'); drawSum(); } if (pf) { drawLines(pf, 'buy'); drawBuySum(); drawPic(); }
     if (tab === 'set') loadLog();
 }
-function listBar(addBtn, ph) {
-    return '<div class="card"><div class="row"><button class="btn main big" onclick="' + addBtn[0] + '">' + addBtn[1] + '</button><span class="sp"></span>'
+function listBar(addBtn, ph, more) {
+    return '<div class="card"><div class="row"><button class="btn main big" onclick="' + addBtn[0] + '">' + addBtn[1] + '</button>' + (more || '') + '<span class="sp"></span>'
         + '<span class="row" style="flex-wrap:nowrap"><button class="btn" onclick="mv(-1)" aria-label="เดือนก่อน">◀</button><b>' + (openOnly ? 'ที่ค้างทั้งหมด' : q ? 'ผลค้นหาทุกเดือน' : thMonth(month)) + '</b><button class="btn" onclick="mv(1)" aria-label="เดือนถัดไป">▶</button></span>'
         + '<button class="btn' + (openOnly ? ' main' : '') + '" onclick="openOnly=!openOnly;load()">⏳ ค้างอยู่</button></div>'
         + '<input class="inp" style="margin-top:10px" placeholder="' + ph + '" value="' + esc(qLive) + '" oninput="find(this.value)" id="qBox"></div>';
@@ -154,7 +159,7 @@ function drawLines(f, w) {
         + f.lines.map((l, i) => '<div class="ln"><input class="inp" list="dlItems" placeholder="ชื่อสินค้า/งาน" aria-label="รายการ" value="' + esc(l.name) + '" oninput="setL(\'' + w + '\',' + i + ',\'name\',this.value)" onchange="pickItem(\'' + w + '\',' + i + ')">'
             + '<input class="inp n" inputmode="decimal" aria-label="จำนวน" placeholder="จำนวน" value="' + esc(l.qty) + '" oninput="setL(\'' + w + '\',' + i + ',\'qty\',this.value)">'
             + '<input class="inp" aria-label="หน่วย" placeholder="หน่วย" value="' + esc(l.unit) + '" id="u' + i + '" oninput="setL(\'' + w + '\',' + i + ',\'unit\',this.value)">'
-            + '<input class="inp n" inputmode="decimal" aria-label="ราคา" placeholder="ราคา" value="' + esc(l.price) + '" id="p' + i + '" oninput="setL(\'' + w + '\',' + i + ',\'price\',this.value)">'
+            + '<input class="inp n" inputmode="decimal" aria-label="ราคา" placeholder="' + (l.name === PIC_LINE ? 'ยอดรวม' : 'ราคา') + '" value="' + esc(l.price) + '" id="p' + i + '" oninput="setL(\'' + w + '\',' + i + ',\'price\',this.value)">'
             + '<span class="amt" id="a' + i + '"></span><button class="btn sm danger del" title="ลบแถว" aria-label="ลบแถว" onclick="delL(\'' + w + '\',' + i + ')">✕</button></div>').join('')
         + '<datalist id="dlItems">' + items(w).map(x => '<option value="' + esc(x.name) + '">').join('') + '</datalist>';
 }
@@ -164,7 +169,7 @@ function setL(w, i, k, v) { const f = F(w); f.lines[i][k] = v; f.dirty = true; r
 function delL(w, i) { const f = F(w); f.lines.splice(i, 1); if (!f.lines.length) f.lines.push(newLine()); drawLines(f, w); reSum(w); }
 function addL(w) { const f = F(w); f.lines.push(newLine()); drawLines(f, w); reSum(w); const a = document.querySelectorAll('#lines .ln:not(.h) input:first-child'); a[a.length - 1].focus(); }
 function pickItem(w, i) {   // เลือกชื่อเดิม → เติมหน่วยกับราคาครั้งก่อนให้ (แก้ได้)
-    const f = F(w), l = f.lines[i], it = items(w).find(x => x.name === l.name.trim()); if (!it) return;
+    const f = F(w), l = f.lines[i], it = items(w).find(x => x.name === l.name.trim()); if (!it || it.name === PIC_LINE) return;
     if (!l.unit) { l.unit = it.unit || ''; $('u' + i).value = l.unit; }
     const same = w === 'sale' ? it.incl === (f.mode === 'incl') : it.mode === f.mode;
     if (!l.price && same) { l.price = String(num(it.price)); $('p' + i).value = l.price; }
@@ -244,7 +249,7 @@ function saleForm() {
         + '<div id="will" class="will"></div><button class="btn main big" onclick="saveSale()">💾 บันทึกบิล</button></div>';
 }
 const seg2 = (w, o, v) => '<span class="seg">' + o.map(([a, t]) => '<button class="' + (a === v ? 'on' : '') + '" onclick="setMode(\'' + w + '\',\'' + a + '\')">' + t + '</button>').join('') + '</span>';
-function quitForm() { const f = sf || pf; if (f && f.dirty && !confirm('ยังไม่ได้บันทึก — ปิดเลยไหม?')) return; sf = pf = null; load(); }
+function quitForm() { const f = sf || pf; if (f && f.dirty && !confirm('ยังไม่ได้บันทึก — ปิดเลยไหม?' + (pf && pf.photos.length && !pf.id ? '\nยอดที่พิมพ์ไว้จะหาย แต่รูปบิลยังรออยู่ในกอง' : ''))) return; sf = pf = null; load(); }
 function payAmt(f, c) { return f.pay === 'full' ? c.total : f.pay === 'part' ? sc(f.amt, 2) : null; }
 function drawSum() {
     const f = sf, c = calc(f), p = f.party ? partyOf('customer', f.party) : null, a = payAmt(f, c);
@@ -412,32 +417,156 @@ function printInv() {
         + (boot.pay_note ? '<div class="note">ชำระเงิน: ' + esc(boot.pay_note) + '</div>' : '') + (b.note ? '<div class="note">หมายเหตุ: ' + esc(b.note) + '</div>' : '') + '<div class="sign"><div class="s"><div class="l">ผู้รับของ / ผู้ว่าจ้าง</div>วันที่ ........................</div><div class="s"><div class="l">ผู้ส่งของ / ผู้รับจ้าง</div>วันที่ ........................</div></div></div>');
 }
 
+// ---------- 📷 รูปบิลซื้อ (เจ้าของสั่ง 16/12/2569) ----------
+// อัปรูปก่อน → เข้ากอง "รอลงยอด" · กดที่รูปแล้วใส่ยอด · รูปติดกับบิล · ที่เก็บส่วนตัว chw-bills
+const PIC_BK = 'chw-bills', PIC_MAX = 10, PIC_LINE = 'ตามรูปบิล';
+let inbox = [], billPics = {}, picUrls = {}, thumbs = {}, picErr = '';
+async function loadPics(ids, no) {
+    // ids = รายการบิลบนจอ (หน้าอื่นขอแค่จำนวนรูปที่รอ) · รูปย่อที่มีอยู่แล้วไม่โหลดซ้ำ
+    try {
+        const d = await call('rpc_cwb_photos', { p_ids: ids || null, p_have: Object.keys(thumbs).map(Number) }); if (no && no !== seq) return;
+        inbox = d.inbox || []; if (ids) billPics = d.bills || {}; picErr = '';
+        inbox.forEach(p => { if ('thumb' in p) thumbs[p.id] = p.thumb || ''; else p.thumb = thumbs[p.id]; });
+    } catch (e) { picErr = /PGRST202/.test(e.code || '') ? 'ยังไม่ได้เปิดใช้ (รอรันไฟล์ฐานข้อมูล)' : errText(e); }
+}
+const picsOf = id => billPics[id] || [];
+const isPdf = p => /\.pdf$/.test(p.path);
+async function picUrl(p) {   // ลิงก์เปิดรูปชั่วคราว 1 ชม. (คนนอกเปิดไม่ได้)
+    const c = picUrls[p.path]; if (c && c.t > Date.now()) return c.u;
+    const { data, error } = await db.storage.from(PIC_BK).createSignedUrl(p.path, 3600); if (error) throw error;
+    picUrls[p.path] = { u: data.signedUrl, t: Date.now() + 3300000 }; return data.signedUrl;
+}
+const pickPics = () => { if (!busy) { $('picIn').value = ''; $('picIn').click(); } };
+function openImg(file) {
+    return new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('เปิดไฟล์นี้เป็นรูปไม่ได้ (ใช้รูป JPG/PNG หรือ PDF)')); }; i.src = u; });
+}
+function drawTo(img, max) {
+    const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c;
+}
+async function readPic(file) {   // ย่อรูป + รูปจิ๋ว + ลายนิ้วมือไฟล์ (ไว้จับรูปซ้ำ)
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+        if (file.size > 10485760) throw new Error('ไฟล์ PDF ใหญ่เกิน 10 MB');
+        return { hash, blob: file, ext: 'pdf', type: 'application/pdf', thumb: null };
+    }
+    const img = await openImg(file), blob = await new Promise(r => drawTo(img, 2200).toBlob(r, 'image/jpeg', .82));
+    if (!blob) throw new Error('ย่อรูปไม่สำเร็จ');
+    return { hash, blob, ext: 'jpg', type: 'image/jpeg', thumb: drawTo(img, 240).toDataURL('image/jpeg', .6) };
+}
+function hold(t) { const m = $('msg'); clearTimeout(toast.t); m.textContent = t; m.style.display = 'block'; }
+// เน็ตค้างกลางทาง: ไม่รอเกินเวลา หน้าจอจะได้ไม่ล็อกค้าง
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('เน็ตช้าหรือหลุด รูปยังไม่ขึ้น'), { slow: true })), ms))]);
+const dropFile = path => within(db.storage.from(PIC_BK).remove([path]), 10000).catch(() => {});
+async function upPics(list0) {
+    const files = [...(list0 || [])], f = pf, bill = !f && cur && cur.pb_no ? cur.id : null, got = [], note = [];
+    if (!files.length || busy || tab !== 'buy') return;
+    lockUi(true);
+    for (let i = 0; i < files.length; i++) {
+        const name = files[i].name || 'รูปที่ ' + (i + 1);
+        hold('⏳ กำลังส่งรูป ' + (i + 1) + '/' + files.length + ' ...');
+        try {
+            if (f && f.photos.length + got.length >= PIC_MAX) throw new Error('แนบได้ไม่เกิน ' + PIC_MAX + ' รูปต่อบิล');
+            const d = await readPic(files[i]), path = boot.today.slice(0, 7).replace('-', '') + '/' + uuid() + '.' + d.ext;
+            const { error } = await within(db.storage.from(PIC_BK).upload(path, d.blob, { contentType: d.type, upsert: false }), 90000); if (error) throw error;
+            let r; try { r = await call('rpc_cwb_photo_add', { p_path: path, p_hash: d.hash, p_thumb: d.thumb, p_purchase: bill }); }
+            catch (e) { await dropFile(path); throw e; }
+            if (r.path !== path) await dropFile(path);   // เป็นรูปเดิม → ใช้ของเดิม ไม่เก็บซ้ำ
+            if (r.status === 'dup') note.push('• ' + name + ' — ' + (r.same ? 'อยู่ในบิลนี้แล้ว' : 'รูปนี้ลงยอดไปแล้วใน ' + r.pb_no));
+            else { thumbs[r.id] = d.thumb || ''; if (r.status === 'pending' && !f) note.push('• ' + name + ' — มีอยู่ในกองรอแล้ว'); got.push({ id: r.id, path: r.path, thumb: d.thumb }); }
+        } catch (e) {
+            note.push('• ' + name + ' — ส่งไม่สำเร็จ: ' + errText(e));
+            if (e.slow || !navigator.onLine) { if (i < files.length - 1) note.push('• อีก ' + (files.length - 1 - i) + ' ใบ ยังไม่ได้ส่ง — เลือกใหม่อีกครั้งเมื่อเน็ตปกติ'); break; }
+        }
+    }
+    lockUi(false); $('msg').style.display = 'none';
+    if (f) {
+        if (pf === f) { got.forEach(p => { if (!f.photos.some(x => x.id === p.id)) f.photos.push(p); }); if (got.length) { f.pic = f.photos.length - 1; f.z = 1; f.r = 0; f.dirty = true; } await loadPics(list.map(b => b.id)); render(); }
+        else await load();
+    } else if (bill) { await load(); if (tab === 'buy') openBuy(bill); }
+    else { openOnly = false; await load(); if (files.length === 1 && got.length === 1 && !note.length && tab === 'buy' && !sf && !pf) newBuy(null, got); }   // รูปเดียว → เปิดให้ใส่ยอดเลย (ปิดได้ รูปยังรออยู่)
+    if (got.length && !note.length) toast(f || bill ? '📷 แนบรูปแล้ว' : '📷 เก็บรูปแล้ว ' + got.length + ' ใบ');
+    if (note.length) alert((got.length ? 'ส่งแล้ว ' + got.length + ' รูป\n' : '') + note.join('\n'));
+}
+function delPic(id) {
+    const p = inbox.find(x => x.id === id); if (!p || !confirm('ลบรูปบิลนี้ทิ้งเลยไหม?\nยังไม่ได้ลงยอด · ลบแล้วกู้คืนไม่ได้')) return;
+    act(() => call('rpc_cwb_photo_delete', { p_id: id }), 'ลบแล้ว', async r => { await dropFile(r.path); await load(); }, load);
+}
+const thumbHtml = p => p.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.thumb) ? '<img src="' + p.thumb + '" alt="รูปบิล">' : '<span class="pdf">📄<small>' + (isPdf(p) ? 'PDF' : 'รูปบิล') + '</small></span>';
+function trayHtml() {
+    const err = picErr ? '<div class="card" style="border-color:#f59e0b"><b class="warnT">⚠️ โหลดรูปบิลไม่สำเร็จ</b><div class="small muted">' + esc(picErr) + '</div><button class="btn sm" style="margin-top:8px" onclick="load()">ลองใหม่</button></div>' : '';
+    if (!inbox.length) return err;
+    return err + '<div class="card" style="border-color:#f59e0b"><b class="warnT">📷 รูปบิลรอลงยอด ' + inbox.length + ' ใบ</b><div class="small muted">ยังไม่นับเป็นค่าใช้จ่าย จนกว่าจะใส่ยอด · แตะที่รูปเพื่อลงยอด</div><div class="tray">'
+        + inbox.map(p => '<div class="tp"><button class="th" onclick="openPic(' + p.id + ')" aria-label="ลงยอดจากรูปนี้">' + thumbHtml(p) + '<span>✍️ ลงยอด</span></button><div class="small muted">' + thDate(new Date(new Date(p.at).getTime() + 252e5).toISOString()) + ' · ' + esc(p.by || '-') + '</div><button class="btn sm danger rm" title="ลบรูปนี้" aria-label="ลบรูปนี้" onclick="delPic(' + p.id + ')">🗑️</button></div>').join('') + '</div></div>';
+}
+function openPic(id) { const p = inbox.find(x => x.id === id); if (p) newBuy(null, [p]); }
+// รูปข้างฟอร์ม: ขยาย/หมุนดูได้ · เอาออกจากบิล = กลับไปกองรอ ไม่ได้ลบ
+function picPane(f) {
+    if (!f.photos.length) return '';
+    const i = f.pic = Math.min(f.pic, f.photos.length - 1), p = f.photos[i], rest = inbox.filter(x => !f.photos.some(y => y.id === x.id)), b = (t, a, l) => '<button class="btn sm" onclick="' + a + '" title="' + l + '" aria-label="' + l + '">' + t + '</button>';
+    return '<div class="card pic"><div class="row" style="margin-bottom:8px">' + (f.photos.length > 1 ? '<span class="seg">' + f.photos.map((x, k) => '<button class="' + (k === i ? 'on' : '') + '" onclick="turnPic({pic:' + k + ',z:1,r:0})">รูป ' + (k + 1) + '</button>').join('') + '</span>' : '<b>📷 รูปบิล</b>')
+        + '<span class="sp"></span>' + (isPdf(p) ? '' : b('➖', 'turnPic({z:Math.max(1,pf.z-.5)})', 'ย่อ') + b('➕', 'turnPic({z:Math.min(4,pf.z+.5)})', 'ขยาย') + b('↻', 'turnPic({r:(pf.r+90)%360})', 'หมุน')) + b('⛶ เต็มจอ', 'fullPic(pf.photos[pf.pic])', 'เปิดเต็มจอ') + '</div>'
+        + '<div class="vw" id="vw"><div class="muted small" style="padding:20px;text-align:center">กำลังเปิดรูป...</div></div>'
+        + '<div class="row" style="margin-top:8px"><button class="btn sm" onclick="pickPics()">➕ แนบอีกรูป</button><span class="sp"></span><button class="btn sm danger" onclick="dropPic()">เอารูปนี้ออกจากบิล</button></div>'
+        + (rest.length ? '<details class="small" style="margin-top:8px"><summary>บิลนี้มีหลายหน้า? เลือกจากรูปที่รออยู่ (' + rest.length + ')</summary><div class="tray mini">' + rest.map(x => '<button class="th" onclick="joinPic(' + x.id + ')" aria-label="รวมรูปนี้เข้าบิล">' + thumbHtml(x) + '</button>').join('') + '</div></details>' : '') + '</div>';
+}
+async function drawPic() {
+    const f = pf, p = f && f.photos[f.pic], v = $('vw'); if (!p || !v) return;
+    let u; try { u = await picUrl(p); } catch (e) { if ($('vw') === v) v.innerHTML = '<div class="muted small" style="padding:20px;text-align:center">❌ เปิดรูปไม่ได้: ' + esc(errText(e)) + '</div>'; return; }
+    if ($('vw') !== v) return;
+    v.innerHTML = isPdf(p) ? (matchMedia('(min-width:900px)').matches ? '<iframe src="' + esc(u) + '" title="บิล PDF"></iframe>' : '<div style="padding:30px;text-align:center"><a class="btn" target="_blank" rel="noopener" href="' + esc(u) + '">📄 เปิดไฟล์ PDF</a></div>')
+        : '<div class="in" id="vwIn"><img src="' + esc(u) + '" alt="รูปบิล"></div>';
+    sizePic(); v.scrollLeft = f.sx || 0; v.scrollTop = f.sy || 0;
+}
+function sizePic() { const e = $('vwIn'); if (!e) return; e.style.width = e.style.height = pf.z * 100 + '%'; e.classList.toggle('rot', pf.r % 180 !== 0); e.firstChild.style.transform = pf.r ? 'rotate(' + pf.r + 'deg)' : ''; }
+function turnPic(o) { const was = pf.pic; Object.assign(pf, o); if (pf.pic !== was) { $('vw').scrollTo(0, 0); render(); } else sizePic(); }
+function dropPic() { pf.photos.splice(pf.pic, 1); pf.pic = 0; pf.z = 1; pf.r = 0; pf.dirty = true; render(); }
+function joinPic(id) { const p = inbox.find(x => x.id === id); if (!p) return; if (pf.photos.length >= PIC_MAX) { alert('แนบได้ไม่เกิน ' + PIC_MAX + ' รูปต่อบิล'); return; } pf.photos.push(p); pf.pic = pf.photos.length - 1; pf.z = 1; pf.r = 0; pf.dirty = true; render(); }
+function fullPic(p) {   // เปิดแท็บใหม่ (เปิดหน้าต่างก่อนรอลิงก์ ไม่งั้นมือถือบล็อก)
+    const w = window.open('', '_blank'); picUrl(p).then(u => { if (w) { w.opener = null; w.location.href = u; } else location.href = u; }).catch(e => { if (w) w.close(); alert('❌ เปิดรูปไม่ได้: ' + errText(e)); });
+}
+function popPics(b) {   // รูปในหน้ารายละเอียดบิล
+    const a = picsOf(b.id), on = b.status === 'active';
+    return '<div class="sec"><h3>📷 รูปบิล</h3>' + (a.length ? '<div class="tray" id="popPics">' + a.map((p, i) => '<button class="th" onclick="fullPic(picsOf(' + b.id + ')[' + i + '])" aria-label="เปิดรูปที่ ' + (i + 1) + '" data-i="' + i + '"><span class="pdf">' + (isPdf(p) ? '📄<small>PDF</small>' : '<small>กำลังเปิด...</small>') + '</span></button>').join('') + '</div>' : '<div class="small muted">ยังไม่มีรูป</div>')
+        + '<div class="row" style="margin-top:8px">' + (on && a.length < PIC_MAX ? '<button class="btn sm" onclick="pickPics()">📷 แนบรูปบิล</button>' : '') + (!on && a.length ? '<button class="btn sm" onclick="rePic()">✍️ ลงบิลใหม่จากรูปนี้</button>' : '') + '</div></div>';
+}
+function drawPop(id) { picsOf(id).forEach((p, i) => { if (!isPdf(p)) picUrl(p).then(u => { const e = document.querySelector('#popPics [data-i="' + i + '"]'); if (e && cur && cur.id === id) e.innerHTML = '<img src="' + esc(u) + '" alt="รูปบิล">'; }).catch(() => {}); }); }
+function rePic() { const a = picsOf(cur.id).slice(); closeOv(); newBuy(null, a); }
+const picFiles = d => [...((d && d.files) || [])].filter(x => /^image\/|^application\/pdf$/.test(x.type));
+document.addEventListener('paste', e => { if (!e.clipboardData || e.clipboardData.getData('text/plain')) return; const a = picFiles(e.clipboardData);   // มีข้อความมาด้วย (เช่น คัดลอกจาก Excel) = วางข้อความตามปกติ
+    if (a.length && boot && tab === 'buy') { e.preventDefault(); upPics(a); } });
+document.addEventListener('dragover', e => { if (tab === 'buy' && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+document.addEventListener('drop', e => { if (tab !== 'buy' || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const a = picFiles(e.dataTransfer); if (a.length) upPics(a); else alert('ใช้ได้เฉพาะไฟล์รูป หรือ PDF'); });
+
 // ---------- บิลซื้อ / ค่าใช้จ่าย ----------
 function buyList() {
     const a = list.filter(b => b.status === 'active'), owe = a.reduce((s, b) => s + num(b.out), 0), by = k => a.filter(b => b.kind === k).reduce((s, b) => s + num(b.total), 0);
-    let h = listBar(['newBuy()', '➕ ลงบิลซื้อ/ค่าใช้จ่าย'], 'ค้นหา ผู้ขาย เลขใบกำกับ สินค้า หมวด');
+    let h = listBar(['pickPics()', '📷 ลงจากรูปบิล'], 'ค้นหา ผู้ขาย เลขใบกำกับ สินค้า หมวด', '<button class="btn big" onclick="newBuy()">➕ พิมพ์เอง</button>') + trayHtml();
     h += '<div class="tiles">' + tile('วัสดุ', bt(by('material'))) + tile('ค่าใช้จ่าย', bt(by('expense'))) + tile('ทรัพย์สิน', bt(by('asset'))) + tile('ค้างจ่าย', bt(owe), '', owe > 0 ? 'warnT' : '') + '</div>';
-    if (!list.length) return h + '<div class="card empty">' + (openOnly ? 'ไม่มีบิลค้างจ่าย 🎉' : 'ยังไม่มีบิลซื้อ — กด ➕ ลงบิลซื้อ') + '</div>';
+    if (!list.length) return h + '<div class="card empty">' + (openOnly ? 'ไม่มีบิลค้างจ่าย 🎉' : 'ยังไม่มีบิลซื้อในเดือนนี้ — กด 📷 ลงจากรูปบิล เลือกได้ทีละหลายรูป' + (matchMedia('(min-width:900px)').matches ? '<br>หรือลากรูปมาวางที่หน้านี้ / คัดลอกรูปแล้วกด Ctrl+V' : '')) + '</div>';
     return h + '<div class="card"><table class="t cards"><thead><tr><th>วันที่ / เลขที่</th><th>ผู้ขาย</th><th>หมวด</th><th>รายการ</th><th class="n">ยอดรวม</th><th class="n">ค้างจ่าย</th><th></th></tr></thead><tbody>'
-        + list.map(b => '<tr class="pick' + (b.status === 'void' ? ' off' : '') + '" onclick="openBuy(' + b.id + ')"><td>' + thDate(b.buy_date) + '<div class="small muted">' + esc(b.pb_no) + (b.inv_no ? ' · ' + esc(b.inv_no) : '') + '</div></td><td>' + esc(b.supplier.name || '-') + '</td><td><span class="pill">' + esc(b.category) + '</span></td><td>' + esc(b.lines[0].name) + (b.lines.length > 1 ? ' <span class="muted">+' + (b.lines.length - 1) + '</span>' : '') + '</td>'
+        + list.map(b => '<tr class="pick' + (b.status === 'void' ? ' off' : '') + '" onclick="openBuy(' + b.id + ')"><td>' + thDate(b.buy_date) + '<div class="small muted">' + esc(b.pb_no) + (b.inv_no ? ' · ' + esc(b.inv_no) : '') + '</div></td><td>' + esc(b.supplier.name || '-') + '</td><td><span class="pill">' + esc(b.category) + '</span>' + (picsOf(b.id).length ? ' <span title="มีรูปบิล">📷' + (picsOf(b.id).length > 1 ? picsOf(b.id).length : '') + '</span>' : '') + '</td><td>' + esc(b.lines[0].name) + (b.lines.length > 1 ? ' <span class="muted">+' + (b.lines.length - 1) + '</span>' : '') + '</td>'
             + '<td class="n" data-l="ยอด">' + m2(b.total) + '</td><td class="n" data-l="ค้างจ่าย">' + (num(b.out) > 0.004 ? '<b class="warnT">' + m2(b.out) + '</b>' : '-') + '</td><td>' + (b.vat_claim ? '<span class="pill acc">ภาษีซื้อ ' + thMonth(b.vat_month, true) + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
 }
-function newBuy(e) {
-    pf = { key: uuid(), id: null, cat: 'material|กระจก', date: boot.today, party: null, pname: '', inv: '', mode: 'incl', vatIn: '', claim: false, vm: '', lines: [newLine()], discount: '', pay: 'full', amt: '', wht: '', method: 'โอน', due: '', note: '', dirty: false };
+function newBuy(e, pics) {
+    pf = { key: uuid(), id: null, cat: 'material|กระจก', date: boot.today, party: null, pname: '', inv: '', mode: 'incl', vatIn: '', claim: false, vm: '', lines: [newLine()], discount: '', pay: 'full', amt: '', wht: '', method: 'โอน', due: '', note: '', dirty: false, photos: (e ? picsOf(e.id) : pics || []).slice(), pic: 0, z: 1, r: 0 };
+    if (pics) { pf.lines[0].name = PIC_LINE; pf.date = ''; }   // ใส่แค่ยอดรวมก็บันทึกได้ · วันที่ต้องดูจากบิล (กันลงผิดเดือน)
     if (e) { Object.assign(pf, { id: e.id, cat: e.kind + '|' + e.category, date: ymd(e.buy_date), party: partyOf('supplier', e.supplier_id) ? e.supplier_id : null, pname: partyOf('supplier', e.supplier_id) ? '' : e.supplier.name || '', inv: e.inv_no || '', mode: e.vat_mode, vatIn: e.vat_mode === 'none' ? '' : String(num(e.vat)), claim: e.vat_claim, vm: ymd(e.vat_month).slice(0, 7),
         lines: e.lines.map(l => ({ name: l.name, qty: String(num(l.qty)), unit: l.unit || '', price: String(num(l.price)) })), discount: num(e.discount) ? String(num(e.discount)) : '', due: ymd(e.due_date), note: e.note || '' }); closeOv(); }
     tab = 'buy'; render(); window.scrollTo(0, 0);
 }
 function buyForm() {
     const f = pf, known = CATS.some(c => c[2].some(x => c[0] + '|' + x === f.cat));
-    return '<div class="card"><div class="row"><h2 style="margin:0">' + (f.id ? '✏️ แก้บิลซื้อ' : '➕ ลงบิลซื้อ / ค่าใช้จ่าย') + '</h2><span class="sp"></span><button class="btn" onclick="quitForm()">ปิด ไม่บันทึก</button></div>'
+    const left = f.id || !f.photos.length ? 0 : inbox.filter(x => !f.photos.some(y => y.id === x.id)).length;
+    return '<div class="bf' + (f.photos.length ? ' has' : '') + '">' + picPane(f) + '<div class="card"><div class="row"><h2 style="margin:0">' + (f.id ? '✏️ แก้บิลซื้อ' : '➕ ลงบิลซื้อ / ค่าใช้จ่าย') + '</h2><span class="sp"></span>' + (f.photos.length ? '' : '<button class="btn" onclick="pickPics()">📷 แนบรูปบิล</button>') + '<button class="btn" onclick="quitForm()">' + (f.photos.length && !f.id ? '⏳ ไว้ลงทีหลัง' : 'ปิด ไม่บันทึก') + '</button></div>'
         + '<div class="form" style="margin-top:12px"><label>หมวด<select class="inp" onchange="pf.cat=this.value;pf.dirty=true">' + (known ? '' : opt(f.cat, f.cat.split('|')[1], f.cat)) + CATS.map(c => '<optgroup label="' + c[1] + '">' + c[2].map(x => opt(c[0] + '|' + x, x, f.cat)).join('') + '</optgroup>').join('') + '</select></label>'
         + '<label>วันที่ในบิล<input type="date" class="inp" max="' + boot.today + '" value="' + f.date + '" onchange="pf.date=this.value;pf.dirty=true;drawBuySum()"></label><label>เลขที่บิล/ใบกำกับของผู้ขาย<input class="inp" maxlength="60" value="' + esc(f.inv) + '" oninput="pf.inv=this.value;pf.dirty=true;drawBuySum()"></label>' + partyPick('buy', 'supplier', 'พิมพ์ชื่อร้าน/ช่าง') + '</div>'
         + '<div class="row" style="margin:14px 0 10px"><b>รายการ</b><span class="sp"></span>' + seg2('buy', [['incl', 'ราคารวม VAT แล้ว'], ['excl', 'ยังไม่รวม VAT'], ['none', 'บิลไม่มี VAT']], f.mode) + '</div><div id="lines"></div><button class="btn sm" onclick="addL(\'buy\')">➕ เพิ่มรายการ</button>'
         + '<div class="sumBox"><div id="sumA"></div><div><span class="muted">ส่วนลด (บาท)</span><input class="inp n" style="width:120px" inputmode="decimal" value="' + esc(f.discount) + '" oninput="pf.discount=this.value;pf.dirty=true;drawBuySum()"></div>' + (f.mode === 'none' ? '' : '<div><span class="muted">VAT ตามบิลจริง</span><input class="inp n" style="width:120px" inputmode="decimal" id="vIn" placeholder="คิดให้" value="' + esc(f.vatIn) + '" oninput="pf.vatIn=this.value;pf.dirty=true;drawBuySum()"></div>') + '<div id="sumB" style="display:block"></div></div>'
         + (f.mode === 'none' ? '' : '<div class="sec"><label class="ck"><input type="checkbox"' + (f.claim ? ' checked' : '') + ' onchange="pf.claim=this.checked;pf.dirty=true;render()"> มีใบกำกับภาษีเต็มรูป ออกชื่อร้านชินวัฒน์ (ใช้หักภาษีขายได้)</label>' + (f.claim ? '<div class="row" style="margin-top:8px"><span class="muted small">ใช้ในเดือนภาษี</span><select class="inp auto" onchange="pf.vm=this.value">' + vmOpts(f) + '</select></div>' : '') + '</div>')
         + (f.id ? '' : '<div class="sec row"><span class="muted">เงิน:</span>' + seg('buy', 'pay', [['full', 'จ่ายครบแล้ว'], ['part', 'จ่ายบางส่วน'], ['none', 'ยังไม่จ่าย']], f.pay) + (f.pay === 'part' ? '<input class="inp n auto" style="width:140px" inputmode="decimal" placeholder="ยอดที่จ่าย" value="' + esc(f.amt) + '" oninput="pf.amt=this.value;drawBuySum()">' : '') + (f.pay !== 'none' ? '<select class="inp auto" onchange="pf.method=this.value">' + PAYM.map(x => opt(x, x, f.method)).join('') + '</select><span class="muted small">ร้านหัก ณ ที่จ่ายไว้</span><input class="inp n auto" style="width:110px" inputmode="decimal" placeholder="0.00" value="' + esc(f.wht) + '" oninput="pf.wht=this.value;drawBuySum()">' : '') + '</div>')
-        + '<div class="form" style="margin-top:12px"><label>ครบกำหนดจ่าย (ถ้าติดไว้)<input type="date" class="inp" value="' + f.due + '" onchange="pf.due=this.value"></label><label class="wide">หมายเหตุ<input class="inp" maxlength="500" value="' + esc(f.note) + '" oninput="pf.note=this.value"></label></div><div id="will" class="will"></div><button class="btn main big" onclick="saveBuy()">💾 บันทึก</button></div>';
+        + '<div class="form" style="margin-top:12px"><label>ครบกำหนดจ่าย (ถ้าติดไว้)<input type="date" class="inp" value="' + f.due + '" onchange="pf.due=this.value"></label><label class="wide">หมายเหตุ<input class="inp" maxlength="500" value="' + esc(f.note) + '" oninput="pf.note=this.value"></label></div><div id="will" class="will"></div><div class="row"><button class="btn main big" onclick="saveBuy()">💾 บันทึก</button>' + (left ? '<button class="btn big" onclick="saveBuy(true)">💾 บันทึก แล้วลงรูปถัดไป (เหลือ ' + left + ')</button>' : '') + '</div></div></div>';
 }
 function vmOpts(f) {   // เดือนของใบกำกับ → อีก 6 เดือน (ข้ามเดือนที่ปิดแล้ว)
     const a = []; for (let i = 0; i <= 6; i++) { const m = addM(f.date || boot.today, i); if (!(boot.locks || []).includes(m)) a.push(m); }
@@ -449,8 +578,9 @@ function drawBuySum() {
     drawAmts(f);
     $('sumA').innerHTML = sumHtml(c).replace(/^<div>|<\/div>$/g, '');
     $('sumB').innerHTML = (f.mode === 'none' ? '' : '<div><span class="muted">ก่อน VAT</span><b>' + m2(st(c.net)) + '</b></div><div><span class="muted">VAT</span><b>' + m2(st(c.vat)) + '</b></div>') + '<div class="tot"><span>รวมทั้งสิ้น</span><b>' + bt(st(c.total)) + '</b></div>';
-    let bad = c.bad;
+    let bad = f.lines.length === 1 && f.lines[0].name === PIC_LINE && !f.lines[0].price ? 'ใส่ยอดรวมตามบิล' : c.bad;
     if (!bad && f.claim && f.mode !== 'none' && (!f.inv.trim() || !p || !p.tax_id)) bad = 'จะใช้เป็นภาษีซื้อ ต้องใส่เลขที่ใบกำกับ และเลือกผู้ขายที่มีเลขผู้เสียภาษี 13 หลัก';
+    if (!bad && !f.date) bad = 'ใส่วันที่ตามในบิล';
     if (!bad && !f.id && f.pay === 'part' && !a) bad = 'ใส่ยอดที่จ่าย';
     if (!bad && !f.id && a > c.total) bad = 'จ่ายเกินยอดบิล';
     const w = sc(f.wht, 2), left = c.total - (a || 0n);
@@ -458,13 +588,13 @@ function drawBuySum() {
     $('will').innerHTML = bad ? '⚠️ ' + esc(bad) : 'นับเป็นต้นทุน/ค่าใช้จ่าย <b>' + bt(st(f.claim && f.mode !== 'none' ? c.net : c.total)) + '</b>' + (f.claim && f.mode !== 'none' ? ' · ภาษีซื้อ ' + m2(st(c.vat)) : f.mode === 'none' ? '' : ' (รวม VAT เพราะไม่ได้ใช้เป็นภาษีซื้อ)') + (f.id ? '' : left > 0n ? '<br>ค้างจ่าย ' + bt(st(left)) : w ? '<br>โอนจริง ' + bt(st(a - w)) + ' · หักไว้นำส่งสรรพากร ' + m2(st(w)) : '');
     f._bad = bad; return c;
 }
-function saveBuy() {
+function saveBuy(next) {
     const f = pf, c = drawBuySum(); if (f._bad) { alert('⚠️ ' + f._bad); return; } if (!f.date) { alert('เลือกวันที่'); return; }
     const w = sc(f.wht, 2); if (w === undefined) { alert('ยอดหัก ณ ที่จ่ายไม่ถูกต้อง'); return; }
     const claim = f.claim && f.mode !== 'none', [kind, category] = f.cat.split('|'), a = f.id ? null : payAmt(f, c);
-    const p = { id: f.id, client_key: f.key, kind, category, buy_date: f.date, supplier_id: f.party, supplier_name: f.pname || null, inv_no: f.inv, vat_mode: f.mode, vat: f.mode === 'none' ? null : st(c.vat), vat_claim: claim, vat_month: claim ? f.vm + '-01' : null, discount: st(c.disc), lines: c.lines, due_date: f.due || null, note: f.note };
+    const p = { id: f.id, client_key: f.key, kind, category, buy_date: f.date, supplier_id: f.party, supplier_name: f.pname || null, inv_no: f.inv, vat_mode: f.mode, vat: f.mode === 'none' ? null : st(c.vat), vat_claim: claim, vat_month: claim ? f.vm + '-01' : null, discount: st(c.disc), lines: c.lines, due_date: f.due || null, note: f.note, photo_ids: f.photos.map(x => x.id) };
     if (a) p.pay = { amount: st(a), method: f.method, wht: st(w || 0n), paid_on: f.date };
-    act(() => call('rpc_cwb_purchase_save', { p }), 'บันทึกแล้ว', async () => { pf = null; month = f.date.slice(0, 8) + '01'; q = qLive = ''; openOnly = false; await reboot(); await load(); });
+    act(() => call('rpc_cwb_buy_save', { p }), 'บันทึกแล้ว', async () => { pf = null; month = f.date.slice(0, 8) + '01'; q = qLive = ''; openOnly = false; await reboot(); await load(); if (next && inbox.length) newBuy(null, [inbox[0]]); });
 }
 function openBuy(id) {
     const b = list.find(x => x.id === id); if (!b) return; cur = b;
@@ -474,9 +604,9 @@ function openBuy(id) {
         + '<div class="sumBox" style="margin-top:8px">' + (num(b.discount) ? '<div><span class="muted">ส่วนลด</span><b>−' + m2(b.discount) + '</b></div>' : '') + (num(b.vat) ? '<div><span class="muted">ก่อน VAT / VAT</span><b>' + m2(b.net) + ' / ' + m2(b.vat) + '</b></div>' : '') + '<div class="tot"><span>รวม</span><b>' + bt(b.total) + '</b></div><div><span class="muted">จ่ายแล้ว</span><b>' + m2(b.paid) + '</b></div><div><span>ค้างจ่าย</span><b class="' + (num(b.out) > 0.004 ? 'warnT' : 'goodT') + '">' + m2(b.out) + '</b></div></div>'
         + (b.vat_claim ? '<div class="small">🧮 ใช้เป็นภาษีซื้อเดือน ' + thMonth(b.vat_month) + '</div>' : '') + (b.note ? '<div class="small">📝 ' + esc(b.note) + '</div>' : '')
         + (on && num(b.out) > 0.004 ? '<div class="will"><b>💰 จ่ายเงิน</b><div class="form" style="margin-top:8px"><label>วันที่<input type="date" class="inp" id="yD" max="' + boot.today + '" value="' + boot.today + '"></label><label>ยอดจ่าย<input class="inp n" inputmode="decimal" id="yA" value="' + num(b.out).toFixed(2) + '"></label><label>หัก ณ ที่จ่ายไว้<input class="inp n" inputmode="decimal" id="yW" placeholder="0.00"></label><label>ช่องทาง<select class="inp" id="yM">' + PAYM.map(x => opt(x, x)).join('') + '</select></label></div><button class="btn main" style="margin-top:8px" onclick="payBuy()">💾 บันทึกจ่าย</button></div>' : '')
-        + '<div class="sec"><h3>จ่ายเงิน</h3>' + (b.pays.length ? b.pays.map(y => '<div class="row" style="padding:5px 0;' + (y.status === 'void' ? 'opacity:.5;text-decoration:line-through' : '') + '"><span>' + thDate(y.paid_on) + ' · <b>' + m2(y.amount) + '</b> ' + esc(y.method || '') + (num(y.wht) ? ' · หัก ณ ที่จ่าย ' + m2(y.wht) : '') + '</span><span class="sp"></span>' + (on && v && y.status === 'active' ? btn('ยกเลิก', 'voidBuyPay(' + y.id + ')', 'sm danger') : '') + '</div>').join('') : '<div class="small muted">ยังไม่มี</div>') + '</div>'
+        + popPics(b) + '<div class="sec"><h3>จ่ายเงิน</h3>' + (b.pays.length ? b.pays.map(y => '<div class="row" style="padding:5px 0;' + (y.status === 'void' ? 'opacity:.5;text-decoration:line-through' : '') + '"><span>' + thDate(y.paid_on) + ' · <b>' + m2(y.amount) + '</b> ' + esc(y.method || '') + (num(y.wht) ? ' · หัก ณ ที่จ่าย ' + m2(y.wht) : '') + '</span><span class="sp"></span>' + (on && v && y.status === 'active' ? btn('ยกเลิก', 'voidBuyPay(' + y.id + ')', 'sm danger') : '') + '</div>').join('') : '<div class="small muted">ยังไม่มี</div>') + '</div>'
         + (on ? '<div class="row sec">' + btn('✏️ แก้บิลนี้', 'newBuy(cur)') + '<span class="sp"></span>' + (v ? btn('🗑️ ยกเลิกบิล', 'cancelBuy()', 'danger') : '') + '</div>' : ''));
-    cur._k = uuid();
+    cur._k = uuid(); drawPop(b.id);
 }
 const reBuy = async id => { await load(); openBuy(id); };
 function payBuy() {
@@ -538,6 +668,7 @@ function plTab() {
     const un = S('cga_unpriced'), ar = (rep.cga_ar || []).map(x => ({ no: x.no, date: x.date, out: x.out, name: 'CGA' })).concat(rep.ar || []);
     return '<div class="row" style="margin-bottom:10px">' + [1, 3, 6, 12].map(n => '<button class="btn' + (repN === n ? ' main' : '') + '" onclick="repN=' + n + ';load()">' + (n === 1 ? 'เดือนนี้' : n + ' เดือน') + '</button>').join('') + '</div>'
         + '<div class="tiles">' + tile('ยอดขาย (ก่อน VAT)', bt(T)) + tile('ซื้อวัสดุ', bt(S('material'))) + tile('ค่าใช้จ่าย', bt(S('expense'))) + tile(P < 0 ? 'ขาดทุน' : 'กำไร', bt(P), T > 0 ? (P / T * 100).toFixed(1) + '% ของยอดขาย' : '', P < 0 ? 'badT' : 'goodT') + '</div>'
+        + (inbox.length ? '<div class="card" style="border-color:#f59e0b"><b class="warnT">📷 มีรูปบิลซื้อรอลงยอด ' + inbox.length + ' ใบ</b><div class="small muted">ยังไม่ถูกหักเป็นค่าใช้จ่าย กำไรจริงอาจต่ำกว่านี้ — <a href="#" onclick="go(\'buy\');return false">ไปลงยอด</a></div></div>' : '')
         + (un ? '<div class="card" style="border-color:#f59e0b"><b class="warnT">⚠️ ของที่ขายให้ CGA ยังไม่มีราคา ' + un + ' รายการ</b><div class="small muted">ยังไม่ถูกนับเป็นยอดขาย กำไรจริงสูงกว่านี้ — ตั้งราคาที่หน้า <a href="chw_purchase.html">🤝 ซื้อจากชินวัฒน์</a></div></div>' : '')
         + '<div class="card"><h2>รายเดือน</h2><table class="t cards"><thead><tr><th>เดือน</th><th class="n">ขายให้ CGA</th><th class="n">ขายของ</th><th class="n">งานติดตั้ง</th><th class="n">ลดหนี้</th><th class="n">ซื้อวัสดุ</th><th class="n">ค่าใช้จ่าย</th><th class="n">กำไร</th></tr></thead><tbody>'
         + M.map(m => '<tr><td><b style="font-weight:500">' + thMonth(m.month, true) + '</b></td><td class="n" data-l="ขายให้ CGA">' + c(m.cga) + '</td><td class="n" data-l="ขายของ">' + c(m.goods) + '</td><td class="n" data-l="งานติดตั้ง">' + c(m.job) + '</td><td class="n" data-l="ลดหนี้">' + (num(m.cn) ? '−' + m2(m.cn) : '-') + '</td><td class="n" data-l="ซื้อวัสดุ">' + c(m.material) + '</td><td class="n" data-l="ค่าใช้จ่าย">' + c(m.expense) + '</td><td class="n" data-l="กำไร"><b class="' + (num(m.profit) < 0 ? 'badT' : 'goodT') + '">' + m2(m.profit) + '</b></td></tr>').join('') + '</tbody></table>'
@@ -599,7 +730,7 @@ async function loadLog() {
     } catch (e) { const x = $('log'); if (x) x.textContent = '❌ ' + errText(e); }
 }
 
-window.addEventListener('beforeunload', e => { if ((sf && sf.dirty) || (pf && pf.dirty)) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (busy || (sf && sf.dirty) || (pf && pf.dirty)) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('ov').classList.contains('on') && !busy) { if (peBack && $('e_name')) partyDone(); else closeOv(); } });
 window.addEventListener('auth-ready', () => {
     db = window.auth && window.auth.supabase;
