@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261215-claim1"></script>
+    <script src="auth.js?v=20261216-att1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -232,11 +232,12 @@
 
         $('groups').innerHTML = gl.length ? gl.map(g => {
             const mem = g.members != null ? `${g.members} คน` : 'กำลังนับคน…';
-            const st = g.auto ? '<span class="tag t-ok">📤 ส่งเอง 16:00</span>' : '<span class="tag t-no">ตอบเมื่อพิมพ์ "งานค้าง" เท่านั้น</span>';
+            const hr = g.purpose === 'hr';   // กลุ่ม HR = แจ้งลาอย่างเดียว ส่งงานค้างเข้าไม่ได้ (16/12/2569)
+            const st = hr ? '<span class="tag t-ok">📝 กลุ่ม HR · แจ้งลาอย่างเดียว</span>' : g.auto ? '<span class="tag t-ok">📤 ส่งเอง 16:00</span>' : '<span class="tag t-no">ตอบเมื่อพิมพ์ "งานค้าง" เท่านั้น</span>';
             return `<div class="row">
                 <div><span class="who">${groupLabel(g)}</span> <span class="meta">· ${esc(mem)}</span> ${st}</div>
                 <div class="acts">
-                    <button class="btn" data-act="gauto" data-id="${esc(g.id)}" data-on="${g.auto ? '0' : '1'}" data-mem="${g.members ?? ''}">${g.auto ? '⏸ หยุดส่งเอง' : '▶️ ส่งอัตโนมัติ 16:00'}</button>
+                    ${hr ? '' : `<button class="btn" data-act="gauto" data-id="${esc(g.id)}" data-on="${g.auto ? '0' : '1'}" data-mem="${g.members ?? ''}">${g.auto ? '⏸ หยุดส่งเอง' : '▶️ ส่งอัตโนมัติ 16:00'}</button>`}
                     <button class="btn btn-x" data-act="gclose" data-id="${esc(g.id)}">🚫 ปิดกลุ่มนี้</button>
                 </div></div>`;
         }).join('') : '<div class="empty">ยังไม่มีกลุ่ม — เชิญบอทเข้ากลุ่มไลน์ แล้วให้คนที่ผูกไลน์แล้วพิมพ์ <b>ผูกกลุ่ม</b> ในกลุ่มนั้น</div>';
