@@ -213,10 +213,11 @@ window.erpConfirmReceive=async function(){
     const q=Number(raw);if(q>0)list.push({product_code:r.code,qty:q});
   }
   if(!list.length)return show('ไม่มีรายการที่จำนวนมากกว่า 0 — ยังไม่ได้รับอะไร'+(pre0?' (ใบยังเป็น "ส่งแล้ว")':''));
-  const total=list.reduce((s,x)=>s+x.qty,0);
+  const total=list.reduce((s,x)=>s+x.qty,0),want=rows0.reduce((s,r)=>s+(Number(r.qty)||0),0),lack=Math.max(0,want-total);
+  const lackTxt=lack?'\n\n⚠️ ขาด '+lack+' ชิ้น (ตามใบ '+want+' รับเข้า '+total+') — ปิดใบแล้วส่วนที่ขาดจะไม่นับว่ากำลังมา ระบบจะเสนอสั่งใหม่\nถามร้านก่อนว่าจะส่งตามมาไหม ถ้าส่งตาม อย่าเพิ่งสั่งซ้ำ':'';
   if(!confirm(pre0
-    ?'รับของใบ '+id0+' + รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น?\n\nกดแล้ว: บวกยอดสต็อก ERP และปิดใบ (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'
-    :'รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น จากใบ '+id0+'?\n\nใบเดียวรับได้ครั้งเดียว'))return;
+    ?'รับของใบ '+id0+' + รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น?\n\nกดแล้ว: บวกยอดสต็อก ERP และปิดใบ (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'+lackTxt
+    :'รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น จากใบ '+id0+'?\n\nใบเดียวรับได้ครั้งเดียว'+lackTxt))return;
   if(!lockBusy())return;
   try{
     const {data,error}=await client().rpc('rpc_receive_glass_order',{p_ref:id0,p_items:list});

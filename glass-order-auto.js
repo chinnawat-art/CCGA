@@ -108,6 +108,18 @@
     const r = await Promise.all(w.filter(o => o.status !== 'รออนุมัติ').slice(0, 12).map(o => cli().rpc('rpc_glass_order_receipt', { p_ref: o.id }).then(x => !x.error && x.data && x.data.received ? o.id : '', () => '')));
     return new Set(r.filter(Boolean));
   }
+  /* ใบที่ปิดแล้วใน 30 วัน แต่กระจกเข้าสต็อกน้อยกว่าที่สั่ง = ร้านอาจส่งตามมา ต้องถามก่อนสั่งใหม่ · ถามไม่ได้ = ไม่เตือน */
+  const MISS_DAYS = 30, missOff = () => { try { return JSON.parse(localStorage.getItem('glass.missOk') || '[]'); } catch (e) { return []; } };
+  async function readMiss() {
+    const l = orders.filter(o => o.status === 'รับของแล้ว' && Date.now() - Date.parse(o.received_at || '') < MISS_DAYS * 864e5).slice(0, 12);
+    const r = await Promise.all(l.map(o => cli().rpc('rpc_glass_order_receipt', { p_ref: o.id }).then(x => {
+      const n = !x.error && x.data && x.data.received ? sum(o.after || [], y => Number(y.produced) || 0) - (Number(x.data.pieces) || 0) : 0;
+      return n > 0 ? { id: o.id, n, at: o.received_at, f: String(o.factory || '') } : null;
+    }, () => null)));
+    return r.filter(Boolean);
+  }
+  const missHere = () => { const off = missOff(); return ((data && data.miss) || []).filter(x => off.indexOf(x.id) < 0 && (!ordFactory || !x.f || x.f === ordFactory)); };
+  function missOk(id) { try { localStorage.setItem('glass.missOk', JSON.stringify(missOff().concat(id).slice(-50))); } catch (e) {} if (data && data.miss) data.miss = data.miss.filter(x => x.id !== id); render(); }
   function why(e) {
     const m = String((e && e.message) || e || '');
     if (String((e && e.code) || '') === '42501' || /ไม่มีสิทธิ์/.test(m)) return 'บัญชีนี้ยังไม่มีสิทธิ์ดูยอดใช้กระจก — ให้ CEO ติ๊กหน้า "ตัดกระจกส่วนเกิน" ให้บัญชีนี้ ที่หน้าจัดการสมาชิก';
@@ -141,8 +153,9 @@
       }
       if (!st.length || !dm.length) throw new Error('ข้อมูลจาก ERP ว่างเปล่า — ยังไม่ใช้คิด');
       if (waitKey(w) !== memWait() || Date.now() - regAt > REG) { const bad = await softReload(); if (bad) throw new Error(bad); }
+      const miss = await readMiss();
       if (authDead) return false;
-      data = { stock: st, demand: dm, hist, at: Date.now(), exp: Date.now() + FRESH, wait: new Set(w.map(o => o.id)), in: got };
+      data = { miss, stock: st, demand: dm, hist, at: Date.now(), exp: Date.now() + FRESH, wait: new Set(w.map(o => o.id)), in: got };
       err = ''; filled = false;
       if (on()) { settle(); if (hasLines()) ordApply(); }
       return true;
@@ -249,6 +262,14 @@
     return r;
   }
   const perMonth = rate => { const m = rate * 30; return !(m > 0) ? '0' : m < 1 ? 'ไม่ถึง 1' : '~' + nf(m); };
+  /* ของบนชั้นหมดแล้วจริง ๆ ที่เห็นว่า "มี" คือของที่ยังมาไม่ถึง — ไม่ต้องสั่งเพิ่ม แต่ต้องตามร้าน */
+  const bare = c => !!(c && c.inc > 0 && c.used > 0 && !(c.erp > 0) && !ordTyped[c.pid + '|' + c.ck]);
+  function bareNote() {
+    const ids = new Set(ordPieces().map(p => p.id)), l = Object.values(plan().cells).filter(c => ids.has(c.pid) && bare(c));
+    if (!l.length) return '';
+    const k = new Set(l.map(c => c.pid + '|' + c.ck)), w = coming().filter(o => P.WAIT_STATES.indexOf(o.status) >= 0 && o.id !== ordEditId && (o.after || []).some(r => Number(r.produced) > 0 && k.has(r.piece_id + '|' + r.color)));
+    return '<p style="margin:6px 0 0;color:var(--bad)"><b>🔴 บนชั้นหมดแล้ว ' + l.length + ' รายการ</b> — สั่งไว้แล้ว รอของจาก ' + w.map(o => '<b>' + esc(o.id) + '</b> (' + (o.status === 'ส่งแล้ว' ? (o.eta_date ? 'นัด ' + esc(thDate(o.eta_date)) + (o.eta_date < today() ? ' เลยนัดแล้ว' : '') : 'ส่งร้านแล้ว') : esc(o.status)) + ')').join(' · ') + (w.some(o => o.status === 'ส่งแล้ว') ? ' ให้ตามร้าน' : ' ให้เร่งส่งใบ') + '</p>';
+  }
   function dayTxt(n) {
     if (!isFinite(n.days)) return n.have > 0 ? 'ไม่มีคนใช้' : '—';
     if (!(n.have > 0)) return 'หมดแล้ว';
@@ -346,6 +367,10 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     return a.length ? a.join(' · หรือ') : 'แบบตัดที่มีอยู่ยังให้ได้ไม่ครบ';
   }
   /* มีช่องที่คนพิมพ์ยอดเอง/ปิดรอบนี้ไว้ → บอกบนการ์ดใบสั่งด้วย กันลืมแล้วสั่งผิด */
+  function missNote() {
+    const l = missHere(); if (!l.length) return '';
+    return '<p style="margin:6px 0 0;color:#8a5a00">⚠️ ' + l.map(x => 'ใบ <b>' + esc(x.id) + '</b> รับไม่ครบ ขาด <b>' + nf(x.n) + ' ชิ้น</b>').join(' · ') + ' — ถามร้านก่อนสั่ง จะได้ไม่ซื้อซ้ำ</p>';
+  }
   function ownNote(btn) {
     const t = typedHere(), s = sum(rowsOf(ordFactory), r => r.cs.filter(x => x.n.skip).length);
     return t || s ? '<p style="margin:6px 0 0;color:#8a5a00">✏️ ' + [t ? 'ใช้ยอดที่พิมพ์เอง <b>' + t + ' ช่อง</b> แทนยอด ERP' : '', s ? 'ปิดรอบนี้ <b>' + s + ' ช่อง</b>' : ''].filter(Boolean).join(' · ') + (btn ? ' <button class="small ghost" data-nolock onclick="GlassAuto.look()">👁 ดู/แก้</button>' : '') + '</p>' : '';
@@ -382,12 +407,12 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     const N0 = needOf(ordFactory), offTxt = N0.offN ? 'ที่กดปิดรอบนี้ไว้ ยังต่ำกว่าที่ควรเก็บ <b>' + N0.offN + ' รายการ</b>' + (N0.offLow ? ' · 🔴 ใกล้หมด ' + N0.offLow + ' รายการ' : '') : '';
     if (!needs.length) {
       const q = soonest(3);
-      if (offTxt) return card('', '<h3>⏸️ รอบนี้ไม่มีอะไรต้องสั่งเพิ่ม</h3><p style="margin:4px 0 0">นอกจาก' + offTxt + '</p>' + ownNote(true));
+      if (offTxt) return card('', '<h3>⏸️ รอบนี้ไม่มีอะไรต้องสั่งเพิ่ม</h3><p style="margin:4px 0 0">นอกจาก' + offTxt + '</p>' + bareNote() + missNote() + ownNote(true));
       return card('calm', '<h3>✅ ยังไม่ต้องสั่งกระจก</h3><p style="margin:4px 0 0">ของที่มี' + (plan().inc.orders.length ? ' + ที่กำลังมา' : '') + ' พอใช้ครบทุกขนาด' +
-        (q.length ? ' · จะหมดก่อนเพื่อน: ' + q.map(x => '<b>' + esc(x.t) + '</b> ' + dayTxt(x.n)).join(' · ') : '') + '</p>' + ownNote(true));
+        (q.length ? ' · จะหมดก่อนเพื่อน: ' + q.map(x => '<b>' + esc(x.t) + '</b> ' + dayTxt(x.n)).join(' · ') : '') + '</p>' + bareNote() + missNote() + ownNote(true));
     }
-    const low = N0.low, calm = !low && !N0.offLow;
-    const want = '<p style="margin:4px 0 0">มี <b>' + needs.length + ' รายการ</b>ที่ต่ำกว่าที่ควรเก็บ (รวม ' + nf(sum(needs, x => x.need)) + ' ชิ้น)' + (low ? ' · 🔴 ใกล้หมด ' + low + ' รายการ' : '') + '</p>' + (offTxt ? '<p style="margin:4px 0 0;color:#8a5a00">⏸️ ' + offTxt + '</p>' : '') + lostNote() + ownNote(true);
+    const low = N0.low, bareT = bareNote(), calm = !low && !N0.offLow;
+    const want = '<p style="margin:4px 0 0">มี <b>' + needs.length + ' รายการ</b>ที่ต่ำกว่าที่ควรเก็บ (รวม ' + nf(sum(needs, x => x.need)) + ' ชิ้น)' + (low ? ' · 🔴 ใกล้หมด ' + low + ' รายการ' : '') + '</p>' + (offTxt ? '<p style="margin:4px 0 0;color:#8a5a00">⏸️ ' + offTxt + '</p>' : '') + bareT + missNote() + lostNote() + ownNote(true);
     const star = (main) => '<button class="' + (main ? 'main' : 'ghost') + '" data-nolock onclick="GlassAuto.more()">✨ หาแบบตัดเพิ่มให้ได้ครบ</button>';
     const np = o ? [] : noPrice(needs), npTxt = np.length ? '<p style="margin:6px 0 0">⛔ กระจก' + np.map(c => '<b>' + esc(colorName(c)) + '</b>').join(' · ') + ' ยังไม่ได้ใส่ราคาแผ่น — ใส่ที่หน้า 🪟 แผ่นและราคา ก่อน ระบบจึงจะสั่งสีนี้ได้</p>' : '';
     if (!o && np.length && needs.every(n => np.indexOf(n.color) >= 0)) return card('bad', '<h3>⚠️ ยังสั่งไม่ได้ เพราะยังไม่มีราคาแผ่น</h3>' + want + npTxt + '<div class="gaact"><button class="main" data-nolock onclick="nav(\'sheets\')">🪟 ไปใส่ราคาแผ่น</button></div>');
@@ -395,7 +420,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     const short = (o.uncovered || []).length > 0;
     const body = want + optLine(o) + shortList(o) + '<details class="why" style="margin-top:10px"><summary>ดูรายการแผ่น ' + (o.lines || []).length + ' บรรทัด</summary>' + ordLinesTableHtml(o.lines, null) + '</details>';
     if (edit) return card('', '<h3>🧮 ใบที่ระบบคิดจากสต็อกตอนนี้</h3>' + body + '<div class="gaact">' + (short ? star(true) : '') + '<button class="' + (short ? 'ghost' : 'main') + '" data-nolock onclick="ordUse(0)">✅ ใช้ทางนี้แทนรายการเดิม</button></div>');
-    return card(calm ? 'calm' : '', '<h3>🛒 ใบสั่งที่ระบบแนะนำ</h3>' + (calm ? '<p style="margin:4px 0 0;color:var(--ok)"><b>ยังไม่รีบ</b> — ไม่มีขนาดไหนใกล้หมด รอรวมสั่งรอบเดียวก็ได้</p>' : '') + body +
+    return card(calm ? 'calm' : '', '<h3>🛒 ใบสั่งที่ระบบแนะนำ</h3>' + (calm ? '<p style="margin:4px 0 0;color:var(--ok)"><b>ยังไม่รีบสั่งเพิ่ม</b> — ' + (bareT ? 'ที่สั่งไว้แล้วพอใช้ถ้าของมาตามนัด' : 'ไม่มีขนาดไหนใกล้หมด') + ' รอรวมสั่งรอบเดียวก็ได้</p>' : '') + body +
       '<div class="gaact">' + (short ? star(true) : '') +
       '<button class="' + (short || calm ? 'ghost' : 'main okbtn') + '" data-nolock onclick="GlassAuto.buy()">🛒 ' + (short ? 'สั่งเท่าที่ได้ก่อน' : 'สั่งเลย') + '</button>' +
       '<button class="ghost" data-nolock onclick="ordUse(0)">✏️ ปรับก่อนสั่ง</button></div>');
@@ -405,9 +430,11 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
   function waitHtml() {
     const inc = P.incomingOf(coming(), { factory: ordFactory, except: ordEditId }).orders, got = orders.filter(o => isIn(o) && (!ordFactory || !o.factory || String(o.factory) === ordFactory));
     const draft = orders.filter(o => ordEditable(o.status) && o.id !== ordEditId && (!ordFactory || !o.factory || String(o.factory) === ordFactory));
-    if (!inc.length && !draft.length && !got.length) return '';
+    const miss = missHere();
+    if (!inc.length && !draft.length && !got.length && !miss.length) return '';
     const btn = id => ' <button class="small ghost" data-nolock onclick="ordOpen(\'' + jsq(id) + '\')">👁 เปิดดู</button>';
     return '<div class="card">' +
+      miss.map(x => '<div class="warnbar">⚠️ ใบ <b>' + esc(x.id) + '</b> รับเข้าสต็อกไม่ครบ <b>ขาด ' + nf(x.n) + ' ชิ้น</b>' + (x.at ? ' (รับ ' + esc(bkkDate(x.at)) + ')' : '') + ' — ถามร้านก่อนว่าจะส่งตามมาไหม จะได้ไม่สั่งซ้ำ · ของที่ตามมาทีหลัง ให้เพิ่มยอดที่หน้าจัดการสต็อก' + btn(x.id) + ' <button class="small ghost" data-nolock onclick="GlassAuto.missOk(\'' + jsq(x.id) + '\')">✓ ถามแล้ว ไม่ต้องเตือน</button></div>').join('') +
       got.map(o => '<div class="warnbar">⚠️ กระจกของใบ <b>' + esc(o.id) + '</b> เข้าสต็อก ERP แล้ว แต่ใบยังไม่ปิด — ระบบนับเป็นของในสต็อก ไม่นับเป็นของที่กำลังมาซ้ำ · เปิดใบแล้วกด 📦 รับของ อีกครั้งเพื่อปิดใบ (สต็อกไม่เพิ่มซ้ำ)' + btn(o.id) + '</div>').join('') +
       (inc.length ? '<h3 style="font-size:16px">🚚 ใบที่ยังไม่จบ รอของเข้า</h3><p class="muted" style="margin:2px 0 0">นับรวมเป็นของที่มีแล้ว ระบบจะไม่สั่งซ้ำ</p>' + inc.map(x => {
         const o = orders.find(y => y.id === x.id) || {}, age = x.at ? Math.floor((Date.now() - new Date(x.at).getTime()) / 864e5) : 0, old = age >= OLD_WAIT;
@@ -452,7 +479,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
           const x = r.cs.find(y => y.c.ck === c.key); if (!x) return '<span></span>';
           const p = mk.get(r.p.id + '|' + c.key) || 0;
           return '<button class="gac ' + x.n.st + (x.n.skip ? ' skip' : '') + (fSt && x.n.st !== fSt ? ' dim' : '') + '" data-nolock onclick="GlassAuto.cell(\'' + jsq(r.p.id) + '\',\'' + jsq(c.key) + '\')" title="' + esc(nameOf(r.p) + ' ' + colorName(c.key) + ' — มี ' + x.n.have + ' ควรเก็บ ' + x.c.min + (!x.n.typed && lostOf(x.c) ? ' · อีก ' + lostOf(x.c) + ' ชิ้นอยู่คนละรหัส เบิกไม่ได้' : '')) + '">' +
-            '<b>' + nf(x.n.have) + '</b> / ' + nf(x.c.min) + (x.n.typed ? ' ✏️' : lostOf(x.c) ? ' ⚠️' : '') + (x.c.inc ? ' 🚚' : '') + '<i>' + (x.n.skip ? '⏸️ รอบนี้ไม่สั่ง' : x.c.noCode ? 'ไม่มีรหัสใน ERP' : x.c.off ? 'ตั้งว่าไม่ใช้' : dayTxt(x.n)) + '</i>' + (p ? '<em>+' + nf(p) + ' ใบนี้</em>' : '') + '</button>';
+            '<b>' + nf(x.n.have) + '</b> / ' + nf(x.c.min) + (x.n.typed ? ' ✏️' : lostOf(x.c) ? ' ⚠️' : '') + (x.c.inc ? ' 🚚' : '') + '<i>' + (x.n.skip ? '⏸️ รอบนี้ไม่สั่ง' : x.c.noCode ? 'ไม่มีรหัสใน ERP' : x.c.off ? 'ตั้งว่าไม่ใช้' : bare(x.c) ? '<span style="color:#b91c1c;font-weight:700">บนชั้นหมด</span> รอ 🚚' : dayTxt(x.n)) + '</i>' + (p ? '<em>+' + nf(p) + ' ใบนี้</em>' : '') + '</button>';
         }).join('') + '</div>').join('');
     }).join('');
   }
@@ -648,6 +675,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     const from = P.WAIT_STATES && orders.filter(o => P.WAIT_STATES.indexOf(o.status) >= 0 && o.id !== ordEditId && (o.after || []).some(r => r.piece_id === pid && r.color === ck && Number(r.produced) > 0)).map(o => o.id);
     const idle = c.codes.some(x => x.used > 0) ? c.codes.filter(x => x.qty > 0 && !x.used) : [], lost = lostOf(c), uneven = lost - sum(idle, x => x.qty), tr = (a, b) => '<tr><td>' + a + '</td><td class="r"><b>' + b + '</b></td></tr>';
     openModal('<h3>' + esc(nameOf(p)) + ' ' + esc(colorName(ck)) + ' <span class="chip ' + LABEL_CHIP[c.size] + '">' + LABEL_TXT[c.size] + '</span></h3>' +
+      (bare(c) ? '<div class="redbar">🔴 บนชั้นหมดแล้ว ที่เห็นว่ามี ' + nf(c.inc) + ' ชิ้นคือของที่ยังมาไม่ถึง (' + esc(from.join(', ')) + ')</div>' : '') +
       '<p style="margin:6px 0 0;font-size:16px">' + (c.noCode ? 'สีนี้ยังไม่มีรหัสกระจกขนาดนี้ใน ERP — ระบบจะไม่สั่ง เพราะรับเข้าสต็อกไม่ได้ · ถ้าจะใช้ ให้เพิ่มรหัสที่หน้าจัดการสต็อกก่อน' : c.off ? 'ตั้งไว้ว่า "ไม่ใช้สีนี้" ที่หน้า 📐 ชิ้นงาน — ระบบจะไม่สั่ง' : ST_TXT[n.st] + (c.rate > 0 ? ' — ' + dayTxt(n) : ' — ไม่มีใครใช้ใน ' + D.hist_days + ' วัน')) + '</p>' +
       '<div class="tblwrap" style="margin-top:8px"><table><tbody>' +
         tr('ใช้จริง ' + D.hist_days + ' วันที่ผ่านมา', nf(c.used) + ' ชิ้น <span class="muted" style="font-weight:400">(' + perMonth(c.rate) + '/เดือน)</span>') +
@@ -1033,15 +1061,27 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
   }
   const late = o => isAuto(o) ? clash(o, coming().filter(x => P.WAIT_STATES.indexOf(x.status) >= 0)) : [];      // ใบกรอกเอง = ไม่รู้ว่านับอะไรไปแล้ว ไม่เดา
   const lateNames = l => l.map(x => x.id + ' (' + x.status + ' · ' + baht(x.total_satang) + ' บาท)').join(', ');
+  /* ใบนี้คิดไว้ก่อน แต่ตอนนี้ของในคลังพอแล้ว (นับเจอ/ตัดเอง/รับเข้า) — ดูเฉพาะรายการที่ตอนคิดยังขาด · คืน {n พอแล้ว, m ทั้งหมด} */
+  function enough(o) {
+    if (!isAuto(o) || !data) return null;
+    const mk = new Map(madeOf(o)), self = P.WAIT_STATES.indexOf(o.status) >= 0 && !isIn(o) && o.id !== ordEditId; let n = 0, m = 0;
+    (o.stock_snapshot || []).forEach(s => {
+      const k = s && s.piece_id + '|' + s.color, c = s && s.auto === true && !s.typed && mk.has(k) && Number(s.onhand) < Number(s.min) && cellOf(s.piece_id, s.color); if (!c) return;
+      m++; if (c.have - (self ? mk.get(k) : 0) >= c.min) n++;
+    });
+    return n >= 2 && n * 100 >= m * 15 ? { n, m, at: (o.stock_snapshot[0] || {}).at || '' } : null;
+  }
+  const enoughTxt = x => 'ใบนี้คิดจากสต็อก' + (x.at ? 'วันที่ ' + bkkDate(x.at) : 'ก่อนหน้านี้') + ' แต่ตอนนี้ ' + x.n + ' จาก ' + x.m + ' รายการที่เคยขาด มีพอแล้ว';
   async function lateText(o) {                      // ต่อท้ายกล่องยืนยันส่ง/อนุมัติ — อ่านรายการใบล่าสุดก่อน (อีกเครื่องอาจเพิ่งสั่ง)
     if (!isAuto(o)) return '';
     try { if (waitKey(await readWait()) !== memWait()) await softReload(); } catch (e) {}
-    const l = late(o), d = lateIn(o);
-    return (d.length ? '\n\n⛔ ใบนี้คิดไว้ก่อนที่กระจกของใบ ' + d.map(x => x.id).join(', ') + ' จะเข้าสต็อก ของอาจพอแล้ว — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก แล้วเปิดใบนี้ ✏️ แก้ กด 🧮 คิดใหม่ก่อน' : '') + (l.length ? '\n\n⛔ ระวังสั่งซ้ำ: ใบนี้คิดตอนที่ยังไม่ได้นับกระจกของใบ ' + lateNames(l) + ' ซึ่งกำลังมาเหมือนกัน — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก' : '');
+    try { if (!data || Date.now() > data.exp) await load(); } catch (e) {}
+    const l = late(o), d = lateIn(o), x = d.length ? null : enough(o);
+    return (x ? '\n\n⚠️ ' + enoughTxt(x) + ' — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก แล้วเปิดใบนี้ ✏️ แก้ กด 🧮 คิดใหม่ก่อน' : '') + (d.length ? '\n\n⛔ ใบนี้คิดไว้ก่อนที่กระจกของใบ ' + d.map(x => x.id).join(', ') + ' จะเข้าสต็อก ของอาจพอแล้ว — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก แล้วเปิดใบนี้ ✏️ แก้ กด 🧮 คิดใหม่ก่อน' : '') + (l.length ? '\n\n⛔ ระวังสั่งซ้ำ: ใบนี้คิดตอนที่ยังไม่ได้นับกระจกของใบ ' + lateNames(l) + ' ซึ่งกำลังมาเหมือนกัน — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก' : '');
   }
   function lateBar(o) {
-    const l = late(o), d = lateIn(o);
-    return (d.length ? '<div class="redbar" style="font-size:16px"><b>⛔ กระจกของใบ ' + esc(d.map(x => x.id).join(', ')) + ' เข้าสต็อกแล้ว หลังจากที่ใบนี้คิดไว้</b><br><span style="font-size:14px">ของอาจพอแล้ว — ควรตีกลับให้กด ✏️ แก้ แล้ว 🧮 คิดใหม่จากยอดตอนนี้ก่อน</span></div>' : '') + (l.length ? '<div class="redbar" style="font-size:16px"><b>⛔ ระวังสั่งซ้ำกับใบ ' + esc(lateNames(l)) + '</b><br><span style="font-size:14px">ใบนี้คิดตอนที่ยังไม่ได้นับกระจกของใบนั้น — ถ้าอนุมัติทั้งสองใบ จะได้กระจกขนาดเดียวกันเข้ามาสองเท่า</span></div>' : '');
+    const l = late(o), d = lateIn(o), x = d.length ? null : enough(o);
+    return (x ? '<div class="warnbar" style="font-size:15px">⚠️ <b>' + esc(enoughTxt(x)) + '</b> — ถ้าสั่งตามนี้ ของจะเกินที่ควรเก็บ ควรตีกลับให้ 🧮 คิดใหม่ก่อน</div>' : '') + (d.length ? '<div class="redbar" style="font-size:16px"><b>⛔ กระจกของใบ ' + esc(d.map(x => x.id).join(', ')) + ' เข้าสต็อกแล้ว หลังจากที่ใบนี้คิดไว้</b><br><span style="font-size:14px">ของอาจพอแล้ว — ควรตีกลับให้กด ✏️ แก้ แล้ว 🧮 คิดใหม่จากยอดตอนนี้ก่อน</span></div>' : '') + (l.length ? '<div class="redbar" style="font-size:16px"><b>⛔ ระวังสั่งซ้ำกับใบ ' + esc(lateNames(l)) + '</b><br><span style="font-size:14px">ใบนี้คิดตอนที่ยังไม่ได้นับกระจกของใบนั้น — ถ้าอนุมัติทั้งสองใบ จะได้กระจกขนาดเดียวกันเข้ามาสองเท่า</span></div>' : '');
   }
   /* ยอดใช้ต่อรหัสกระจก (ไว้เลือกรหัสตอนรับของเข้า: รหัสที่สินค้าใช้จริงก่อน) · อ่านไม่ได้ = null ใช้วิธีเดิม */
   async function usedByCode() {
@@ -1056,7 +1096,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     } catch (e) {}
   });
 
-  window.GlassAuto = { wants, on, page, note, head, levels, sig, recalc, settle, fallbackFill, toManual, fromDraft, handAt: () => handAt ? new Date(handAt).toISOString() : '', stale, forget, snapshot, clearMine, piecesNote, stockCard, cellHint, cellClass, syncBar, clearTyped, look, usedByCode, unset, lateText, lateBar,
+  window.GlassAuto = { wants, on, page, note, head, levels, sig, recalc, settle, fallbackFill, toManual, fromDraft, handAt: () => handAt ? new Date(handAt).toISOString() : '', stale, forget, snapshot, clearMine, piecesNote, stockCard, cellHint, cellClass, syncBar, missOk, isAuto, clearTyped, look, usedByCode, unset, lateText, lateBar,
     cell: (pid, ck) => cell(pid, ck), have: (pid, ck) => { const c = cellOf(pid, ck); return c ? String(c.stock) : ''; }, inc: (pid, ck) => { const c = cellOf(pid, ck); return c ? c.inc : 0; }, rate: (pid, ck) => { const c = cellOf(pid, ck); return c ? c.rate : 0; },
     count, skip, goCount, buy, buyGo, drop, more, addPatterns, addSize, addSizeGo, criteria, preview, resetPolicy, savePolicy, reread, filter, find, fold, showAll };
 })();

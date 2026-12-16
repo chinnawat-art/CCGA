@@ -428,8 +428,8 @@ td.late{color:var(--bad);font-weight:700}
 <script src="glass-order-plan.js?v=20261216-1"></script>
 
 <!-- เชื่อมยอดกระจกกับ ERP โรงงาน (CCGA) — ดึงยอด/รับของเข้าสต็อก ERP · แอปยังแยกกัน (เจ้าของเลือก 26 ต.ค. 69) -->
-<script src="glass-order-erp.js?v=20261216-1"></script>
-<script src="glass-order-auto.js?v=20261216-1"></script>
+<script src="glass-order-erp.js?v=20261216-2"></script>
+<script src="glass-order-auto.js?v=20261216-2"></script>
 <script>
 'use strict';
 /* ค่าเชื่อมต่อกลางจาก config.js — เครื่องใหม่ไม่ต้องกรอก URL/key · config.js เป็นแหล่งจริง ทับค่าที่เคยจำไว้ใน localStorage */
@@ -7271,6 +7271,11 @@ async function ordSave(opts){
     if(!ls.length)return toast('⛔ ยังไม่มีรายการสั่ง — กด "✅ ใช้ทางนี้" จากทางเลือก หรือเพิ่มแพทเทิร์นเอง',true);
     const bad=ordBadCells();
     if(bad.length)return toast('⛔ ยอดคงเหลือกรอกผิด '+bad.length+' ช่อง — แก้ช่องแดงก่อนจึงจะบันทึกได้',true);
+    /* ใบที่ระบบคิดให้ แต่ตอนนี้อ่าน ERP ไม่ได้: จะคิดด้วยขั้นต่ำ/เพดานที่ตั้งมือ → เจ้าของเห็นเตือน "เกินเพดาน" ผิด ๆ
+       รายการไม่เปลี่ยน = บันทึกแค่หมายเหตุ ตัวเลขในใบคงเดิม · รายการเปลี่ยน = ต้องอ่าน ERP ให้ได้ก่อน */
+    const was=ordEditId&&window.GlassAuto&&GlassAuto.wants()&&!ordAutoOn()?orders.find(o=>o.id===ordEditId&&GlassAuto.isAuto(o)):null;
+    const lk=a=>(Array.isArray(a)?a:[]).filter(l=>l&&(Number(l.sheets)||0)>0).map(l=>l.pattern_id+'|'+l.color+'|'+Number(l.sheets)).sort().join('\n');
+    if(was&&lk(ls)!==lk(was.lines))return showErr('ใบนี้ระบบคิดจากยอดใช้จริง แต่ตอนนี้อ่าน ERP ไม่ได้ จึงยังแก้จำนวนแผ่นไม่ได้ — กด 🔄 อ่านใหม่ก่อน หรือให้คนที่อ่านยอดใช้ได้แก้ให้ (แก้เฉพาะหมายเหตุบันทึกได้)');
     const input=ordInput();
     let nd=null,res=null;
     /* ⭐ ตัวเลขที่จะลงใบคิดจาก engine ณ ตอนกดบันทึกเสมอ (ไม่ใช่ค่าที่ค้างบนจอ) — ยอดที่กรอกอาจเปลี่ยนหลังคำนวณ */
@@ -7280,7 +7285,7 @@ async function ordSave(opts){
     }catch(e){return showErr('คิดตัวเลขของใบไม่สำเร็จ: '+String((e&&e.message)||e));}
     if(!res||!res.lines.length)return showErr('รายการนี้คิดออกมาแล้วไม่มีบรรทัดที่สั่งได้ — ตรวจแพทเทิร์น/สี/ราคาอีกครั้ง');
     /* เกินเพดานที่ยืดได้แล้ว = ระบบไม่เคยเสนอให้ (ต้องเป็นของที่คนปรับเอง) → ถามยืนยันก่อนเสมอ (เจ้าของสั่ง 28 ก.ย. 69) */
-    const oc=(res.over_cap_list||[]);
+    const oc=was?[]:(res.over_cap_list||[]);
     if(oc.length&&
        !confirm('ใบนี้ทำให้ '+oc.length+' รายการเกินเพดานที่ยืดได้ (ยืดได้ไม่เกิน '+ordOverPct(res)+'%):\n'+
          oc.slice(0,6).map(v=>'· '+ordPieceName(v.piece_id)+' '+colorName(v.color)+' จะมี '+v.after+' ชิ้น (เพดาน '+v.max+' ยืดได้ถึง '+v.cap+')').join('\n')+
@@ -7288,8 +7293,8 @@ async function ordSave(opts){
          '\n\nระบบไม่เสนอทางแบบนี้ให้ — นี่คือจำนวนที่ปรับเอง\nบันทึกต่อไหม?'))return;
     /* ขนาดที่ปิดใช้งานไปแล้ว แต่แบบตัดในใบยังให้ขนาดนั้น = ร้านตัดมาจริง → ถามก่อน และเก็บลงใบด้วย ไม่งั้นตอนรับของจะไม่มีในรายการ กระจกหายจากสต็อก */
     const offs=ordOffRows(res);
-    if(offs.length&&!confirm('ใบนี้มีแบบตัดที่ให้ขนาดที่ปิดใช้งานไปแล้ว '+offs.length+' รายการ ร้านจะตัดมาให้ด้วย:\n'+offs.slice(0,6).map(r=>'· '+ordPieceName(r.piece_id)+' '+colorName(r.color)+' '+r.produced+' ชิ้น').join('\n')+(offs.length>6?'\n· (และอีก '+(offs.length-6)+' รายการ)':'')+'\n\nถ้าไม่ใช้แล้ว ให้กดยกเลิก แล้วลบแบบตัดนั้นออก หรือกด 🧮 คิดใหม่\nบันทึกต่อไหม?'))return;
-    if(!(opts&&opts.quiet)&&(res.uncovered||[]).length&&
+    if(!was&&offs.length&&!confirm('ใบนี้มีแบบตัดที่ให้ขนาดที่ปิดใช้งานไปแล้ว '+offs.length+' รายการ ร้านจะตัดมาให้ด้วย:\n'+offs.slice(0,6).map(r=>'· '+ordPieceName(r.piece_id)+' '+colorName(r.color)+' '+r.produced+' ชิ้น').join('\n')+(offs.length>6?'\n· (และอีก '+(offs.length-6)+' รายการ)':'')+'\n\nถ้าไม่ใช้แล้ว ให้กดยกเลิก แล้วลบแบบตัดนั้นออก หรือกด 🧮 คิดใหม่\nบันทึกต่อไหม?'))return;
+    if(!was&&!(opts&&opts.quiet)&&(res.uncovered||[]).length&&
        !confirm('ใบนี้ยังได้ชิ้นไม่ถึงขั้นต่ำ '+res.uncovered.length+' รายการ:\n'+
          res.uncovered.slice(0,6).map(u=>'· '+ordPieceName(u.piece_id)+' '+colorName(u.color)+' ขาด '+u.need+' ชิ้น').join('\n')+
          (res.uncovered.length>6?'\n· (และอีก '+(res.uncovered.length-6)+' รายการ)':'')+
@@ -7331,7 +7336,8 @@ async function ordSave(opts){
       if(ordLoadedAt&&row.updated_at&&String(row.updated_at)!==String(ordLoadedAt)&&
          !confirm('ใบ '+ordEditId+' ถูกแก้จากที่อื่นหลังจากที่เปิดมา (ล่าสุด '+ordWhen(row.updated_at)+' น.)\n\nบันทึกทับด้วยของบนจอนี้ไหม?\n(ยกเลิก = ไม่บันทึก · กด "👁 ดูใบนี้" เพื่อดูของล่าสุดก่อน)'))
         return toast('ยังไม่ได้บันทึก — กด 🔄 บน topbar แล้ว "👁 ดูใบนี้" เพื่อดูของล่าสุด',true);
-      const up=Object.assign({},payload);
+      if(was&&lk(ls)!==lk(row.lines))return showErr('ใบ '+ordEditId+' เพิ่งถูกแก้รายการจากเครื่องอื่น — กด 🔄 แล้วเปิดใบนี้ใหม่');
+      const up=was?{note:payload.note}:Object.assign({},payload);
       /* ตีกลับ → บันทึกแล้วกลับเป็น "ร่าง" (เส้นทางที่ฐานอนุญาต: ตีกลับ → ร่าง → รออนุมัติ) */
       if(row.status==='ตีกลับ')up.status='ร่าง';
       const {error}=await sb.from('glass_pattern_orders').update(up).eq('id',ordEditId);
