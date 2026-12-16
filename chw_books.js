@@ -31,7 +31,7 @@ const addM = (m, n) => { const [y, mo] = ymd(m).split('-').map(Number); const t 
 const lastDay = m => { const [y, mo] = ymd(m).split('-').map(Number); return ymd(m).slice(0, 8) + String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0'); };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)));
 const opt = (v, t, s) => '<option value="' + esc(v) + '"' + (String(v) === String(s == null ? '' : s) ? ' selected' : '') + '>' + esc(t) + '</option>';
-const errText = e => (e && (e.message || e.details)) || String(e);
+const errText = e => { const m = (e && (e.message || e.details)) || String(e); return /Failed to fetch|NetworkError|Load failed/i.test(m) ? 'เน็ตหลุดหรือช้า ลองใหม่อีกครั้ง' : m; };
 // ข้อความตัวเลข → จำนวนเต็มตามทศนิยม d ตำแหน่ง (ปัดครึ่งขึ้น) · ว่าง = null · ไม่ใช่ตัวเลข = undefined
 function sc(v, d) {
     const s = String(v == null ? '' : v).replace(/[,\s฿]/g, '');
@@ -249,7 +249,7 @@ function saleForm() {
         + '<div id="will" class="will"></div><button class="btn main big" onclick="saveSale()">💾 บันทึกบิล</button></div>';
 }
 const seg2 = (w, o, v) => '<span class="seg">' + o.map(([a, t]) => '<button class="' + (a === v ? 'on' : '') + '" onclick="setMode(\'' + w + '\',\'' + a + '\')">' + t + '</button>').join('') + '</span>';
-function quitForm() { const f = sf || pf; if (f && f.dirty && !confirm('ยังไม่ได้บันทึก — ปิดเลยไหม?' + (pf && pf.photos.length && !pf.id ? '\nยอดที่พิมพ์ไว้จะหาย แต่รูปบิลยังรออยู่ในกอง' : ''))) return; sf = pf = null; load(); }
+function quitForm() { const f = sf || pf; if (f && f.imp) { pf = null; load(); return; } if (f && f.dirty && !confirm('ยังไม่ได้บันทึก — ปิดเลยไหม?' + (pf && pf.photos.length && !pf.id ? '\nยอดที่พิมพ์ไว้จะหาย แต่รูปบิลยังรออยู่ในกอง' : ''))) return; sf = pf = null; load(); }
 function payAmt(f, c) { return f.pay === 'full' ? c.total : f.pay === 'part' ? sc(f.amt, 2) : null; }
 function drawSum() {
     const f = sf, c = calc(f), p = f.party ? partyOf('customer', f.party) : null, a = payAmt(f, c);
@@ -457,7 +457,7 @@ async function readPic(file) {   // ย่อรูป + รูปจิ๋ว +
 }
 function hold(t) { const m = $('msg'); clearTimeout(toast.t); m.textContent = t; m.style.display = 'block'; }
 // เน็ตค้างกลางทาง: ไม่รอเกินเวลา หน้าจอจะได้ไม่ล็อกค้าง
-const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('เน็ตช้าหรือหลุด รูปยังไม่ขึ้น'), { slow: true })), ms))]);
+const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error(msg || 'เน็ตช้าหรือหลุด รูปยังไม่ขึ้น'), { slow: true })), ms))]);
 const dropFile = path => within(db.storage.from(PIC_BK).remove([path]), 10000).catch(() => {});
 async function upPics(list0) {
     const files = [...(list0 || [])], f = pf, bill = !f && cur && cur.pb_no ? cur.id : null, got = [], note = [];
@@ -498,7 +498,7 @@ function trayHtml() {
     const err = picErr ? '<div class="card" style="border-color:#f59e0b"><b class="warnT">⚠️ โหลดรูปบิลไม่สำเร็จ</b><div class="small muted">' + esc(picErr) + '</div><button class="btn sm" style="margin-top:8px" onclick="load()">ลองใหม่</button></div>' : '';
     if (!inbox.length) return err;
     return err + '<div class="card" style="border-color:#f59e0b"><b class="warnT">📷 รูปบิลรอลงยอด ' + inbox.length + ' ใบ</b><div class="small muted">ยังไม่นับเป็นค่าใช้จ่าย จนกว่าจะใส่ยอด · แตะที่รูปเพื่อลงยอด</div><div class="tray">'
-        + inbox.map(p => '<div class="tp"><button class="th" onclick="openPic(' + p.id + ')" aria-label="ลงยอดจากรูปนี้">' + thumbHtml(p) + '<span>✍️ ลงยอด</span></button><div class="small muted">' + thDate(new Date(new Date(p.at).getTime() + 252e5).toISOString()) + ' · ' + esc(p.by || '-') + '</div><button class="btn sm danger rm" title="ลบรูปนี้" aria-label="ลบรูปนี้" onclick="delPic(' + p.id + ')">🗑️</button></div>').join('') + '</div></div>';
+        + inbox.map(p => '<div class="tp"><button class="th" onclick="openPic(' + p.id + ')" aria-label="ลงยอดจากรูปนี้">' + thumbHtml(p) + '<span>✍️ ลงยอด</span></button><div class="small muted">#' + p.id + ' · ' + thDate(new Date(new Date(p.at).getTime() + 252e5).toISOString()) + ' · ' + esc(p.by || '-') + '</div><button class="btn sm danger rm" title="ลบรูปนี้" aria-label="ลบรูปนี้" onclick="delPic(' + p.id + ')">🗑️</button></div>').join('') + '</div></div>';
 }
 function openPic(id) { const p = inbox.find(x => x.id === id); if (p) newBuy(null, [p]); }
 // รูปข้างฟอร์ม: ขยาย/หมุนดูได้ · เอาออกจากบิล = กลับไปกองรอ ไม่ได้ลบ
@@ -508,6 +508,7 @@ function picPane(f) {
     return '<div class="card pic"><div class="row" style="margin-bottom:8px">' + (f.photos.length > 1 ? '<span class="seg">' + f.photos.map((x, k) => '<button class="' + (k === i ? 'on' : '') + '" onclick="turnPic({pic:' + k + ',z:1,r:0})">รูป ' + (k + 1) + '</button>').join('') + '</span>' : '<b>📷 รูปบิล</b>')
         + '<span class="sp"></span>' + (isPdf(p) ? '' : b('➖', 'turnPic({z:Math.max(1,pf.z-.5)})', 'ย่อ') + b('➕', 'turnPic({z:Math.min(4,pf.z+.5)})', 'ขยาย') + b('↻', 'turnPic({r:(pf.r+90)%360})', 'หมุน')) + b('⛶ เต็มจอ', 'fullPic(pf.photos[pf.pic])', 'เปิดเต็มจอ') + '</div>'
         + '<div class="vw" id="vw"><div class="muted small" style="padding:20px;text-align:center">กำลังเปิดรูป...</div></div>'
+        + (p.ro ? '<div class="small warnT" style="margin-top:6px">รูปนี้ติดอยู่กับ ' + esc(p.ro) + ' แล้ว (รูปเดียวมีหลายบิล) ใบนี้ดูได้อย่างเดียว</div>' : '')
         + '<div class="row" style="margin-top:8px"><button class="btn sm" onclick="pickPics()">➕ แนบอีกรูป</button><span class="sp"></span><button class="btn sm danger" onclick="dropPic()">เอารูปนี้ออกจากบิล</button></div>'
         + (rest.length ? '<details class="small" style="margin-top:8px"><summary>บิลนี้มีหลายหน้า? เลือกจากรูปที่รออยู่ (' + rest.length + ')</summary><div class="tray mini">' + rest.map(x => '<button class="th" onclick="joinPic(' + x.id + ')" aria-label="รวมรูปนี้เข้าบิล">' + thumbHtml(x) + '</button>').join('') + '</div></details>' : '') + '</div>';
 }
@@ -537,41 +538,230 @@ const picFiles = d => [...((d && d.files) || [])].filter(x => /^image\/|^applica
 document.addEventListener('paste', e => { if (!e.clipboardData || e.clipboardData.getData('text/plain')) return; const a = picFiles(e.clipboardData);   // มีข้อความมาด้วย (เช่น คัดลอกจาก Excel) = วางข้อความตามปกติ
     if (a.length && boot && tab === 'buy') { e.preventDefault(); upPics(a); } });
 document.addEventListener('dragover', e => { if (tab === 'buy' && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
-document.addEventListener('drop', e => { if (tab !== 'buy' || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const a = picFiles(e.dataTransfer); if (a.length) upPics(a); else alert('ใช้ได้เฉพาะไฟล์รูป หรือ PDF'); });
+document.addEventListener('drop', e => { if (tab !== 'buy' || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); const x = [...e.dataTransfer.files].find(f => /\.xlsx?$/i.test(f.name)), a = picFiles(e.dataTransfer); if (x) impFile(x); else if (a.length) upPics(a); else alert('ใช้ได้เฉพาะไฟล์รูป PDF หรือไฟล์บิล Excel'); });
+
+// ---------- 📥 นำเข้าไฟล์บิลซื้อ (เจ้าของสั่ง 16/12/2569) ----------
+// ไฟล์ Excel ที่อ่านจากรูปในกองไว้แล้ว → เติมฟอร์มบิลซื้อให้ทีละใบ คนเทียบกับรูปแล้วกดบันทึกเอง (ระบบไม่บันทึกให้เองสักใบ)
+// กันลงซ้ำ: รหัสประจำใบคิดจาก รหัสไฟล์ + ใบที่ + รูปที่ อัปไฟล์เดิมกี่ครั้งก็ได้รหัสเดิม · เลขที่บิลหรือรูปที่ลงไปแล้ว ฐานข้อมูลไม่รับซ้ำอีกชั้น
+const XLSX_LIB = ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA=='];
+// หัวคอลัมน์ในไฟล์ (ต้องตรงกับเครื่องมือทำไฟล์) · ค่าประจำใบใส่แถวแรกของใบแถวเดียวก็พอ
+const IMP_BILL = { pic: 'รูปที่', cat: 'หมวด', date: 'วันที่ในบิล', shop: 'ร้านที่ซื้อ', inv: 'เลขที่บิล', mode: 'ราคาในบิล', disc: 'ส่วนลด', vat: 'VAT', total: 'ยอดรวมทั้งบิล', paid: 'จ่ายแล้ว', method: 'วิธีจ่าย', wht: 'หัก ณ ที่จ่าย', due: 'ครบกำหนดจ่าย',
+    full: 'ใบกำกับเต็มรูป', tno: 'เลขที่ใบกำกับ', tdate: 'วันที่ใบกำกับ', tax: 'เลขผู้เสียภาษีร้าน', branch: 'สาขาร้าน', phone: 'โทรร้าน', addr: 'ที่อยู่ร้าน', note: 'หมายเหตุ', chk: 'ต้องตรวจ' };
+const IMP_ROW = { name: 'รายการ', qty: 'จำนวน', unit: 'หน่วย', price: 'ราคาต่อหน่วย', amt: 'จำนวนเงิน' };
+let imp = null;   // ไฟล์ที่เปิดอยู่ { name, batch, bills, at: รูปไหนติดบิลไหน, i: ใบที่กำลังดู }
+const nk = s => String(s == null ? '' : s).normalize('NFKC').toLowerCase().replace(/[\s().,/-]/g, '');   // เทียบชื่อ ไม่สนวรรค จุด ขีด และ ำ ที่พิมพ์คนละแบบ
+const sha = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
+async function impKey(batch, b, after) {
+    const h = await sha(new TextEncoder().encode(['cwb-imp', batch, b.no, [...b.ids].sort((x, y) => x - y).join('+'), after || ''].join('|')));
+    return h.slice(0, 8) + '-' + h.slice(8, 12) + '-5' + h.slice(13, 16) + '-a' + h.slice(17, 20) + '-' + h.slice(20, 32);
+}
+const impLib = () => window.XLSX ? Promise.resolve() : new Promise((ok, no) => {
+    const s = document.createElement('script'), bad = () => { s.remove(); no(new Error('โหลดตัวอ่าน Excel ไม่สำเร็จ เช็คเน็ตแล้วลองใหม่')); };
+    s.src = XLSX_LIB[0]; s.integrity = XLSX_LIB[1]; s.crossOrigin = 'anonymous'; s.onerror = bad; s.onload = () => window.XLSX ? ok() : bad(); document.head.appendChild(s);
+});
+const impNum = (v, d) => typeof v === 'number' ? String(+v.toFixed(d)) : String(v == null ? '' : v).replace(/[,\s฿]/g, '');
+function impDate(v) {   // 30/9/2569 · 30 ก.ย. 69 · 2026-09-30 · ช่องวันที่ของ Excel → ปปปป-ดด-วว · ว่าง = '' · อ่านไม่ออก = null
+    const s = String(v == null ? '' : v).trim(); let y, m, d, a; if (!s) return '';
+    if (typeof v === 'number') { const o = XLSX.SSF.parse_date_code(v); if (!o) return null; y = o.y; m = o.m; d = o.d; }
+    else if ((a = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) { y = +a[1]; m = +a[2]; d = +a[3]; }
+    else if ((a = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})$/.exec(s))) { d = +a[1]; m = +a[2]; y = +a[3]; }
+    else if ((a = /^(\d{1,2})\s*([ก-๙.]+)\s*(\d{4}|\d{2})$/.exec(s))) { const t = a[2].replace(/\./g, ''); d = +a[1]; m = TH_M.findIndex((x, i) => x === t || TH_MS[i].replace(/\./g, '') === t) + 1; y = +a[3]; }
+    else return null;
+    if (y < 100) y += y >= 60 ? 2500 : 2000; if (y > 2400) y -= 543;
+    const r = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'), t = new Date(r + 'T00:00:00Z');
+    return !isNaN(t) && t.toISOString().slice(0, 10) === r ? r : null;
+}
+function impRead(wb) {   // ตารางใน Excel → บิลทีละใบ
+    const key = s => String(s == null ? '' : s).replace(/\s+/g, ''), rows = n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '', blankrows: true });
+    let g = null, batch = '';
+    wb.SheetNames.forEach(n => {
+        const a = rows(n), i = a.slice(0, 20).findIndex(r => r.some(c => key(c) === 'ใบที่') && r.some(c => key(c) === 'รายการ')), id = a.find(r => key(r[0]) === 'รหัสไฟล์' && key(r[1]));
+        if (i >= 0 && !g) g = a.slice(i); if (id && !batch) batch = key(id[1]);
+    });
+    if (!g) throw new Error('ไฟล์นี้ไม่ใช่ไฟล์บิลซื้อที่ทำไว้ให้ (ไม่พบหัวตาราง "ใบที่" กับ "รายการ")');
+    const all = { no: 'ใบที่', ...IMP_BILL, ...IMP_ROW }, col = {}, bills = []; let b = null;
+    Object.keys(all).forEach(k => { const i = g[0].findIndex(c => key(c) === key(all[k])); if (i >= 0) col[k] = i; });
+    const miss = ['date', 'shop', 'mode', 'qty', 'price', 'total', 'paid'].filter(k => !(k in col)).map(k => all[k]); if (miss.length) throw new Error('ไฟล์ขาดคอลัมน์: ' + miss.join(' · '));
+    g.slice(1).forEach(r => {
+        const t = k => k in col ? String(r[col[k]] == null ? '' : r[col[k]]).trim() : ''; if (!Object.keys(col).some(k => t(k))) return;   // แถวว่าง
+        const no = t('no') || (b ? b.no : ''); if (!no) throw new Error('แถวแรกของตารางไม่มีเลข "ใบที่"');                              // แถวที่แทรกเองไม่ใส่เลข = ต่อจากใบบน
+        b = bills.find(x => x.no === no); if (!b) bills.push(b = { no, v: {}, rows: [], warn: [] });
+        Object.keys(IMP_BILL).forEach(k => { if (!t(k)) return; if (!(k in b.v)) b.v[k] = r[col[k]]; else if (String(b.v[k]).trim() !== t(k)) b.warn.push('ช่อง "' + IMP_BILL[k] + '" ของใบนี้ในไฟล์มีหลายค่า ใช้ค่าแรกไว้ให้'); });
+        if (t('name') || t('price') || t('amt')) b.rows.push({ name: t('name'), qty: impNum(r[col.qty], 3) || '1', unit: t('unit'), price: impNum(r[col.price], 4), amt: t('amt') });
+    });
+    if (!bills.length) throw new Error('ไฟล์นี้ยังไม่มีบิลสักใบ'); if (bills.length > 200) throw new Error('ไฟล์มี ' + bills.length + ' ใบ เกิน 200 ใบ แบ่งเป็นหลายไฟล์');
+    return { batch, bills, at: {}, i: -1 };
+}
+function impForm(b) {   // บิล 1 ใบในไฟล์ → ค่าในฟอร์มบิลซื้อ · อะไรอ่านไม่ได้ปล่อยว่างแล้วบอก ไม่เดาให้
+    const v = b.v, t = k => String(v[k] == null ? '' : v[k]).trim(), warn = m => b.warn.push(m);
+    const money = k => { const x = sc(t(k), 2); if (x === undefined) { warn('ช่อง "' + IMP_BILL[k] + '" ในไฟล์ไม่ใช่ตัวเลข (' + t(k) + ')'); return null; } return x; };
+    let tax = t('tax').replace(/\D/g, ''); if (tax.length === 12) tax = '0' + tax;   // Excel ตัดเลข 0 ตัวหน้าทิ้ง
+    b.ids = [...new Set((t('pic').match(/\d+/g) || []).map(Number))]; b.shop = { name: t('shop').slice(0, 200), tax_id: tax, branch: t('branch'), phone: t('phone'), address: t('addr') };
+    b.full = /^(ใช่|มี|yes)/i.test(t('full')) || !!t('tno'); b.chk = t('chk').split(/\n|•/).map(x => x.trim()).filter(x => x && !/^ในบิลไม่บอกว่าจ่ายเงินแล้วหรือยัง/.test(x)); b.want = money('total');
+    const f = b.f = { key: '', id: null, imp: b, cat: '', date: '', party: null, pname: b.shop.name, inv: t('inv').slice(0, 60), mode: '', vatIn: '', claim: false, vm: '', vmPick: false, sep: !!(t('tno') || t('tdate')), taxNo: t('tno').slice(0, 60), taxDate: '', ok: [], tip: '', lines: b.rows.map(l => ({ name: l.name, qty: l.qty, unit: l.unit, price: l.price })), discount: '', pay: '', amt: '', wht: '', method: PAYM[0], due: '', note: t('note').slice(0, 500), dirty: false, photos: [], pic: 0, z: 1, r: 0 };
+    if (!f.lines.length) f.lines.push(newLine());
+    CATS.forEach(c => c[2].forEach(x => { if (nk(x) === nk(t('cat'))) f.cat = c[0] + '|' + x; })); if (!f.cat) warn(t('cat') ? 'ไม่มีหมวด "' + t('cat') + '" ในระบบ เลือกเอง' : 'ไฟล์ไม่มีหมวด เลือกเอง');
+    const m = nk(t('mode')), d = impDate(v.date), du = impDate(v.due), vat = money('vat'), disc = money('disc'), wht = money('wht');
+    f.mode = /^ยังไม่รวม/.test(m) ? 'excl' : /^รวม/.test(m) ? 'incl' : /^ไม่มี/.test(m) ? 'none' : ''; if (!f.mode) warn('ไฟล์ไม่ได้บอกว่าราคารวม VAT แล้วหรือยัง เลือกเอง');
+    if (d && d >= '2025-01-01' && d <= boot.today) f.date = d; else warn(t('date') ? 'วันที่ในไฟล์ใช้ไม่ได้ (' + (d ? thDate(d) : t('date')) + ') ดูจากรูปแล้วใส่เอง' : 'ไฟล์ไม่มีวันที่ ดูจากรูปแล้วใส่เอง');
+    const td = impDate(v.tdate); if (td && td >= '2025-01-01' && td <= boot.today) f.taxDate = td; else if (f.sep) warn(t('tdate') ? 'วันที่ใบกำกับในไฟล์ใช้ไม่ได้ (' + (td ? thDate(td) : t('tdate')) + ') ดูจากรูปแล้วใส่เอง' : 'ไฟล์ไม่มีวันที่ใบกำกับ ดูจากรูปแล้วใส่เอง'); if (f.sep && !f.taxNo) warn('ไฟล์ไม่มีเลขที่ใบกำกับ ดูจากรูปแล้วใส่เอง');
+    if (f.sep && f.taxDate && f.taxDate === f.date && nk(f.taxNo) === nk(f.inv)) f.sep = false;   // ใส่เลขกับวันที่เดียวกันมา = ใบเดียวกัน
+    if (du) f.due = du; else if (t('due')) warn('วันครบกำหนดในไฟล์อ่านไม่ออก (' + t('due') + ')'); if (!b.shop.name) warn('ไฟล์ไม่มีชื่อร้านที่ซื้อ'); if (disc) f.discount = String(st(disc));
+    let c = calc(f);
+    if (vat != null && f.mode === 'none' && vat) warn('ไฟล์มียอด VAT แต่บอกว่าบิลไม่มี VAT');
+    if (vat != null && f.mode !== 'none' && vat !== c.vat) { const x = vat > c.vat ? vat - c.vat : c.vat - vat; if (f.mode && x > 100n) warn('VAT ในไฟล์ ' + m2(st(vat)) + ' ต่างจากที่คิดได้ ' + m2(st(c.vat)) + ' เกิน 1 บาท เช็คว่าราคารวม VAT แล้วหรือยัง'); f.vatIn = String(st(vat)); c = calc(f); }
+    b.rows.forEach((l, i) => { const a = sc(l.amt, 2), x = f.lines[i]._a; if (a != null && x != null && a !== x) warn('รายการที่ ' + (i + 1) + ' จำนวน × ราคา ได้ ' + m2(st(x)) + ' แต่ในไฟล์เขียน ' + m2(st(a))); });
+    if (b.rows.length > 60) warn('มี ' + b.rows.length + ' รายการ ระบบรับได้ไม่เกิน 60 รายการต่อใบ'); if (b.want == null) warn('ไฟล์ไม่มียอดรวมทั้งบิลไว้เทียบ');
+    const pt = t('paid'), p = /^(ครบ|จ่ายครบ)/.test(pt) ? b.want == null ? c.total : b.want : /^ยัง/.test(pt) ? 0n : money('paid');
+    if (p != null && p > 0n && (p === b.want || p === c.total)) f.pay = 'full'; else if (p === 0n) f.pay = 'none'; else if (p != null && p < c.total) { f.pay = 'part'; f.amt = String(st(p)); }
+    else warn(pt ? 'ยอดจ่ายแล้วในไฟล์ (' + pt + ') มากกว่ายอดบิลหรืออ่านไม่ออก เลือกเอง' : 'ไฟล์ไม่ได้บอกว่าจ่ายเงินแล้วหรือยัง เลือกเอง');
+    const mt = PAYM.find(x => nk(x) === nk(t('method'))); if (mt) f.method = mt; else if (f.pay === 'full' || f.pay === 'part') warn('ไฟล์ไม่ได้บอกว่าจ่ายทางไหน ตั้งไว้เป็น' + PAYM[0] + ' แก้ได้');
+    if (wht && (f.pay === 'full' || f.pay === 'part')) f.wht = String(st(wht));
+}
+const SHOPX = new RegExp('ห้างหุ้นส่วน|บริษัท|บจก|หจก|จำกัด|มหาชน|ร้าน'.normalize('NFKC'), 'g'), shopKey = s => nk(s).replace(SHOPX, '');
+function sameShop(a, b) {   // ร้านเดียวกันไหม แบบเดียวกับ _cwb_same_shop ในฐานข้อมูล: มีเลขผู้เสียภาษีทั้งคู่ = เทียบเลข · ไม่มี = ชื่อหนึ่งอยู่ในอีกชื่อหนึ่ง
+    const p = String((a || {}).tax_id || ''), q = String((b || {}).tax_id || ''), x = shopKey((a || {}).name), y = shopKey((b || {}).name);
+    return p && q ? p === q : x.length > 1 && y.length > 1 && (x.includes(y) || y.includes(x));
+}
+async function impCheck(d) {   // เทียบกับบิลที่ลงไว้แล้วและรูปในกอง: ใบไหนลงไปแล้ว ใบไหนเคยยกเลิก
+    const ds = d.bills.map(b => b.f.date).filter(Boolean).sort(), from = ds.length ? addM(ds[0], -6) : '', cnt = {};
+    const rows = await call('rpc_cwb_purchases', { p_from: from > '2025-01-01' ? from : '2025-01-01', p_to: boot.today, p_q: null, p_open: false });
+    await loadPics(rows.map(r => r.id)); if (picErr) throw new Error('โหลดรูปบิลไม่สำเร็จ: ' + picErr);
+    rows.forEach(r => picsOf(r.id).forEach(p => { d.at[p.id] = { id: r.id, pb_no: r.pb_no, status: r.status, path: p.path }; }));
+    d.bills.forEach(b => b.ids.forEach(i => { cnt[i] = (cnt[i] || 0) + 1; }));   // รูปเดียวมีหลายบิล = ใช้รูปบอกว่าลงแล้วไม่ได้
+    for (const b of d.bills) {
+        const lo = s => String(s || '').trim().toLowerCase(), inv = lo(b.f.inv), tn = lo(b.f.taxNo), shop = nk(b.shop.name), who = r => nk((r.supplier || {}).name) === shop, near = r => who(r) || sameShop(r.supplier, b.shop);
+        const eq = r => b.want != null && sc(String(r.total), 2) === b.want, byTax = r => !!r.tax_no && eq(r) && near(r) && (lo(r.tax_no) === inv || (!!tn && lo(r.tax_no) === tn && (!inv || !r.inv_no)));   // ใบกำกับที่เติมลงบิลเดิมไปแล้ว
+        const hit = rows.filter(r => b.ids.some(i => cnt[i] === 1 && d.at[i] && d.at[i].id === r.id) || (inv && lo(r.inv_no) === inv && (who(r) || (eq(r) && near(r)))) || byTax(r)), on = hit.find(r => r.status === 'active');
+        if (on) b.done = { id: on.id, pb_no: on.pb_no }; else b.off = hit.sort((x, y) => y.id - x.id)[0] || null;
+        const tw = on ? [] : rows.filter(r => r.status === 'active' && eq(r) && near(r)), t1 = tw.find(r => ymd(r.buy_date) === b.f.date), t2 = b.full && tw.find(r => !r.vat_claim);
+        if (t2) b.warn.push('ร้านนี้มีบิลยอดเท่ากันลงไว้แล้ว ยังไม่มีใบกำกับ (' + t2.pb_no + ' วันที่ ' + thDate(t2.buy_date) + ') ถ้าใบนี้เป็นใบกำกับของบิลนั้น ติ๊ก "มีใบกำกับภาษีเต็มรูป" แล้วกดบันทึก ระบบจะให้รวมเป็นรายการเดียว');
+        else if (t1) b.warn.push('มีบิลร้านนี้ วันเดียวกัน ยอดเท่ากันอยู่แล้ว (' + t1.pb_no + ') เช็คก่อนว่าไม่ใช่ใบเดียวกัน');
+        b.f.key = await impKey(d.batch, b, b.off && b.off.id);
+    }
+}
+const pickImp = () => { if (!busy) { $('impIn').value = ''; $('impIn').click(); } };
+async function impFile(file) {
+    if (!file || busy || tab !== 'buy') return;
+    if (sf || pf) { alert('ปิดบิลที่กำลังคีย์อยู่ก่อน แล้วค่อยนำเข้าไฟล์'); return; }
+    if (imp && imp.bills.some(b => !b.done && b.f.dirty) && !confirm('ไฟล์ที่เปิดอยู่มีใบที่แก้ไว้แต่ยังไม่ได้บันทึก\nเปิดไฟล์ใหม่แทนเลยไหม?')) return;
+    let d = null; closeOv(); lockUi(true); hold('⏳ กำลังอ่านไฟล์...');
+    try {
+        if (file.size > 5242880) throw new Error('ไฟล์ใหญ่เกิน 5 MB ไม่น่าใช่ไฟล์บิลซื้อ');
+        const buf = await file.arrayBuffer(); let wb; await within(impLib(), 45000, 'โหลดตัวอ่าน Excel ไม่สำเร็จ เช็คเน็ตแล้วลองใหม่');
+        try { wb = XLSX.read(buf, { type: 'array' }); } catch (e) { throw new Error('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ Excel (.xlsx) ที่ทำไว้ให้'); }
+        d = impRead(wb); d.name = file.name || 'ไฟล์บิลซื้อ'; d.batch = d.batch || await sha(buf); d.bills.forEach(impForm); await impCheck(d);
+    } catch (e) { d = null; alert('❌ ' + errText(e)); }
+    lockUi(false); $('msg').style.display = 'none'; if (!d) return;
+    imp = d; await load(); if ($('impBox')) $('impBox').scrollIntoView({ block: 'nearest' });
+}
+const impPic = i => { const p = inbox.find(x => x.id === i), a = imp.at[i]; return p || (a ? { id: i, path: a.path, thumb: thumbs[i], ro: a.status === 'active' ? a.pb_no : '' } : null); };   // ro = ติดบิลอื่นอยู่ ดูได้อย่างเดียว
+const impGone = b => b.ids.filter(i => !impPic(i));
+const impOff = (b, c) => b.want != null && c.total !== b.want ? 'ยอดรวมที่คิดได้ ' + m2(st(c.total)) + ' ไม่เท่ากับในไฟล์ ' + m2(st(b.want)) : '';
+function impFlags(b, form) {   // เรื่องที่คนต้องดูก่อนบันทึก
+    const a = [...b.chk, ...b.warn], c = calc(b.f), g = impGone(b), off = impOff(b, c);
+    if (g.length) a.push('รูปที่ ' + g.join(', ') + ' ไม่อยู่ในกองแล้ว (ถูกลบ หรือลงยอดไปแล้ว) เช็คก่อนว่าลงไปหรือยัง'); if (b.off) a.push('เคยลงแล้วถูกยกเลิกไป (' + b.off.pb_no + ')');
+    if (b.full && !b.f.claim) a.push('เป็นใบกำกับภาษีเต็มรูป ถ้าออกชื่อร้านชินวัฒน์ ให้ติ๊กช่อง "มีใบกำกับภาษีเต็มรูป" เอง'); if (!form && (c.bad || off)) a.push(c.bad || off);
+    return a;
+}
+const impUl = a => a.length ? '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
+function impHtml() {
+    if (!imp) return '';
+    const n = imp.bills.length, left = imp.bills.filter(b => !b.done).length;
+    return '<div class="card" id="impBox" style="border-color:var(--ac)"><div class="row"><b>📥 ' + esc(imp.name) + '</b><span class="pill ' + (left ? 'warn' : 'ok') + '">' + (left ? 'เหลือ ' + left + ' จาก ' + n + ' ใบ' : 'ลงครบ ' + n + ' ใบแล้ว') + '</span><span class="sp"></span>' + (left ? '<button class="btn main" onclick="impNext(-1)">✍️ ตรวจแล้วลงทีละใบ</button>' : '') + '<button class="btn" onclick="impClose()">ปิดไฟล์นี้</button></div>'
+        + '<div class="small muted" style="margin:6px 0 8px">' + (left ? 'ยังไม่ได้บันทึกให้ · เปิดเทียบกับรูปแล้วกด 💾 ทีละใบ · นำเข้าไฟล์เดิมซ้ำได้ ไม่เกิดบิลซ้ำ' : 'ปิดไฟล์นี้ได้เลย') + '</div><table class="t cards"><thead><tr><th>ใบที่</th><th>วันที่ / เลขที่</th><th>ผู้ขาย</th><th>รายการ</th><th class="n">ยอดรวม</th><th>สถานะ</th></tr></thead><tbody>'
+        + imp.bills.map((b, i) => {
+            const f = b.f, l = f.lines, a = b.done ? [] : impFlags(b), p = b.ids.map(impPic).find(Boolean);
+            return '<tr class="pick" onclick="impOpen(' + i + ')"><td><div class="row" style="flex-wrap:nowrap"><b><span class="mo">ใบที่ </span>' + esc(b.no) + '</b>' + (p ? '<span class="th im">' + thumbHtml(p) + '</span>' : '') + '</div></td><td>' + thDate(f.date) + '<div class="small muted">' + esc(f.inv) + '</div></td><td>' + esc(f.party ? (partyOf('supplier', f.party) || {}).name : f.pname || '-') + '</td><td>' + esc(l[0].name) + (l.length > 1 ? ' <span class="muted">+' + (l.length - 1) + '</span>' : '') + '</td><td class="n" data-l="ยอด">' + m2(st(calc(f).total)) + '</td>'
+                + '<td>' + (b.done ? '<span class="pill ok">✅ ลงแล้ว ' + esc(b.done.pb_no) + '</span>' : a.length ? '<span class="pill warn">⚠️ ต้องตรวจ</span><div class="small">' + impUl(a) + '</div>' : '<span class="pill acc">พร้อมลง</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+}
+function impShop(b) {   // จับคู่ผู้ขายที่มีอยู่: เลขผู้เสียภาษีก่อน แล้วค่อยชื่อ · ตรงมากกว่า 1 ราย = ให้คนเลือก
+    const s = b.shop, a = boot.suppliers || [], x = a.filter(p => s.tax_id && p.tax_id === s.tax_id), y = a.filter(p => s.name && nk(p.name) === nk(s.name));
+    return x.length === 1 ? x[0].id : y.length === 1 ? y[0].id : null;
+}
+function impOpen(i) {
+    const b = imp.bills[i]; if (b.done) { jumpBuy(b.done.pb_no); return; }
+    const f = b.f; imp.i = i; f.photos = (b.seen ? f.photos.map(p => p.id) : b.ids).map(impPic).filter(Boolean); b.seen = true;   // แก้ค้างไว้แล้วกลับมาเปิดใหม่ ค่าที่แก้ยังอยู่
+    if (!f.party && f.pname === b.shop.name) { const id = impShop(b); if (id) { f.party = id; f.pname = ''; } }
+    if ($('vw')) $('vw').removeAttribute('id'); Object.assign(f, { pic: 0, z: 1, r: 0, sx: 0, sy: 0 }); pf = f; tab = 'buy'; render(); window.scrollTo(0, 0);
+}
+const impLeft = b => imp.bills.filter((x, k) => k > imp.bills.indexOf(b) && !x.done).length;
+function impNext(i) { const j = imp.bills.findIndex((b, k) => k > i && !b.done); if (j < 0) { pf = null; load(); } else impOpen(j); }
+function impClose() {
+    const left = imp.bills.filter(b => !b.done); if (left.some(b => b.f.dirty) && !confirm('มีใบที่แก้ไว้แต่ยังไม่ได้บันทึก\nปิดไฟล์เลยไหม?')) return;
+    imp = null; render(); if (left.length) toast('นำเข้าไฟล์เดิมใหม่ได้ทุกเมื่อ ใบที่ลงแล้วไม่ซ้ำ');
+}
+function impHead(f) {
+    const b = f.imp; if (!b) return ''; const a = f.id ? b.chk : impFlags(b, true);   // รวมกับบิลเดิมแล้ว = เหลือเฉพาะเรื่องที่อ่านจากรูปแล้วไม่แน่ใจ
+    return '<div class="will' + (a.length ? ' warn' : '') + '"><b>📥 ใบที่ ' + esc(b.no) + ' (' + (imp.bills.indexOf(b) + 1) + '/' + imp.bills.length + ' ในไฟล์)</b> เติมให้จากไฟล์แล้ว · เทียบกับ' + (f.photos.length ? 'รูป' : 'บิล') + 'ก่อนกดบันทึก' + impUl(a) + '</div>';
+}
+function impAsk(f, c) {   // ถามรวมครั้งเดียวก่อนบันทึก
+    const b = f.imp, g = impGone(b), a = [impOff(b, c), b.full && !f.claim ? 'เป็นใบกำกับเต็มรูป แต่ยังไม่ได้ติ๊กใช้หักภาษีขาย' : '', g.length ? 'รูปที่ ' + g.join(', ') + ' ไม่อยู่ในกองแล้ว อาจลงยอดไปแล้ว' : ''].filter(Boolean);
+    return !a.length || confirm('ก่อนบันทึก ดูตรงนี้อีกที\n• ' + a.join('\n• ') + '\n\nบันทึกเลยไหม?');
+}
+async function impAgain(f, c, r, next) {   // ฐานข้อมูลบอกว่าใบนี้เคยลงแล้ว → ให้คนตัดสิน · คืน true = เป็นใบเดิม ถือว่าลงแล้ว
+    const b = f.imp, o = (await call('rpc_cwb_purchases', { p_from: '2025-01-01', p_to: boot.today, p_q: r.pb_no, p_open: false })).find(x => x.id === r.id), on = !!o && o.status === 'active';
+    if (on && sc(String(o.total), 2) === c.total) { alert('ใบนี้ลงไปแล้วใน ' + r.pb_no + ' — ไม่ได้ลงซ้ำ'); return true; }
+    if (!confirm(on ? 'ใบที่ ' + b.no + ' ของไฟล์นี้เคยลงไปแล้วใน ' + r.pb_no + ' ยอด ' + m2(o.total) + '\nแต่ใบที่เปิดอยู่ยอด ' + m2(st(c.total)) + '\n\nตกลง = คนละใบกัน ลงเพิ่ม\nยกเลิก = ใบเดียวกัน ไม่ลงซ้ำ' : 'ใบนี้เคยลงแล้วถูกยกเลิกไป (' + r.pb_no + ')\nลงใหม่เลยไหม?')) return on;
+    f.key = await impKey(imp.batch, b, r.id); saveBuy(next, true); return false;
+}
 
 // ---------- บิลซื้อ / ค่าใช้จ่าย ----------
 function buyList() {
     const a = list.filter(b => b.status === 'active'), owe = a.reduce((s, b) => s + num(b.out), 0), by = k => a.filter(b => b.kind === k).reduce((s, b) => s + num(b.total), 0);
-    let h = listBar(['pickPics()', '📷 ลงจากรูปบิล'], 'ค้นหา ผู้ขาย เลขใบกำกับ สินค้า หมวด', '<button class="btn big" onclick="newBuy()">➕ พิมพ์เอง</button>') + trayHtml();
+    let h = listBar(['pickPics()', '📷 ลงจากรูปบิล'], 'ค้นหา ผู้ขาย เลขใบกำกับ สินค้า หมวด', '<button class="btn big" onclick="newBuy()">➕ พิมพ์เอง</button><button class="btn big" onclick="pickImp()">📥 นำเข้าไฟล์</button>') + impHtml() + trayHtml();
     h += '<div class="tiles">' + tile('วัสดุ', bt(by('material'))) + tile('ค่าใช้จ่าย', bt(by('expense'))) + tile('ทรัพย์สิน', bt(by('asset'))) + tile('ค้างจ่าย', bt(owe), '', owe > 0 ? 'warnT' : '') + '</div>';
     if (!list.length) return h + '<div class="card empty">' + (openOnly ? 'ไม่มีบิลค้างจ่าย 🎉' : 'ยังไม่มีบิลซื้อในเดือนนี้ — กด 📷 ลงจากรูปบิล เลือกได้ทีละหลายรูป' + (matchMedia('(min-width:900px)').matches ? '<br>หรือลากรูปมาวางที่หน้านี้ / คัดลอกรูปแล้วกด Ctrl+V' : '')) + '</div>';
     return h + '<div class="card"><table class="t cards"><thead><tr><th>วันที่ / เลขที่</th><th>ผู้ขาย</th><th>หมวด</th><th>รายการ</th><th class="n">ยอดรวม</th><th class="n">ค้างจ่าย</th><th></th></tr></thead><tbody>'
         + list.map(b => '<tr class="pick' + (b.status === 'void' ? ' off' : '') + '" onclick="openBuy(' + b.id + ')"><td>' + thDate(b.buy_date) + '<div class="small muted">' + esc(b.pb_no) + (b.inv_no ? ' · ' + esc(b.inv_no) : '') + '</div></td><td>' + esc(b.supplier.name || '-') + '</td><td><span class="pill">' + esc(b.category) + '</span>' + (picsOf(b.id).length ? ' <span title="มีรูปบิล">📷' + (picsOf(b.id).length > 1 ? picsOf(b.id).length : '') + '</span>' : '') + '</td><td>' + esc(b.lines[0].name) + (b.lines.length > 1 ? ' <span class="muted">+' + (b.lines.length - 1) + '</span>' : '') + '</td>'
-            + '<td class="n" data-l="ยอด">' + m2(b.total) + '</td><td class="n" data-l="ค้างจ่าย">' + (num(b.out) > 0.004 ? '<b class="warnT">' + m2(b.out) + '</b>' : '-') + '</td><td>' + (b.vat_claim ? '<span class="pill acc">ภาษีซื้อ ' + thMonth(b.vat_month, true) + '</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+            + '<td class="n" data-l="ยอด">' + m2(b.total) + '</td><td class="n" data-l="ค้างจ่าย">' + (num(b.out) > 0.004 ? '<b class="warnT">' + m2(b.out) + '</b>' : '-') + '</td><td>' + (b.vat_claim ? '<span class="pill acc">ภาษีซื้อ ' + thMonth(b.vat_month, true) + '</span>' + (b.tax_no ? '<div class="small muted">ใบกำกับ ' + esc(b.tax_no) + '</div>' : '') : b.status === 'active' && num(b.vat) ? '<span class="small muted">ยังไม่มีใบกำกับ</span>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
 }
+const buyOf = e => {   // บิลที่ลงไว้แล้ว → ค่าในฟอร์ม
+    const p = partyOf('supplier', e.supplier_id);
+    return { id: e.id, cat: e.kind + '|' + e.category, date: ymd(e.buy_date), party: p ? e.supplier_id : null, pname: p ? '' : e.supplier.name || '', inv: e.inv_no || '', mode: e.vat_mode, vatIn: e.vat_mode === 'none' ? '' : String(num(e.vat)), claim: e.vat_claim, vm: ymd(e.vat_month).slice(0, 7), vmPick: e.vat_claim,
+        sep: !!e.tax_no, taxNo: e.tax_no || '', taxDate: ymd(e.tax_date), lines: e.lines.map(l => ({ name: l.name, qty: String(num(l.qty)), unit: l.unit || '', price: String(num(l.price)) })), discount: num(e.discount) ? String(num(e.discount)) : '', due: ymd(e.due_date), note: e.note || '' };
+};
 function newBuy(e, pics) {
-    pf = { key: uuid(), id: null, cat: 'material|กระจก', date: boot.today, party: null, pname: '', inv: '', mode: 'incl', vatIn: '', claim: false, vm: '', lines: [newLine()], discount: '', pay: 'full', amt: '', wht: '', method: 'โอน', due: '', note: '', dirty: false, photos: (e ? picsOf(e.id) : pics || []).slice(), pic: 0, z: 1, r: 0 };
+    pf = { key: uuid(), id: null, cat: 'material|กระจก', date: boot.today, party: null, pname: '', inv: '', mode: 'incl', vatIn: '', claim: false, vm: '', vmPick: false, sep: false, taxNo: '', taxDate: '', ok: [], tip: '', lines: [newLine()], discount: '', pay: 'full', amt: '', wht: '', method: 'โอน', due: '', note: '', dirty: false, photos: (e ? picsOf(e.id) : pics || []).slice(), pic: 0, z: 1, r: 0 };
     if (pics) { pf.lines[0].name = PIC_LINE; pf.date = ''; }   // ใส่แค่ยอดรวมก็บันทึกได้ · วันที่ต้องดูจากบิล (กันลงผิดเดือน)
-    if (e) { Object.assign(pf, { id: e.id, cat: e.kind + '|' + e.category, date: ymd(e.buy_date), party: partyOf('supplier', e.supplier_id) ? e.supplier_id : null, pname: partyOf('supplier', e.supplier_id) ? '' : e.supplier.name || '', inv: e.inv_no || '', mode: e.vat_mode, vatIn: e.vat_mode === 'none' ? '' : String(num(e.vat)), claim: e.vat_claim, vm: ymd(e.vat_month).slice(0, 7),
-        lines: e.lines.map(l => ({ name: l.name, qty: String(num(l.qty)), unit: l.unit || '', price: String(num(l.price)) })), discount: num(e.discount) ? String(num(e.discount)) : '', due: ymd(e.due_date), note: e.note || '' }); closeOv(); }
+    if (e) { Object.assign(pf, buyOf(e)); closeOv(); }
     tab = 'buy'; render(); window.scrollTo(0, 0);
 }
 function buyForm() {
     const f = pf, known = CATS.some(c => c[2].some(x => c[0] + '|' + x === f.cat));
-    const left = f.id || !f.photos.length ? 0 : inbox.filter(x => !f.photos.some(y => y.id === x.id)).length;
-    return '<div class="bf' + (f.photos.length ? ' has' : '') + '">' + picPane(f) + '<div class="card"><div class="row"><h2 style="margin:0">' + (f.id ? '✏️ แก้บิลซื้อ' : '➕ ลงบิลซื้อ / ค่าใช้จ่าย') + '</h2><span class="sp"></span>' + (f.photos.length ? '' : '<button class="btn" onclick="pickPics()">📷 แนบรูปบิล</button>') + '<button class="btn" onclick="quitForm()">' + (f.photos.length && !f.id ? '⏳ ไว้ลงทีหลัง' : 'ปิด ไม่บันทึก') + '</button></div>'
-        + '<div class="form" style="margin-top:12px"><label>หมวด<select class="inp" onchange="pf.cat=this.value;pf.dirty=true">' + (known ? '' : opt(f.cat, f.cat.split('|')[1], f.cat)) + CATS.map(c => '<optgroup label="' + c[1] + '">' + c[2].map(x => opt(c[0] + '|' + x, x, f.cat)).join('') + '</optgroup>').join('') + '</select></label>'
-        + '<label>วันที่ในบิล<input type="date" class="inp" max="' + boot.today + '" value="' + f.date + '" onchange="pf.date=this.value;pf.dirty=true;drawBuySum()"></label><label>เลขที่บิล/ใบกำกับของผู้ขาย<input class="inp" maxlength="60" value="' + esc(f.inv) + '" oninput="pf.inv=this.value;pf.dirty=true;drawBuySum()"></label>' + partyPick('buy', 'supplier', 'พิมพ์ชื่อร้าน/ช่าง') + '</div>'
+    const left = f.id || f.imp || !f.photos.length ? 0 : inbox.filter(x => !f.photos.some(y => y.id === x.id)).length, nx = f.imp ? impLeft(f.imp) : 0;
+    return '<div class="bf' + (f.photos.length ? ' has' : '') + '">' + picPane(f) + '<div class="card"><div class="row"><h2 style="margin:0">' + (f.id ? '✏️ แก้บิลซื้อ' : '➕ ลงบิลซื้อ / ค่าใช้จ่าย') + '</h2><span class="sp"></span>' + (f.photos.length ? '' : '<button class="btn" onclick="pickPics()">📷 แนบรูปบิล</button>') + '<button class="btn" onclick="quitForm()">' + (f.imp ? '↩ กลับไปรายการ' : f.photos.length && !f.id ? '⏳ ไว้ลงทีหลัง' : 'ปิด ไม่บันทึก') + '</button></div>' + (f.tip ? '<div class="will">' + f.tip + '</div>' : '') + impHead(f)
+        + '<div class="form" style="margin-top:12px"><label>หมวด<select class="inp" onchange="pf.cat=this.value;pf.dirty=true;drawBuySum()">' + (!f.cat ? opt('', '— เลือกหมวด —', '') : known ? '' : opt(f.cat, f.cat.split('|')[1], f.cat)) + CATS.map(c => '<optgroup label="' + c[1] + '">' + c[2].map(x => opt(c[0] + '|' + x, x, f.cat)).join('') + '</optgroup>').join('') + '</select></label>'
+        + '<label>วันที่ในบิล<input type="date" class="inp" max="' + boot.today + '" value="' + f.date + '" onchange="setBuyDate(\'date\',this.value)"></label><label>' + (taxSep(f) ? 'เลขที่บิลของผู้ขาย' : 'เลขที่บิล/ใบกำกับของผู้ขาย') + '<input class="inp" maxlength="60" value="' + esc(f.inv) + '" oninput="pf.inv=this.value;pf.dirty=true;drawBuySum()"></label>' + partyPick('buy', 'supplier', 'พิมพ์ชื่อร้าน/ช่าง') + '</div>'
         + '<div class="row" style="margin:14px 0 10px"><b>รายการ</b><span class="sp"></span>' + seg2('buy', [['incl', 'ราคารวม VAT แล้ว'], ['excl', 'ยังไม่รวม VAT'], ['none', 'บิลไม่มี VAT']], f.mode) + '</div><div id="lines"></div><button class="btn sm" onclick="addL(\'buy\')">➕ เพิ่มรายการ</button>'
-        + '<div class="sumBox"><div id="sumA"></div><div><span class="muted">ส่วนลด (บาท)</span><input class="inp n" style="width:120px" inputmode="decimal" value="' + esc(f.discount) + '" oninput="pf.discount=this.value;pf.dirty=true;drawBuySum()"></div>' + (f.mode === 'none' ? '' : '<div><span class="muted">VAT ตามบิลจริง</span><input class="inp n" style="width:120px" inputmode="decimal" id="vIn" placeholder="คิดให้" value="' + esc(f.vatIn) + '" oninput="pf.vatIn=this.value;pf.dirty=true;drawBuySum()"></div>') + '<div id="sumB" style="display:block"></div></div>'
-        + (f.mode === 'none' ? '' : '<div class="sec"><label class="ck"><input type="checkbox"' + (f.claim ? ' checked' : '') + ' onchange="pf.claim=this.checked;pf.dirty=true;render()"> มีใบกำกับภาษีเต็มรูป ออกชื่อร้านชินวัฒน์ (ใช้หักภาษีขายได้)</label>' + (f.claim ? '<div class="row" style="margin-top:8px"><span class="muted small">ใช้ในเดือนภาษี</span><select class="inp auto" onchange="pf.vm=this.value">' + vmOpts(f) + '</select></div>' : '') + '</div>')
-        + (f.id ? '' : '<div class="sec row"><span class="muted">เงิน:</span>' + seg('buy', 'pay', [['full', 'จ่ายครบแล้ว'], ['part', 'จ่ายบางส่วน'], ['none', 'ยังไม่จ่าย']], f.pay) + (f.pay === 'part' ? '<input class="inp n auto" style="width:140px" inputmode="decimal" placeholder="ยอดที่จ่าย" value="' + esc(f.amt) + '" oninput="pf.amt=this.value;drawBuySum()">' : '') + (f.pay !== 'none' ? '<select class="inp auto" onchange="pf.method=this.value">' + PAYM.map(x => opt(x, x, f.method)).join('') + '</select><span class="muted small">ร้านหัก ณ ที่จ่ายไว้</span><input class="inp n auto" style="width:110px" inputmode="decimal" placeholder="0.00" value="' + esc(f.wht) + '" oninput="pf.wht=this.value;drawBuySum()">' : '') + '</div>')
-        + '<div class="form" style="margin-top:12px"><label>ครบกำหนดจ่าย (ถ้าติดไว้)<input type="date" class="inp" value="' + f.due + '" onchange="pf.due=this.value"></label><label class="wide">หมายเหตุ<input class="inp" maxlength="500" value="' + esc(f.note) + '" oninput="pf.note=this.value"></label></div><div id="will" class="will"></div><div class="row"><button class="btn main big" onclick="saveBuy()">💾 บันทึก</button>' + (left ? '<button class="btn big" onclick="saveBuy(true)">💾 บันทึก แล้วลงรูปถัดไป (เหลือ ' + left + ')</button>' : '') + '</div></div></div>';
+        + '<div class="sumBox"><div id="sumA"></div><div><span class="muted">ส่วนลด (บาท)</span><input class="inp n" style="width:120px" inputmode="decimal" value="' + esc(f.discount) + '" oninput="pf.discount=this.value;pf.dirty=true;drawBuySum()"></div>' + (f.mode === 'none' ? '' : '<div><span class="muted">' + (taxSep(f) ? 'VAT ตามใบกำกับ' : 'VAT ตามบิลจริง') + '</span><input class="inp n" style="width:120px" inputmode="decimal" id="vIn" placeholder="คิดให้" value="' + esc(f.vatIn) + '" oninput="pf.vatIn=this.value;pf.dirty=true;drawBuySum()"></div>') + '<div id="sumB" style="display:block"></div></div>'
+        + (f.mode === 'none' ? '' : taxBox(f))
+        + (f.id ? '' : '<div class="sec row"><span class="muted">เงิน:</span>' + seg('buy', 'pay', [['full', 'จ่ายครบแล้ว'], ['part', 'จ่ายบางส่วน'], ['none', 'ยังไม่จ่าย']], f.pay) + (f.pay === 'part' ? '<input class="inp n auto" style="width:140px" inputmode="decimal" placeholder="ยอดที่จ่าย" value="' + esc(f.amt) + '" oninput="pf.amt=this.value;drawBuySum()">' : '') + (f.pay && f.pay !== 'none' ? '<select class="inp auto" onchange="pf.method=this.value">' + PAYM.map(x => opt(x, x, f.method)).join('') + '</select><span class="muted small">ร้านหัก ณ ที่จ่ายไว้</span><input class="inp n auto" style="width:110px" inputmode="decimal" placeholder="0.00" value="' + esc(f.wht) + '" oninput="pf.wht=this.value;drawBuySum()">' : '') + '</div>')
+        + '<div class="form" style="margin-top:12px"><label>ครบกำหนดจ่าย (ถ้าติดไว้)<input type="date" class="inp" value="' + f.due + '" onchange="pf.due=this.value"></label><label class="wide">หมายเหตุ<input class="inp" maxlength="500" value="' + esc(f.note) + '" oninput="pf.note=this.value"></label></div><div id="will" class="will"></div><div class="row"><button class="btn main big" onclick="saveBuy(' + !!nx + ')">💾 บันทึก' + (nx ? ' แล้วไปใบถัดไป (เหลือ ' + nx + ')' : '') + '</button>' + (nx ? '<button class="btn big" onclick="impNext(imp.i)">⏭️ ข้ามใบนี้ก่อน</button>' : '') + (left ? '<button class="btn big" onclick="saveBuy(true)">💾 บันทึก แล้วลงรูปถัดไป (เหลือ ' + left + ')</button>' : '') + '</div></div></div>';
 }
-function vmOpts(f) {   // เดือนของใบกำกับ → อีก 6 เดือน (ข้ามเดือนที่ปิดแล้ว)
-    const a = []; for (let i = 0; i <= 6; i++) { const m = addM(f.date || boot.today, i); if (!(boot.locks || []).includes(m)) a.push(m); }
-    if (!a.some(m => m.slice(0, 7) === f.vm)) f.vm = (a[0] || '').slice(0, 7);
-    return a.map(m => opt(m.slice(0, 7), thMonth(m), f.vm)).join('');
+// ---------- 🧾 ใบกำกับที่เป็นคนละใบกับบิล (เจ้าของสั่ง 16/12/2569) ----------
+// ซื้อ 1 ครั้ง = 1 รายการ: ของที่ซื้อ ราคา เดือนค่าใช้จ่าย ตามบิล · เลขที่ วันที่ VAT เดือนภาษี ตามใบกำกับ
+const taxSep = f => f.claim && f.sep && f.mode !== 'none';
+function setSep(v) { pf.sep = v; pf.dirty = true; render(); if (v && !pf.taxNo && $('taxNo')) $('taxNo').focus(); }
+function setBuyDate(k, v) { pf[k] = v; pf.dirty = true; if ($('vmBox')) $('vmBox').innerHTML = vmHtml(pf); drawBuySum(); }
+function taxBox(f) {
+    let h = '<div class="sec" id="taxBox"><label class="ck"><input type="checkbox"' + (f.claim ? ' checked' : '') + ' onchange="pf.claim=this.checked;pf.dirty=true;render()"> มีใบกำกับภาษีเต็มรูป ออกชื่อร้านชินวัฒน์ (ใช้หักภาษีขายได้)</label>';
+    if (!f.claim) return h + '</div>';
+    h += '<div class="row" style="margin-top:10px"><span class="muted small">ใบกำกับ</span><span class="seg"><button class="' + (f.sep ? '' : 'on') + '" onclick="setSep(false)">ใบเดียวกับบิล</button><button class="' + (f.sep ? 'on' : '') + '" onclick="setSep(true)">แยกเป็นอีกใบ</button></span></div>';
+    if (f.sep) h += '<div class="form" style="margin-top:10px"><label>เลขที่ใบกำกับ<input class="inp" id="taxNo" maxlength="60" value="' + esc(f.taxNo) + '" oninput="pf.taxNo=this.value;pf.dirty=true;drawBuySum()"></label><label>วันที่ในใบกำกับ<input type="date" class="inp" min="2025-01-01" max="' + boot.today + '" value="' + f.taxDate + '" onchange="setBuyDate(\'taxDate\',this.value)"></label></div>'
+        + '<div class="small muted" style="margin-top:6px">รายการของลงตามบิล · เลขที่ วันที่ และ VAT ใช้ตามใบกำกับ · ยอดรวมของสองใบต้องเท่ากัน</div>';
+    return h + '<div id="vmBox" style="margin-top:10px">' + vmHtml(f) + '</div></div>';
+}
+const vmPast = m => addM(m, 1).slice(0, 8) + '15' < boot.today;   // เลยวันที่ 15 เดือนถัดไป = ภ.พ.30 ของเดือนนั้นน่าจะยื่นไปแล้ว
+function vmHtml(f) {   // เดือนของใบกำกับ → อีก 6 เดือน (ข้ามเดือนที่ปิดแล้ว) · เลยกำหนดยื่นแล้ว = ให้คนเลือก ไม่เดาให้ (เดาผิด = หักซ้ำ หรือเสียสิทธิ์)
+    const d = f.sep ? f.taxDate : f.date, now = addM(boot.today, 0), a = [];
+    if (!d) { if (!f.vmPick) f.vm = ''; return '<span class="muted small">ใช้ในเดือนภาษี: ใส่วันที่' + (f.sep ? 'ในใบกำกับ' : 'ในบิล') + 'ก่อน</span>'; }
+    for (let i = 0; i <= 6; i++) { const m = addM(d, i); if (!(boot.locks || []).includes(m)) a.push(m); }
+    const late = a.length > 0 && vmPast(a[0]), in6 = a.includes(now);
+    if (!f.vmPick || !a.some(m => m.slice(0, 7) === f.vm)) { f.vmPick = false; f.vm = a.length && !late ? a[0].slice(0, 7) : ''; }
+    return '<div class="row"><span class="muted small">ใช้ในเดือนภาษี</span><select class="inp auto" id="vmS" onchange="pf.vm=this.value;pf.vmPick=true;pf.dirty=true;drawBuySum()">' + (f.vm ? '' : opt('', '— เลือกเดือน —', '')) + a.map(m => opt(m.slice(0, 7), thMonth(m), f.vm)).join('') + '</select></div>'
+        + (!a.length ? '<div class="small warnT">เดือนที่ใช้ใบนี้ได้ปิดไปหมดแล้ว ให้เอาติ๊กออก</div>' : !late ? '' : '<div class="small muted" style="margin-top:4px">ภาษีของเดือน ' + thMonth(a[0], true) + ' น่าจะยื่นไปแล้ว — ถ้าใบนี้รวมอยู่ในนั้นด้วย เลือก ' + thMonth(a[0]) + ' · ' + (in6 ? 'ถ้ายังไม่เคยยื่น เลือก ' + thMonth(now) : 'ถ้ายังไม่เคยยื่น ใบนี้เกิน 6 เดือน ใช้หักภาษีไม่ได้แล้ว ให้เอาติ๊กออก') + '</div>');
 }
 function drawBuySum() {
     const f = pf, c = calc(f), p = f.party ? partyOf('supplier', f.party) : null, a = payAmt(f, c);
@@ -579,30 +769,68 @@ function drawBuySum() {
     $('sumA').innerHTML = sumHtml(c).replace(/^<div>|<\/div>$/g, '');
     $('sumB').innerHTML = (f.mode === 'none' ? '' : '<div><span class="muted">ก่อน VAT</span><b>' + m2(st(c.net)) + '</b></div><div><span class="muted">VAT</span><b>' + m2(st(c.vat)) + '</b></div>') + '<div class="tot"><span>รวมทั้งสิ้น</span><b>' + bt(st(c.total)) + '</b></div>';
     let bad = f.lines.length === 1 && f.lines[0].name === PIC_LINE && !f.lines[0].price ? 'ใส่ยอดรวมตามบิล' : c.bad;
-    if (!bad && f.claim && f.mode !== 'none' && (!f.inv.trim() || !p || !p.tax_id)) bad = 'จะใช้เป็นภาษีซื้อ ต้องใส่เลขที่ใบกำกับ และเลือกผู้ขายที่มีเลขผู้เสียภาษี 13 หลัก';
-    if (!bad && !f.date) bad = 'ใส่วันที่ตามในบิล';
+    if (!bad && !f.cat) bad = 'เลือกหมวด'; if (!bad && !f.mode) bad = 'เลือกว่าราคาในบิลรวม VAT แล้วหรือยัง'; if (!bad && !f.id && !f.pay) bad = 'เลือกว่าจ่ายเงินแล้วหรือยัง';
+    const tax = f.claim && f.mode !== 'none', sep = taxSep(f);
+    if (!bad && tax && !(sep ? f.taxNo : f.inv).trim()) bad = 'จะใช้เป็นภาษีซื้อ ต้องใส่เลขที่ใบกำกับ'; if (!bad && sep && !f.taxDate) bad = 'ใส่วันที่ในใบกำกับ';
+    if (!bad && tax && (!p || !p.tax_id)) bad = 'จะใช้เป็นภาษีซื้อ ต้องเลือกผู้ขายที่มีเลขผู้เสียภาษี 13 หลัก';
+    if (!bad && !f.date) bad = 'ใส่วันที่ตามในบิล'; if (!bad && tax && !f.vm) bad = 'เลือกว่าใช้เป็นภาษีซื้อของเดือนไหน';
     if (!bad && !f.id && f.pay === 'part' && !a) bad = 'ใส่ยอดที่จ่าย';
     if (!bad && !f.id && a > c.total) bad = 'จ่ายเกินยอดบิล';
     const w = sc(f.wht, 2), left = c.total - (a || 0n);
     $('will').className = 'will' + (bad ? ' bad' : '');
-    $('will').innerHTML = bad ? '⚠️ ' + esc(bad) : 'นับเป็นต้นทุน/ค่าใช้จ่าย <b>' + bt(st(f.claim && f.mode !== 'none' ? c.net : c.total)) + '</b>' + (f.claim && f.mode !== 'none' ? ' · ภาษีซื้อ ' + m2(st(c.vat)) : f.mode === 'none' ? '' : ' (รวม VAT เพราะไม่ได้ใช้เป็นภาษีซื้อ)') + (f.id ? '' : left > 0n ? '<br>ค้างจ่าย ' + bt(st(left)) : w ? '<br>โอนจริง ' + bt(st(a - w)) + ' · หักไว้นำส่งสรรพากร ' + m2(st(w)) : '');
+    $('will').innerHTML = bad ? '⚠️ ' + esc(bad) : 'นับเป็นต้นทุน/ค่าใช้จ่าย <b>' + bt(st(tax ? c.net : c.total)) + '</b>' + (sep ? ' (เดือน ' + thMonth(f.date, true) + ')' : '') + (tax ? ' · ภาษีซื้อ ' + m2(st(c.vat)) + ' เดือน ' + thMonth(f.vm + '-01', true) : f.mode === 'none' ? '' : ' (รวม VAT เพราะไม่ได้ใช้เป็นภาษีซื้อ)') + (f.id ? '' : left > 0n ? '<br>ค้างจ่าย ' + bt(st(left)) : w ? '<br>โอนจริง ' + bt(st(a - w)) + ' · หักไว้นำส่งสรรพากร ' + m2(st(w)) : '');
+    if (f.imp && f.imp.want != null) { const off = impOff(f.imp, c); $('will').innerHTML += '<br>' + (off ? '<b class="warnT">⚠️ ' + esc(off) + ' เทียบกับรูปอีกที</b>' : '<span class="goodT">✅ ยอดรวมตรงกับที่อ่านจากบิล</span>'); }
     f._bad = bad; return c;
 }
-function saveBuy(next) {
-    const f = pf, c = drawBuySum(); if (f._bad) { alert('⚠️ ' + f._bad); return; } if (!f.date) { alert('เลือกวันที่'); return; }
-    const w = sc(f.wht, 2); if (w === undefined) { alert('ยอดหัก ณ ที่จ่ายไม่ถูกต้อง'); return; }
-    const claim = f.claim && f.mode !== 'none', [kind, category] = f.cat.split('|'), a = f.id ? null : payAmt(f, c);
-    const p = { id: f.id, client_key: f.key, kind, category, buy_date: f.date, supplier_id: f.party, supplier_name: f.pname || null, inv_no: f.inv, vat_mode: f.mode, vat: f.mode === 'none' ? null : st(c.vat), vat_claim: claim, vat_month: claim ? f.vm + '-01' : null, discount: st(c.disc), lines: c.lines, due_date: f.due || null, note: f.note, photo_ids: f.photos.map(x => x.id) };
+function saveBuy(next, sure) {
+    const f = pf, b = f.imp, c = drawBuySum(); if (f._bad) { alert('⚠️ ' + f._bad); return; } if (!f.date) { alert('เลือกวันที่'); return; }
+    const w = sc(f.wht, 2); if (w === undefined) { alert('ยอดหัก ณ ที่จ่ายไม่ถูกต้อง'); return; } if (b && !sure && !impAsk(f, c)) return;
+    const ro = [...new Set(f.photos.filter(x => x.ro).map(x => x.ro))], note = [f.note, ro.length ? 'รูปบิลอยู่ใน ' + ro.join(', ') : ''].filter(Boolean).join(' · ');
+    const claim = f.claim && f.mode !== 'none', [kind, category] = f.cat.split('|'), a = f.id ? null : payAmt(f, c), sig = [f.party, nk(f.pname), f.date, nk(f.inv), claim, claim && f.sep ? nk(f.taxNo) : '', c.total].join('|');
+    if (f.okSig !== sig) { f.ok = []; f.okSig = sig; }   // ยืนยันไว้กับข้อมูลชุดไหน ใช้ได้กับชุดนั้น
+    const p = { id: f.id, client_key: f.key, kind, category, buy_date: f.date, supplier_id: f.party, supplier_name: f.pname || null, inv_no: f.inv, vat_mode: f.mode, vat: f.mode === 'none' ? null : st(c.vat), vat_claim: claim, vat_month: claim ? f.vm + '-01' : null, tax_no: claim && f.sep ? f.taxNo : null, tax_date: claim && f.sep ? f.taxDate : null, ok: f.ok, discount: st(c.disc), lines: c.lines, due_date: f.due || null, note, photo_ids: f.photos.filter(x => !x.ro).map(x => x.id) };
     if (a) p.pay = { amount: st(a), method: f.method, wht: st(w || 0n), paid_on: f.date };
-    act(() => call('rpc_cwb_buy_save', { p }), 'บันทึกแล้ว', async () => { pf = null; month = f.date.slice(0, 8) + '01'; q = qLive = ''; openOnly = false; await reboot(); await load(); if (next && inbox.length) newBuy(null, [inbox[0]]); });
+    act(async () => { try { return await call('rpc_cwb_buy_save', { p }); } catch (e) { if (!e || !/^(pair|tax)$/.test(e.hint || '')) throw e; return { ask: e.hint, msg: e.message, rows: await askRows(String(e.details || '').split(', ')) }; } }, '', async r => {
+        if (r.ask) { askBuy(r, next); return; } if (!b) toast('บันทึกแล้ว ' + r.pb_no);
+        if (b) {
+            if (r.repeat && !(await impAgain(f, c, r, next))) return;
+            b.done = { id: r.id, pb_no: r.pb_no }; f.photos.forEach(x => { if (!x.ro) imp.at[x.id] = { id: r.id, pb_no: r.pb_no, status: 'active', path: x.path }; }); if (!r.repeat) toast('บันทึกแล้ว ' + r.pb_no);
+        }
+        pf = null; month = f.date.slice(0, 8) + '01'; q = qLive = ''; openOnly = false; await reboot(); await load();
+        if (b) { if (next && imp) impNext(imp.bills.indexOf(b)); } else if (next && inbox.length) newBuy(null, [inbox[0]]);
+    });
 }
+// ฐานข้อมูลขอให้คนตัดสินก่อนบันทึก: pair = บิลกับใบกำกับของการซื้อครั้งเดียวกันหรือเปล่า · tax = เลขใบกำกับนี้อยู่ในบิลอื่นแล้ว
+let buyAsk = null;
+async function askRows(nos) {   // บิลที่เข้าข่าย + รูปของบิลนั้น (รวมแล้วรูปเดิมต้องไม่หลุด)
+    const rows = (await Promise.all(nos.map(n => call('rpc_cwb_purchases', { p_from: '2025-01-01', p_to: boot.today, p_q: n, p_open: false })))).map((a, i) => a.find(x => x.pb_no === nos[i])).filter(Boolean);
+    if (!rows.length) throw new Error('บิลที่ยอดตรงกันเพิ่งถูกแก้หรือยกเลิกไป ลองบันทึกใหม่อีกครั้ง');
+    await loadPics([...list, ...rows].map(b => b.id)); if (picErr) throw new Error('โหลดรูปบิลไม่สำเร็จ: ' + picErr); return rows;
+}
+function askBuy(r, next) {
+    const f = pf, c = calc(f), tax = r.ask === 'tax', eq = o => sc(String(o.total), 2) === c.total, can = o => !f.id && (!tax || (!o.tax_no && taxSep(f) && eq(o))); buyAsk = { rows: r.rows, kind: r.ask, next };
+    ov('<h2>' + (tax ? '🧾 ' + esc(r.msg) : '🧾 ใบนี้เป็นการซื้อครั้งเดียวกับบิลที่ลงไว้แล้วหรือเปล่า?') + '</h2><div class="small muted">' + (tax ? 'ใบกำกับใบเดียวรวมหลายบิลได้ รายงานภาษีซื้อจะรวมเป็นบรรทัดเดียวให้ · แต่ถ้าใบนี้ลงไปแล้ว ให้กลับไปปิดโดยไม่บันทึก' : 'ร้านเดียวกัน ยอดเท่ากัน ' + bt(st(c.total)) + ' · ถ้าใช่ ให้รวมเป็นรายการเดียว ไม่อย่างนั้นค่าใช้จ่ายนับ 2 ครั้ง') + '</div>'
+        + r.rows.map((o, i) => '<div class="will"><div class="row"><div><b>' + esc(o.pb_no) + '</b> · ' + thDate(o.buy_date) + (o.inv_no ? ' · เลขที่ ' + esc(o.inv_no) : '') + '<div class="small">' + esc(o.supplier.name || '-') + ' · ' + esc(o.lines[0].name) + (o.lines.length > 1 ? ' +' + (o.lines.length - 1) : '') + ' · <b>' + m2(o.total) + '</b> · ' + (o.vat_claim ? 'มีใบกำกับแล้ว' + (o.tax_no ? ' ' + esc(o.tax_no) : '') : 'ยังไม่มีใบกำกับ') + (f.id && eq(o) ? '<br><b class="warnT">ถ้าซื้อครั้งเดียวกัน แปลว่าลงไว้ 2 รายการ — ปิดบิลนี้โดยไม่บันทึก ยกเลิก ' + esc(o.pb_no) + ' ก่อน แล้วค่อยกลับมาใส่ใบกำกับที่บิลนี้</b>' : '') + '</div></div><span class="sp"></span>' + (can(o) ? '<button class="btn main" onclick="mergeBuy(' + i + ')">ใช่ รวมกับบิลนี้</button>' : '') + '</div></div>').join('')
+        + '<div class="row" style="margin-top:12px"><button class="btn" onclick="askGo()">' + (tax ? 'ใบกำกับใบเดียวรวมหลายบิล ลงต่อ' : 'คนละครั้งกัน ลงเพิ่ม') + '</button><span class="sp"></span><button class="btn" onclick="closeOv()">กลับไปแก้</button></div>');
+}
+function askGo() { const a = buyAsk; pf.ok.push(a.kind); closeOv(); saveBuy(a.next, true); }
+function mergeBuy(i) {   // บิลกับใบกำกับ → รายการเดียว · ยังไม่บันทึก ให้คนดูก่อนกด 💾
+    const f = pf, o = buyAsk.rows[i], A = buyOf(o), bill = o.vat_claim ? f : A, inv = f.claim && f.mode !== 'none' ? f : A, c = calc(inv), mine = picsOf(o.id), add = f.photos.filter(x => !mine.some(y => y.id === x.id) && !x.ro);
+    const no = (taxSep(inv) ? inv.taxNo : inv.inv).trim(), dt = taxSep(inv) ? inv.taxDate : inv.date, one = dt === bill.date && (!bill.inv.trim() || nk(no) === nk(bill.inv)), bare = x => x.lines.length === 1 && x.lines[0].name === PIC_LINE, src = bare(bill) && !bare(inv) ? inv : bill, note = [...new Set([bill.note, inv.note].filter(Boolean))].join(' · ');
+    const n = pf = Object.assign({}, f, { id: o.id, ok: [], claim: true, vm: inv.vm, vmPick: true, sep: !one, taxNo: one ? '' : no, taxDate: one ? '' : dt, party: inv.party, pname: inv.pname, cat: bill.cat || inv.cat, date: bill.date, inv: one ? bill.inv || no : bill.inv, lines: src.lines, discount: src.discount, mode: src.mode === 'none' ? 'incl' : src.mode,
+        vatIn: String(st(c.vat)), due: bill.due || inv.due, note: note.slice(0, 500), photos: o.vat_claim ? [...add, ...mine] : [...mine, ...add], pic: 0, z: 1, r: 0, dirty: true });
+    let vat = ''; if (calc(n).total !== c.total) { n.vatIn = src.vatIn; vat = '<br><b class="warnT">⚠️ VAT ในใบกำกับ ' + m2(st(c.vat)) + ' ไม่ตรงกับที่คิดจากบิล ' + m2(st(calc(n).vat)) + ' เช็คอีกที</b>'; }
+    n.tip = '🧾 <b>รวมกับ ' + esc(o.pb_no) + ' แล้ว ยังไม่ได้บันทึก</b> · ของที่ซื้อตามบิล · เลขที่ วันที่ VAT ตามใบกำกับ · ดูให้ถูกแล้วกด 💾' + (num(o.out) > 0.004 ? '<br>บิลเดิมยังค้างจ่าย ' + bt(o.out) + (f.pay && f.pay !== 'none' ? ' — ถ้าจ่ายแล้ว บันทึกเสร็จให้เปิดบิลนี้แล้วกด 💾 บันทึกจ่าย' : '') : '') + vat;
+    closeOv(); render(); window.scrollTo(0, 0);
+}
+function gotTax() { newBuy(cur); pf.claim = true; pf.sep = true; render(); $('taxBox').scrollIntoView({ block: 'center' }); $('taxNo').focus(); }
 function openBuy(id) {
     const b = list.find(x => x.id === id); if (!b) return; cur = b;
     const on = b.status === 'active', v = boot.can_void, btn = (t, f, c) => '<button class="btn ' + (c || '') + '" onclick="' + f + '">' + t + '</button>';
     ov('<button class="btn x" onclick="closeOv()">✕ ปิด</button><h2>🛒 ' + esc(b.pb_no) + ' <span class="pill">' + KINDN[b.kind] + ' · ' + esc(b.category) + '</span></h2><div><b>' + esc(b.supplier.name || '-') + '</b></div><div class="small muted">' + [thDate(b.buy_date), b.inv_no ? 'เลขที่ ' + b.inv_no : '', b.due_date ? 'ครบกำหนด ' + thDate(b.due_date) : '', 'คีย์โดย ' + (b.created_name || '-')].filter(Boolean).map(esc).join(' · ') + '</div>'
         + (on ? '' : '<div class="will bad">ยกเลิกแล้ว: ' + esc(b.void_reason) + '</div>') + '<table class="t" style="margin-top:8px"><tbody>' + b.lines.map(l => '<tr><td>' + esc(l.name) + '</td><td class="n">' + num(l.qty).toLocaleString('th-TH', { maximumFractionDigits: 3 }) + ' ' + esc(l.unit || '') + ' × ' + m2(l.price) + '</td><td class="n">' + m2(l.amount) + '</td></tr>').join('') + '</tbody></table>'
         + '<div class="sumBox" style="margin-top:8px">' + (num(b.discount) ? '<div><span class="muted">ส่วนลด</span><b>−' + m2(b.discount) + '</b></div>' : '') + (num(b.vat) ? '<div><span class="muted">ก่อน VAT / VAT</span><b>' + m2(b.net) + ' / ' + m2(b.vat) + '</b></div>' : '') + '<div class="tot"><span>รวม</span><b>' + bt(b.total) + '</b></div><div><span class="muted">จ่ายแล้ว</span><b>' + m2(b.paid) + '</b></div><div><span>ค้างจ่าย</span><b class="' + (num(b.out) > 0.004 ? 'warnT' : 'goodT') + '">' + m2(b.out) + '</b></div></div>'
-        + (b.vat_claim ? '<div class="small">🧮 ใช้เป็นภาษีซื้อเดือน ' + thMonth(b.vat_month) + '</div>' : '') + (b.note ? '<div class="small">📝 ' + esc(b.note) + '</div>' : '')
+        + (b.vat_claim ? '<div class="small">🧮 ' + (b.tax_no ? 'ใบกำกับเลขที่ <b>' + esc(b.tax_no) + '</b> ลงวันที่ ' + thDate(b.tax_date) + ' · ' : '') + 'ใช้เป็นภาษีซื้อเดือน ' + thMonth(b.vat_month) + '</div>' : on && num(b.vat) ? '<div class="row small"><span>🧾 ยังไม่มีใบกำกับภาษี VAT ' + m2(b.vat) + ' ยังใช้หักภาษีขายไม่ได้</span>' + btn('🧾 ได้ใบกำกับแล้ว', 'gotTax()', 'sm') + '</div>' : '') + (b.note ? '<div class="small">📝 ' + esc(b.note) + '</div>' : '')
         + (on && num(b.out) > 0.004 ? '<div class="will"><b>💰 จ่ายเงิน</b><div class="form" style="margin-top:8px"><label>วันที่<input type="date" class="inp" id="yD" max="' + boot.today + '" value="' + boot.today + '"></label><label>ยอดจ่าย<input class="inp n" inputmode="decimal" id="yA" value="' + num(b.out).toFixed(2) + '"></label><label>หัก ณ ที่จ่ายไว้<input class="inp n" inputmode="decimal" id="yW" placeholder="0.00"></label><label>ช่องทาง<select class="inp" id="yM">' + PAYM.map(x => opt(x, x)).join('') + '</select></label></div><button class="btn main" style="margin-top:8px" onclick="payBuy()">💾 บันทึกจ่าย</button></div>' : '')
         + popPics(b) + '<div class="sec"><h3>จ่ายเงิน</h3>' + (b.pays.length ? b.pays.map(y => '<div class="row" style="padding:5px 0;' + (y.status === 'void' ? 'opacity:.5;text-decoration:line-through' : '') + '"><span>' + thDate(y.paid_on) + ' · <b>' + m2(y.amount) + '</b> ' + esc(y.method || '') + (num(y.wht) ? ' · หัก ณ ที่จ่าย ' + m2(y.wht) : '') + '</span><span class="sp"></span>' + (on && v && y.status === 'active' ? btn('ยกเลิก', 'voidBuyPay(' + y.id + ')', 'sm danger') : '') + '</div>').join('') : '<div class="small muted">ยังไม่มี</div>') + '</div>'
         + (on ? '<div class="row sec">' + btn('✏️ แก้บิลนี้', 'newBuy(cur)') + '<span class="sp"></span>' + (v ? btn('🗑️ ยกเลิกบิล', 'cancelBuy()', 'danger') : '') + '</div>' : ''));
@@ -625,7 +853,7 @@ function partyTab() {
 }
 let peBack = null;
 function partyEdit(kind, id, back) {
-    const p = id ? partyOf(kind, id) || {} : { name: back === 'sale' || back === 'buy' ? F(back).pname : '' };
+    const p = id ? partyOf(kind, id) || {} : back === 'buy' && pf.imp && pf.pname === pf.imp.shop.name ? pf.imp.shop : { name: back === 'sale' || back === 'buy' ? F(back).pname : '' };
     peBack = { kind, id: id || null, back: back || null, bill: cur && cur.bill_no ? cur.id : null };
     const f = (k, l, x) => '<label' + (k === 'name' || k === 'address' ? ' class="wide"' : '') + '>' + l + '<input class="inp" id="e_' + k + '" value="' + esc(p[k] || '') + '" ' + (x || '') + '></label>';
     ov('<button class="btn x" onclick="partyDone()">✕ ปิด</button><h2>' + (id ? '✏️ แก้' : '➕ เพิ่ม') + (kind === 'customer' ? 'ลูกค้า' : 'ผู้ขาย') + '</h2><div class="form">' + f('name', 'ชื่อ (ตามใบกำกับ)', 'maxlength="200"') + f('tax_id', 'เลขผู้เสียภาษี 13 หลัก', 'inputmode="numeric" maxlength="20"') + f('branch', 'สาขา (นิติบุคคลต้องใส่)', 'list="dlBr" placeholder="สำนักงานใหญ่"') + f('phone', 'โทร', 'inputmode="tel"') + f('address', 'ที่อยู่' + (kind === 'customer' ? ' (ไม่ใส่ = ออกได้แค่ใบกำกับอย่างย่อ)' : ''), 'maxlength="400"') + f('note', 'หมายเหตุ') + '</div><datalist id="dlBr"><option value="สำนักงานใหญ่"><option value="00001"></datalist>'

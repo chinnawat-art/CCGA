@@ -68,7 +68,7 @@
         .sumBox { margin-left:auto; width:min(330px,100%); font-size:.92rem; } .sumBox div { display:flex; justify-content:space-between; gap:10px; padding:3px 0; align-items:center; }
         .sumBox b { font-variant-numeric:tabular-nums; } .sumBox .tot { border-top:1px solid var(--grid); font-size:1.15rem; padding-top:7px; margin-top:4px; }
         .will { background:var(--ac-soft); border-radius:11px; padding:10px 12px; font-size:.9rem; line-height:1.55; margin:12px 0; }
-        .will.bad { background:rgba(220,38,38,.1); }
+        .will.bad { background:rgba(220,38,38,.1); } .will.warn { background:rgba(245,158,11,.14); } .will ul, td ul { margin:4px 0 0; padding-left:18px; }
         .notes { font-size:.84rem; line-height:1.7; color:var(--mut); margin:0; padding-left:18px; }
         details > summary { cursor:pointer; font-weight:500; }
         .msg { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:9px 16px; border-radius:12px; font-size:.9rem; z-index:10060; display:none; max-width:92vw; box-shadow:0 6px 20px rgba(15,23,42,.3); }
@@ -84,6 +84,7 @@
         .tp { position:relative; min-width:0; } .tp .rm { position:absolute; top:6px; right:6px; padding:2px 7px; } .box .tp .rm, .shell .tp .rm { min-height:30px; }
         .th { display:block; position:relative; width:100%; aspect-ratio:3/4; padding:0; border:1px solid var(--border-strong,#cbd5e1); border-radius:11px; overflow:hidden; background:rgba(100,116,139,.12); color:inherit; font:inherit; cursor:pointer; } .th:hover { border-color:var(--ac); }
         .th img { width:100%; height:100%; object-fit:contain; background:#fff; display:block; } .th > span:not(.pdf) { position:absolute; left:0; right:0; bottom:0; padding:5px; background:rgba(15,23,42,.72); color:#fff; font-size:.82rem; text-align:center; } .th .pdf { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; font-size:2rem; } .th .pdf small { font-size:.78rem; color:var(--mut); }
+        .mo { display:none; } .th.im { width:44px; flex:none; border-radius:7px; } .im .pdf { font-size:1.1rem; } .im .pdf small { font-size:.6rem; }
         @media (max-width:900px) { .bf.has { grid-template-columns:minmax(0,1fr); gap:0; } .bf.has .pic { position:static; } .vw { height:62vh; } .tray { grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); } }
         @media (max-width:760px) {
             .tiles { grid-template-columns:1fr 1fr; } .tile b { font-size:1.12rem; }
@@ -92,7 +93,7 @@
             table.t.cards thead { display:none; } table.t.cards, table.t.cards tbody, table.t.cards tfoot, table.t.cards tr, table.t.cards td { display:block; width:100%; }
             table.t.cards tr { border:1px solid var(--grid); border-radius:12px; padding:8px 10px; margin-bottom:8px; }
             table.t.cards td { border:none; padding:2px 0; text-align:left !important; white-space:normal !important; }
-            table.t.cards td[data-l]::before { content:attr(data-l); color:var(--mut); font-size:.76rem; margin-right:8px; } table.t.cards td:empty { display:none; }
+            table.t.cards td[data-l]::before { content:attr(data-l); color:var(--mut); font-size:.76rem; margin-right:8px; } table.t.cards td:empty { display:none; } .mo { display:inline; }
         }
         /* พิมพ์เอกสาร (พิมพ์เฉพาะกล่องนี้) */
         #printArea { display:none; font-size:13.5px; line-height:1.45; color:#000; background:#fff; }
@@ -123,12 +124,13 @@
         <div id="user-display-area"></div>
         <div id="tabs" class="tabs"></div>
         <div id="box"><div class="card empty">กำลังโหลด...</div></div>
-        <div class="card"><details><summary>วิธีใช้สั้น ๆ</summary><ul class="notes"><li><b>ขายของ</b> — กด ➕ เปิดบิลขาย ใส่รายการ แล้วบันทึก ใบกำกับออกให้ตอนส่งของ แม้ลูกค้ายังไม่จ่าย</li><li><b>งานติดตั้ง</b> — เปิดบิลเต็มจำนวนครั้งเดียว แล้วกด 💰 รับเงินทีละงวด ใบกำกับออกตามเงินที่รับแต่ละงวด · งานจบกด ✅ ส่งมอบแล้ว</li><li><b>ลูกค้าขอใบกำกับเต็มรูป</b> — ต้องมีชื่อ ที่อยู่ และเลขผู้เสียภาษี · ออกอย่างย่อไปแล้ว เปิดบิลแล้วกด "ขอเต็มรูป"</li><li><b>ใบที่ออกแล้วแก้ไม่ได้</b> — ชื่อผิดกด "แก้ชื่อ/ที่อยู่" · ยอดต้องลดกด "ลดหนี้" · ยกเลิกแล้วเลขยังอยู่ในรายงาน ไม่ใช้ซ้ำ</li><li><b>บิลซื้อจากรูป</b> — กด 📷 ลงจากรูปบิล ถ่ายหรือเลือกทีละหลายใบ รูปเข้ากองรอลงยอด แตะที่รูปแล้วใส่ยอดรวม · รูปที่ยังไม่ใส่ยอด ไม่นับเป็นค่าใช้จ่าย</li><li><b>บิลซื้อ</b> — ติ๊ก "มีใบกำกับเต็มรูป" เฉพาะใบที่ออกชื่อร้านชินวัฒน์ บิลที่ออกชื่อ CGA ห้ามลงที่นี่</li></ul></details></div>
+        <div class="card"><details><summary>วิธีใช้สั้น ๆ</summary><ul class="notes"><li><b>ขายของ</b> — กด ➕ เปิดบิลขาย ใส่รายการ แล้วบันทึก ใบกำกับออกให้ตอนส่งของ แม้ลูกค้ายังไม่จ่าย</li><li><b>งานติดตั้ง</b> — เปิดบิลเต็มจำนวนครั้งเดียว แล้วกด 💰 รับเงินทีละงวด ใบกำกับออกตามเงินที่รับแต่ละงวด · งานจบกด ✅ ส่งมอบแล้ว</li><li><b>ลูกค้าขอใบกำกับเต็มรูป</b> — ต้องมีชื่อ ที่อยู่ และเลขผู้เสียภาษี · ออกอย่างย่อไปแล้ว เปิดบิลแล้วกด "ขอเต็มรูป"</li><li><b>ใบที่ออกแล้วแก้ไม่ได้</b> — ชื่อผิดกด "แก้ชื่อ/ที่อยู่" · ยอดต้องลดกด "ลดหนี้" · ยกเลิกแล้วเลขยังอยู่ในรายงาน ไม่ใช้ซ้ำ</li><li><b>บิลซื้อจากรูป</b> — กด 📷 ลงจากรูปบิล ถ่ายหรือเลือกทีละหลายใบ รูปเข้ากองรอลงยอด แตะที่รูปแล้วใส่ยอดรวม · รูปที่ยังไม่ใส่ยอด ไม่นับเป็นค่าใช้จ่าย</li><li><b>📥 นำเข้าไฟล์</b> — ไฟล์ Excel ที่ให้ Claude อ่านจากรูปในกองไว้แล้ว (พิมพ์บอก Claude ว่า "อ่านบิลให้หน่อย") ระบบเติมฟอร์มให้ทีละใบ เทียบกับรูปแล้วกดบันทึกเอง · นำเข้าไฟล์เดิมซ้ำได้ ไม่เกิดบิลซ้ำ</li><li><b>บิลซื้อ</b> — ติ๊ก "มีใบกำกับเต็มรูป" เฉพาะใบที่ออกชื่อร้านชินวัฒน์ บิลที่ออกชื่อ CGA ห้ามลงที่นี่</li><li><b>บิลกับใบกำกับเป็นคนละใบ</b> — ลงเป็นรายการเดียว: รายการของลงตามบิล แล้วติ๊ก "มีใบกำกับเต็มรูป" → "แยกเป็นอีกใบ" ใส่เลขที่กับวันที่ใบกำกับ · ใบกำกับมาทีหลัง เปิดบิลเดิมแล้วกด 🧾 ได้ใบกำกับแล้ว ไม่ต้องลงบิลใหม่</li></ul></details></div>
     </div>
     <div id="ov" class="ov"><div class="box" id="ovBox"></div></div>
     <div id="msg" class="msg"></div>
     <input type="file" id="picIn" accept="image/*,application/pdf" multiple style="display:none" onchange="upPics(this.files)">
+    <input type="file" id="impIn" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none" onchange="impFile(this.files[0])">
     <div id="printArea"></div>
-    <script src="chw_books.js?v=20261216-3"></script>
+    <script src="chw_books.js?v=20261216-5"></script>
 </body>
 </html>
