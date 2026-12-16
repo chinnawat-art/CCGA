@@ -56,6 +56,11 @@ window.erpDoLogin=async function(){
    รหัสใน ERP เช่น SLWD-กระจก-ใส-47.5x87.5 (ซม.) → สี + ขนาด มม. (ด้านสั้น×ด้านยาว) */
 function parseRows(rows){
   return (rows||[]).map(function(r){
+    /* ตัวอ่านรหัสตัวเดียวกับที่ระบบคิดใช้ (glass-order-plan.js) — รู้ด้วยว่ารหัสนี้เป็นของโรงไหน */
+    if(window.GlassPlan){
+      const g=GlassPlan.parseCode(r.product_code,r.product_name);
+      return g?{code:String(r.product_code),name:String(r.product_name||''),qty:Math.round(Number(r.quantity)||0),color:g.color,a_mm:g.a_mm,b_mm:g.b_mm,group:g.group}:null;
+    }
     const s=String(r.product_code||'')+' '+String(r.product_name||'');
     const m=/กระจก-?(?:สี)?(ใส|เขียว|ชาดำ|ฝ้า)[^\d]*?(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/.exec(s);
     if(!m)return null;
@@ -64,6 +69,8 @@ function parseRows(rows){
             color:m[1],a_mm:Math.min(x,y),b_mm:Math.max(x,y)};
   }).filter(Boolean);
 }
+/* รหัสนี้เป็นของโรงเดียวกับชิ้นงานไหม (SLWD/SLD = บานเลื่อน · GLS = บานกระทุ้ง/บานเปิด · ไม่รู้ = ไม่กัน) */
+function sameGroup(it,factory){const g=window.GlassPlan?GlassPlan.groupOfFactory(factory):'';return !g||!it.group||it.group===g;}
 /* ⚠️ ฐาน ERP ส่งกลับได้ครั้งละ 1,000 แถว (กระจกมี 1,600+ รายการ) — ดึงทีละหน้าจนครบ เรียงตามรหัสให้หน้าไม่เหลื่อมกัน */
 async function fetchGlass(){
   const all=[],size=1000;
@@ -91,14 +98,14 @@ window.erpPullStock=async function(){
     const sum={},src={};
     items.forEach(function(it){
       if(!cols.some(c=>c.key===it.color))return;            /* สีที่แอปนี้ไม่ใช้ (เช่น ฝ้า) — ข้าม */
-      const p=GlassEngine.findSamePiece({a_mm:it.a_mm,b_mm:it.b_mm},act);
+      const p=GlassEngine.findSamePiece({a_mm:it.a_mm,b_mm:it.b_mm},act.filter(x=>sameGroup(it,x.factory)));
       if(!p)return;                                          /* ขนาดที่ไม่มีในทะเบียนชิ้นงาน — ข้าม */
       const k=p.id+'|'+it.color;sum[k]=(sum[k]||0)+it.qty;(src[k]=src[k]||[]).push(it.code);
     });
     let n=0;const missing=[];
     act.forEach(p=>cols.forEach(function(c){
       const k=p.id+'|'+c.key;
-      if(k in sum){ordSet(p.id,c.key,String(Math.max(0,sum[k])));n++;}
+      if(k in sum){if(typeof ordTyped!=='undefined')delete ordTyped[k];ordSet(p.id,c.key,String(Math.max(0,sum[k])));n++;}
       else missing.push((p.name||pieceName(p.a_mm,p.b_mm))+' '+(c.name||c.key));
     }));
     if(!n)return toast('ไม่พบกระจกใน ERP ที่ตรงกับชิ้นงานของแอปนี้ — ยังไม่ได้เปลี่ยนยอด',true);
@@ -109,10 +116,11 @@ window.erpPullStock=async function(){
 };
 
 /* ---------- ② 🏭 รับเข้าสต็อก ERP (ใบ รับของแล้ว · ถามยืนยันทุกครั้ง) ---------- */
-let rcvRows=[],rcvId='',rcvPre=false;
+let rcvRows=[],rcvId='',rcvPre=false,rcvSeq=0;
 /* opt.pre=true (10/12/2569) = เรียกจากปุ่ม 📦 รับของแล้ว ของใบ "ส่งแล้ว": ตรวจจำนวน → ✅ = บวกสต็อก ERP แล้วปิดใบให้ในครั้งเดียว
    "ยังไม่รับ"/ปิดกล่อง = ไม่มีอะไรเปลี่ยน ใบยังเป็น ส่งแล้ว (เดิมใบปิดก่อน ปิดกล่องทิ้งแล้วกระจกไม่เข้าสต็อก) */
 window.erpReceiveOrder=async function(id,opt){
+  const my=++rcvSeq;   /* กด 📦 หลายใบติดกันระหว่างรออ่าน ERP = เปิดใบที่กดหลังสุดใบเดียว (ห้ามเอารายการของใบหนึ่งไปรับเข้าในชื่ออีกใบ) */
   const pre=!!(opt&&opt.pre);
   const o=orders.find(x=>x.id===id);
   if(!o)return toast('ไม่พบใบ '+id+' — กด 🔄 แล้วลองใหม่',true);
@@ -120,15 +128,18 @@ window.erpReceiveOrder=async function(id,opt){
   if(!pre&&o.status!=='รับของแล้ว')return toast('⛔ รับเข้าสต็อก ERP ได้เฉพาะใบที่ "รับของแล้ว" (ใบ '+id+' เป็น "'+o.status+'")',true);
   if(!pre&&!window.erpCanReceive(o))return toast('⛔ ใบ '+id+' รับของก่อนวันเปิดใช้ระบบเชื่อม ('+ERP_LINK_START+') — ของอยู่ในยอดที่นับไว้แล้ว รับเข้า ERP ซ้ำไม่ได้',true);
   if(!await session())return loginBox(function(){window.erpReceiveOrder(id,opt);},'รับกระจกเข้าสต็อก ERP ต้องล็อกอินบัญชี ERP ที่มีสิทธิ์ "🪟 รับกระจกเข้าสต็อก"');
-  let rc,items;
+  toast('⏳ กำลังอ่านสต็อกจาก ERP ของใบ '+id+' …');
+  let rc,items,used;
   try{
     const r=await client().rpc('rpc_glass_order_receipt',{p_ref:id});
     if(r.error)throw r.error;rc=r.data||{};
-    items=await fetchGlass();
+    [items,used]=await Promise.all([fetchGlass(),window.GlassAuto?GlassAuto.usedByCode():null]);
   }catch(e){
+    if(my!==rcvSeq)return;
     if(authErr(e)){erpUser=null;return loginBox(function(){window.erpReceiveOrder(id,opt);},'session ERP หมดอายุ — ล็อกอินใหม่');}
     return toast('อ่านข้อมูลจาก ERP ไม่ได้: '+msgOf(e),true);
   }
+  if(my!==rcvSeq)return;
   receipts[id]=rc.received?rc:{received:false};
   /* ใบ ส่งแล้ว แต่ ERP รับเข้าไปแล้ว (เช่น บวกสต็อกสำเร็จแต่ปิดใบไม่ทัน) → ปิดใบอย่างเดียว ไม่บวกซ้ำ */
   if(rc.received&&pre){
@@ -142,12 +153,27 @@ window.erpReceiveOrder=async function(id,opt){
       '<p class="muted" style="margin:6px 0 0">ใบเดียวรับซ้ำไม่ได้ (ERP กันไว้) — ถ้ายอดผิด ให้แก้ในหน้าตรวจนับสต็อกของ ERP</p>'+
       '<div class="apbtns"><button class="ghost" data-nolock onclick="closeModal()">ปิด</button></div>');
   rcvId=id;rcvPre=pre;
-  rcvRows=(Array.isArray(o.after)?o.after:[]).filter(r=>Number(r.produced)>0).map(function(r){
+  /* ขนาดเดียวกันมีได้หลายรหัสใน ERP (เช่น 107.5x47.7 กับ 107.5x47.566667) — เข้ารหัสที่ออเดอร์ใช้จริงก่อน
+     ไม่งั้นกระจกไปกองในรหัสที่ไม่มีออเดอร์ใช้ ตอนเริ่มผลิตจะมองไม่เห็น · อ่านยอดใช้ไม่ได้ = รหัสที่ขนาดใกล้สุดแบบเดิม */
+  const useOf=it=>used?(used.get(it.code)||0):0;let blind=0;   /* blind = อ่านยอดใช้ไม่ได้ แต่ขนาดนี้มีหลายรหัส */
+  rcvRows=(Array.isArray(o.after)?o.after:[]).filter(r=>Number(r.produced)>0).flatMap(function(r){
     const p=pieces.find(x=>x.id===r.piece_id)||{};
-    const cand=items.filter(it=>it.color===r.color&&GlassEngine.samePiece(it,p))
-      .sort((a,b)=>(Math.abs(a.a_mm-p.a_mm)+Math.abs(a.b_mm-p.b_mm))-(Math.abs(b.a_mm-p.a_mm)+Math.abs(b.b_mm-p.b_mm)));
-    return {name:p.name||(p.a_mm?pieceName(p.a_mm,p.b_mm):String(r.piece_id)),color:r.color,qty:Math.round(Number(r.produced)),
-            code:cand.length?cand[0].code:'',onhand:cand.length?cand[0].qty:null};
+    let cand=items.filter(it=>it.color===r.color&&sameGroup(it,p.factory)&&GlassEngine.samePiece(it,p));
+    /* ขนาดในทะเบียนที่ใกล้กันมาก: รหัสเป็นของขนาดที่ใกล้สุด (ช่องเดียวกับที่หน้า 🧾 นับ) ไม่งั้นของเข้าแล้วช่องที่สั่งยังขาดเท่าเดิม */
+    const mine=cand.filter(it=>{const m=GlassEngine.findSamePiece({a_mm:it.a_mm,b_mm:it.b_mm},pieces.filter(x=>x.active!==false&&sameGroup(it,x.factory)));return !m||m.id===p.id;});
+    if(mine.length)cand=mine;
+    cand=cand.sort((a,b)=>(useOf(b)>0)-(useOf(a)>0)||useOf(b)-useOf(a)||(Math.abs(a.a_mm-p.a_mm)+Math.abs(a.b_mm-p.b_mm))-(Math.abs(b.a_mm-p.a_mm)+Math.abs(b.b_mm-p.b_mm)));
+    const nm=p.name||(p.a_mm?pieceName(p.a_mm,p.b_mm):String(r.piece_id)),qty=Math.round(Number(r.produced)),uses=cand.filter(it=>useOf(it)>0);
+    if(!used&&cand.length>1)blind++;
+    /* ออเดอร์ใช้มากกว่า 1 รหัส: แบ่งเข้าให้แต่ละรหัสพอใช้เท่า ๆ กัน (เติมทีละชิ้นให้รหัสที่จะหมดก่อน) — เข้ารหัสเดียวตลอด อีกรหัสจะไม่มีวันได้ของ */
+    if(uses.length>1){
+      const add=uses.map(()=>0);
+      for(let n=0;n<qty;n++){let b=0;uses.forEach((it,i)=>{if((it.qty+add[i])*useOf(uses[b])<(uses[b].qty+add[b])*useOf(it))b=i;});add[b]++;}
+      const got=uses.map((it,i)=>({name:nm,color:r.color,qty:add[i],code:it.code,onhand:it.qty})).filter(x=>x.qty>0);
+      if(got.length>1)got.forEach(x=>{x.split=got.length;});
+      return got;
+    }
+    return [{name:nm,color:r.color,qty:qty,code:cand.length?cand[0].code:'',onhand:cand.length?cand[0].qty:null}];
   });
   if(!rcvRows.length&&pre){
     if(!confirm('ใบ '+id+' ไม่มีรายการชิ้นที่ได้ — ไม่มีกระจกให้รับเข้าสต็อก ERP\n\nปิดใบเป็น "รับของแล้ว" อย่างเดียว? (แก้/ยกเลิกไม่ได้อีก)'))return;
@@ -166,42 +192,45 @@ window.erpReceiveOrder=async function(id,opt){
     '<p class="muted" style="margin:6px 0 0">ตัวเลขตั้งต้น = ชิ้นที่ได้ตามใบสั่ง · <b>ของมาไม่ครบ/แตก ให้แก้จำนวนก่อนยืนยัน</b> · ใส่ 0 = ไม่รับรายการนั้น</p>'+
     '<div class="tblwrap" style="max-height:52vh;margin-top:8px"><table><thead><tr><th>ชิ้นงาน</th><th>สี</th><th>รหัสใน ERP</th><th class="r">ยอด ERP ตอนนี้</th><th class="r">รับเข้า</th></tr></thead><tbody>'+
     rcvRows.map((r,i)=>'<tr'+(r.code?'':' style="background:rgba(220,38,38,.08)"')+'><td>'+esc(r.name)+'</td><td>'+esc(r.color)+'</td>'+
-      '<td style="font-size:12.5px">'+(r.code?esc(r.code):'<b style="color:var(--bad)">⚠ ไม่พบใน ERP — ไม่รับ</b>')+'</td>'+
+      '<td style="font-size:12.5px">'+(r.code?esc(r.code)+(r.split?'<br><span class="muted">ขนาดนี้แบ่งเข้า '+r.split+' รหัส (ออเดอร์ใช้ทั้งคู่)</span>':''):'<b style="color:var(--bad)">⚠ ไม่พบใน ERP — ไม่รับ</b>')+'</td>'+
       '<td class="r">'+(r.onhand==null?'—':r.onhand)+'</td>'+
       '<td class="r"><input id="erpRq_'+i+'" type="number" min="0" step="1" value="'+(r.code?r.qty:0)+'" '+(r.code?'':'disabled ')+'style="width:90px;text-align:right"></td></tr>').join('')+
     '</tbody></table></div>'+
+    (blind?'<p style="color:var(--warn);margin:6px 0 0">⚠️ อ่านยอดใช้ไม่ได้ — มี '+blind+' รายการที่ขนาดเดียวกันมีหลายรหัส ระบบเลือกรหัสที่ขนาดใกล้สุดให้ ซึ่งอาจไม่ใช่รหัสที่ออเดอร์ใช้บ่อย · กด "ยังไม่รับ" แล้วลองใหม่อีกที ถ้ายังขึ้นอีก ให้ CEO ติ๊กหน้า "ตัดกระจกส่วนเกิน" ให้บัญชีนี้ หรือให้บัญชีที่มีสิทธิ์นั้นเป็นคนรับ</p>':'')+
     (miss?'<p style="color:var(--bad);margin:6px 0 0">⚠ '+miss+' รายการไม่พบขนาด/สีนี้ใน ERP — เพิ่มรายการในหน้าจัดการสต็อกของ ERP ก่อน แล้วค่อยกดรับใหม่</p>':'')+
     '<p id="erpRcvErr" class="hidden" style="color:var(--bad);margin:6px 0 0"></p>'+
     '<div class="apbtns"><button class="okbtn" data-nolock onclick="erpConfirmReceive()">'+(pre?'✅ ยืนยันรับของ + รับเข้าสต็อก ERP':'✅ ยืนยันรับเข้าสต็อก ERP')+'</button>'+
       '<button class="ghost" data-nolock onclick="closeModal()">ยังไม่รับ</button></div>');
 };
 window.erpConfirmReceive=async function(){
+  const id0=rcvId,pre0=rcvPre,rows0=rcvRows;   /* ใบบนกล่องตอนกด — ใช้ตัวนี้จนจบ ไม่ตามใบที่เพิ่งกดทีหลัง */
   const err=$('erpRcvErr'),show=t=>{if(err){err.textContent=t;err.classList.remove('hidden');}};
   const list=[];
-  for(let i=0;i<rcvRows.length;i++){
-    const r=rcvRows[i];if(!r.code)continue;
+  for(let i=0;i<rows0.length;i++){
+    const r=rows0[i];if(!r.code)continue;
     const raw=String(($('erpRq_'+i)||{}).value||'').trim();
     if(!/^\d+$/.test(raw))return show('จำนวนของ '+r.name+' '+r.color+' ต้องเป็นจำนวนเต็ม 0 ขึ้นไป');
     const q=Number(raw);if(q>0)list.push({product_code:r.code,qty:q});
   }
-  if(!list.length)return show('ไม่มีรายการที่จำนวนมากกว่า 0 — ยังไม่ได้รับอะไร'+(rcvPre?' (ใบยังเป็น "ส่งแล้ว")':''));
+  if(!list.length)return show('ไม่มีรายการที่จำนวนมากกว่า 0 — ยังไม่ได้รับอะไร'+(pre0?' (ใบยังเป็น "ส่งแล้ว")':''));
   const total=list.reduce((s,x)=>s+x.qty,0);
-  if(!confirm(rcvPre
-    ?'รับของใบ '+rcvId+' + รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น?\n\nกดแล้ว: บวกยอดสต็อก ERP และปิดใบ (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'
-    :'รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น จากใบ '+rcvId+'?\n\nใบเดียวรับได้ครั้งเดียว'))return;
+  if(!confirm(pre0
+    ?'รับของใบ '+id0+' + รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น?\n\nกดแล้ว: บวกยอดสต็อก ERP และปิดใบ (รับของแล้ว) — แก้/ยกเลิกไม่ได้อีก'
+    :'รับกระจกเข้าสต็อก ERP '+list.length+' รายการ รวม '+total+' ชิ้น จากใบ '+id0+'?\n\nใบเดียวรับได้ครั้งเดียว'))return;
   if(!lockBusy())return;
   try{
-    const {data,error}=await client().rpc('rpc_receive_glass_order',{p_ref:rcvId,p_items:list});
+    const {data,error}=await client().rpc('rpc_receive_glass_order',{p_ref:id0,p_items:list});
     if(error){
-      if(authErr(error)){erpUser=null;closeModal();const rid=rcvId,rp=rcvPre;return loginBox(function(){window.erpReceiveOrder(rid,{pre:rp});},'session ERP หมดอายุ — ล็อกอินใหม่');}
+      if(authErr(error)){erpUser=null;closeModal();const rid=id0,rp=pre0;return loginBox(function(){window.erpReceiveOrder(rid,{pre:rp});},'session ERP หมดอายุ — ล็อกอินใหม่');}
       return show(error.code==='42501'?'บัญชี ERP นี้ไม่มีสิทธิ์ "🪟 รับกระจกเข้าสต็อก" — ให้ CEO เปิดสิทธิ์ในหน้าจัดการสมาชิกของ ERP':'รับเข้าไม่ได้: '+msgOf(error));
     }
     closeModal();
-    receipts[rcvId]={received:true,at:new Date().toISOString(),by:erpUser&&erpUser.email,pieces:data&&data.pieces||total};
+    receipts[id0]={received:true,at:new Date().toISOString(),by:erpUser&&erpUser.email,pieces:data&&data.pieces||total};
+    if(window.GlassAuto)GlassAuto.forget();   /* สต็อกเพิ่งเปลี่ยน ให้หน้า 🧾 อ่านใหม่ */
     const msg='🏭 รับเข้าสต็อก ERP แล้ว '+(data&&data.items||list.length)+' รายการ รวม '+(data&&data.pieces||total)+' ชิ้น ✓';
-    if(rcvPre){   /* บวกสต็อกสำเร็จแล้ว → ปิดใบต่อทันที (ขั้นเดียว) */
-      await closeOrderAfter(rcvId,'📦 รับของใบ '+rcvId+' แล้ว (ปิดใบ) · '+msg,
-        '✅ กระจกเข้าสต็อก ERP แล้ว แต่ปิดใบ '+rcvId+' ไม่สำเร็จ');
+    if(pre0){   /* บวกสต็อกสำเร็จแล้ว → ปิดใบต่อทันที (ขั้นเดียว) */
+      await closeOrderAfter(id0,'📦 รับของใบ '+id0+' แล้ว (ปิดใบ) · '+msg,
+        '✅ กระจกเข้าสต็อก ERP แล้ว แต่ปิดใบ '+id0+' ไม่สำเร็จ');
     }else{toast(msg);render();}
   }finally{freeBusy();}
 };

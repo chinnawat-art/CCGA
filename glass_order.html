@@ -424,10 +424,12 @@ td.late{color:var(--bad);font-weight:700}
 <div id="toast"></div>
 
 <!-- เครื่องคิดกลาง (ผังตัด · ผลผลิต · ตรวจผัง · วาด SVG · หน่วย) — ใช้ร่วมหน้าเว็บ/worker/เทส · วันรวม alu-erp มีโฟลเดอร์ shared/ ระดับเดียวกัน -->
-<script src="glass-order-engine.js?v=20261114-1"></script>
+<script src="glass-order-engine.js?v=20261216-1"></script>
+<script src="glass-order-plan.js?v=20261216-1"></script>
 
 <!-- เชื่อมยอดกระจกกับ ERP โรงงาน (CCGA) — ดึงยอด/รับของเข้าสต็อก ERP · แอปยังแยกกัน (เจ้าของเลือก 26 ต.ค. 69) -->
-<script src="glass-order-erp.js?v=20261210-1"></script>
+<script src="glass-order-erp.js?v=20261216-1"></script>
+<script src="glass-order-auto.js?v=20261216-1"></script>
 <script>
 'use strict';
 /* ค่าเชื่อมต่อกลางจาก config.js — เครื่องใหม่ไม่ต้องกรอก URL/key · config.js เป็นแหล่งจริง ทับค่าที่เคยจำไว้ใน localStorage */
@@ -760,7 +762,7 @@ let patQ='',patSize='',patPiece='',patVer='',patOff=false,patFac='';   /* patFac
 let pf=null,imp=null,mg=null;
 let fullIds=[],fullIdx=0,patFileFor='';
 
-function toast(t,err){const el=$('toast');el.textContent=t;el.className=err?'err':'';el.style.display='block';setTimeout(()=>el.style.display='none',3800);}
+function toast(t,err){const el=$('toast');el.textContent=t;el.className=err?'err':'';el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',3800);}
 /* 🛡️ กันกดซ้ำ "ตามงานจริง" ไม่ใช่ตามนาฬิกา — ตัวกันกดซ้ำกลางของแอปปลดล็อกที่ 2.5 วิ
    แต่ปุ่มที่ยิงฐานหลายรอบต่อกัน (บันทึกราคาทั้งตาราง 9-24 ช่อง · ใส่ขนาดมาตรฐาน 3 รายการ) ใช้เวลาเกิน 2.5 วิได้ง่าย
    กดซ้ำระหว่างรอบแรกยังวิ่ง = ขอเลขรัน next_id ซ้ำแล้วกินเลขทิ้งเปล่า ๆ · ธงนี้ปลดตอนงานจบจริงเท่านั้น */
@@ -931,7 +933,9 @@ async function boot(){
     await reload(); /* โหลดข้อมูลให้จบ "ก่อน" เปิดจอแอป — ถ้าพังจะได้ไม่ทิ้งจอที่มีเมนูแต่เนื้อหาว่าง */
     if(authDead)return;   /* reload จับได้ว่า session ตาย/บัญชีถูกปิด → อยู่หน้าเข้าระบบ */
     /* ร่างหน้า 🧾 ที่ค้างจากรอบก่อน (เผลอปิดแท็บ/session ตายแล้วเปิดหน้าใหม่) — ดึงกลับก่อนวาดหน้า */
-    if(ordDraftRestore())toast('📥 ดึงยอด/รายการที่พิมพ์ค้างในหน้า 🧾 กลับมาให้แล้ว (ยังไม่ได้บันทึกร่าง)');
+    if(ordDraftRestore())toast(window.GlassAuto&&GlassAuto.wants()&&!Object.keys(ordTyped).length&&!ordSkipN()&&!(ordLines&&ordLines.length)&&!String(ordNote||'').trim()
+      ?'ยอดที่กรอกค้างไว้จากหน้าแบบเดิม ไม่ได้เอามาใช้ — ตอนนี้ระบบอ่านยอดจาก ERP ให้เองแล้ว'
+      :'📥 ดึงยอด/รายการที่พิมพ์ค้างในหน้า 🧾 กลับมาให้แล้ว (ยังไม่ได้บันทึกร่าง)');
     $('login').classList.add('hidden');$('app').style.display='block';
     let last='';try{last=localStorage.getItem('glass.view')||'';}catch(e){}
     nav(location.hash.replace('#','')||last||'order');
@@ -1112,7 +1116,7 @@ function updateBadge(){
     else{bl.innerHTML='⚠️ <span class="hidesm">เลยวันของเข้า </span><span class="onlysm">เลยนัด </span>'+n+'<span class="hidesm"> ใบ</span>';bl.classList.remove('hidden');}
   }
 }
-async function refresh(){await reload();if(authDead)return;render();toast('รีเฟรชแล้ว ✓');}
+async function refresh(){if(window.GlassAuto)GlassAuto.stale();await reload();if(authDead)return;render();toast('รีเฟรชแล้ว ✓');}
 
 /* ---------- เมนู / routing ---------- */
 const TITLES={order:'สั่งกระจก',approve:'รออนุมัติ',orders:'ใบสั่งทั้งหมด',usage:'สรุปแผ่นใหญ่',patterns:'แพทเทิร์น',pieces:'ชิ้นงาน',sheets:'แผ่นและราคา',ai:'ผู้ช่วย AI',settings:'ตั้งค่า'};
@@ -1186,7 +1190,7 @@ function setupState(){
   /* "ตั้งขั้นต่ำ/เพดานแล้ว" = มีชิ้นที่เปิดใช้งานอย่างน้อย 1 ชิ้น ที่สีที่เปิดใช้งานอย่างน้อย 1 สี มีเพดาน > 0
      (min=0 max=0 แปลว่า "ไม่ใช้ชิ้นนี้ในสีนั้น" ซึ่งไม่นับว่าตั้งแล้ว) */
   /* ⭐ ถาม engine ตัวเดียวกับที่หน้า 🧾 ใช้ (computeNeeds → stock_snapshot.min เป็น null = ยังไม่ตั้ง) ห้ามอ่าน levels แล้วตีความเอง — เกณฑ์สองชุดตอบไม่ตรงกันเมื่อค่าในทะเบียนเพี้ยน */
-  const lvOk=(function(){try{return (GlassEngine.computeNeeds([],pieces,settings.glass_colors).stock_snapshot||[]).some(r=>r.min!=null);}catch(e){return false;}})();
+  const lvOk=ordAutoOn()||(function(){try{return (GlassEngine.computeNeeds([],pieces,settings.glass_colors).stock_snapshot||[]).some(r=>r.min!=null);}catch(e){return false;}})();
   const actPats=patterns.filter(p=>p.active!==false);
   const patOkN=rdErr?0:actPats.filter(p=>!patCheck(p).errors.length).length,patVerN=actPats.filter(isVerified).length;
   const it=(ok,need,txt,how,go,goTxt)=>({ok:!!ok,need:need,txt:txt,how:how,go:go,goTxt:goTxt});
@@ -4730,7 +4734,7 @@ function renderPieces(){
     '<h3 style="font-size:16px">⚠️ อ่านตารางแพทเทิร์นไม่ได้</h3>'+
     '<p style="margin:6px 0 0;color:var(--bad)"><b>คอลัมน์ "อยู่ในแพทเทิร์นไหนบ้าง" จึงเชื่อไม่ได้ — รัน supabase/migration-glass-01.sql แล้วกด 🔄</b></p>'+
     '<p class="muted" style="margin:4px 0 0">ข้อความจากฐาน: '+esc(patErr)+'</p></div>':'';
-  $('content').innerHTML=patBox+piecesCard();
+  $('content').innerHTML=(window.GlassAuto?GlassAuto.piecesNote():'')+patBox+piecesCard();
   updateLvBar();
 }
 
@@ -6151,6 +6155,7 @@ async function setActive(uid,v){
 
 /* ---------- สถานะของหน้า 🧾 ---------- */
 let ordStock={};        /* ยอดคงเหลือที่พิมพ์ {pieceId:{colorKey:'10'}} */
+let ordTyped={};        /* ช่องที่คนพิมพ์เอง {'ชิ้น|สี':1} — โหมดระบบคิด (glass-order-auto.js) ช่องอื่นใช้ยอดจาก ERP */
 let ordSkip={};         /* ⏸️ ปิดใช้งานชั่วคราวเฉพาะรอบนี้ {pieceId:{colorKey:true}} — อยู่กับใบ ไม่แตะทะเบียน */
 let ordFactory='';      /* 🏭 โรงงานที่กำลังสั่งอยู่ (key จาก settings.glass_factories) — '' = ยังไม่ได้เลือก */
 let ordRows=[],ordCols=[];  /* แถว/คอลัมน์ที่กำลังวาด (oninput อ้างด้วยเลขลำดับ เหมือนตารางราคา/ตารางระดับ) */
@@ -6237,7 +6242,9 @@ function ordQty(raw){
   if(v>ORD_QTY_MAX)return {has:true,ok:false,val:v,why:'มากเกินไป (ไม่เกิน '+ORD_QTY_MAX.toLocaleString('th-TH')+' ชิ้น)'};
   return {has:true,ok:true,val:v,why:''};
 }
-function ordCell(pid,ck){const o=ordStock[pid];return (o&&Object.prototype.hasOwnProperty.call(o,ck))?o[ck]:'';}
+/* โหมด "ระบบคิดให้" ทำงานอยู่ไหม — ตั้งเป็นกรอกเอง / อ่าน ERP ไม่ได้ / ไฟล์โหลดไม่ขึ้น = false = หน้านี้ทำงานแบบเดิมทุกอย่าง */
+function ordAutoOn(){try{return !!(window.GlassAuto&&GlassAuto.on());}catch(e){return false;}}
+function ordCell(pid,ck){const o=ordStock[pid];return (o&&Object.prototype.hasOwnProperty.call(o,ck))?o[ck]:(ordAutoOn()?GlassAuto.have(pid,ck):'');}
 function ordSet(pid,ck,v){if(!ordStock[pid])ordStock[pid]={};ordStock[pid][ck]=v;ordDraftSave();}
 /* ---------- ⏸️ ปิดใช้งานชั่วคราวเฉพาะรอบนี้ (เจ้าของสั่ง 26 ต.ค. 69) ----------
    "รอบนี้ยังไม่อยากสั่งชิ้นนี้" — คนละเรื่องกับอีก 2 อย่างที่มีอยู่แล้ว อย่าสับสน:
@@ -6255,10 +6262,12 @@ function ordSkipN(){let n=0;Object.keys(ordSkip).forEach(p=>n+=Object.keys(ordSk
    เผลอปิดแท็บ/session ตายแล้วเปิดหน้าใหม่ → boot() ดึงกลับ (ordDraftRestore) เฉพาะเมื่อไม่ได้เปิดใบเดิมแก้อยู่และจอยังว่าง
    กติกา: เก็บเมื่อ ordDirtyFlag (มีคนแก้จริง) และไม่ใช่ใบที่บันทึกลงฐานแล้ว (ordEditId — ใบนั้นกด ✏️ แก้ต่อ ได้) · ยอดที่ระบบเติมจากใบล่าสุดอัตโนมัติไม่นับเป็นร่าง
    (ผลตรวจ TASK 11 ข้อ 4-ง) */
+let ordDraftMine=false;   /* แท็บนี้เป็นคนเขียน/ดึงร่างที่ค้างในเครื่อง — อีกแท็บที่แค่เปิดดูห้ามลบของแท็บนี้ */
 function ordDraftSave(){
   try{
-    if(ordEditId||!ordDirtyFlag){localStorage.removeItem('glass.ordDraft');return;}
-    localStorage.setItem('glass.ordDraft',JSON.stringify({stock:ordStock,skip:ordSkip,lines:(ordLines&&ordLines.length)?ordLines:null,note:ordNote||'',fill:ordFill||'',at:new Date().toISOString()}));
+    if(ordEditId||!ordDirtyFlag){if(ordDraftMine)localStorage.removeItem('glass.ordDraft');ordDraftMine=false;return;}
+    ordDraftMine=true;
+    localStorage.setItem('glass.ordDraft',JSON.stringify({stock:ordStock,typed:Object.keys(ordTyped),auto:ordAutoOn()?1:0,hand:window.GlassAuto?GlassAuto.handAt():'',skip:ordSkip,lines:(ordLines&&ordLines.length)?ordLines:null,note:ordNote||'',fill:ordFill||'',at:new Date().toISOString()}));
   }catch(e){}
 }
 function ordDraftRestore(){
@@ -6275,7 +6284,9 @@ function ordDraftRestore(){
   });
   if(!Object.keys(stock).length&&!lines.length&&!Object.keys(skip).length&&!String(d.note||'').trim())return false;
   ordStock=stock;ordSkip=skip;ordLines=lines.length?lines:null;ordNote=String(d.note||'');ordFill=String(d.fill||'');
-  ordDirtyFlag=true;ordSnap=false;ordPick=0;ordCalc=null;ordAuto=true;
+  ordTyped={};(Array.isArray(d.typed)?d.typed:[]).forEach(function(k){k=String(k);const i=k.lastIndexOf('|'),o=stock[k.slice(0,i)];if(i>0&&o&&Object.prototype.hasOwnProperty.call(o,k.slice(i+1)))ordTyped[k]=1;});
+  if(window.GlassAuto)GlassAuto.fromDraft(d);   /* จำว่าพิมพ์เมื่อไหร่ + ร่างของโหมดระบบคิดมีเฉพาะช่องที่พิมพ์เอง */
+  ordDraftMine=true;ordDirtyFlag=true;ordSnap=false;ordPick=0;ordCalc=null;ordAuto=true;
   if(ordLines){try{ordApply();}catch(e){ordLines=null;ordApplied=null;}}
   return true;
 }
@@ -6291,8 +6302,8 @@ function factoryOf(key){return factoryList().find(f=>String(f.key)===String(key)
 function factoryName(key){const f=factoryOf(key);return f?(f.name||f.key):String(key||'');}
 /* ชิ้นงานของโรงที่เลือกอยู่ · ยังไม่ได้เลือกโรง = คืนทุกชิ้น (พฤติกรรมเดิม ก่อนมีโรงงาน) */
 function ordPieces(){
-  if(!ordFactory)return pieces;
-  return pieces.filter(p=>String(p.factory||'')===ordFactory);
+  const list=ordFactory?pieces.filter(p=>String(p.factory||'')===ordFactory):pieces;
+  return ordAutoOn()?GlassAuto.levels(list):list;   /* ระบบคิดให้ = ขั้นต่ำ/เพดานมาจากยอดใช้จริง ไม่ใช่ค่าที่ตั้งมือ */
 }
 /* ชิ้นงาน/ผัง ที่ยังไม่ระบุโรงงาน — ต้องเตือน ไม่ใช่หายเงียบจากทุกโรง (กฎ 'ห้ามเงียบ') */
 function ordNoFactory(){
@@ -6313,7 +6324,7 @@ function ordStockRows(){
       const q=ordQty(ordCell(p.id,c.key)),sk=ordIsSkip(p.id,c.key);
       /* ⚠️ ช่องที่ปิดไว้ต้องส่งธงเสมอ แม้ไม่ได้กรอกยอด — ช่องที่คนปิดส่วนใหญ่คือช่องที่ยังไม่ได้นับ
          ถ้าส่งเฉพาะช่องที่กรอกแล้ว ธงจะหายทั้งหมดและ engine จะสั่งให้เหมือนไม่เคยปิด */
-      if(q.has&&q.ok){const r={piece_id:p.id,color:c.key,onhand:q.val};if(sk)r.skip=true;out.push(r);}
+      if(q.has&&q.ok){const r={piece_id:p.id,color:c.key,onhand:q.val+(ordAutoOn()?GlassAuto.inc(p.id,c.key):0)};   /* ระบบคิดให้: นับกระจกที่สั่งไว้แล้วรอของด้วย กันสั่งซ้ำ */if(sk)r.skip=true;out.push(r);}
       else if(sk)out.push({piece_id:p.id,color:c.key,skip:true});
     });});
   return out;
@@ -6334,7 +6345,7 @@ function ordRulesSig(){
   const r=settings.glass_rules||{};
   return [r.over_pct,r.max_sheets_per_pattern,r.max_options,r.kerf_mm,r.trim_mm].map(v=>v==null?'':String(v)).join('|');
 }
-function ordSig(){return JSON.stringify({stock:ordStockRows(),rules:ordRulesSig()});}
+function ordSig(){const s={stock:ordStockRows(),rules:ordRulesSig()};if(ordAutoOn())s.auto=GlassAuto.sig();return JSON.stringify(s);}
 const ordClock=ts=>ts?new Date(ts).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'}):'';
 const ordWhen=ts=>ts?new Date(ts).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 function ordScrollTo(id){const b=$(id);if(b&&b.scrollIntoView)b.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -6354,7 +6365,8 @@ function ordInput(){
      และผังของอีกโรงจะไปโผล่ในข้อความ 'ไม่ได้ใช้ผัง n แบบ เพราะ…' ทั้งที่ไม่เกี่ยวกันเลย (เตือนมั่ว) */
   const pcs=ordPieces(),pats=ordFactory?patterns.filter(p=>String(p.factory||'')===ordFactory):patterns;
   return {stock:ordStockRows(),pieces:pcs,patterns:pats,sheets:sheets,sizes:sizes,
-          colors:settings.glass_colors,rules:settings.glass_rules};
+          colors:settings.glass_colors,
+          rules:ordAutoOn()?Object.assign({},settings.glass_rules,{skip_hard:true}):settings.glass_rules};   /* ระบบคิดให้: ⏸️ ปิดรอบนี้ = ไม่ได้เพิ่มเลย */
 }
 /* ชื่อชิ้นสำหรับแสดงผล — ใบที่บันทึกแล้ว (ส่ง snap มา) ใช้ชื่อที่ snapshot ของใบเก็บไว้ **ก่อน** ทะเบียน
    (ใบเก่าต้องอ่านเหมือนวันที่บันทึก แม้ทะเบียนถูกแก้ขนาด/รวมชิ้นทีหลัง — SPEC ข้อ 9) · หน้าคิดสด (ไม่มี snap) ใช้ชื่อทะเบียนปัจจุบัน */
@@ -6369,7 +6381,7 @@ function ordPieceName(pid,snap){
 /* ---------- ปุ่ม "ใช้ยอดล่าสุด" (เติมจาก stock_snapshot ของใบที่ใหม่ที่สุด ไม่ว่าสถานะใด) ---------- */
 function ordLastOrder(){
   /* reload() เรียงใบใหม่สุดมาก่อนแล้ว (created_at desc) — เอาใบแรกที่มี snapshot ใช้ได้ */
-  return orders.find(o=>Array.isArray(o.stock_snapshot)&&o.stock_snapshot.length)||null;
+  return orders.find(o=>Array.isArray(o.stock_snapshot)&&o.stock_snapshot.length&&(!ordFactory||!o.factory||String(o.factory)===ordFactory))||null;   /* เลือกโรงแล้ว = ใบของโรงนั้น */
 }
 function ordFillFromLast(silent){
   const o=ordLastOrder();
@@ -6381,8 +6393,9 @@ function ordFillFromLast(silent){
     if(!pid||!ck)return;
     if(!pieces.some(p=>p.id===pid&&p.active!==false))return;
     if(!activeColors().some(c=>c.key===ck))return;
-    ordSet(pid,ck,String(Math.max(0,Math.round(Number(r.onhand)||0))));n++;
+    ordSet(pid,ck,String(Math.max(0,Math.round((Number(r.onhand)||0)-(Number(r.incoming)||0)))));n++;   /* ใบที่ระบบคิด: onhand รวมของที่กำลังมาไว้ ต้องหักออก */
   });
+  if(n)ordTyped={};
   ordFill='เติมยอด '+n+' ช่อง จากใบ '+o.id+' ('+bkkDate(o.created_at)+' · '+String(o.status||'')+')';
   return n;
 }
@@ -6405,9 +6418,13 @@ function renderOrder(){
   }
   /* เปิดหน้าครั้งแรกของการใช้งาน = เติมยอดจากใบล่าสุดให้เลย (ตามโจทย์) แล้วบอกว่าเติมจากใบไหน
      ⚠️ ไม่นับเป็น "ของค้างที่ยังไม่บันทึก" เพราะผู้ใช้ยังไม่ได้พิมพ์อะไรเอง */
+  if(window.GlassAuto&&GlassAuto.wants()){
+    if(GlassAuto.page(S))return;       /* ระบบคิดให้ (ค่าเริ่มต้น) */
+    GlassAuto.fallbackFill();          /* อ่าน ERP ไม่ได้ = กรอกเองแบบเดิมไปก่อน */
+  }else if(window.GlassAuto)GlassAuto.toManual();
   if(!ordAuto&&!ordEditId&&!Object.keys(ordStock).length){ordAuto=true;ordFillFromLast(true);}
   ordBlockN=S.blockLeft.length;
-  $('content').innerHTML=
+  $('content').innerHTML=(window.GlassAuto?GlassAuto.note():'')+
     ordHeadHtml(S)+
     (S.blockLeft.length?ordGateHtml(S):'')+
     ordSupplierHtml()+
@@ -6435,10 +6452,10 @@ function ordHeadHtml(S){
       return '<div class="card" style="border-left:4px solid var(--bad)">'+
         '<h3 style="font-size:16px">⛔ ใบ '+esc(ordEditId)+' เปลี่ยนเป็น '+ordChip(st)+' ไปแล้ว</h3>'+
         '<p style="margin:6px 0 0;color:var(--bad)"><b>แก้ใบนี้ต่อไม่ได้</b> — มีคนเดินสถานะใบนี้ไประหว่างที่หน้านี้เปิดค้างอยู่ (ฐานข้อมูลก็กันไว้อีกชั้น)</p>'+
-        '<p class="muted" style="margin:4px 0 0">ของที่แก้ค้างบนจอยังอยู่ — ถ้าจะสั่งตามนี้จริง ให้กด "เริ่มใบใหม่" แล้วบันทึกเป็นใบใหม่</p>'+
+        '<p class="muted" style="margin:4px 0 0">'+(ordAutoOn()?'ถ้ายังต้องสั่งอีก กด "เริ่มใบใหม่" — ระบบจะคิดใบใหม่ให้จากยอดล่าสุด (ของที่แก้ค้างบนจอจะถูกล้าง)':'ของที่แก้ค้างบนจอยังอยู่ — ถ้าจะสั่งตามนี้จริง ให้กด "เริ่มใบใหม่" แล้วบันทึกเป็นใบใหม่')+'</p>'+
         '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'+
           '<button class="ghost" data-nolock onclick="ordOpen(\''+jsq(ordEditId)+'\')">👁 ดูใบนี้</button>'+
-          '<button data-nolock onclick="ordNew()">🆕 เริ่มใบใหม่ (เก็บยอดและรายการที่กรอกไว้)</button></div></div>';
+          '<button data-nolock onclick="ordNew()">🆕 เริ่มใบใหม่'+(ordAutoOn()?'':' (เก็บยอดและรายการที่กรอกไว้)')+'</button></div></div>';
     /* ใบที่ถูกตีกลับ — เหตุผลของเจ้าของคือสิ่งเดียวที่ต้องอ่านก่อนแก้ ต้องอยู่ตรงหน้า ไม่ใช่ซ่อนอยู่ในกล่องดูใบ */
     const back=(st==='ตีกลับ'&&row&&String(row.approve_note||'').trim())
       ? '<div class="warnbar" style="margin-top:8px">📩 <b>เหตุผลที่เจ้าของตีกลับ:</b> '+esc(String(row.approve_note).trim())+'</div>' : '';
@@ -6451,6 +6468,7 @@ function ordHeadHtml(S){
         '<button class="ghost" data-nolock onclick="ordNew()">↩️ เลิกแก้ใบนี้ (เริ่มใบใหม่)</button></div>'+
       saved+'</div>';
   }
+  if(ordAutoOn())return GlassAuto.head(saved);
   return '<div class="card"><h3 style="font-size:17px">🧾 สั่งกระจกตามแพทเทิร์น</h3>'+
     '<p class="muted" style="margin:4px 0 0">กรอกยอดคงเหลือที่นับได้ → กด 🧮 คำนวณ → เลือกทางที่ถูกใจ (ปรับจำนวนแผ่นเองได้) → 💾 บันทึกร่าง → 📤 ส่งขออนุมัติ</p>'+
     saved+'</div>';
@@ -6496,6 +6514,7 @@ function ordSkipBtn(i,j,on){
     (on?'↩️ เปิด':'⏸️ ปิดรอบนี้')+'</button>';
 }
 function ordCellHint(pid,ck,M,i,j){
+  if(ordAutoOn())return GlassAuto.cellHint(pid,ck,M,i,j);
   const q=ordQty(ordCell(pid,ck));
   if(q.has&&!q.ok)return '<span style="color:var(--bad)">⛔ '+esc(q.why)+'</span>';
   const e=M.get(pid+'|'+ck);
@@ -6527,6 +6546,7 @@ function ordCapOf(max){
 }
 /* คลาสของช่อง: แดง = กรอกผิด หรือกรอกแล้วต่ำกว่าขั้นต่ำ · ส้ม = ตั้งระดับไว้แต่ยังไม่ได้นับ */
 function ordCellClass(pid,ck,M){
+  if(ordAutoOn())return GlassAuto.cellClass(pid,ck,M);
   const q=ordQty(ordCell(pid,ck));
   if(q.has&&!q.ok)return 'short';
   const e=M.get(pid+'|'+ck);
@@ -6536,6 +6556,7 @@ function ordCellClass(pid,ck,M){
   return e.need>0?'short':'';
 }
 function ordStockCardHtml(S){
+  if(ordAutoOn())return GlassAuto.stockCard(S);
   const cols=S.cols;ordCols=cols.map(c=>c.key);
   let list=ordPieceList();
   const M=ordNeedMap();
@@ -6636,13 +6657,17 @@ function ordFactoryBar(){
 function ordSetFactory(key){
   const k=String(key||'');
   if(k===ordFactory)return;
+  /* กำลังแก้ใบของโรงหนึ่งอยู่ = สลับโรงไม่ได้ (บันทึกแล้วของในใบจะหายหมด เพราะเป็นชิ้นของอีกโรง) */
+  const eo=ordEditId?orders.find(o=>o.id===ordEditId):null;
+  if(eo&&eo.factory&&factoryOf(eo.factory)&&String(eo.factory)!==k){toast('⛔ กำลังแก้ใบ '+ordEditId+' ของ '+factoryName(eo.factory)+' อยู่ — จะสั่งของอีกโรงให้กด "เลิกแก้ใบนี้" ก่อน',true);return render();}
   /* เลือกทางไว้แล้วค่อยสลับโรง = ทางที่เลือกเป็นผังของโรงเดิม ใช้กับโรงใหม่ไม่ได้ ต้องถามก่อนล้าง */
-  if(ordLines&&ordLines.length&&!confirm('สลับไปโรงงานอื่น?\n\nทางเลือกที่เลือกไว้จะถูกล้าง (เป็นผังของโรงเดิม)\nยอดที่กรอกไว้ยังอยู่ครบ ไม่หาย'))return;
+  if(ordLines&&ordLines.length&&!confirm('สลับไปโรงงานอื่น?\n\nทางเลือกที่เลือกไว้จะถูกล้าง (เป็นผังของโรงเดิม)\nยอดที่กรอกไว้ยังอยู่ครบ ไม่หาย'))return render();
   ordFactory=k;
   try{localStorage.setItem('glass.ordFactory',k);}catch(e){}
   /* ยอดที่กรอกไม่ล้าง — ชิ้นของสองโรงเป็นคนละรหัสกัน กลับมาโรงเดิมยอดยังอยู่
      แต่ผลคำนวณกับทางที่เลือกต้องล้าง เพราะผูกกับผังของโรงเดิม */
   ordCalc=null;ordLines=null;ordApplied=null;ordPick=0;ordSnap=false;
+  ordDraftSave();   /* รายการของโรงเดิมต้องหายจากร่างในเครื่องด้วย (เปิดหน้าใหม่แล้วผังโรงเดิมโผล่ในโรงใหม่ = ใบยอด 0) */
   render();
 }
 function ordToggleOnlySet(el){ordOnlySet=!!el.checked;ordRedrawStock();}
@@ -6677,22 +6702,27 @@ function ordRedrawStock(){
   const box=$('ordStockBox');
   if(!box)return render();
   const el=document.activeElement,foc=el&&el.id==='ordPieceQ',pos=foc?el.selectionStart:0;
+  const tw=foc?null:box.querySelector('.tblwrap'),sy=tw?tw.scrollTop:0,sx=tw?tw.scrollLeft:0;   /* กดปิด/เปิดช่องแถวล่าง ๆ แล้วต้องอยู่ที่เดิม */
   box.innerHTML=ordStockCardHtml(setupState());
+  if(sy||sx){const t2=box.querySelector('.tblwrap');if(t2){t2.scrollTop=sy;t2.scrollLeft=sx;}}
   ordSyncBar();
   if(foc){const n=$('ordPieceQ');if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(e){}}}
 }
 function ordFilterPiece(el){ordPieceQ=el.value;ordRedrawStock();}
 function ordClearPieceQ(){ordPieceQ='';ordRedrawStock();const n=$('ordPieceQ');if(n)n.focus();}
 function ordClearStock(){
+  if(ordAutoOn())return GlassAuto.clearTyped();
   if(!Object.keys(ordStock).length)return toast('ยังไม่มียอดที่กรอกไว้');
   if(!confirm('ล้างยอดคงเหลือที่กรอกไว้ทั้งหมด?\n(ทางเลือกที่คำนวณไว้จะถูกล้างด้วย)'))return;
-  ordStock={};ordFill='';ordCalc=null;ordDirtyFlag=true;ordDraftSave();render();toast('ล้างยอดแล้ว');
+  ordStock={};ordTyped={};ordFill='';ordCalc=null;ordDirtyFlag=true;ordDraftSave();render();toast('ล้างยอดแล้ว');
 }
 /* พิมพ์ในช่องยอด — อัปเดตเฉพาะคำอธิบายใต้ช่องนั้นกับแถบสรุป (วาดใหม่ทั้งหน้า = โฟกัสหลุดกลางทางกรอก) */
 function ordStockInput(i,j,el){
   const pid=ordRows[i],ck=ordCols[j];
   if(!pid||!ck)return;
-  ordDirtyFlag=true;ordSet(pid,ck,el.value);   /* ธงก่อน set — ordDraftSave ในนั้นเก็บร่างเฉพาะเมื่อ dirty */
+  ordDirtyFlag=true;
+  if(ordAutoOn()&&!String(el.value||'').trim()){GlassAuto.unset(pid,ck);ordDraftSave();}   /* ระบบคิดให้: ลบจนว่าง = กลับไปใช้ยอดจาก ERP */
+  else{ordTyped[pid+'|'+ck]=1;ordSet(pid,ck,el.value);}   /* ธงก่อน set — ordDraftSave ในนั้นเก็บร่างเฉพาะเมื่อ dirty */
   const M=ordNeedMap();
   const h=$('oh_'+i+'_'+j);if(h)h.innerHTML=ordCellHint(pid,ck,M,i,j);
   el.className=ordCellClass(pid,ck,M);
@@ -6703,6 +6733,7 @@ function ordStockInput(i,j,el){
 }
 /* แถบสรุปเหนือปุ่มคำนวณ — กรอกไปกี่ช่อง · ขาดกี่รายการ · กรอกผิดกี่ช่อง · ยอดเปลี่ยนหลังคำนวณหรือยัง */
 function ordSyncBar(M){
+  if(ordAutoOn())return GlassAuto.syncBar(M);
   const el=$('ordBar');if(!el)return;
   M=M||ordNeedMap();
   const bad=ordBadCells(),typed=ordTypedN();
@@ -6736,6 +6767,7 @@ function ordSyncBar(M){
 /* ---------- 🧮 คำนวณ (เรียก engine · ไม่แตะฐาน) ---------- */
 function ordRun(){
   if(ordCalcing)return;
+  if(ordAutoOn())return GlassAuto.recalc();
   const S=setupState();
   if(S.blockLeft.length)return toast('⛔ ตั้งของยังไม่ครบ '+S.blockLeft.length+' อย่าง — ดูรายการข้างบน',true);
   const bad=ordBadCells();
@@ -6762,6 +6794,8 @@ function ordRun(){
 /* ---------- กล่องผลการคำนวณ ---------- */
 /* all=true (หรือข้อความไม่เกิน 4 ข้อ) = แสดงครบทุกบรรทัด — ใช้ตอน "ไม่มีทางเลือก"
    เพราะบรรทัดที่บอกเหตุ (เช่น "ไม่มีชิ้นที่ขาด … ยังไม่ต้องสั่ง") อาจอยู่ท้ายรายการ ถ้าพับเก็บไว้ผู้ใช้จะไม่เห็นเหตุผลเลย */
+/* โหมดระบบคิด: เพดานมาจากยอดใช้จริง ไปเพิ่มที่ 📐 ไม่มีผล → บอกทางที่ได้ผลแทน */
+function ordWayOut(s){return ordAutoOn()?String(s).replace(/ทางออก: เพิ่มเพดานของชิ้นที่ล้น.*$/,'ทางออก: กด ✨ หาแบบตัดเพิ่มให้ได้ครบ ที่การ์ดด้านบน').replace(/ · ถ้าอยากใช้ผังเหล่านี้: เพิ่มเพดาน.*$/,''):s;}
 function ordMsgHtml(list,head,all){
   /* เรียงตามความสำคัญก่อนพับ: "ไม่ได้กรอกยอด / ผังไม่ผ่าน / ค่าเพี้ยน" ต้องโผล่ก่อน "ยังไม่ได้ตั้งระดับ" ซึ่งเป็นข้อมูลประกอบ (engine เรียงตามสี ทำให้ข้อสำคัญของสีท้าย ๆ ถูกพับ) */
   const pri=t=>/ไม่ได้กรอกยอดคงเหลือ|ผังตัดไม่ผ่าน|ไม่ใช่จำนวนเต็ม|ซ้ำ|เพดานต่ำกว่าขั้นต่ำ|ไม่มีในทะเบียน|ราคา.*เปลี่ยน/.test(t)?0:(/ยังไม่ได้ตั้งขั้นต่ำ/.test(t)?2:1);
@@ -6792,7 +6826,7 @@ function ordCalcHtml(){
       '<button class="small" data-nolock onclick="ordRun()">🧮 คำนวณใหม่</button></p></div>';
   /* "ไล่ครบทุกทาง" พูดได้เฉพาะเมื่อ engine บอกว่า exhaustive ทุกสี — optimal_proven อาจได้จากการพิสูจน์ขอบเขตโดยไม่ไล่ครบ */
   const exh=Array.isArray(R.search)&&R.search.length>0&&R.search.every(x=>x&&x.exhaustive===true);
-  html+='<p class="muted">ใช้เวลาคิด '+(ordCalc.ms/1000).toFixed(1)+' วินาที · คิดเมื่อ '+ordClock(ordCalc.at)+' น. จากยอดที่กรอกไว้ตอนนั้น · '+
+  html+='<p class="muted">ใช้เวลาคิด '+(ordCalc.ms/1000).toFixed(1)+' วินาที · คิดเมื่อ '+ordClock(ordCalc.at)+' น. จาก'+(ordAutoOn()?'สต็อกใน ERP และยอดใช้':'ยอดที่กรอกไว้')+'ตอนนั้น · '+
     (opts.length?('เสนอ '+opts.length+' ทาง · '+
       (R.optimal_proven?'<b>ทางที่ 1 พิสูจน์แล้วว่าดีที่สุดตามกติกา</b> ('+(exh?'ระบบไล่ครบทุกทางในรอบนี้':'พิสูจน์ได้ว่าไม่มีทางไหนดีกว่านี้ตามกติกาเรียงลำดับ')+')'
                        :'<b>เรียงจากดีที่สุดที่ระบบหาเจอ</b> — ระบบไม่ได้ไล่ครบทุกทาง จึงไม่รับประกันว่าถูกที่สุด'))
@@ -6807,7 +6841,7 @@ function ordCalcHtml(){
         esc(colorName(u.color))+'</b> ขาดอีก '+esc(String(u.need))+' ชิ้น — '+esc(u.why||'')+'</li>').join('')+'</ul>'+
       /* ทางแก้ของกลุ่มนี้อยู่คนละหน้ากับเรื่องเพดาน — ต้องมีปุ่มลัดของตัวเอง ไม่งั้นคนไปกด "เพิ่ม % ยืดเพดาน" ซึ่งแก้ไม่ได้ (ผลตรวจ 28 ก.ย. 69 ข้อ 10) */
       '<p style="margin:6px 0 0">'+ordNoPatFixBtns+'</p></div>';
-  if(!R.blocked)html+=ordMsgHtml((R.messages||[]).filter(s=>!(R.uncoverable||[]).some(u=>u.why===s)),'ℹ️ ข้อสังเกตจากการคำนวณ',!opts.length);
+  if(!R.blocked)html+=ordMsgHtml((R.messages||[]).filter(s=>!(R.uncoverable||[]).some(u=>u.why===s)&&!(ordAutoOn()&&opts.length&&/เพดาน/.test(String(s)))).map(ordWayOut),'ℹ️ ข้อสังเกตจากการคำนวณ',!opts.length);
   if(!opts.length&&!R.blocked){
     /* ติดเพดานจนสั่งไม่ได้เลย = ห้ามปล่อยให้เป็นจอว่าง ต้องมีทางออกให้กดต่อ */
     const capStuck=(R.messages||[]).some(s=>/สั่งไม่ได้เลยโดยไม่เกินเพดาน|ทุกทางเกินเพดานที่ยืดได้/.test(String(s)));
@@ -6862,11 +6896,13 @@ function ordOptChips(o,short){
                        :(short?'':'<span class="chip c-green">ได้ชิ้นที่ขาดครบ</span> '));
 }
 /* ปุ่มลัดไปแก้ต้นเหตุ (เพดานของชิ้น / % ที่ยืดได้) — ใช้ทั้งแถบเหลืองและตอนไม่มีทางเลือกเลย */
-const ordCapFixBtns='<button class="small ghost" data-nolock onclick="nav(\'pieces\')">📐 เพิ่มเพดานของชิ้นที่ล้น</button> '+
-  '<button class="small ghost" data-nolock onclick="nav(\'settings\')">⚙️ เพิ่ม % ยืดเพดาน</button>';
+/* โหมดระบบคิด: เพดานมาจากยอดใช้จริง แก้ที่ 📐 ไม่มีผล — ทางแก้คือหาแบบตัดเพิ่ม (อ่านตอนต่อข้อความ จึงเป็น toString) */
+const ordMoreBtn='<button class="small" data-nolock onclick="GlassAuto.more()">✨ หาแบบตัดเพิ่มให้ได้ครบ</button>';
+const ordCapFixBtns={toString:function(){return ordAutoOn()?ordMoreBtn:'<button class="small ghost" data-nolock onclick="nav(\'pieces\')">📐 เพิ่มเพดานของชิ้นที่ล้น</button> '+
+  '<button class="small ghost" data-nolock onclick="nav(\'settings\')">⚙️ เพิ่ม % ยืดเพดาน</button>';}};
 /* ปุ่มลัดของ "ยังไม่มีผัง/ยังไม่มีราคาแผ่น" — คนละต้นเหตุกับเพดาน กดปุ่มเพดานกี่ครั้งก็ไม่หาย */
-const ordNoPatFixBtns='<button class="small ghost" data-nolock onclick="nav(\'patterns\')">🧩 ทำผังที่ให้ชิ้นนี้</button> '+
-  '<button class="small ghost" data-nolock onclick="nav(\'sheets\')">🪟 ใส่ราคาแผ่นของสีนั้น</button>';
+const ordNoPatFixBtns={toString:function(){return (ordAutoOn()?ordMoreBtn:'<button class="small ghost" data-nolock onclick="nav(\'patterns\')">🧩 ทำผังที่ให้ชิ้นนี้</button>')+' '+
+  '<button class="small ghost" data-nolock onclick="nav(\'sheets\')">🪟 ใส่ราคาแผ่นของสีนั้น</button>';}};
 /* แถบเหลืองเหนือการ์ด: ทางที่เสนอยังขาด เพราะเพิ่มแผ่นอีกจะข้ามเส้นเพดาน
    ⚠️ ขึ้นได้เฉพาะรายการที่ "เหตุเป็นเรื่องเพดานจริง" (ผลตรวจ 28 ก.ย. 69 ข้อ 10) — ชิ้นที่ไม่มีแพทเทิร์น/ไม่มีราคาแผ่นผลิตให้
       ถูกเหมาว่าเป็นเรื่องเพดานไม่ได้ ทางแก้คนละทางกันคนละหน้า · ไม่มีรายการที่เป็นเรื่องเพดานเลย = ไม่ต้องขึ้นแถบนี้
@@ -6997,14 +7033,14 @@ function ordPickHtml(){
     '<p style="color:var(--bad)">คิดตัวเลขของรายการนี้ไม่ได้ — กด 🔄 บน topbar แล้วลองใหม่</p></div>';
   return '<div class="card" style="border-left:4px solid var(--ac)">'+
     '<h3 style="font-size:16px">③ รายการที่จะสั่ง'+(ordPick?' <span class="muted" style="font-weight:400">(จากทางที่ '+ordPick+')</span>':'')+'</h3>'+
-    '<p class="muted">เพิ่ม/ลดจำนวนแผ่นได้ตามใจ — ราคาและผลต่อชิ้นด้านล่างคิดใหม่ทันทีทุกครั้งที่แก้ (รวมตอนแก้ยอดคงเหลือในตาราง ① ด้วย)</p>'+
+    '<p class="muted">เพิ่ม/ลดจำนวนแผ่นได้ตามใจ — ราคาและผลต่อชิ้นด้านล่างคิดใหม่ทันทีทุกครั้งที่แก้ '+(ordAutoOn()?'(รวมตอนแก้ยอดในตาราง ✏️ ด้วย)<br><b>ขั้นต่ำ</b> = จำนวนที่ควรเก็บ · <b>เพดาน</b> = จำนวนที่ไม่ควรเกิน (ยืดได้นิดหน่อยเพื่อไม่ให้เสียเศษกระจก) · <b>ก่อน</b> = ของที่มีรวมของที่กำลังมา':'(รวมตอนแก้ยอดคงเหลือในตาราง ① ด้วย)')+'</p>'+
     ordSnapBarHtml(A)+
     ordEditTableHtml(A)+
     '<div id="ordAddBox">'+ordAddHtml()+'</div>'+
     '<div id="ordPickSum">'+ordPickSumHtml()+'</div>'+
     '<h3 style="font-size:16px;margin-top:16px">④ ผลต่อชิ้น (ก่อน → หลังของเข้า)</h3>'+
     '<p class="muted" style="margin:2px 0 0">แสดงเฉพาะชิ้นที่ขาด หรือชิ้นที่รายการนี้ผลิตออกมา — ชิ้นอื่นไม่เปลี่ยนแปลง</p>'+
-    '<div id="ordAfter">'+ordAfterHtml(A.after,null,{overCap:A.over_cap_list})+'</div>'+
+    '<div id="ordAfter">'+ordAfterHtml(A.after.concat(ordOffRows(A)),null,{overCap:A.over_cap_list})+'</div>'+
     '<label style="margin-top:14px">หมายเหตุของใบ (ไม่บังคับ)</label>'+
     '<input id="ordNote" value="'+esc(ordNote)+'" placeholder="เช่น รอบสั่งเดือนตุลาคม · ขอของก่อนสิ้นเดือน" oninput="ordNoteInput(this)">'+
     '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">'+
@@ -7048,6 +7084,7 @@ function ordPickSumHtml(){
         '<ul style="margin:4px 0 0;padding-left:18px">'+short.map(u=>'<li><b>'+esc(ordPieceName(u.piece_id))+' '+esc(colorName(u.color))+'</b> '+whyTxt(u)+'</li>').join('')+'</ul>'+
         '<p style="margin:6px 0 0">บันทึกร่างไว้ก่อนได้ แต่ควรเพิ่มแผ่นให้ครบก่อนส่งขออนุมัติ</p></div>'
       :'<p style="margin:10px 0 0;color:var(--ok)"><b>✓ ได้ชิ้นที่ขาดครบทุกรายการ</b></p>')+
+    (ordOffRows(A).length?'<div class="redbar"><b>⛔ มีขนาดที่ปิดใช้งานไปแล้วติดมาด้วย '+ordOffRows(A).length+' รายการ</b><br>'+ordOffRows(A).map(r=>esc(ordPieceName(r.piece_id)+' '+colorName(r.color))+' <b>'+r.produced+'</b> ชิ้น').join(' · ')+'<br>ไม่ใช้แล้ว ให้ลบแบบตัดนั้นออก หรือกด 🧮 คิดใหม่</div>':'')+
     (ocl.length
       ?'<div class="redbar"><b>⛔ เกินเพดานที่ยืดได้แล้ว '+ocl.length+' รายการ</b> <span class="muted">(ยืดได้ไม่เกิน '+ordOverPct(A)+'% — ระบบไม่เสนอทางแบบนี้ให้ แต่ปรับมือได้ถ้าตั้งใจ)</span>'+
         '<ul style="margin:4px 0 0;padding-left:18px">'+ocl.map(v=>'<li><b>'+esc(ordPieceName(v.piece_id))+' '+esc(colorName(v.color))+
@@ -7075,9 +7112,9 @@ function ordAfterHtml(after,snap,opts){
   /* แถวที่ "เกินเพดานที่ยืดได้แล้ว" = แดง (โหมดปรับมือเท่านั้น) · เกินเพดานแต่ยังอยู่ในช่วงยืด = เหลืองเหมือนเดิม */
   const ocSet=new Set((Array.isArray(opts.overCap)?opts.overCap:[]).map(x=>x.piece_id+'|'+x.color));
   const ST=GlassEngine.STATES,cols=activeColors();
-  const rank={};rank[ST.SHORT]=0;rank[ST.OVER]=1;rank[ST.UNSET]=2;rank[ST.OK]=3;
+  const rank={'ปิดใช้งานแล้ว':0};rank[ST.SHORT]=0;rank[ST.OVER]=1;rank[ST.UNSET]=2;rank[ST.OK]=3;
   const ci=ck=>{const i=cols.findIndex(c=>c.key===ck);return i<0?99:i;};
-  const chip={};chip[ST.SHORT]='c-red';chip[ST.OVER]='c-warn';chip[ST.UNSET]='c-gray';chip[ST.OK]='c-green';
+  const chip={'ปิดใช้งานแล้ว':'c-red'};chip[ST.SHORT]='c-red';chip[ST.OVER]='c-warn';chip[ST.UNSET]='c-gray';chip[ST.OK]='c-green';
   rows.sort(function(a,b){
     return (rank[a.state]==null?9:rank[a.state])-(rank[b.state]==null?9:rank[b.state])||
            ci(a.color)-ci(b.color)||
@@ -7087,11 +7124,13 @@ function ordAfterHtml(after,snap,opts){
     const mn=(r.min==null?'—':Math.round(Number(r.min)||0)),mx=(r.max==null?'—':Math.round(Number(r.max)||0));
     /* ใบที่บันทึกตามกติกา 28 ก.ย. 69 พก cap มาในแถวเอง → หน้า ✅ ของเจ้าของชี้แถวที่ข้ามเส้นได้โดยไม่ต้องคิดใหม่ (ผลตรวจข้อ 11) */
     const over=ocSet.has(r.piece_id+'|'+r.color)||(r.cap!=null&&(Number(r.after)||0)>(Number(r.cap)||0));
+    /* ใบที่ระบบคิด: หลังของเข้าแล้วพอใช้กี่วัน (ยอดใช้ต่อวันที่บันทึกไว้ในใบ · หน้าคิดสดใช้ของตอนนี้) */
+    const rt=Array.isArray(snap)?Number((snap.find(x=>x&&x.piece_id===r.piece_id&&x.color===r.color)||{}).rate)||0:(ordAutoOn()?GlassAuto.rate(r.piece_id,r.color):0);
     return '<tr><td class="nowrap"><b>'+esc(ordPieceName(r.piece_id,snap))+'</b></td>'+
       '<td class="nowrap">'+esc(colorName(r.color))+'</td>'+
       '<td class="r">'+(Number(r.onhand)||0)+'</td>'+
       '<td class="r">'+((Number(r.produced)||0)?'+'+r.produced:'—')+'</td>'+
-      '<td class="r"><b>'+(Number(r.after)||0)+'</b></td>'+
+      '<td class="r"><b>'+(Number(r.after)||0)+'</b>'+(rt>0?'<br><span class="muted nowrap" style="font-size:12px">พอ '+Math.floor((Number(r.after)||0)/rt)+' วัน</span>':'')+'</td>'+
       '<td class="r'+lv+'">'+mn+'</td><td class="r'+lv+'">'+mx+'</td>'+
       '<td>'+(over?'<span class="chip c-red">เกินเพดานที่ยืดได้</span>'
                   :'<span class="chip '+(chip[r.state]||'c-gray')+'">'+esc(r.state||'')+'</span>')+'</td></tr>';
@@ -7173,7 +7212,7 @@ function ordSheetInput(i,el){
 function ordRefreshPick(){
   const A=ordApplied;
   const sum=$('ordPickSum');if(sum)sum.innerHTML=ordPickSumHtml();
-  const af=$('ordAfter');if(af)af.innerHTML=ordAfterHtml(A&&A.after,null,{overCap:A&&A.over_cap_list});
+  const af=$('ordAfter');if(af)af.innerHTML=ordAfterHtml(A&&A.after.concat(ordOffRows(A)),null,{overCap:A&&A.over_cap_list});
   /* ยอดของแต่ละแถว + แถวรวม อ่านจากผลของ engine (ห้ามคูณเองที่หน้าเว็บ) */
   (ordLines||[]).forEach(function(l,k){
     const cell=$('ordamt_'+k);if(!cell)return;
@@ -7188,7 +7227,7 @@ function ordNoteInput(el){ordNote=el.value;ordDirtyFlag=true;ordDraftSave();}
 function ordClearLines(){
   if(!ordLines||!ordLines.length)return;
   if(!confirm('ล้างรายการที่เลือกไว้? (ยอดคงเหลือที่กรอกยังอยู่ครบ)'))return;
-  ordLines=null;ordApplied=null;ordPick=0;ordSnap=false;render();
+  ordLines=null;ordApplied=null;ordPick=0;ordSnap=false;ordDraftSave();render();
 }
 
 /* ---------- 💾 บันทึกร่าง / 📤 ส่งขออนุมัติ / เปิดใบเดิมมาแก้ ---------- */
@@ -7196,14 +7235,20 @@ function ordReset(keepStock){
   ordEditId='';ordEditStatus='';ordLines=null;ordApplied=null;ordCalc=null;ordOptions=null;ordLoadedAt='';
   ordPick=0;ordSnap=false;ordNote='';ordDirtyFlag=false;
   /* ธงปิดเป็นของ "รอบนั้น" — ขึ้นใบใหม่ต้องเริ่มจากเปิดทุกช่องเสมอ ไม่ให้ติดค้างข้ามรอบแบบเงียบ ๆ */
-  if(!keepStock){ordStock={};ordFill='';ordSkip={};}
+  if(!keepStock){ordStock={};ordTyped={};ordFill='';ordSkip={};}
+  else if(window.GlassAuto){GlassAuto.clearMine(ordAutoOn());if(ordAutoOn())ordFill='';}   /* ระบบคิดให้: ยอดที่พิมพ์เองใช้กับใบเดียว ใบใหม่เริ่มจาก ERP */
   ordDraftSave();   /* ไม่ dirty แล้ว = ลบร่างใน localStorage */
 }
 function ordNew(){
   if(ordDirtyFlag&&!confirm('เริ่มใบใหม่ — ของที่กรอก/เลือกไว้แล้วยังไม่บันทึก จะถูกล้างทิ้ง\n\nไปต่อไหม?'))return;
-  ordReset(true);ordSaved='';render();toast('เริ่มใบใหม่แล้ว — ยอดคงเหลือที่กรอกไว้ยังอยู่');
+  ordReset(true);ordSaved='';render();toast(ordAutoOn()?'เริ่มใบใหม่แล้ว — ใช้ยอดจาก ERP':'เริ่มใบใหม่แล้ว — ยอดคงเหลือที่กรอกไว้ยังอยู่');
 }
-async function ordSave(){
+/* ชิ้นที่แบบตัดในใบให้มา แต่ขนาดนั้นถูกปิดใช้งานที่หน้า 📐 แล้ว (เครื่องคำนวณแยกไว้ใน untracked) → แถวแบบเดียวกับตาราง ④ */
+function ordOffRows(r){
+  return ((r&&r.untracked)||[]).filter(u=>u&&Number(u.produced)>0).map(u=>({piece_id:u.piece_id,color:u.color,onhand:0,produced:Number(u.produced),after:Number(u.produced),min:null,max:null,cap:null,state:'ปิดใช้งานแล้ว'}));
+}
+/* opts.quiet = เรียกจากปุ่ม 🛒 สั่งเลย (ยืนยันในกล่องไปแล้ว) ไม่ถามซ้ำ ไม่ขึ้น toast · คืน true เมื่อบันทึกลงฐานแล้ว */
+async function ordSave(opts){
   if(!lockBusy())return;
   try{
     if(orderErr)return showErr('ยังอ่านรายการใบสั่งไม่ได้ — กด 🔄 แล้วลองใหม่ ('+orderErr+')');
@@ -7215,7 +7260,7 @@ async function ordSave(){
     let nd=null,res=null;
     /* ⭐ ตัวเลขที่จะลงใบคิดจาก engine ณ ตอนกดบันทึกเสมอ (ไม่ใช่ค่าที่ค้างบนจอ) — ยอดที่กรอกอาจเปลี่ยนหลังคำนวณ */
     try{
-      nd=GlassEngine.computeNeeds(input.stock,pieces,settings.glass_colors);
+      nd=GlassEngine.computeNeeds(input.stock,input.pieces,settings.glass_colors);   /* เฉพาะชิ้นของโรงนี้ */
       res=GlassEngine.applyLines(ls,input,ordSnap?{snapshot:true}:undefined);
     }catch(e){return showErr('คิดตัวเลขของใบไม่สำเร็จ: '+String((e&&e.message)||e));}
     if(!res||!res.lines.length)return showErr('รายการนี้คิดออกมาแล้วไม่มีบรรทัดที่สั่งได้ — ตรวจแพทเทิร์น/สี/ราคาอีกครั้ง');
@@ -7226,7 +7271,10 @@ async function ordSave(){
          oc.slice(0,6).map(v=>'· '+ordPieceName(v.piece_id)+' '+colorName(v.color)+' จะมี '+v.after+' ชิ้น (เพดาน '+v.max+' ยืดได้ถึง '+v.cap+')').join('\n')+
          (oc.length>6?'\n· (และอีก '+(oc.length-6)+' รายการ)':'')+
          '\n\nระบบไม่เสนอทางแบบนี้ให้ — นี่คือจำนวนที่ปรับเอง\nบันทึกต่อไหม?'))return;
-    if((res.uncovered||[]).length&&
+    /* ขนาดที่ปิดใช้งานไปแล้ว แต่แบบตัดในใบยังให้ขนาดนั้น = ร้านตัดมาจริง → ถามก่อน และเก็บลงใบด้วย ไม่งั้นตอนรับของจะไม่มีในรายการ กระจกหายจากสต็อก */
+    const offs=ordOffRows(res);
+    if(offs.length&&!confirm('ใบนี้มีแบบตัดที่ให้ขนาดที่ปิดใช้งานไปแล้ว '+offs.length+' รายการ ร้านจะตัดมาให้ด้วย:\n'+offs.slice(0,6).map(r=>'· '+ordPieceName(r.piece_id)+' '+colorName(r.color)+' '+r.produced+' ชิ้น').join('\n')+(offs.length>6?'\n· (และอีก '+(offs.length-6)+' รายการ)':'')+'\n\nถ้าไม่ใช้แล้ว ให้กดยกเลิก แล้วลบแบบตัดนั้นออก หรือกด 🧮 คิดใหม่\nบันทึกต่อไหม?'))return;
+    if(!(opts&&opts.quiet)&&(res.uncovered||[]).length&&
        !confirm('ใบนี้ยังได้ชิ้นไม่ถึงขั้นต่ำ '+res.uncovered.length+' รายการ:\n'+
          res.uncovered.slice(0,6).map(u=>'· '+ordPieceName(u.piece_id)+' '+colorName(u.color)+' ขาด '+u.need+' ชิ้น').join('\n')+
          (res.uncovered.length>6?'\n· (และอีก '+(res.uncovered.length-6)+' รายการ)':'')+
@@ -7241,11 +7289,11 @@ async function ordSave(){
     const facRec=factoryOf(ordFactory);
     const payload={
       supplier:{name:String(sup.name||'').trim(),phone:String(sup.phone||'').trim(),line_id:String(sup.line_id||'').trim()},
-      stock_snapshot:nd.stock_snapshot,
+      stock_snapshot:ordAutoOn()?GlassAuto.snapshot(nd.stock_snapshot):nd.stock_snapshot,
       shortage:(nd.needs||[]).map(n=>({piece_id:n.piece_id,color:n.color,need:n.need})),
       /* ทางเลือกที่ engine เสนอ "จากยอดชุดนี้" เท่านั้น — ยอดเปลี่ยนหลังคำนวณแล้วไม่ได้กดคิดใหม่ = เก็บว่าง ไม่เก็บชุดที่ขัดกับยอดในใบ (ช่องนี้ไว้ตรวจย้อน) */
       options:(ordCalc&&ordCalc.sig===ordSig())?ordOptionsSlim(ordOptions):[],
-      lines:res.lines,'after':res.after,total_satang:res.total_satang,note:String(ordNote||'').trim()
+      lines:res.lines,'after':res.after.concat(offs),total_satang:res.total_satang,note:String(ordNote||'').trim()
     };
     /* ฐานที่ยังไม่รัน migration-08/-10 ไม่มีคอลัมน์พวกนี้ — ส่งไปจะพัง 42703 (ทางเดียวกับ verified_*) */
     if(factoryCols!==false){
@@ -7258,6 +7306,8 @@ async function ordSave(){
       if(e0)return showErr('อ่านใบเดิมไม่ได้: '+dbErr(e0));
       const row=(fr||[])[0];
       if(!row)return showErr(await goneMsg('ใบ',ordEditId));
+      /* ใบของอีกโรง: ห้ามเขียนทับ — ชิ้นในใบจะถูกตัดทิ้งหมด (ของโรงหนึ่งคิดด้วยทะเบียนอีกโรง) */
+      if(row.factory&&ordFactory&&String(row.factory)!==ordFactory)return showErr('ใบ '+ordEditId+' เป็นของ '+factoryName(row.factory)+' แต่หน้านี้เลือก '+factoryName(ordFactory)+' อยู่ — ไม่ได้บันทึก เปิดใบนี้ใหม่จาก 📜 แล้วแก้');
       if(!ordEditable(row.status)){
         ordEditStatus=row.status;render();
         return showErr('ใบ '+ordEditId+' สถานะ "'+row.status+'" แล้ว — แก้รายการไม่ได้ (ฐานข้อมูลก็กันไว้อีกชั้น) · ถ้าต้องแก้ ให้ยกเลิกใบแล้วออกใบใหม่');
@@ -7289,10 +7339,11 @@ async function ordSave(){
     clearErr();await reload();
     ordLoadedAt=String(((orders.find(o=>o.id===ordSaved)||{}).updated_at)||'');
     render();
-    toast('บันทึกร่างแล้ว ✓ '+ordSaved+' — กด "📤 ส่งขออนุมัติ" เมื่อพร้อม');
+    if(!(opts&&opts.quiet))toast('บันทึกร่างแล้ว ✓ '+ordSaved+' — กด "📤 ส่งขออนุมัติ" เมื่อพร้อม');
+    return true;
   }finally{freeBusy();}
 }
-async function ordSubmit(id){
+async function ordSubmit(id,opts){
   if(!lockBusy())return;
   try{
     /* ส่งได้เฉพาะฉบับที่บันทึกแล้ว — ของที่แก้ค้างบนหน้า 🧾 ต้องบันทึกก่อน (ไม่งั้นส่งฉบับเก่าไปแล้ว reset ทิ้งงานที่แก้ค้าง) */
@@ -7303,9 +7354,10 @@ async function ordSubmit(id){
     if(!row)return showErr(await goneMsg('ใบ',id));
     if(!ordEditable(row.status))return showErr('ใบ '+id+' สถานะ "'+row.status+'" แล้ว — ส่งขออนุมัติซ้ำไม่ได้');
     if(!(Array.isArray(row.lines)&&row.lines.length))return showErr('ใบ '+id+' ยังไม่มีรายการสั่ง — กด 💾 บันทึกร่าง ก่อน');
+    const late=window.GlassAuto&&!(opts&&opts.quiet)?await GlassAuto.lateText(row):'';   /* อีกเครื่องเพิ่งสั่งไปโดยใบนี้ยังไม่ได้นับ = เตือนก่อนส่ง */
     /* ขั้นสุดท้ายที่ย้อนไม่ได้ — ทวนของที่ยังขาด/จะเกินเพดาน จาก after ที่บันทึกในใบ (ไม่คิดใหม่) · ตัวเดียวกับกล่องยืนยันอนุมัติของเจ้าของ */
-    if(!confirm('ส่งใบ '+id+' ให้เจ้าของอนุมัติ?\n\nยอด '+baht(row.total_satang)+' บาท · '+
-      ordSheetsOf(row)+' แผ่น'+ordAfterWarn(row).text+'\n\nส่งแล้ว "แก้รายการไม่ได้" จนกว่าเจ้าของจะตีกลับ'))return;
+    if(!(opts&&opts.quiet)&&!confirm('ส่งใบ '+id+' ให้เจ้าของอนุมัติ?\n\nยอด '+baht(row.total_satang)+' บาท · '+
+      ordSheetsOf(row)+' แผ่น'+ordAfterWarn(row).text+late+'\n\nส่งแล้ว "แก้รายการไม่ได้" จนกว่าเจ้าของจะตีกลับ'))return;
     /* ⭐ ล็อกเนื้อใบตอนส่ง (ผลตรวจ TASK 11 ข้อ 6): ระหว่างกล่องยืนยันค้าง (มือถือค้างเป็นนาทีได้) อีกเครื่องกด 💾 บันทึกทับรายการได้ (ใบ ร่าง/ตีกลับ ยังแก้ได้)
        → update ต้องตรงทั้งสถานะและ updated_at ที่อ่านมาตอนเปิดกล่อง + .select('id') นับแถว · 0 แถว = ใบถูกแก้/เดินสถานะไปแล้ว ห้ามส่งยอดที่คนกดไม่เคยเห็น (ทางเดียวกับ apApprove) */
     const CONFLICT='ใบ '+id+' ถูกแก้/เดินสถานะจากเครื่องอื่นระหว่างรอยืนยัน — ไม่ได้ส่ง กด 🔄 แล้ว "👁 ดูใบนี้" ตรวจของล่าสุดแล้วส่งอีกครั้ง';
@@ -7323,8 +7375,15 @@ async function ordSubmit(id){
     /* ส่งแล้วต้องแก้ต่อบนหน้าจอไม่ได้ — ปิดโหมดแก้ใบนี้ทิ้ง (ฐานก็กันด้วย trigger อีกชั้น) */
     if(ordEditId===id){ordReset(true);ordSaved=id;}
     closeModal();clearErr();await reload();render();
-    toast('ส่งขออนุมัติแล้ว ✓ '+id+' — เจ้าของจะเห็นที่เมนู ✅ รออนุมัติ');
+    if(!(opts&&opts.quiet))toast('ส่งขออนุมัติแล้ว ✓ '+id+' — เจ้าของจะเห็นที่เมนู ✅ รออนุมัติ');
+    return true;
   }finally{freeBusy();}
+}
+/* โรงงานของใบ — ใบเก่าที่ยังไม่มีช่องโรงงาน ดูจากแบบตัดที่ใบใช้ (ทุกแบบต้องเป็นของโรงเดียวกัน) */
+function ordRowFactory(row){
+  if(row&&row.factory)return String(row.factory);
+  const s=new Set((Array.isArray(row&&row.lines)?row.lines:[]).map(l=>String(((patterns.find(p=>p.id===l.pattern_id))||{}).factory||'')));
+  return s.size===1?Array.from(s)[0]:'';
 }
 /* เปิดใบร่าง/ใบที่ถูกตีกลับ กลับมาแก้ในหน้า 🧾 (บันทึกแล้วทับใบเดิม ไม่สร้างใบใหม่) */
 async function ordLoad(id){
@@ -7336,7 +7395,14 @@ async function ordLoad(id){
     if(!row)return showErr(await goneMsg('ใบ',id));
     if(!ordEditable(row.status))return toast('ใบ '+id+' สถานะ "'+row.status+'" — เปิดดูได้อย่างเดียว แก้ไม่ได้',true);
     if(ordDirtyFlag&&!confirm('ของที่กรอก/เลือกค้างอยู่ในหน้าสั่งกระจก จะถูกแทนที่ด้วยข้อมูลของใบ '+id+'\n\nไปต่อไหม?'))return;
+    /* ⭐ โรงงานต้องตามใบเสมอ — เดิมค้างโรงที่เลือกอยู่ แล้วบันทึกทับ = ชิ้นในใบหายหมด + ใบย้ายโรง (16/12/2569) */
+    const rf=ordRowFactory(row);
+    if(rf&&rf!==ordFactory&&factoryOf(rf)){ordFactory=rf;try{localStorage.setItem('glass.ordFactory',rf);}catch(e){}}
+    ordTyped={};
     ordStock={};ordFill='';ordSkip={};
+    /* ยอดที่พิมพ์เองในใบ ใช้ได้แค่ 1 วัน — เก่ากว่านั้นกลับไปใช้ยอด ERP ตอนนี้ (เฉพาะแบบระบบคิดให้) */
+    const handAge=Date.now()-Date.parse(String(((Array.isArray(row.stock_snapshot)&&row.stock_snapshot[0])||{}).at||row.updated_at||''));
+    const handOld=!!(window.GlassAuto&&GlassAuto.wants()&&handAge>864e5);let handDrop=0;
     (Array.isArray(row.stock_snapshot)?row.stock_snapshot:[]).forEach(function(r){
       if(!r)return;
       const pid=String(r.piece_id||''),ck=String(r.color||'');
@@ -7345,17 +7411,19 @@ async function ordLoad(id){
          ถ้าเช็ค given ก่อน ธงจะหายทุกใบ แล้วเปิดใบเก่ามาดูจะเห็นของขาดค้างเต็มไปหมดทั้งที่วันนั้นสั่งปิดไว้ */
       if(r.skipped===true)ordSetSkip(pid,ck,true);
       if(r.given===false)return;
-      ordSet(pid,ck,String(Math.max(0,Math.round(Number(r.onhand)||0))));
+      if(r.typed===true){if(handOld)handDrop++;else ordTyped[pid+'|'+ck]=1;}
+      ordSet(pid,ck,String(Math.max(0,Math.round((Number(r.onhand)||0)-(Number(r.incoming)||0)))));
     });
     ordLines=(Array.isArray(row.lines)?row.lines:[]).map(l=>Object.assign({},l));
     ordOptions=Array.isArray(row['options'])?row['options']:[];
     ordNote=String(row.note||'');ordEditId=row.id;ordEditStatus=row.status;ordLoadedAt=String(row.updated_at||'');
     /* เปิดใบที่บันทึกแล้ว = คิดด้วยราคา/ผังที่บันทึกในใบก่อน (opts.snapshot) จนกว่าจะมีการแก้จำนวน */
     ordCalc=null;ordPick=0;ordSnap=true;ordAuto=true;ordDirtyFlag=false;ordSaved='';
+    if(ordAutoOn())GlassAuto.settle();   /* ระบบคิดให้: เหลือเฉพาะช่องที่พิมพ์เอง ที่เหลือใช้ยอด ERP ตอนนี้ */
     ordApply();ordDraftSave();
     closeModal();
     if(view!=='order')nav('order');else render();
-    toast('เปิดใบ '+id+' มาแก้แล้ว — แก้เสร็จกด 💾 บันทึก จะทับใบเดิม ไม่เกิดใบใหม่');
+    toast('เปิดใบ '+id+' มาแก้แล้ว — แก้เสร็จกด 💾 บันทึก จะทับใบเดิม ไม่เกิดใบใหม่'+(handDrop?' · ยอดที่พิมพ์เองไว้ '+handDrop+' ช่อง เกิน 1 วันแล้ว ไม่ใช้ต่อ — ใช้ยอด ERP ตอนนี้แทน':''));
   }finally{freeBusy();}
 }
 
@@ -7461,7 +7529,7 @@ function ordOpen(id){
   const given=snap.filter(r=>r&&r.given!==false);
   const ed=ordEditable(o.status),st=o.status,q=jsq(o.id);
   const stockRows=given.map(r=>'<tr><td>'+esc(String(r.name||ordPieceName(r.piece_id,snap)))+'</td><td>'+esc(colorName(r.color))+'</td>'+
-    '<td class="r">'+(Number(r.onhand)||0)+'</td><td class="r">'+(r.min==null?'—':Math.round(Number(r.min)||0))+'</td><td class="r">'+(r.max==null?'—':Math.round(Number(r.max)||0))+'</td></tr>').join('');
+    '<td class="r">'+(Number(r.onhand)||0)+(Number(r.incoming)>0?'<br><span class="muted nowrap" style="font-size:12px">รวมรอของ '+Number(r.incoming)+'</span>':'')+'</td><td class="r">'+(r.min==null?'—':Math.round(Number(r.min)||0))+'</td><td class="r">'+(r.max==null?'—':Math.round(Number(r.max)||0))+'</td></tr>').join('');
   /* ปุ่มตามสถานะ — ชุดเดียวกับหน้า ✅ (ordActBtns · เส้นทางเดียวกับ trigger guard_glass_pattern_order) · back='ord' = กล่องลูก (ยกเลิก/ตีกลับ/วันของเข้า) กดกลับแล้วเปิดกล่องนี้ใหม่ */
   const A=ordActBtns(o,'ord'),btns=A.btns,foot=A.foot;
   /* ป้ายของ approve_note ตามสถานะ — 3 หน้าต้องเรียกสิ่งเดียวกันชื่อเดียวกัน (🧾 "เหตุผลที่เจ้าของตีกลับ" · ✅ "…รอบก่อน" · ผลตรวจ TASK 8 ข้อ 16)
@@ -7490,8 +7558,9 @@ function ordOpen(id){
     '<h3 style="font-size:16px;margin-top:14px">รายการที่สั่ง</h3>'+
     ordLinesTableHtml(o.lines,snap)+ordSheetSumHtml(o)+
     '<h3 style="font-size:16px;margin-top:14px">ผลต่อชิ้น (ตามที่บันทึกไว้ในใบ)</h3>'+
+    (Array.isArray(snap)&&snap.some(r=>r&&r.auto===true)?'<p class="muted" style="margin:0 0 6px">🤖 ระบบคิดจากสต็อก ERP + ยอดใช้จริง — <b>ขั้นต่ำ</b> = จำนวนที่ควรเก็บ · <b>เพดาน</b> = จำนวนที่ไม่ควรเกิน (ยืดได้นิดหน่อยเพื่อไม่ให้เสียเศษกระจก) · <b>ก่อน</b> = ของที่มีรวมของที่กำลังมา</p>':'')+
     ordAfterHtml(o['after'],snap)+
-    '<details class="why" style="margin-top:12px"><summary>ยอดคงเหลือที่ใช้คิดใบนี้ ('+given.length+' ช่องที่กรอกไว้)</summary>'+
+    '<details class="why" style="margin-top:12px"><summary>ยอดคงเหลือที่ใช้คิดใบนี้ ('+(given.some(r=>r.auto===true)?'จาก ERP '+given.filter(r=>r.typed!==true).length+' ช่อง'+(given.some(r=>r.typed===true)?' · พิมพ์เอง '+given.filter(r=>r.typed===true).length+' ช่อง':''):given.length+' ช่องที่กรอกไว้')+')</summary>'+
       (given.length?'<div class="tblwrap"><table><thead><tr><th>ชิ้นงาน</th><th>สี</th><th class="r">คงเหลือ</th><th class="r">ขั้นต่ำ</th><th class="r">เพดาน</th></tr></thead>'+
         '<tbody>'+stockRows+'</tbody></table></div>':'<p class="muted">ใบนี้ไม่ได้บันทึกยอดคงเหลือไว้</p>')+'</details>'+
     ((Array.isArray(o['options'])&&o['options'].length)
@@ -7768,13 +7837,14 @@ function ordAfterWarn(row){
   const ocTxt=cut(oc,a=>nm(a)+' (หลังของเข้า '+(Number(a.after)||0)+' / เพดาน '+(Number(a.max)||0)+' ยืดได้ถึง '+capOf(a)+')');
   const stTxt=cut(st,a=>nm(a)+' (หลังของเข้า '+(Number(a.after)||0)+' / เพดาน '+(Number(a.max)||0)+' ยืดได้ถึง '+capOf(a)+')');
   const ncTxt=cut(nc,a=>nm(a)+' (ได้มา '+(Number(a.produced)||0)+' ชิ้น · ตั้งไว้ว่าไม่ใช้ชิ้นนี้ในสีนี้)');
+  const off=af.filter(a=>a&&a.state==='ปิดใช้งานแล้ว'),offTxt=cut(off,a=>nm(a)+' '+(Number(a.produced)||0)+' ชิ้น');
   const capText=graded
     ? (oc.length?'\n\n⛔ เกินเพดานที่ยืดได้แล้ว '+oc.length+' รายการ: '+ocTxt:'')+
       (st.length?'\n\n⚠️ ยืดเพดาน '+st.length+' รายการ (ยังอยู่ในช่วงที่อนุญาต): '+stTxt:'')+
       (nc.length?'\n\n⚠️ ได้ชิ้นที่ตั้งไว้ว่าไม่ใช้ '+nc.length+' รายการ: '+ncTxt:'')
     : (ov.length?'\n\n⚠️ จะเกินเพดาน '+ov.length+' รายการ: '+ovTxt:'');
   return {sh:sh,ov:ov,oc:oc,st:st,nc:nc,graded:graded,shTxt:shTxt,ovTxt:ovTxt,ocTxt:ocTxt,stTxt:stTxt,ncTxt:ncTxt,
-    text:(sh.length?'\n\n⚠️ ยังได้ไม่ถึงขั้นต่ำ '+sh.length+' รายการ: '+shTxt:'')+capText};
+    off:off,offTxt:offTxt,text:(off.length?'\n\n⛔ มีขนาดที่ปิดใช้งานไปแล้วติดมา '+off.length+' รายการ: '+offTxt:'')+(sh.length?'\n\n⚠️ ยังได้ไม่ถึงขั้นต่ำ '+sh.length+' รายการ: '+shTxt:'')+capText};
 }
 /* ลายเซ็นผลผลิต [{piece_id,qty}] ไว้เทียบ "ผลผลิตในใบ" กับ "ผังในทะเบียนตอนนี้" (เรียง piece_id · ตัด qty 0) */
 function apYieldSig(list){
@@ -7883,6 +7953,8 @@ function apDetailHtml(o){
     '<p class="muted" style="margin:4px 0 0">สร้างโดย '+esc(String(o.created_by_name||'—'))+' '+esc(bkkDate(o.created_at))+
       ' · ส่งขออนุมัติ '+esc(o.submitted_at?ordWhen(o.submitted_at)+' น.':'—')+'</p>'+
     (o.note?'<p style="margin:6px 0 0">📝 <b>หมายเหตุใบ:</b> '+esc(o.note)+'</p>':'')+
+    (snap.some(r=>r&&r.auto===true)?'<p class="muted" style="margin:6px 0 0">🤖 ระบบคิดจากสต็อก ERP + ยอดใช้จริง — <b>ขั้นต่ำ</b> = จำนวนที่ควรเก็บ · <b>เพดาน</b> = จำนวนที่ไม่ควรเกิน (ยืดได้นิดหน่อยเพื่อไม่ให้เสียเศษกระจก) · <b>ก่อน</b> = ของที่มีรวมของที่กำลังมา</p>':'')+
+    (window.GlassAuto?GlassAuto.lateBar(o):'')+
     /* ใบที่เคยถูกตีกลับแล้วส่งใหม่ ยังมีหมายเหตุรอบก่อนติดมา — โชว์ให้เจ้าของเทียบว่าแก้ตามที่สั่งหรือยัง (คำเดียวกับ 🧾/📜) */
     (String(o.approve_note||'').trim()?'<div class="warnbar">↩️ <b>เหตุผลที่เจ้าของตีกลับรอบก่อน:</b> '+esc(String(o.approve_note).trim())+'</div>':'')+
     apWarnHtml(o)+
@@ -7970,9 +8042,10 @@ function apWarnHtml(o){
   const W=ordAfterWarn(o);
   /* ใบที่ไม่มีตารางผลต่อชิ้นเลย (เขียนฐานตรง/ข้อมูลเก่า) ห้ามเขียนว่า "ครบ" — ไม่รู้ ไม่ใช่ ครบ */
   if(!(Array.isArray(o['after'])&&o['after'].length))return '<div class="warnbar">⚠️ ใบนี้ไม่มีตารางผลต่อชิ้นบันทึกไว้ — ตรวจกับฝ่ายจัดซื้อก่อนอนุมัติ</div>';
-  if(!W.sh.length&&!W.ov.length)return '<p style="margin:10px 0 0;color:var(--ok);font-size:16px"><b>✓ ได้ชิ้นที่ขาดครบ และไม่มีชิ้นเกินเพดาน</b></p>';
+  if(!W.sh.length&&!W.ov.length&&!W.off.length)return '<p style="margin:10px 0 0;color:var(--ok);font-size:16px"><b>✓ ได้ชิ้นที่ขาดครบ และไม่มีชิ้นเกินเพดาน</b></p>';
   /* ชุดข้อความเดียวกับกล่องยืนยันส่ง/อนุมัติ (ordAfterWarn) — "ยืดเพดาน" (เหลือง · ระบบเสนอเองได้) ห้ามอ่านเหมือน "เกินเพดานที่ยืดได้แล้ว" (แดง · ควรตีกลับ) */
-  return (W.sh.length?'<div class="redbar" style="font-size:16px"><b>⛔ ยังได้ไม่ถึงขั้นต่ำ '+W.sh.length+' รายการ</b><br><span style="font-size:14px">'+esc(W.shTxt)+'</span></div>':'')+
+  return (W.off.length?'<div class="redbar" style="font-size:16px"><b>⛔ มีขนาดที่ปิดใช้งานไปแล้วติดมา '+W.off.length+' รายการ</b><br><span style="font-size:14px">'+esc(W.offTxt)+' — ร้านจะตัดมาจริง ถ้าไม่ใช้แล้วควรตีกลับให้คิดใหม่</span></div>':'')+
+    (W.sh.length?'<div class="redbar" style="font-size:16px"><b>⛔ ยังได้ไม่ถึงขั้นต่ำ '+W.sh.length+' รายการ</b><br><span style="font-size:14px">'+esc(W.shTxt)+'</span></div>':'')+
     (W.graded
       ? (W.oc.length?'<div class="redbar" style="font-size:16px"><b>⛔ เกินเพดานที่ยืดได้แล้ว '+W.oc.length+' รายการ</b><br><span style="font-size:14px">'+esc(W.ocTxt)+'</span>'+
             '<br><span style="font-size:14px">ระบบไม่เสนอทางแบบนี้ให้ — จำนวนนี้ปรับมือมา ถ้าไม่ตั้งใจควรตีกลับ</span></div>':'')+
@@ -8015,7 +8088,8 @@ async function apApprove(id){
     const row=(fr||[])[0];
     if(!row)return showErr(await goneMsg('ใบ',id));
     if(row.status!=='รออนุมัติ')return apFail('ใบ '+id+' สถานะ "'+row.status+'" แล้ว — อนุมัติไม่ได้ (อาจถูกอนุมัติ/ตีกลับ/ยกเลิกจากเครื่องอื่นไปแล้ว)');
-    if(!confirm('อนุมัติใบ '+id+'?\n\nยอด '+baht(row.total_satang)+' บาท · '+ordSheetsOf(row)+' แผ่น'+ordAfterWarn(row).text+
+    const late=window.GlassAuto?await GlassAuto.lateText(row):'';
+    if(!confirm('อนุมัติใบ '+id+'?\n\nยอด '+baht(row.total_satang)+' บาท · '+ordSheetsOf(row)+' แผ่น'+ordAfterWarn(row).text+late+
       '\n\nอนุมัติแล้ว "แก้รายการไม่ได้" — ถ้าต้องแก้ ต้องยกเลิกใบนี้แล้วออกใบใหม่'))return;
     const note=apNoteChain(row.approve_note,'อนุมัติ',(apId===id)?apNote:'');
     const {data:upd,error}=await sb.from('glass_pattern_orders')
@@ -8990,6 +9064,6 @@ document.addEventListener('keydown',e=>{
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-glass_order.js?v=20261210-1"></script>
+<script src="help-glass_order.js?v=20261216-1"></script>
 </body>
 </html>
