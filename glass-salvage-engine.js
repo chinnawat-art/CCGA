@@ -5,6 +5,7 @@
  *   เกณฑ์ "ขาด/เผื่อ" ตัวเดียวกับหน้า ✂️ ตัดกระจกส่วนเกิน (GlassRecut.analyze)
  * - ตัดแบบตรงทะลุทีละเส้น · ขอบที่ต้องหักทิ้งต้องเป็น 0 หรือกว้างพอหักออก (1 ซม. — บทเรียนใบ RC-0005)
  *   ยกเว้นด้านที่ติดกับส่วนเสีย: หักรวมไปกับส่วนเสียได้ ขอบแคบแค่ไหนก็ได้
+ * - ไม่มีแบบไหนหักขอบออกได้เลย → ยังแนะนำขนาดที่ลงได้ แต่บอก trim = ขอบแคบที่ต้องเจียร/หนีบทิ้ง (ซม.) (เจ้าของทัก 16/12/2569)
  * หน่วยข้างใน = มม. (ชิ้นปัดขึ้น ส่วนดีปัดลง กันเกิน) · ผลลัพธ์เป็น ซม.
  * ต้องโหลด glass-recut-engine.js ก่อน · ใช้ได้ทั้งเบราว์เซอร์ (window.GlassSalvage) และ node (ไว้เทส)
  */
@@ -104,6 +105,30 @@
         return { w: e.x ? up(sx) : down(p.w), h: e.y ? up(sy) : down(p.h) };
     }
 
+    // ขอบแคบที่หักไม่ออก (ซม.) ของผังนี้ · 0 = หักออกได้หมด
+    function trimOf(sheet, parts, layouts, minStrip) {
+        var ms = up(minStrip == null ? MIN_STRIP : minStrip), worst = 0;
+        (layouts || []).forEach(function (l) {
+            var p = (parts || [])[Number(l.part)], e = p && edges(sheet, p);
+            if (!e || !Array.isArray(l.rects)) return;
+            var z = partMM(sheet, p, e), rs = l.rects.map(function (r) {
+                var x = Math.round(r.x * 10), y = Math.round(r.y * 10);
+                return { x: x, y: y, X: x + up(r.w), Y: y + up(r.h) };
+            });
+            // ระยะจากขอบขวา/ล่างของชิ้น ถึงชิ้นถัดไปหรือขอบส่วนดี (ด้านที่ติดส่วนเสียไม่นับ)
+            rs.forEach(function (r) {
+                var gx = e.x ? z.w - r.X : Infinity, gy = e.y ? z.h - r.Y : Infinity;
+                rs.forEach(function (q) {
+                    if (q.x >= r.X && q.y < r.Y && q.Y > r.y) gx = Math.min(gx, q.x - r.X);
+                    if (q.y >= r.Y && q.x < r.X && q.X > r.x) gy = Math.min(gy, q.y - r.Y);
+                });
+                if (gx > 0 && gx < ms) worst = Math.max(worst, gx);
+                if (gy > 0 && gy < ms) worst = Math.max(worst, gy);
+            });
+        });
+        return worst / 10;
+    }
+
     function planWith(input, rated, skip) {
         var ms = up(input.minStrip == null ? MIN_STRIP : input.minStrip);
         var layouts = [], cnt = {}, area = 0, good = 0;
@@ -120,16 +145,19 @@
                 return { code: s.code, w: up(s.a), h: up(s.b), a: s.a, b: s.b, v: Math.max(1, s.a * s.b * s.wt * Math.pow(Math.min(1, s.a * s.b / (z.w * z.h / 100)), BIG_POW) - CUT_COST) };
             }).sort(function (x, y) { return y.v - x.v; });
             if (!pcs.length) return;
-            var res = null;
-            for (var n = Math.min(pcs.length, 60); n >= 5 && !res; n = Math.floor(n / 2)) {
-                try { res = best(z.w, z.h, !e.x, !e.y, pcs.slice(0, n), ms, 60000); } catch (x) { res = null; }
-                if (res) res.pcs = pcs;
+            function run(strip) {
+                var r = null;
+                for (var n = Math.min(pcs.length, 60); n >= 5 && !r; n = Math.floor(n / 2)) {
+                    try { r = best(z.w, z.h, !e.x, !e.y, pcs.slice(0, n), strip, 60000); } catch (x) { r = null; }
+                }
+                if (!r) { try { r = best(z.w, z.h, !e.x, !e.y, pcs.slice(0, 3), strip, 400000); } catch (x) { return null; } }
+                return r.rects.length ? r : null;
             }
-            if (!res) { try { res = best(z.w, z.h, !e.x, !e.y, pcs.slice(0, 3), ms, 400000); res.pcs = pcs; } catch (x) { return; } }
-            if (!res.rects.length) return;
+            var res = run(ms) || run(0);   // หักขอบออกไม่ได้สักแบบ → แนะนำแบบที่ต้องเจียรขอบ (trim บอกกี่ ซม.)
+            if (!res) return;
             layouts.push({
                 part: pi, rects: res.rects.map(function (r) {
-                    var pc = res.pcs[r.i], rot = !(up(pc.a) === r.w && up(pc.b) === r.h);
+                    var pc = pcs[r.i], rot = !(up(pc.a) === r.w && up(pc.b) === r.h);
                     cnt[pc.code] = (cnt[pc.code] || 0) + 1;
                     area += pc.a * pc.b;
                     return { x: r.x / 10, y: r.y / 10, w: rot ? pc.b : pc.a, h: rot ? pc.a : pc.b, code: pc.code };
@@ -140,11 +168,12 @@
         rated.forEach(function (s) { by[s.code] = s; });
         var outs = Object.keys(cnt).map(function (c) { return Object.assign({ n: cnt[c] }, by[c]); })
             .sort(function (p, q) { return q.a * q.b - p.a * p.b; });
-        return { outputs: outs, layouts: layouts, area: area, good: good, util: good > 0 ? area / good : 0 };
+        return { outputs: outs, layouts: layouts, area: area, good: good, util: good > 0 ? area / good : 0,
+                 trim: trimOf(input.sheet, input.parts, layouts, input.minStrip) };
     }
 
     /* input = { sheet:{a,b}, parts:[{w,h}], sizes:[{code,name,a,b,qty,demand}], windowDays, settings?, minStrip?, options? }
-     * คืน [ {outputs:[{code,n,a,b,qty,level,…}], layouts:[{part, rects:[{x,y,w,h,code}]}], area, good, util} ] — ตัวแรก = ที่ระบบเลือก
+     * คืน [ {outputs:[{code,n,a,b,qty,level,…}], layouts:[{part, rects:[{x,y,w,h,code}]}], area, good, util, trim} ] — ตัวแรก = ที่ระบบเลือก
      * (options = จำนวนแบบที่อยากได้ ปกติ 1 · แบบถัดไป = ไม่ใช้ขนาดของแบบก่อนหน้า) */
     function plan(input) {
         var src = input.sheet, rated = rate((input.sizes || []).map(function (s) {
@@ -231,7 +260,7 @@
         return g + '</svg>';
     }
 
-    var api = { plan: plan, fitting: fitting, svg: svg, edges: edges, sizeText: sizeText, fmt: fmt, KIND: KIND, LEVEL: LEVEL, WT: WT, MIN_STRIP: MIN_STRIP };
+    var api = { plan: plan, fitting: fitting, trimOf: trimOf, svg: svg, edges: edges, sizeText: sizeText, fmt: fmt, KIND: KIND, LEVEL: LEVEL, WT: WT, MIN_STRIP: MIN_STRIP };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.GlassSalvage = api;
 })(typeof window !== 'undefined' ? window : this);

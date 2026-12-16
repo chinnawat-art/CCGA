@@ -137,6 +137,11 @@
             if (!GS() || !parts.length) return [];
             return GS().fitting({ sheet: { a: info.a, b: info.b }, parts, sizes: info.sizes || [], windowDays: info.window_days });
         },
+        // ขอบแคบที่หักไม่ออกของผังนี้ → ข้อความเตือน ('' = หักได้หมด)
+        trimText(sheet, parts, layouts) {
+            const t = GS()?.trimOf ? GS().trimOf(sheet, parts, layouts) : 0;
+            return t > 0 ? `⚠️ มีขอบเกินแค่ ${dim(t * 10)} มม. หักตรง ๆ ไม่ออก — ต้องเจียรหรือหนีบขอบทิ้ง` : '';
+        },
         payload: plan => plan ? { outputs: plan.outputs.map(o => ({ code: o.code, qty: o.n })), layouts: plan.layouts } : null,
         pic: (sheet, parts, layouts, kind, none) => GS() ? GS().svg(sheet, parts, layouts || [], { kind, none }) : '',
         rows(raw) {
@@ -152,13 +157,15 @@
             if (parsed.err) return { kind: parsed.part ? 'wait' : 'err', html: '⚠️ ' + esc(parsed.err) };
             if (!GS()) return { kind: 'wait', html: '♻️ บันทึกแล้วแผนกจัดเตรียมเลือกขนาดที่จะเก็บบนการ์ด' };
             if (!plan) {
-                return DamageGlass.fitting(info, parsed.parts).length
-                    ? { kind: 'wait', html: '♻️ ระบบจัดแบบตัดที่หักขอบออกได้ให้ไม่ได้ (ขอบเหลือแคบกว่า 1 ซม.) — ขึ้นการ์ดให้แผนกจัดเตรียมเลือกขนาดเอง' }
-                    : { kind: 'none', html: '✂️ ส่วนดีเล็กเกิน ไม่มีขนาดที่ขายอยู่หรือมีในสต็อกตัดได้ — ไม่ขึ้นการ์ด ทิ้งได้' };
+                if (DamageGlass.fitting(info, parsed.parts).length) return { kind: 'wait', html: '♻️ ขึ้นการ์ดให้แผนกจัดเตรียมเลือกขนาดเอง' };
+                const all = (info.sizes || []).slice().sort((x, y) => x.a * x.b - y.a * y.b);   // บอกว่าขนาดที่ใช้อยู่มีอะไรบ้าง จะได้รู้ว่าทำไมไม่แนะนำ
+                return { kind: 'none', html: '✂️ ส่วนดีเล็กกว่าขนาดที่ใช้อยู่ทุกขนาด — ไม่ขึ้นการ์ด ทิ้งได้'
+                    + `<div class="dr-in2">${all.length ? 'ขนาดที่ใช้อยู่ (สีและชนิดบานเดียวกัน) เล็กสุด: ' + all.slice(0, 3).map(s => dim(s.a) + '×' + dim(s.b)).join(' · ') + ' ซม.' : 'กระจกสีและชนิดบานนี้ ไม่มีขนาดที่เล็กกว่าแผ่นนี้ใช้อยู่'}</div>` };
             }
-            const L = GS().LEVEL;
+            const L = GS().LEVEL, trim = DamageGlass.trimText(info, parsed.parts, plan.layouts);
             return { kind: 'ok', html: '<div class="dr-gres-h">♻️ ระบบเลือกให้เก็บเป็น</div>'
                 + plan.outputs.map(o => `<div class="dr-gout"><b>${dim(o.a)}×${dim(o.b)} ซม.</b> <span class="dr-gq">× ${o.n * qty} แผ่น</span> <small>${L[o.level] || ''} · มี ${o.qty}${o.loc ? ' · 📍 ' + esc(o.loc) : ''}</small></div>`).join('')
+                + (trim ? `<div class="dr-trim">${trim}</div>` : '')
                 + `<div class="dr-in2">ใช้ส่วนดีได้ ${Math.round(plan.util * 100)}% · เลือกจากขนาดที่ใกล้หมดและขายดีก่อน · คนตัดเปลี่ยนขนาดบนการ์ดได้</div>` };
         }
     };
@@ -961,7 +968,7 @@ body.dr-lock { overflow: hidden; }
 #drGGood .dr-chip.on { background: #15803d; border-color: #15803d; }
 #drGGood .dr-chip.on[data-ggood="no"] { background: #475569; border-color: #475569; }
 .dr-gp { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.dr-gp .dr-in { flex: 1 1 0; min-width: 0; max-width: 150px; font-size: 1.15rem; text-align: center; }
+.dr-gp .dr-in { flex: 1 1 0; min-width: 0; max-width: 150px; padding: 11px 4px; font-size: 1.15rem; text-align: center; }
 .dr-gpn { font-size: .88rem; white-space: nowrap; min-width: 52px; }
 .dr-gpic { margin-top: 10px; text-align: center; }
 .dr-gpic:empty { display: none; }
@@ -969,6 +976,7 @@ body.dr-lock { overflow: hidden; }
 .dr-gres-h { font-weight: 700; }
 .dr-gout { margin: 4px 0; font-size: 1.05rem; }
 .dr-gout b { font-size: 1.2rem; }
+.dr-trim { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #fef3c7; color: #78350f; font-weight: 600; }
 .dr-gout small { color: var(--muted, #556077); }
 .dr-gq { font-weight: 700; }
 .dr-err { margin-top: 10px; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-weight: 600; }

@@ -63,6 +63,7 @@
     const codeDim = c => { const p = window.GlassRecut?.parse(c); return p ? dim(p.a) + '×' + dim(p.b) : String(c || '').split('-').pop(); };
     const KICON = { scratch: '〰️', haze: '🌫️', broken: '💥' };
     const gpic = (j, layouts) => DG() ? DG().pic({ a: j.a, b: j.b }, j.parts || [], layouts || [], j.glass_kind) : '';
+    const gtrim = (j, parts, layouts) => { const t = DG()?.trimText ? DG().trimText({ a: j.a, b: j.b }, parts || [], layouts || []) : ''; return t ? `<div class="dcb-trim">${t}</div>` : ''; };
     function glassCard(j) {
         const h = hoursAgo(j.created_at), o = j.outputs || [];
         return `<article class="dcb-card salv glass${h >= LATE_H ? ' late' : ''}"><div class="dcb-top"><span class="dcb-tag">🪟 กระจกเสีย → ตัดส่วนดีเข้าสต็อก</span>`
@@ -71,7 +72,7 @@
             + `<div class="dcb-item"><b>${esc(j.item_name || j.item_code)}</b> <span class="dcb-code">${esc(j.item_code || '')}</span></div>`
             + `<div class="dcb-meta">เสีย <b>${j.qty} แผ่น</b> · <b class="dcb-gk">${KICON[j.glass_kind] || ''} ${esc(j.glass_label || '')}</b> · ${esc(j.cause_label || '')}${j.location ? ' · 📍 <span class="dcb-loc">' + esc(j.location) + '</span>' : ''}</div>`
             + (j.reported_by ? `<div class="dcb-who">แจ้งโดย ${esc(j.reported_by)}</div>` : '')
-            + `<div class="dcb-pic dcb-gpic">${gpic(j, j.layouts)}</div>`
+            + `<div class="dcb-pic dcb-gpic">${gpic(j, j.layouts)}</div>` + gtrim(j, j.parts, j.layouts)
             + `<div class="dcb-take">ส่วนที่ยังดี ${partsTxt(j.parts)}${j.qty > 1 ? ' (ต่อแผ่น)' : ''}${o.length ? ' → ระบบเลือกเก็บเป็น:' : ''}</div>`
             + (o.length ? `<div class="dcb-chips">${o.map(x => `<span class="dcb-tg big">${codeDim(x.code)} × ${x.qty} <small>มี ${Number(x.stock) || 0}${x.loc ? ' · 📍 ' + esc(x.loc) : ''}</small></span>`).join('')}</div>`
                         : '<div class="dcb-note">ระบบจัดแบบตัดให้ไม่ได้ — กด ✅ แล้วเลือกขนาดเอง</div>')
@@ -359,7 +360,7 @@
             const o = opts[cur] || { outputs: [], layouts: [] }, used = new Set(o.outputs.map(x => x.code)), rest = fit.filter(s => !used.has(s.code));
             box.innerHTML = `<div class="dcb-mi">ส่วนที่ยังดี ${partsTxt(parts)}${j.qty > 1 ? ' × ' + j.qty + ' แผ่น' : ''}</div>`
                 + (opts.length > 1 ? '<div class="dcb-opts" role="group" aria-label="แบบการตัด">' + opts.map((x, i) => `<button type="button" class="dcb-btn dcb-opt${i === cur ? ' on' : ''}" aria-pressed="${i === cur}" data-opt="${i}">${i === 0 ? '⭐ ที่ระบบเลือก' : 'แบบที่ ' + (i + 1)}<small>${x.outputs.map(y => codeDim(y.code) + ' × ' + y.qty).join(' + ')}</small></button>`).join('') + '</div>' : '')
-                + `<div class="dcb-pic dcb-gpic">${gpic(j, o.layouts)}</div>`
+                + `<div class="dcb-pic dcb-gpic">${gpic(j, o.layouts)}</div>` + gtrim(j, parts, o.layouts)
                 + '<div class="dcb-mi">ใส่จำนวนที่<b>ตัดได้จริง</b> (ตัดแล้วแตก = ใส่น้อยลงได้)</div>'
                 + '<div class="dcb-rows">' + o.outputs.map(x => row(x.code, x.qty)).join('') + '</div>'
                 + (rest.length ? `<details class="dcb-more"${opts.length ? '' : ' open'}><summary>ตัดเป็นขนาดอื่น (${rest.length} ขนาดที่ตัดจากส่วนดีนี้ได้)</summary><div class="dcb-rows">${rest.map(s => row(s.code, 0)).join('')}</div></details>` : '')
@@ -463,6 +464,7 @@
 .dcb-tg.low { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
 .dcb-kin { color: #1d4ed8; font-weight: 800; }
 .dcb-note { font-size: .82rem; color: #64748b; }
+.dcb-trim { padding: 6px 10px; border-radius: 8px; background: #fef3c7; color: #78350f; font-size: .9rem; font-weight: 600; }
 .dcb-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .dcb-btn { border: 1px solid #94a3b8; background: #f8fafc; color: #0f172a; font: inherit; font-weight: 700; font-size: .92rem; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
 .dcb-btn.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
