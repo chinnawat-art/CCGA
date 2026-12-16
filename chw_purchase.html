@@ -15,6 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
+    <script src="sku_reference.js?v=20260710-1"></script>
     <script src="auth.js?v=20261216-books1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
@@ -109,6 +110,18 @@
         .ov .ln .it { min-width:0; } .ov .ln .picked { font-size:.76rem; color:var(--cw-accent); word-break:break-all; margin-top:2px; }
         .sug { position:absolute; left:0; right:0; top:40px; z-index:5; background:#fff; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; box-shadow:0 10px 26px rgba(15,23,42,.22); max-height:260px; overflow-y:auto; }
         .dark-theme .sug { background:#1b2440; } .sug > div { padding:8px 10px; cursor:pointer; font-size:.84rem; border-bottom:1px solid var(--cw-grid); } .sug > div:hover { background:var(--cw-accent-soft); }
+        .pk { border:1px solid var(--border-strong,#cbd5e1); border-radius:12px; padding:10px 12px; margin:0 0 12px; background:var(--cw-accent-soft); }
+        .pkTop { display:flex; gap:12px; align-items:flex-start; } .pkTop > .pkRs { flex:1 1 auto; min-width:0; }
+        .pkR { display:grid; grid-template-columns:64px minmax(0,1fr); gap:8px; align-items:center; margin-bottom:6px; } .pkR > span { font-size:.82rem; color:var(--muted-strong,#64748b); }
+        .pk .chips { margin:0; } .pk .chips .btn { background:#fff; min-height:38px; padding:5px 14px; } .dark-theme .pk .chips .btn { background:#1b2440; }
+        .pk .chips .btn.on, .dark-theme .pk .chips .btn.on { background:var(--cw-accent); border-color:var(--cw-accent); color:#fff; }
+        .dark-theme .btn.main, .dark-theme .tabs .btn.on, .dark-theme .pk .chips .btn.on { color:#06281f; }
+        .pkPics { display:flex; gap:8px; flex:0 0 auto; } .pkPics figure { margin:0; width:92px; text-align:center; font-size:.72rem; color:var(--muted-strong,#64748b); } .pkPics img { width:92px; height:92px; object-fit:contain; background:#fff; border:1px solid var(--cw-grid); border-radius:8px; display:block; margin-bottom:2px; }
+        .pkW { font-size:.82rem; font-weight:600; margin:10px 0 4px; } .pkG { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+        .pkC { background:#fff; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; padding:7px 8px; } .dark-theme .pkC { background:#1b2440; } .pkC.on { border-color:var(--cw-accent); box-shadow:0 0 0 1px var(--cw-accent); }
+        .pkC .sz { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-weight:600; font-variant-numeric:tabular-nums; } .pkC .sz small { font-weight:400; color:var(--muted-strong,#64748b); white-space:nowrap; }
+        .pkC .st { display:grid; grid-template-columns:38px minmax(0,1fr) 38px; gap:4px; margin-top:5px; } .pkC .st .btn { padding:0; min-height:36px; justify-content:center; text-align:center; font-size:1.1rem; } .pkC .st input.inp { width:100%; min-width:0; text-align:center; padding:4px; font-size:1.05rem; font-weight:600; }
+        .pkSum { margin-top:10px; font-size:.88rem; font-weight:600; }
         .offSum { text-align:right; margin-top:8px; line-height:1.7; font-variant-numeric:tabular-nums; } .offSum b { font-size:1.1rem; }
         /* พิมพ์ใบสั่งซื้อ / บิล (แบบหน้าขาย: พิมพ์เฉพาะกล่องนี้) */
         #printArea { display:none; }
@@ -153,6 +166,7 @@
             input.price { width:80px; }
             .ov .ln { grid-template-columns:1fr 1fr 1fr; border:1px solid var(--cw-grid); border-radius:12px; padding:8px; margin-bottom:8px; } .ov .ln.h { display:none; }
             .ov .ln .it { grid-column:1/-1; } .ov .ln .amt { grid-column:1/3; text-align:left; } .ov .ln .amt::before { content:'รวม '; color:var(--muted-strong,#64748b); } .ov .ln .del { justify-self:end; } .sug { left:8px; right:8px; top:48px; }
+            .pkTop { flex-direction:column; } .pkR { grid-template-columns:1fr; gap:3px; } .pkG { grid-template-columns:repeat(2,minmax(0,1fr)); }
             .ov .form { grid-template-columns:1fr; } .ov .form label { grid-column:auto !important; }
         }
     </style>
@@ -476,7 +490,13 @@
         drawOff();
         $id('ov').classList.add('on');
         document.body.style.overflow = 'hidden';
-        if (!skus) call('rpc_chw_skus').then(d => { skus = d || []; if (of) of.lines.forEach((l, i) => offAmt(i)); }).catch(e => toast('โหลดรายชื่อรหัสไม่สำเร็จ: ' + errText(e)));
+        loadSkus();
+    }
+    function priceSet(a) { skus = null; return call('rpc_chw_price_set', a); }   // ราคาเปลี่ยน → เปิดฟอร์มซื้อครั้งหน้าโหลดราคาใหม่
+    function loadSkus() {
+        if (skus) return;
+        call('rpc_chw_skus').then(d => { skus = d || []; pkAll = null; if (of) { of.lines.forEach((l, i) => offAmt(i)); drawPick(); } })
+            .catch(e => { const b = $id('ofPick'); if (b && pk.open) b.innerHTML = '<div class="pk">โหลดรายชื่อรุ่นไม่สำเร็จ: ' + esc(errText(e)) + ' <button class="btn sm" onclick="drawPick();loadSkus()">ลองใหม่</button></div>'; });
     }
     function closeOff() { $id('ov').classList.remove('on'); document.body.style.overflow = ''; }
     function drawOff() {
@@ -487,12 +507,13 @@
             + '<label style="grid-column:span 2">ซื้อไปทำอะไร (ลูกค้า / หน้างาน)<input class="inp" id="ofPurpose" list="ofNames" maxlength="120" value="' + esc(of.purpose) + '" placeholder="เช่น คุณเอ บ้านบางนา" oninput="of.purpose=this.value"></label></div>'
             + '<datalist id="ofNames">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist><datalist id="ofUnits">' + UNITS.map(u => '<option value="' + u + '">').join('') + '</datalist>'
             + '<div class="row" style="margin:8px 0 12px"><button class="btn sm" onclick="offFactory()">🏭 ใช้ในโรงงาน</button><span class="small" id="ofMonth" style="color:var(--cw-warn)"></span></div>'
-            + '<div class="ln h"><span>สินค้า</span><span class="r">จำนวน</span><span>หน่วย</span><span class="r">ราคา/หน่วย</span><span class="r">รวม</span><span></span></div><div id="ofLines"></div>'
-            + '<div class="row"><button class="btn sm" onclick="addLn()">➕ เพิ่มรายการ</button><span class="small muted">พิมพ์รหัส/ชื่อ/ขนาดแล้วเลือก หรือพิมพ์ชื่อเองได้เลย (กระจก เส้น งานสั่งขนาด ค่าแรง)</span></div>'
+            + '<div class="row" style="margin-bottom:8px"><button class="btn sm" id="pkBtn" aria-expanded="' + pk.open + '" onclick="pkToggle()"></button></div><div id="ofPick"></div>'
+            + '<div class="typeHead">รายการในบิล</div><div class="ln h"><span>สินค้า</span><span class="r">จำนวน</span><span>หน่วย</span><span class="r">ราคา/หน่วย</span><span class="r">รวม</span><span></span></div><div id="ofLines"></div>'
+            + '<div class="row"><button class="btn sm" onclick="addLn()">➕ เพิ่มรายการ</button><span class="small muted">ของที่ไม่มีในรุ่น พิมพ์ชื่อเองได้เลย (กระจก เส้น งานสั่งขนาด ค่าแรง)</span></div>'
             + '<div class="offSum" id="ofSum"></div>'
             + '<ul class="notes" style="margin:8px 0 12px"><li>ราคายังไม่รวม VAT · เว้นว่าง = ใช้ราคาในตาราง ถ้าไม่มีในตารางจะขึ้น "รอราคา" มาใส่ทีหลังได้ก่อนออกบิล</li><li>ไม่เพิ่มสต็อก CGA — ซื้อกระจก/เส้นมาเก็บ ให้รับเข้าสต็อกตามปกติด้วย</li></ul>'
             + '<div class="row"><button class="btn main" id="ofSave" onclick="saveOff()">💾 บันทึก</button><button class="btn" onclick="clearOff()">ล้างฟอร์ม</button></div></div>';
-        drawLns(); offMonthNote();
+        drawLns(); drawPick(); offMonthNote();
     }
     function offFactory() { of.purpose = 'ใช้ในโรงงาน'; $id('ofPurpose').value = of.purpose; }
     function offMonthNote() {
@@ -508,6 +529,96 @@
             + '<div class="amt" id="ofA' + i + '"></div><button class="btn sm danger del" title="เอาแถวนี้ออก" onclick="delLn(' + i + ')">🗑</button></div>').join('');
         of.lines.forEach((l, i) => offAmt(i));
     }
+    // ---------- 📋 เลือกจากรุ่นที่มี (เจ้าของสั่ง 16/12/2569): แตะ แบบ/สี/กระจก/มุ้ง/ลาย แล้วใส่จำนวนตรงขนาด → ขึ้นรายการในบิลเอง ----------
+    const PK_T = { ANWD: 'บานกระทุ้ง', CMWDL: 'บานเปิดซ้าย', CMWDR: 'บานเปิดขวา', CMWD: 'บานเปิด', FXWD: 'บานฟิก (ช่องแสงปิดตาย)' };
+    const PK_D = [['t', 'แบบ'], ['f', 'สีกรอบ'], ['g', 'กระจก'], ['n', 'มุ้ง'], ['l', 'ลาย']];
+    let pk = { open: true, t: '', f: '', g: '', n: '', l: '' }, pkAll = null, pkPic = {};
+    function pkParse(x) {   // ANWD1P0412WGNL1 → แบบ/กว้าง/สูง/สีกรอบ/กระจก/มุ้ง/ลาย
+        const m = /^(ANWD|CMWD|FXWD)([LR]?)([0-9]+)P([0-9]{2})([0-9]{2})([A-Z0-9]+)([NX])(L[0-9]+)$/.exec(x.c), R = window.SKU_REFERENCE;
+        if (!m || !R) return null;
+        const f = R.frameColors.find(a => m[6].startsWith(a.code) && R.glassColors.some(b => a.code + b.code === m[6]));
+        return f ? { c: x.c, p: x.p, t: m[1] + m[2], panel: Number(m[3]), w: Number(m[4]) * 10, h: Number(m[5]) * 10, f: f.code, g: m[6].slice(f.code.length), n: m[7], l: /^L0+$/.test(m[8]) ? '0' : '1', L: m[8] } : null;
+    }
+    function pkRows() { return pkAll || (pkAll = (skus || []).map(pkParse).filter(Boolean)); }
+    function pkLabel(d, v) {
+        const R = window.SKU_REFERENCE, nm = a => (a.find(x => x.code === v) || { name: v }).name;
+        return d === 't' ? PK_T[v] || v : d === 'f' ? nm(R.frameColors) : d === 'g' ? nm(R.glassColors) : d === 'n' ? (v === 'N' ? 'มีมุ้ง' : 'ไม่มีมุ้ง') : v === '1' ? 'มีลาย' : 'ไม่มีลาย';
+    }
+    function pkOpts(d) {
+        const has = new Set(pkRows().filter(r => d === 't' || r.t === pk.t).map(r => r[d]));
+        const ord = { t: Object.keys(PK_T), f: ['W', 'B'], g: ['G', 'C', 'B', 'F'], n: ['N', 'X'], l: ['0', '1'] }[d];
+        return ord.filter(v => has.delete(v)).concat([...has].sort());
+    }
+    function pkSet(d, v) {
+        pk[d] = v;
+        if (d === 't') PK_D.slice(1).forEach(([k]) => { const o = pkOpts(k); if (o.length === 1) pk[k] = o[0]; else if (!o.includes(pk[k])) pk[k] = ''; });
+        drawPick();
+    }
+    function pkToggle() { pk.open = !pk.open; drawPick(); }
+    function pkSel() { return PK_D.every(([d]) => pk[d]) ? pkRows().filter(r => PK_D.every(([d]) => r[d] === pk[d])).sort((a, b) => a.panel - b.panel || a.w - b.w || a.h - b.h || (a.c < b.c ? -1 : 1)) : null; }
+    function drawPick() {
+        const box = $id('ofPick'), btn = $id('pkBtn'); if (!box || !of) return;
+        btn.textContent = pk.open ? '📋 เลือกจากรุ่นที่มี ▲ ซ่อน' : '📋 เลือกจากรุ่นที่มี ▼'; btn.setAttribute('aria-expanded', pk.open);
+        if (!pk.open) { box.innerHTML = ''; return; }
+        if (!skus) { box.innerHTML = '<div class="pk muted">กำลังโหลดรายชื่อรุ่น...</div>'; return; }
+        const rows = pkSel();
+        let h = '<div class="pk"><div class="pkTop"><div class="pkRs">' + PK_D.filter(([d]) => d === 't' || pk.t).map(([d, name]) => '<div class="pkR"><span id="pkL' + d + '">' + name + '</span><div class="chips" role="group" aria-labelledby="pkL' + d + '">'
+            + pkOpts(d).map(v => '<button class="btn' + (pk[d] === v ? ' on' : '') + '" aria-pressed="' + (pk[d] === v) + '" onclick="pkSet(\'' + d + '\',\'' + esc(v) + '\')">' + esc(pkLabel(d, v)) + '</button>').join('') + '</div></div>').join('') + '</div><div class="pkPics" id="pkPics"></div></div>';
+        if (!pk.t) h += '<div class="small muted">แตะเลือกแบบก่อน แล้วเลือกสี กระจก มุ้ง ลาย — ขนาดที่มีจะขึ้นให้ใส่จำนวน</div>';
+        else if (!rows) h += '<div class="small muted">เลือก ' + PK_D.filter(([d]) => !pk[d]).map(([, n]) => n).join(' · ') + ' ต่อ แล้วขนาดจะขึ้นให้ใส่จำนวน</div>';
+        else if (!rows.length) h += '<div class="small muted">ไม่มีรุ่นนี้ในระบบ — พิมพ์ชื่อเองในรายการด้านล่างได้</div>';
+        else {
+            const key = r => r.panel + '|' + r.w, dup = r => rows.filter(x => key(x) === key(r) && x.h === r.h).length > 1;
+            [...new Set(rows.map(key))].forEach(k => {
+                const g = rows.filter(r => key(r) === k);
+                h += '<div class="pkW">' + (g[0].panel > 1 ? g[0].panel + ' บาน · ' : '') + 'กว้าง ' + g[0].w + ' ซม.</div><div class="pkG">' + g.map(r => '<div class="pkC" data-c="' + esc(r.c) + '"><div class="sz"><span>' + r.w + ' × ' + r.h + (dup(r) ? ' ' + esc(r.L) : '') + '</span><small>' + (r.p != null ? baht(r.p) : 'รอราคา') + '</small></div>'
+                    + '<div class="st"><button class="btn" aria-label="ลด ' + r.w + ' คูณ ' + r.h + '" onclick="pkStep(\'' + esc(r.c) + '\',-1)">−</button><input class="inp" inputmode="numeric" maxlength="4" aria-label="จำนวนบาน ' + r.w + ' คูณ ' + r.h + '" placeholder="0" onfocus="this.select()" oninput="pkQty(\'' + esc(r.c) + '\',this.value)" onchange="pkQty(\'' + esc(r.c) + '\',this.value,true)">'
+                    + '<button class="btn" aria-label="เพิ่ม ' + r.w + ' คูณ ' + r.h + '" onclick="pkStep(\'' + esc(r.c) + '\',1)">+</button></div></div>').join('') + '</div>';
+            });
+            h += '<div class="pkSum" id="pkSum" aria-live="polite"></div>';
+        }
+        box.innerHTML = h + '</div>';
+        pkSync();
+        if (rows && rows.length) pkPics(rows);
+    }
+    function pkLines(c) { return of.lines.filter(l => l.code === c); }
+    function pkQty(c, v, done) {   // พิมพ์ = ตั้งจำนวนในรายการ · ลบจนว่างแล้วออกจากช่อง = เอาออกจากบิล
+        const n = Number(String(v).replace(/[^0-9]/g, '')) || 0, ls = pkLines(c), s = skuOf(c);
+        if (!s || ls.length > 1 || (!n && !done)) return;
+        if (n && ls.length) ls[0].qty = String(n);
+        else if (n) {
+            of.lines = of.lines.filter(l => l.text.trim() || l.code || cleanNum(l.price) !== '');
+            if (of.lines.length >= 50) { toast('ใส่ได้ไม่เกิน 50 รายการต่อครั้ง — บันทึกชุดนี้ก่อน'); if (!of.lines.length) of.lines.push(newLn()); pkSync(true); return; }
+            of.lines.push({ text: s.n || s.c, code: s.c, qty: String(n), unit: 'บาน', price: '' });
+        } else if (ls.length) { of.lines.splice(of.lines.indexOf(ls[0]), 1); if (!of.lines.length) of.lines.push(newLn()); }
+        drawLns();
+    }
+    function pkStep(c, d) { const ls = pkLines(c); pkQty(c, String(Math.min(9999, Math.max(0, (ls.length ? Math.trunc(Number(cleanNum(ls[0].qty))) || 0 : 0) + d))), true); }
+    function pkSync(all) {   // จำนวนในช่อง = จำนวนในรายการเสมอ (แก้ฝั่งไหนก็ตรงกัน)
+        document.querySelectorAll('#ofPick .pkC').forEach(el => {
+            const ls = pkLines(el.dataset.c), i = el.querySelector('input'), t = ls.reduce((a, l) => a + (Number(cleanNum(l.qty)) || 0), 0);
+            if (all || i !== document.activeElement) i.value = ls.length ? String(t) : '';
+            i.readOnly = ls.length > 1; i.title = ls.length > 1 ? 'มี ' + ls.length + ' แถวในบิล — แก้ที่รายการด้านล่าง' : '';
+            el.querySelectorAll('button').forEach(b => { b.disabled = ls.length > 1; });
+            el.classList.toggle('on', ls.length > 0);
+        });
+        const b = $id('pkSum'), m = of.lines.filter(l => l.code);
+        if (b) b.textContent = m.length ? '✓ ในบิลมี ' + m.length + ' รุ่น รวม ' + m.reduce((a, l) => a + (Number(cleanNum(l.qty)) || 0), 0) + ' บาน · เปลี่ยนแบบ/สีด้านบนแล้วใส่ต่อได้' : 'ใส่จำนวนตรงขนาดที่ซื้อ รายการจะขึ้นในบิลด้านล่างเอง';
+    }
+    async function pkPics(rows) {   // รูปตามลาย (รูปเดียวกับรูปสินค้าในระบบ) — โหลดไม่ได้ก็ไม่เป็นไร
+        const by = {}; rows.forEach(r => { (by[r.t + r.L] = by[r.t + r.L] || []).push(r); });
+        const want = Object.keys(by).filter(k => !(k in pkPic)), sig = JSON.stringify(pk);
+        if (want.length) {
+            try {
+                const { data: d, error } = await db.from('product_images').select('sku, image_url').in('sku', want.map(k => by[k][0].c));
+                if (error) throw error;
+                want.forEach(k => { pkPic[k] = ((d || []).find(x => x.sku === by[k][0].c) || {}).image_url || ''; });
+            } catch (e) { console.warn('รูปสินค้า:', e); return; }
+        }
+        const box = $id('pkPics'); if (!box || sig !== JSON.stringify(pk)) return;
+        box.innerHTML = Object.keys(by).filter(k => /^https:/.test(pkPic[k])).map(k => { const hs = by[k].map(r => r.h), a = Math.min(...hs), z = Math.max(...hs);
+            return '<figure><img src="' + esc(pkPic[k]) + '" alt="" onerror="this.parentNode.remove()"><figcaption>' + (pk.l === '1' ? 'ลาย ' + esc(by[k][0].L) + '<br>' : '') + 'สูง ' + (a === z ? a : a + '–' + z) + '</figcaption></figure>'; }).join('');
+    }
     function offAmt(i) {
         const l = of.lines[i], el = $id('ofA' + i); if (!l || !el) return;
         const a = lnAmt(l), s = l.code ? skuOf(l.code) : null, u = $id('ofU' + i);
@@ -517,6 +628,7 @@
         $id('ofR' + i).placeholder = s && s.p != null ? num(s.p) + ' (ตาราง)' : 'ยังไม่มี';
         const sub = of.lines.reduce((t, x) => add2(t, lnAmt(x)), 0), rate = num(data.settings && data.settings.vat_rate), vat = Math.round(Math.round(sub * 100) * rate / 100) / 100;
         $id('ofSum').innerHTML = rate ? 'รวม ' + money2(sub) + ' · VAT ' + rate + '% ' + money2(vat) + '<br>รวมทั้งสิ้น <b>' + baht(add2(sub, vat), true) + '</b>' : 'รวม <b>' + baht(sub, true) + '</b>';
+        pkSync();
     }
     function matchSku(t) {
         const w = t.trim().toUpperCase().split(/\s+/).filter(Boolean), out = [];
@@ -858,11 +970,11 @@
         let v;
         try { v = parsePrice(inp.value); } catch (e) { alert('❌ ' + e.message); return; }
         const key = inp.dataset.key;
-        act(() => call('rpc_chw_price_set', { p_key: key, p_price: v }), v == null ? 'ลบราคา ' + key + ' แล้ว' : 'บันทึกราคา ' + key + ' แล้ว');
+        act(() => priceSet({ p_key: key, p_price: v }), v == null ? 'ลบราคา ' + key + ' แล้ว' : 'บันทึกราคา ' + key + ' แล้ว');
     }
     function delPrice(key) {
         if (!confirm('ลบราคาเฉพาะรหัส ' + key + '?')) return;
-        act(() => call('rpc_chw_price_set', { p_key: key, p_price: null }), 'ลบแล้ว');
+        act(() => priceSet({ p_key: key, p_price: null }), 'ลบแล้ว');
     }
     function addSkuPrice() {
         const key = document.getElementById('skuKey').value.trim().toUpperCase();
@@ -870,7 +982,7 @@
         try { v = parsePrice(document.getElementById('skuPrice').value); } catch (e) { alert('❌ ' + e.message); return; }
         if (!key || v == null) { alert('ใส่รหัสและราคา'); return; }
         if (!/^(ANWD|CMWD|FXWD)[LR]?[0-9]+P[0-9]{4}[A-Z]/.test(key)) { alert('รหัสต้องเป็น SKU เต็ม ขึ้นต้นด้วย ANWD / CMWD / FXWD'); return; }
-        act(() => call('rpc_chw_price_set', { p_key: key, p_price: v }), 'เพิ่มราคา ' + key + ' แล้ว');
+        act(() => priceSet({ p_key: key, p_price: v }), 'เพิ่มราคา ' + key + ' แล้ว');
     }
 
     // ---------- แท็บ ตั้งค่า ----------
