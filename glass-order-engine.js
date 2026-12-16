@@ -989,7 +989,7 @@ function computeNeeds(stock,pieces,colors){
   const r=needsCore(stock,pieceMap(pieces),activeColorList(colors));
   return {needs:r.needs,warnings:r.warnings,stock_snapshot:r.snapshot};
 }
-function needsCore(stock,pm,cols){
+function needsCore(stock,pm,cols,hard){   /* hard (rules.skip_hard) = ชิ้นที่ปิดรอบนี้ ห้ามได้เพิ่มเลยสักชิ้น */
   const warnings=[],needs=[],snapshot=[],info=new Map();   /* info: pid|ck → {onhand,min,max,set,need,given} */
   const colSet=new Set(cols.map(c=>c.key));
   const cname=ck=>{const c=cols.find(x=>x.key===ck);return c?c.name:'สี'+ck;};
@@ -1040,12 +1040,16 @@ function needsCore(stock,pm,cols){
       if(!has&&!sk&&(L.min>0||L.max>0))missing.push(pieceLabel(pm,pid));   /* ปิดไว้แล้ว = ไม่ต้องทวงให้ไปนับ */
       if(L.max<L.min)inverted.push(pieceLabel(pm,pid)+' (ขั้นต่ำ '+L.min+' เพดาน '+L.max+')');
       const need=(!sk&&onhand<L.min)?L.min-onhand:0;
-      info.set(k,{onhand,min:L.min,max:L.max,set:true,need,given:has,skipped:sk});
+      /* โหมดระบบคิดให้ เพดานคิดจากยอดใช้จริง ขนาดขายดีจึงสูง → ชิ้นที่คนปิดไว้ยังติดมากับแผ่นได้เป็นร้อย
+         ปิดแบบ hard: เส้นห้ามข้าม = เท่าที่มีอยู่ (ใบยังเก็บขั้นต่ำ/เพดานจริงไว้ใน snap ข้างบน)
+         off = ตั้ง 0/0 ที่หน้า 📐 ว่าไม่ใช้ขนาดนี้ในสีนี้ (โหมดระบบคิดให้ส่งมา) — ห้ามติดมาเหมือนกัน */
+      const un=((p.levels||{})[c.key]||{}).off===true,no=!!(hard&&(sk||un));
+      info.set(k,{onhand,min:no?0:L.min,max:no?onhand:L.max,set:true,need,given:has,skipped:sk,hard:no,off:un});
       if(need>0)needs.push({piece_id:pid,color:c.key,need,onhand,min:L.min,max:L.max});
     });
     /* ⭐ ต้องขึ้นเสมอเมื่อมีการปิด: กฎเหล็กบอกว่า "ต้องสั่งให้ชิ้นที่ขาดถึงขั้นต่ำเป็นอย่างน้อย"
        การปิดรอบนี้คือคนจงใจสั่งข้ามกฎนั้นเอง ใบสั่งจึงต้องจดไว้ให้อ่านออกว่าปิดอะไรไปบ้าง ไม่ใช่เงียบ */
-    if(skipped.length)warnings.push(c.name+': ปิดใช้งานชั่วคราวรอบนี้ '+skipped.length+' ชิ้น ('+listTxt(skipped)+') — จะไม่สั่งให้แม้ยอดต่ำกว่าขั้นต่ำ (เส้นเพดานยังคุ้มอยู่ตามเดิม)');
+    if(skipped.length)warnings.push(c.name+': ปิดใช้งานชั่วคราวรอบนี้ '+skipped.length+' ชิ้น ('+listTxt(skipped)+')'+(hard?' — รอบนี้ไม่เอาเลย แบบตัดที่ให้ขนาดนี้ติดมาจะไม่ถูกใช้ใน'+c.name:' — จะไม่สั่งให้แม้ยอดต่ำกว่าขั้นต่ำ (เส้นเพดานยังคุ้มอยู่ตามเดิม)'));
     if(missing.length)warnings.push(c.name+': ไม่ได้กรอกยอดคงเหลือ '+missing.length+' ชิ้น ('+listTxt(missing)+') — ถือเป็น 0');
     if(badLv.length)warnings.push(c.name+': ขั้นต่ำ/เพดานในทะเบียนไม่ใช่จำนวนเต็มไม่ติดลบ '+badLv.length+' ชิ้น ('+listTxt(badLv)+') — ถือว่ายังไม่ได้ตั้งระดับ');
     if(inverted.length)warnings.push(c.name+': เพดานต่ำกว่าขั้นต่ำ '+inverted.length+' ชิ้น ('+listTxt(inverted)+') — ตรวจที่หน้า 📐 ชิ้นงาน');
@@ -1151,7 +1155,7 @@ function buildCtx(input){
   ctx.pats=[...ctx.patAll.values()].filter(p=>p.active&&ctx.sizeOk(p.size_id)&&!p.bad&&p.yield.length)
     .sort((a,b)=>natCmp(a.code,b.code)||byStr(a.id,b.id));
   ctx.patRank=new Map(ctx.pats.map((p,i)=>[p.id,i]));
-  const nr=needsCore(I.stock,ctx.pm,ctx.cols);
+  const nr=needsCore(I.stock,ctx.pm,ctx.cols,R.skip_hard===true);
   ctx.needs=nr.needs;ctx.warnings=nr.warnings;ctx.info=nr.info;ctx.snapshot=nr.snapshot;ctx.blocked=nr.blocked;ctx.needStats=nr.stats;
   ctx.preps=new Map();
   analyzeNeeds(ctx);
@@ -1208,7 +1212,7 @@ function slotOf(ctx,P,pid){
   P.need.push(reg?inf.need:0);P.onhand.push(reg?inf.onhand:0);
   P.min.push(reg&&inf.set?inf.min:null);P.max.push(reg&&inf.set?inf.max:null);
   /* cap = เส้นห้ามข้าม · เฉพาะชิ้นที่ตั้งระดับแล้วและ max > 0 (ชิ้นที่ยังไม่ตั้งระดับ และ max = 0 ไม่มี cap — ดูหัวข้อส่วนที่ 2) */
-  P.cap.push(reg&&inf.set&&inf.max>0?capOfMax(inf.max,ctx.over):null);
+  P.cap.push(reg&&inf.set?(inf.hard?inf.onhand:inf.max>0?capOfMax(inf.max,ctx.over):null):null);
   P.area.push(p?posInt(p.a_mm)*posInt(p.b_mm):0);
   P.scratch.push(0);
   return s;
@@ -1280,7 +1284,10 @@ function shortWhy(ctx,pid,ck,need,capWhy){
    คืน '' เมื่อยังมีทางเติมได้ → ให้ข้อความเดิม ("เพิ่มแผ่นแพทเทิร์นที่ให้ชิ้นนี้") ทำงานแทน (ห้ามโทษเพดานทั้งที่ไม่ใช่) */
 function capBlockWhy(ctx,P,ck,pid,prodMap,used){
   const cands=ctx.pats.filter(p=>ctx.sheetBy.has(p.size_id+'|'+ck)&&p.yield.some(y=>y.piece_id===pid)&&(used.get(p.id)||0)<ctx.S);
-  if(!cands.length)return '';
+  /* มีแบบที่เพิ่มอีกแผ่นก็ไม่ล้นเพดานใครเลย แต่ใช้ครบจำนวนแผ่นต่อแบบแล้ว → เหตุจริงคือจำนวนแผ่น ไม่ใช่เพดานของขนาดอื่น */
+  const full=ctx.pats.filter(p=>ctx.sheetBy.has(p.size_id+'|'+ck)&&p.yield.some(y=>y.piece_id===pid)&&(used.get(p.id)||0)>=ctx.S&&p.yield.every(y=>{const s=slotOf(ctx,P,y.piece_id),cp=P.cap[s];return cp==null||P.onhand[s]+(prodMap.get(y.piece_id)||0)+y.qty<=cp;}));
+  const fullTxt=full.length?'แบบ '+listTxt(full.map(p=>p.code))+' ใช้ครบจำนวนแล้ว (แผ่นต่อแพทเทิร์นไม่เกิน '+ctx.S+')':'';
+  if(!cands.length)return fullTxt;
   let blk=null;
   for(let i=0;i<cands.length;i++){
     const p=cands[i];let hit=null;
@@ -1293,6 +1300,9 @@ function capBlockWhy(ctx,P,ck,pid,prodMap,used){
     if(!hit)return '';                 /* มีแบบที่เติมได้โดยไม่ข้ามเส้น → ไม่ใช่เหตุเพดาน */
     if(!blk)blk=hit;
   }
+  if(fullTxt)return fullTxt;
+  const off=ctx.info.get(blk.pid+'|'+ck);
+  if(off&&off.hard)return 'แบบตัดที่ให้ขนาดนี้มี '+pieceLabel(ctx.pm,blk.pid)+' '+ctx.cname(ck)+(off.off?' ที่ตั้งไว้ว่าไม่ใช้':' ที่ปิดไว้ว่ารอบนี้ไม่สั่ง')+'ติดมาด้วย';
   return 'สั่งเพิ่มไม่ได้เพราะจะทำให้ '+pieceLabel(ctx.pm,blk.pid)+' '+ctx.cname(ck)+' เกินเพดาน (จะมี '+blk.after+
     ' ชิ้น / เพดาน '+blk.max+' ยืดได้ถึง '+blk.cap+')';
 }
@@ -1973,7 +1983,8 @@ function computeOptions(input){
       by.set(b.piece_id,g);
     });
     [...by.keys()].sort(byStr).forEach(function(pid){
-      const g=by.get(pid),b=g.b,codes=g.codes.slice().sort(byStr);
+      const g=by.get(pid),b=g.b,codes=g.codes.slice().sort(byStr),inf=ctx.info.get(pid+'|'+st.color);
+      if(inf&&inf.hard){messages.push(cn+': ไม่ได้เสนอผัง '+codes.length+' แบบ ('+listTxt(codes)+') เพราะให้ '+pieceLabel(ctx.pm,pid)+' '+cn+(inf.off?' ที่ตั้งไว้ว่าไม่ใช้':' ที่ปิดไว้ว่ารอบนี้ไม่สั่ง')+'ติดมาด้วย');return;}
       messages.push(cn+': ไม่ได้เสนอผัง '+codes.length+' แบบ ('+listTxt(codes)+') เพราะจะทำให้ '+
         pieceLabel(ctx.pm,pid)+' '+cn+' เกินเส้นเพดาน — ตอนนี้มี '+b.onhand+' ชิ้น · เพดาน '+b.max+
         ' · ยืดได้ถึง '+b.cap+' (ตอนที่คิด ยืดได้ '+ctx.over+'%)'+
@@ -2041,8 +2052,8 @@ function computeOptions(input){
         let capOk=true;
         p.yield.forEach(function(r){
           const inf=ctx.info.get(r.piece_id+'|'+ck);
-          if(!inf||!inf.set||!(inf.max>0))return;
-          if(inf.onhand+sheets*r.qty>capOfMax(inf.max,ctx.over))capOk=false;
+          if(!inf||!inf.set||!(inf.hard||inf.max>0))return;
+          if(inf.onhand+sheets*r.qty>(inf.hard?inf.onhand:capOfMax(inf.max,ctx.over)))capOk=false;
         });
         if(!capOk)return;                        /* ติดเส้นเพดาน ไม่ใช่ติดค่าตั้งแผ่น — มีข้อความของตัวเองแล้ว */
         const price=sheets*sp.price;
