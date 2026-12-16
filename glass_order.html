@@ -87,11 +87,12 @@ button.small.lvfill{margin-top:3px;padding:2px 7px;font-size:12px}   /* เจ�
 .c-done{background:#d7f0e0;color:#10632f}
 .muted{color:var(--sub);font-size:13.5px}
 .r{text-align:right}
-.modal{position:fixed;inset:0;background:rgba(26,32,50,.45);display:none;align-items:flex-start;justify-content:center;padding:20px;z-index:50;overflow:auto}
+/* หน้าต่าง + ข้อความแจ้ง ต้องสูงกว่าเมนูปักซ้าย (auth.js #permission-side-nav = 900) ไม่งั้นเมนูทับ (เจ้าของแจ้ง 16/12/2569) */
+.modal{position:fixed;inset:0;background:rgba(26,32,50,.45);display:none;align-items:flex-start;justify-content:center;padding:20px;z-index:950;overflow:auto}
 .modal.open{display:flex}
 .dialog{background:#fff;border-radius:14px;max-width:620px;width:100%;padding:20px;margin:20px 0}
 /* width:max-content — ไม่งั้นบนมือถือ toast ถูก left:50% บีบเหลือครึ่งจอ (188 px) ห่อ 4 บรรทัดทับการ์ดล่างจอ (ผลตรวจ TASK 8 ข้อ 13) */
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--ink);color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;display:none;z-index:99;width:max-content;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:var(--ink);color:#fff;padding:10px 20px;border-radius:99px;font-size:14px;display:none;z-index:960;width:max-content;max-width:90vw;text-align:center}
 #toast.err{background:var(--bad)}
 #login{max-width:420px;margin:6vh auto;padding:0 14px}
 .hidden{display:none!important}
