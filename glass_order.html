@@ -7396,6 +7396,9 @@ async function ordLoad(id){
     if(rf&&rf!==ordFactory&&factoryOf(rf)){ordFactory=rf;try{localStorage.setItem('glass.ordFactory',rf);}catch(e){}}
     ordTyped={};
     ordStock={};ordFill='';ordSkip={};
+    /* ยอดที่พิมพ์เองในใบ ใช้ได้แค่ 1 วัน — เก่ากว่านั้นกลับไปใช้ยอด ERP ตอนนี้ (เฉพาะแบบระบบคิดให้) */
+    const handAge=Date.now()-Date.parse(String(((Array.isArray(row.stock_snapshot)&&row.stock_snapshot[0])||{}).at||row.updated_at||''));
+    const handOld=!!(window.GlassAuto&&GlassAuto.wants()&&handAge>864e5);let handDrop=0;
     (Array.isArray(row.stock_snapshot)?row.stock_snapshot:[]).forEach(function(r){
       if(!r)return;
       const pid=String(r.piece_id||''),ck=String(r.color||'');
@@ -7404,7 +7407,7 @@ async function ordLoad(id){
          ถ้าเช็ค given ก่อน ธงจะหายทุกใบ แล้วเปิดใบเก่ามาดูจะเห็นของขาดค้างเต็มไปหมดทั้งที่วันนั้นสั่งปิดไว้ */
       if(r.skipped===true)ordSetSkip(pid,ck,true);
       if(r.given===false)return;
-      if(r.typed===true)ordTyped[pid+'|'+ck]=1;
+      if(r.typed===true){if(handOld)handDrop++;else ordTyped[pid+'|'+ck]=1;}
       ordSet(pid,ck,String(Math.max(0,Math.round((Number(r.onhand)||0)-(Number(r.incoming)||0)))));
     });
     ordLines=(Array.isArray(row.lines)?row.lines:[]).map(l=>Object.assign({},l));
@@ -7416,7 +7419,7 @@ async function ordLoad(id){
     ordApply();ordDraftSave();
     closeModal();
     if(view!=='order')nav('order');else render();
-    toast('เปิดใบ '+id+' มาแก้แล้ว — แก้เสร็จกด 💾 บันทึก จะทับใบเดิม ไม่เกิดใบใหม่');
+    toast('เปิดใบ '+id+' มาแก้แล้ว — แก้เสร็จกด 💾 บันทึก จะทับใบเดิม ไม่เกิดใบใหม่'+(handDrop?' · ยอดที่พิมพ์เองไว้ '+handDrop+' ช่อง เกิน 1 วันแล้ว ไม่ใช้ต่อ — ใช้ยอด ERP ตอนนี้แทน':''));
   }finally{freeBusy();}
 }
 
