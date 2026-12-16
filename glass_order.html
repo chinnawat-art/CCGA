@@ -933,7 +933,9 @@ async function boot(){
     await reload(); /* โหลดข้อมูลให้จบ "ก่อน" เปิดจอแอป — ถ้าพังจะได้ไม่ทิ้งจอที่มีเมนูแต่เนื้อหาว่าง */
     if(authDead)return;   /* reload จับได้ว่า session ตาย/บัญชีถูกปิด → อยู่หน้าเข้าระบบ */
     /* ร่างหน้า 🧾 ที่ค้างจากรอบก่อน (เผลอปิดแท็บ/session ตายแล้วเปิดหน้าใหม่) — ดึงกลับก่อนวาดหน้า */
-    if(ordDraftRestore())toast('📥 ดึงยอด/รายการที่พิมพ์ค้างในหน้า 🧾 กลับมาให้แล้ว (ยังไม่ได้บันทึกร่าง)');
+    if(ordDraftRestore())toast(window.GlassAuto&&GlassAuto.wants()&&!Object.keys(ordTyped).length&&!ordSkipN()&&!(ordLines&&ordLines.length)&&!String(ordNote||'').trim()
+      ?'ยอดที่กรอกค้างไว้จากหน้าแบบเดิม ไม่ได้เอามาใช้ — ตอนนี้ระบบอ่านยอดจาก ERP ให้เองแล้ว'
+      :'📥 ดึงยอด/รายการที่พิมพ์ค้างในหน้า 🧾 กลับมาให้แล้ว (ยังไม่ได้บันทึกร่าง)');
     $('login').classList.add('hidden');$('app').style.display='block';
     let last='';try{last=localStorage.getItem('glass.view')||'';}catch(e){}
     nav(location.hash.replace('#','')||last||'order');
@@ -6260,9 +6262,11 @@ function ordSkipN(){let n=0;Object.keys(ordSkip).forEach(p=>n+=Object.keys(ordSk
    เผลอปิดแท็บ/session ตายแล้วเปิดหน้าใหม่ → boot() ดึงกลับ (ordDraftRestore) เฉพาะเมื่อไม่ได้เปิดใบเดิมแก้อยู่และจอยังว่าง
    กติกา: เก็บเมื่อ ordDirtyFlag (มีคนแก้จริง) และไม่ใช่ใบที่บันทึกลงฐานแล้ว (ordEditId — ใบนั้นกด ✏️ แก้ต่อ ได้) · ยอดที่ระบบเติมจากใบล่าสุดอัตโนมัติไม่นับเป็นร่าง
    (ผลตรวจ TASK 11 ข้อ 4-ง) */
+let ordDraftMine=false;   /* แท็บนี้เป็นคนเขียน/ดึงร่างที่ค้างในเครื่อง — อีกแท็บที่แค่เปิดดูห้ามลบของแท็บนี้ */
 function ordDraftSave(){
   try{
-    if(ordEditId||!ordDirtyFlag){localStorage.removeItem('glass.ordDraft');return;}
+    if(ordEditId||!ordDirtyFlag){if(ordDraftMine)localStorage.removeItem('glass.ordDraft');ordDraftMine=false;return;}
+    ordDraftMine=true;
     localStorage.setItem('glass.ordDraft',JSON.stringify({stock:ordStock,typed:Object.keys(ordTyped),auto:ordAutoOn()?1:0,hand:window.GlassAuto?GlassAuto.handAt():'',skip:ordSkip,lines:(ordLines&&ordLines.length)?ordLines:null,note:ordNote||'',fill:ordFill||'',at:new Date().toISOString()}));
   }catch(e){}
 }
@@ -6282,7 +6286,7 @@ function ordDraftRestore(){
   ordStock=stock;ordSkip=skip;ordLines=lines.length?lines:null;ordNote=String(d.note||'');ordFill=String(d.fill||'');
   ordTyped={};(Array.isArray(d.typed)?d.typed:[]).forEach(function(k){k=String(k);const i=k.lastIndexOf('|'),o=stock[k.slice(0,i)];if(i>0&&o&&Object.prototype.hasOwnProperty.call(o,k.slice(i+1)))ordTyped[k]=1;});
   if(window.GlassAuto)GlassAuto.fromDraft(d);   /* จำว่าพิมพ์เมื่อไหร่ + ร่างของโหมดระบบคิดมีเฉพาะช่องที่พิมพ์เอง */
-  ordDirtyFlag=true;ordSnap=false;ordPick=0;ordCalc=null;ordAuto=true;
+  ordDraftMine=true;ordDirtyFlag=true;ordSnap=false;ordPick=0;ordCalc=null;ordAuto=true;
   if(ordLines){try{ordApply();}catch(e){ordLines=null;ordApplied=null;}}
   return true;
 }
