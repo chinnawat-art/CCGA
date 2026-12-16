@@ -116,6 +116,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['stock_bom_manage.html', 'จัดการ BOM', '🧩'],
     ['damage_report.html', 'วัสดุเสียหาย', '⚠️'],
     ['attendance.html', 'เวลาทำงาน / วันลา', '⏱'],
+    ['payroll.html', 'เงินเดือน', '💵'],
     ['user_management.html', 'จัดการสมาชิกและสิทธิ์', '🔐']
 ];
 // หมวดของเมนู (เจ้าของขอ 11/12/2569 · แบ่งหัวข้อแบบรูปตัวอย่าง) — หน้าที่ไม่อยู่ในหมวดไหน ไปอยู่ "อื่น ๆ" ท้ายสุด
@@ -125,7 +126,7 @@ const PERMISSION_PAGE_GROUPS = [
     ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
     ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'damage_report.html']],
     ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'alu_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],
-    ['พนักงาน', ['attendance.html']],
+    ['พนักงาน', ['attendance.html', 'payroll.html']],
     ['ตั้งค่าระบบ', ['sku_manage.html', 'stock_bom_manage.html', 'user_management.html']]
 ];
 
