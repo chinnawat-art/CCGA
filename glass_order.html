@@ -920,6 +920,20 @@ async function goneMsg(what,id){
   return 'ไม่พบ'+what+' '+id+' ในฐานแล้ว — กด 🔄 แล้วดูใหม่';
 }
 /* boot(): มี session ไหม → สิทธิ์ถึงไหม → โหลดข้อมูล → เปิดแอป */
+/* ไฟล์ "ระบบคิดให้" โหลดไม่ครบ (เว็บสะดุดชั่วคราว) → โหลดซ้ำเองก่อนเปิดหน้า · ยังไม่ได้อีก = หน้าแบบกรอกเองใช้ได้ แต่ต้องบอก ห้ามเปลี่ยนเงียบ ๆ */
+async function autoFiles(){
+  const get=f=>new Promise(function(ok){
+    const s=document.createElement('script');let src=f;
+    try{const o=Array.from(document.scripts).find(x=>x.src.indexOf('/'+f)>=0);if(o)src=o.src;}catch(e){}
+    s.onload=s.onerror=ok;setTimeout(ok,4000);s.src=src+(src.indexOf('?')>=0?'&':'?')+'again='+Date.now();document.head.appendChild(s);
+  });
+  try{
+    if(!window.GlassPlan)await get('glass-order-plan.js');
+    if(window.GlassPlan&&!window.GlassAuto)await get('glass-order-auto.js');
+  }catch(e){}
+}
+const autoMissBar=()=>'<div class="redbar">⚠️ <b>ส่วนที่ระบบคิดให้ โหลดไม่สำเร็จ</b> — หน้านี้เลยเป็นแบบกรอกยอดเองชั่วคราว ยังไม่ต้องกรอก ลองโหลดใหม่ก่อน '+
+  '<button class="small" data-nolock onclick="location.reload()">🔄 โหลดหน้าใหม่</button></div>';
 async function boot(){
   try{
     const {data:{session}}=await sb.auth.getSession();
@@ -930,6 +944,7 @@ async function boot(){
     me={email:session.user.email,role:role,uid:session.user.id};
     authDead=false;   /* เข้าระบบใหม่หลัง sessionLost — เปิดให้จับรอบถัดไปได้อีก */
     $('whoName').textContent=me.email+' · '+me.role;
+    if(!window.GlassAuto)await autoFiles();
     await reload(); /* โหลดข้อมูลให้จบ "ก่อน" เปิดจอแอป — ถ้าพังจะได้ไม่ทิ้งจอที่มีเมนูแต่เนื้อหาว่าง */
     if(authDead)return;   /* reload จับได้ว่า session ตาย/บัญชีถูกปิด → อยู่หน้าเข้าระบบ */
     /* ร่างหน้า 🧾 ที่ค้างจากรอบก่อน (เผลอปิดแท็บ/session ตายแล้วเปิดหน้าใหม่) — ดึงกลับก่อนวาดหน้า */
@@ -6424,7 +6439,7 @@ function renderOrder(){
   }else if(window.GlassAuto)GlassAuto.toManual();
   if(!ordAuto&&!ordEditId&&!Object.keys(ordStock).length){ordAuto=true;ordFillFromLast(true);}
   ordBlockN=S.blockLeft.length;
-  $('content').innerHTML=(window.GlassAuto?GlassAuto.note():'')+
+  $('content').innerHTML=(window.GlassAuto?GlassAuto.note():autoMissBar())+
     ordHeadHtml(S)+
     (S.blockLeft.length?ordGateHtml(S):'')+
     ordSupplierHtml()+
