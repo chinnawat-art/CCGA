@@ -281,7 +281,7 @@
 
         .item-name {
             font-weight: 500;
-            color: #e2e8f0;
+            color: var(--text);
         }
 
         .reason-text {
@@ -400,6 +400,21 @@
             animation: spin 0.7s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* 🪟 กระจกเสียหาย (16/12/2569) */
+        .btn-glass { background: rgba(8,145,178,.14); border: 1px solid rgba(8,145,178,.45); color: #0e7490; border-radius: 10px; padding: 0.5rem 1rem; font-family: 'Kanit', sans-serif; font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+        .btn-glass:hover { background: rgba(8,145,178,.26); }
+        .toggle-tab[hidden] { display: none; }
+        .gl-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; padding: 14px; border-bottom: 1px solid var(--border); }
+        .gl-sum[hidden] { display: none; }
+        .gl-tile { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface, transparent); }
+        .gl-tile .k { font-size: .8rem; color: var(--muted); }
+        .gl-tile .v { font-size: 1.35rem; font-weight: 700; color: var(--text); }
+        .gl-tile .s { font-size: .8rem; color: var(--muted); line-height: 1.5; }
+        .gl-size { font-weight: 700; color: var(--text); white-space: nowrap; }
+        .gl-out { display: inline-block; background: rgba(22,163,74,.12); border: 1px solid rgba(22,163,74,.45); color: #15803d; border-radius: 8px; padding: 1px 8px; font-weight: 700; margin: 1px 2px 1px 0; white-space: nowrap; }
+        .gl-out.wait { background: rgba(8,145,178,.1); border-color: rgba(8,145,178,.45); color: #0e7490; }
+        .gl-muted { color: var(--muted); font-size: .82rem; }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
 </head>
@@ -466,16 +481,19 @@
             <input type="date" id="filterDateTo" placeholder="วันที่สิ้นสุด">
             <input type="text" id="filterItem" placeholder="🔍 ค้นหาชื่อวัสดุ เลขออเดอร์ หรือเลขที่ผลิต..." style="min-width:260px;">
             <button class="btn btn-refresh" onclick="loadData()">🔄 รีเฟรช</button>
+            <button type="button" class="btn-glass" id="btnGlassDamage" onclick="openGlassDamage()" hidden>🪟 แจ้งกระจกเสียหาย</button>
         </div>
 
         <!-- VIEW TOGGLE TABS -->
         <div class="view-toggle-container">
             <button id="tabSummary" class="toggle-tab active" onclick="switchView('summary')">📊 สรุปยอดตามวัสดุ</button>
             <button id="tabDetails" class="toggle-tab" onclick="switchView('details')">📜 ประวัติแบบละเอียด</button>
+            <button id="tabGlass" class="toggle-tab" onclick="switchView('glass')" hidden>🪟 กระจกเสียหาย</button>
         </div>
 
         <!-- TABLE -->
         <div class="table-card">
+            <div class="gl-sum" id="glassSum" hidden></div>
             <div class="table-responsive">
                 <table>
                     <thead id="tableHeader">
@@ -495,6 +513,7 @@
         let db = null;
         let allLogs = [];
         let currentView = 'summary'; // default view to avoid duplicates
+        let glassLogs = null;        // 🪟 กระจกเสียหาย (null = ยังไม่ได้รัน SQL glass-damage → ซ่อนแท็บ/ปุ่ม)
 
         function getDb() {
             if (db) return db;
@@ -518,6 +537,7 @@
             currentView = view;
             document.getElementById('tabSummary').classList.toggle('active', view === 'summary');
             document.getElementById('tabDetails').classList.toggle('active', view === 'details');
+            document.getElementById('tabGlass').classList.toggle('active', view === 'glass');
             renderTable();
         }
 
@@ -537,6 +557,7 @@
                 if (error) throw error;
 
                 allLogs = data || [];
+                await loadGlass(db);
 
                 renderTable();
                 log(`โหลดสำเร็จ ${allLogs.length} รายการ`);
@@ -547,12 +568,86 @@
             }
         }
 
+        // ─── 🪟 กระจกเสียหาย (เจ้าของสั่ง 16/12/2569) ───────────────────────────
+        async function loadGlass(db) {
+            const { data, error } = await db
+                .from('damaged_materials')
+                .select('*, stock_orders(production_number), damage_cut_jobs(id,kind,state,qty,parts,plan,result,done_name,done_at,done_note)')
+                .not('glass_kind', 'is', null)
+                .order('created_at', { ascending: false })
+                .limit(500);
+            if (error) console.warn('glass damage:', error.message);
+            glassLogs = error ? null : (data || []);
+            document.getElementById('tabGlass').hidden = !glassLogs;
+            document.getElementById('btnGlassDamage').hidden = !glassLogs || !window.DamageReport;
+            if (!glassLogs && currentView === 'glass') switchView('summary');
+        }
+        function openGlassDamage() {
+            window.DamageReport.open({ glassOnly: true, source: 'prep_stock', onDone: () => { switchView('glass'); loadData(); } });
+        }
+        const G_KIND = { scratch: '〰️ รอยขีด', haze: '🌫️ ขึ้นฝ้า', broken: '💥 แตก/บิ่น' };
+        const G_CAUSE = { transport: '🚚 ขนส่ง', cutting: '✂️ ตอนตัด', assembly: '🔧 ตอนประกอบ', storage: '📦 ในที่เก็บ', other: '❓ อื่น ๆ' };
+        const gDim = n => String(Math.round(Number(n) * 100) / 100);
+        const gCode = c => window.GlassRecut ? window.GlassRecut.parse(c) : null;
+        const gSize = c => { const p = gCode(c); return p ? gDim(p.a) + '×' + gDim(p.b) : esc(c); };
+        const gArea = c => { const p = gCode(c); return p ? p.a * p.b : 0; };
+        const sqft = cm2 => (cm2 / 929.0304).toLocaleString('th-TH', { maximumFractionDigits: 1 });
+        const gJob = r => (r.damage_cut_jobs || []).find(j => j.kind === 'salvage') || null;
+
+        function renderGlass(rows) {
+            const thead = document.getElementById('tableHeader'), tbody = document.getElementById('tableBody'), sum = document.getElementById('glassSum');
+            const n = {}, cs = {}, saved = {};
+            let sheets = 0, lost = 0, back = 0, pcs = 0, wait = 0, scrap = 0;
+            rows.forEach(r => {
+                const q = r.quantity || 0, j = gJob(r);
+                sheets += q;
+                n[r.glass_kind] = (n[r.glass_kind] || 0) + q;
+                cs[r.cause] = (cs[r.cause] || 0) + q;
+                lost += gArea(r.item_code) * q;
+                if (j && j.state === 'wait') wait++;
+                if (j && j.state === 'scrap') scrap++;
+                if (j && j.state === 'done') (j.result || []).forEach(o => { pcs += o.qty; back += gArea(o.code) * o.qty; saved[o.code] = (saved[o.code] || 0) + o.qty; });
+            });
+            const list = (o, map) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${map[k] || esc(k)} <b>${v}</b>`).join(' · ') || '-';
+            const top = Object.entries(saved).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => gSize(c) + ' × ' + v).join(' · ');
+            sum.innerHTML = `
+                <div class="gl-tile"><div class="k">กระจกเสีย</div><div class="v">${sheets.toLocaleString('th-TH')} แผ่น</div><div class="s">${list(n, G_KIND)}</div></div>
+                <div class="gl-tile"><div class="k">เสียเพราะ</div><div class="s" style="font-size:.92rem;color:var(--text);">${list(cs, G_CAUSE)}</div></div>
+                <div class="gl-tile"><div class="k">เนื้อกระจกที่เสียไปจริง</div><div class="v">${sqft(Math.max(0, lost - back))} ตร.ฟุต</div><div class="s">แผ่นที่เสีย ${sqft(lost)} − ตัดเก็บได้ ${sqft(back)}</div></div>
+                <div class="gl-tile"><div class="k">ตัดส่วนดีเก็บเข้าสต็อก</div><div class="v">${pcs.toLocaleString('th-TH')} แผ่น</div><div class="s">${top ? top : 'ยังไม่มี'}</div></div>
+                <div class="gl-tile"><div class="k">การ์ดรอตัด</div><div class="v">${wait}</div><div class="s">${wait ? 'ปิดการ์ดที่ <a href="material_prep.html#damageCutBoard">หน้าจัดเตรียมวัสดุ</a>' : 'ไม่มีค้าง'}${scrap ? ' · ทิ้งเพราะตัดไม่ได้ ' + scrap : ''}</div></div>`;
+            thead.innerHTML = '<tr><th style="width:50px;">#</th><th>วันที่/เวลา</th><th>กระจก</th><th>จำนวน</th><th>เสียแบบไหน</th><th>ส่วนที่ยังดี (ซม.)</th><th>เก็บเป็น</th><th>ผู้แจ้ง</th></tr>';
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="emoji">🪟</div><p>ยังไม่มีรายการกระจกเสียหาย</p></div></td></tr>';
+                return;
+            }
+            tbody.innerHTML = rows.map((r, i) => {
+                const d = new Date(r.created_at), j = gJob(r), parts = r.good_parts || [];
+                let out;
+                if (!parts.length) out = '<span class="gl-muted">ใช้ไม่ได้ทั้งแผ่น</span>';
+                else if (!j) out = '<span class="gl-muted">ส่วนดีเล็กเกิน ไม่มีขนาดที่เก็บได้</span>';
+                else if (j.state === 'wait') out = ((j.plan && j.plan.outputs) || []).map(o => `<span class="gl-out wait">${gSize(o.code)} × ${o.qty * j.qty}</span>`).join('') + '<div class="gl-muted">⏳ รอตัด</div>';
+                else if (j.state === 'done') out = (j.result || []).map(o => `<span class="gl-out">${gSize(o.code)} × ${o.qty}</span>`).join('') + `<div class="gl-muted">✅ เข้าสต็อกแล้ว โดย ${esc(j.done_name)}</div>`;
+                else out = `<span class="gl-muted">🗑️ ทิ้ง — ${esc(j.done_note || '-')} (${esc(j.done_name || '-')})</span>`;
+                return `<tr>
+                    <td style="color:var(--muted);">${i + 1}</td>
+                    <td style="white-space:nowrap;"><div style="font-size:0.88rem;">${d.toLocaleDateString('th-TH')}</div><div style="font-size:0.75rem;color:var(--muted);">${d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</div></td>
+                    <td><span class="item-name">${esc(r.item_name)}</span>${r.order_number ? `<div class="gl-muted">📦 ${esc(r.order_number)}${r.stock_orders?.production_number ? ' · 🧾 ' + esc(r.stock_orders.production_number) : ''}</div>` : ''}</td>
+                    <td><span class="qty-diff">-${r.quantity}</span></td>
+                    <td style="white-space:nowrap;">${G_KIND[r.glass_kind] || '-'}<div class="gl-muted">${G_CAUSE[r.cause] || ''}</div></td>
+                    <td>${parts.map(p => `<span class="gl-size">${gDim(p.w)}×${gDim(p.h)}</span>`).join(' + ') || '<span class="gl-muted">ไม่เหลือ</span>'}</td>
+                    <td>${out}</td>
+                    <td>${esc(r.reported_by || '-')}</td>
+                </tr>`;
+            }).join('');
+        }
+
         function getFiltered() {
             const dateFrom = document.getElementById('filterDateFrom').value;
             const dateTo = document.getElementById('filterDateTo').value;
             const searchItem = document.getElementById('filterItem').value.trim().toLowerCase();
 
-            return allLogs.filter(r => {
+            return (currentView === 'glass' ? (glassLogs || []) : allLogs).filter(r => {
                 const created = r.created_at ? r.created_at.substring(0, 10) : '';
                 if (dateFrom && created < dateFrom) return false;
                 if (dateTo && created > dateTo) return false;
@@ -575,6 +670,9 @@
             const today = new Date().toISOString().substring(0, 10);
             const todayCount = rows.filter(r => (r.created_at || '').startsWith(today)).length;
             document.getElementById('kpiToday').textContent = todayCount;
+
+            document.getElementById('glassSum').hidden = currentView !== 'glass';
+            if (currentView === 'glass') { renderGlass(rows); return; }
 
             if (!rows.length) {
                 thead.innerHTML = '';
@@ -631,7 +729,7 @@
                         <td><span class="item-name">${esc(item.item_name)}</span></td>
                         <td><span class="qty-diff" style="font-size:1rem;">-${item.total_qty}</span></td>
                         <td>${pendingText}</td>
-                        <td style="color:#e2e8f0;font-weight:500;">${item.count} ครั้ง</td>
+                        <td style="color:var(--text);font-weight:500;">${item.count} ครั้ง</td>
                         <td style="white-space:nowrap;">
                             <div style="font-size:0.88rem;">${dateStr}</div>
                             <div style="font-size:0.75rem;color:var(--muted);">${timeStr}</div>
@@ -833,6 +931,10 @@
         // Initial load then start listening
         loadData().then(startRealtime);
     </script>
+    <!-- 🪟 แจ้งกระจกเสียหาย (16/12/2569) -->
+    <script src="glass-recut-engine.js?v=20261205-1"></script>
+    <script src="glass-salvage-engine.js?v=20261216-glass1"></script>
+    <script src="damage-report.js?v=20261216-glass1"></script>
 </body>
 
 </html>

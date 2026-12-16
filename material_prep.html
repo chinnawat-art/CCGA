@@ -1791,6 +1791,7 @@
                 <a href="backup_stock.html" class="btn btn-outline btn-aside-blue">📦 สต็อกสำรอง</a>
                     <button class="btn btn-outline" onclick="loadData()">🔄 รีเฟรช</button>
                     <button class="btn btn-outline btn-damage-head" onclick="openStockDamage()" title="ของในสต็อกเสียจากขนส่ง / ตกหล่น / ในที่เก็บ — ไม่ผูกออเดอร์">⚠️ แจ้งของเสียในสต็อก</button>
+                    <button class="btn btn-outline btn-damage-head" onclick="openGlassDamage()" title="กระจกเป็นรอยขีด / ขึ้นฝ้า / แตก — ใส่ส่วนที่ยังดี กว้าง × ยาว แล้วระบบเลือกให้ว่าเก็บเป็นขนาดไหน">🪟 แจ้งกระจกเสียหาย</button>
                     <button class="btn btn-outline btn-return-head" onclick="openReturnDamage()" title="ชิ้นที่ฝ่ายผลิตส่งคืนเพราะเสีย — ผูกกับใบงาน แล้วเลือกว่าชิ้นใหม่เอามาจากไหน">🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต</button>
                 </div>
                 <div class="header-group header-group-secondary">
@@ -1821,7 +1822,7 @@
 
         <!-- ✂️ งานตัดสดจากฝ่ายผลิต (การ์ดสี · fresh-cut-board.js) -->
         <section id="freshCutBoard" class="fcb" aria-live="polite" hidden></section>
-        <!-- ⚠️ การ์ดวัสดุเสียหาย 🔁 ชิ้นทดแทน / ♻️ ตัดลงไซส์ (damage-cut-board.js · 14/12/2569) -->
+        <!-- ⚠️ การ์ดวัสดุเสียหาย 🔁 ชิ้นทดแทน / ♻️ ตัดลงไซส์ / 🪟 กระจกเสีย (damage-cut-board.js · 14/12/2569) -->
         <section id="damageCutBoard" class="dcb" aria-live="polite" hidden></section>
 
         <!-- Tabs -->
@@ -3452,6 +3453,11 @@
             if (!window.DamageReport) { alert('❌ โหลดหน้าต่างรายงานวัสดุเสียหายไม่สำเร็จ — รีเฟรชหน้า'); return; }
             window.DamageReport.open({ source: 'prep_stock', onDone: afterDamageSaved, onReturnDone: afterReturnSaved });
         }
+        // 🪟 กระจกเสียหาย (เจ้าของสั่ง 16/12/2569) — หน้าต่างเดียวกัน ค้นเฉพาะกระจก · ส่วนดีขึ้นการ์ด 🪟 ให้ตัดเก็บเป็นขนาดที่ระบบเลือก
+        function openGlassDamage() {
+            if (!window.DamageReport) { alert('❌ โหลดหน้าต่างรายงานวัสดุเสียหายไม่สำเร็จ — รีเฟรชหน้า'); return; }
+            window.DamageReport.open({ glassOnly: true, source: 'prep_stock', onDone: afterDamageSaved, onReturnDone: afterReturnSaved });
+        }
         // 🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต (เจ้าของสั่ง 15/12/2569) — ชิ้นที่ฝ่ายผลิตส่งคืน: แจ้งเสียผูกใบงาน แล้วทำต่อทันที
         //   อลู → เปิดการ์ด 🔁 ให้เลือกว่าชิ้นใหม่เอามาจากไหน (หยิบชั้น/ท่อนยาวกว่า/เส้นเต็ม/เศษ) · อื่น ๆ → ยืนยันว่าจ่ายชิ้นใหม่แล้ว
         function openReturnDamage() {
@@ -3839,11 +3845,12 @@
     <script src="offcut-cutdown.js?v=20261212-1"></script>
     <script src="alu-cut-plan.js?v=20261211-3"></script>
     <script src="fresh-cut-board.js?v=20261215-asm1"></script>
-    <script src="damage-report.js?v=20261215-ret1"></script>
-    <script src="damage-cut-board.js?v=20261215-ret1"></script>
+    <script src="glass-salvage-engine.js?v=20261216-glass1"></script>
+    <script src="damage-report.js?v=20261216-glass1"></script>
+    <script src="damage-cut-board.js?v=20261216-glass1"></script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-material_prep.js?v=20261215-ret1"></script>
+<script src="help-material_prep.js?v=20261216-glass1"></script>
 </body>
 
 </html>
