@@ -1508,6 +1508,9 @@ function getCategoryLabel(cat) {
     if (cat === 'bar') {
         return `<span class="tag-category bar">🧱 เส้น</span>`;
     }
+    if (cat === 'steel') {
+        return `<span class="tag-category">🏗️ โครงเหล็ก</span>`;
+    }
     return `<span class="tag-category">${cat}</span>`;
 }
 

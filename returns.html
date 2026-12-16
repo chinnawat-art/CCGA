@@ -91,6 +91,7 @@
                border:1px solid var(--border-strong,#cbd5e1); border-radius:11px;
                background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .choices { display:flex; gap:8px; flex-wrap:wrap; }
+        #steelBox[hidden], #steelBox [hidden] { display:none !important; }
         .choice { flex:1 1 150px; display:flex; align-items:flex-start; gap:8px; cursor:pointer;
                   border:1.5px solid var(--border-strong,#cbd5e1); border-radius:12px; padding:10px 12px; }
         .choice input { margin-top:4px; width:18px; height:18px; accent-color:#6366f1; }
@@ -234,6 +235,21 @@
                 </div>
             </div>
 
+            <!-- 🏗️ โครงเหล็ก (เจ้าของสั่ง 16/12/2569): ขึ้นเฉพาะประตูบานเลื่อน หลัง CEO กดเริ่มใช้ในหน้า 🏗️ -->
+            <div class="field" id="steelBox" hidden>
+                <label class="t">🏗️ <span id="steelName">โครงเหล็ก</span> ที่อยู่ในประตูใบนี้ เป็นยังไง *</label>
+                <div class="choices" id="steelOne">
+                    <label class="choice"><input type="radio" name="steel" value="good"><div>✅ ยังดี ใช้ต่อได้<small>บวกเข้าสต็อกโครงเหล็กทันที</small></div></label>
+                    <label class="choice"><input type="radio" name="steel" value="bad"><div>🔧 โครงเสีย<small>เข้ากองรอซ่อม · ส่งซัพพลายเออร์ซ่อมในหน้า 🏗️ โครงเหล็ก</small></div></label>
+                    <label class="choice"><input type="radio" name="steel" value="none"><div>🚫 ไม่มีโครงกลับมา / ทิ้ง<small>ไม่แตะสต็อก</small></div></label>
+                </div>
+                <div id="steelMany" hidden>
+                    <div class="pn-row"><span class="pn-name">✅ โครงที่ยังดี<small>เข้าสต็อก</small></span><input id="steelGood" type="number" min="0" value="0" inputmode="numeric" aria-label="จำนวนโครงที่ยังดี"></div>
+                    <div class="pn-row"><span class="pn-name">🔧 โครงที่เสีย<small>เข้ากองรอซ่อม · ที่เหลือ = ไม่มีโครงกลับมา</small></span><input id="steelBad" type="number" min="0" value="0" inputmode="numeric" aria-label="จำนวนโครงที่เสีย"></div>
+                </div>
+                <input id="steelSymptom" type="text" maxlength="200" placeholder="โครงเสียยังไง เช่น งอมุมล่าง / รอยเชื่อมแตก (ร้านซ่อมจะได้รู้)" style="margin-top:8px;" hidden>
+            </div>
+
             <div class="field" id="qtyField">
                 <label class="t" for="qty">จำนวนที่ตีกลับ (ชิ้น) *</label>
                 <input id="qty" type="number" min="1" step="1" inputmode="numeric" style="max-width:160px;">
@@ -318,6 +334,48 @@
             });
         });
         return caps;
+    }
+    // 🏗️ โครงเหล็กประตู: ฐานข้อมูลบอกว่า SKU นี้ต้องถามไหม (ยังไม่เริ่มใช้/ไม่ใช่ประตู/ยังไม่ได้รัน SQL = ไม่ถาม)
+    let steelAsk = null;     // { code, name }
+    async function loadSteelAsk() {
+        const sku = current && current.product_code;
+        steelAsk = null;
+        if (!/^SLD\dP\d{4}/.test(String(sku || ''))) return;
+        try {
+            const { data, error } = await db.rpc('rpc_steel_return_ask', { p_sku: sku });
+            if (error || !current || current.product_code !== sku) return;
+            steelAsk = data || null;
+        } catch (e) { return; }
+        if (steelAsk) document.getElementById('steelName').textContent = steelAsk.name;
+        if (bomRows.length) renderBom();
+        syncSteel();
+    }
+    const steelMode = () => !!steelAsk && ['keep_panels', 'salvage', 'damaged'].includes(document.querySelector('input[name=handling]:checked')?.value);
+    function syncSteel() {
+        const many = (parseInt(document.getElementById('qty').value, 10) || 1) > 1;
+        document.getElementById('steelBox').hidden = !steelMode();
+        document.getElementById('steelOne').hidden = many;
+        document.getElementById('steelMany').hidden = !many;
+        document.querySelectorAll('#steelOne .choice').forEach(c => c.classList.toggle('on', c.querySelector('input').checked));
+        const bad = many ? (parseInt(document.getElementById('steelBad').value, 10) || 0) > 0 : document.querySelector('input[name=steel]:checked')?.value === 'bad';
+        document.getElementById('steelSymptom').hidden = !bad;
+    }
+    // คืน null = ไม่ต้องตอบ · { error } = ตอบไม่ครบ · { good, bad, symptom }
+    function getSteel(qty) {
+        if (!steelMode()) return null;
+        const symptom = document.getElementById('steelSymptom').value.trim();
+        let good = 0, bad = 0;
+        if (qty > 1) {
+            good = parseInt(document.getElementById('steelGood').value, 10) || 0;
+            bad = parseInt(document.getElementById('steelBad').value, 10) || 0;
+            if (good < 0 || bad < 0 || good + bad > qty) return { error: 'โครงดี + โครงเสีย รวมกันต้องไม่เกิน ' + qty + ' ตัว' };
+        } else {
+            const v = document.querySelector('input[name=steel]:checked')?.value;
+            if (!v) return { error: '🏗️ ตอบก่อนว่าโครงเหล็กของประตูใบนี้เป็นยังไง' };
+            good = v === 'good' ? 1 : 0; bad = v === 'bad' ? 1 : 0;
+        }
+        if (bad && symptom.length < 2) return { error: '🏗️ พิมพ์อาการเสียของโครงด้วย (ร้านซ่อมจะได้รู้)' };
+        return { good, bad, symptom: bad ? symptom : '' };
     }
     let bomRows = [];        // สูตรวัสดุของสินค้าที่กำลังบันทึก [{code, name, bomQty, stock, loc}]
     let bomFor = null;       // product_code ที่โหลด bomRows ไว้
@@ -477,6 +535,7 @@
         qty.max = Math.max(1, Number(current.quantity) || 1);
         qty.value = qty.max;
         document.getElementById('qtyField').style.display = qty.max > 1 ? '' : 'none';
+        loadSteelAsk();
         const card = document.getElementById('formCard');
         card.style.display = 'block';
         card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -490,6 +549,10 @@
         document.getElementById('panelInputs').innerHTML = '';
         document.getElementById('replaceList').innerHTML = '';
         document.getElementById('panelLoc').value = '';
+        steelAsk = null;
+        document.querySelectorAll('input[name=steel]').forEach(r => { r.checked = false; });
+        document.getElementById('steelGood').value = document.getElementById('steelBad').value = 0;
+        document.getElementById('steelSymptom').value = '';
         document.getElementById('repairList').innerHTML = '<div class="empty">กำลังโหลดสูตรวัสดุ...</div>';
         photoBlobs.forEach(p => URL.revokeObjectURL(p.url));
         photoBlobs = [];
@@ -539,6 +602,7 @@
             renderBom();
         }
         if (usesParts && current && bomFor !== current.product_code) loadBom();
+        syncSteel();
     }
 
     // ── เก็บบาน: ช่องใส่จำนวนบานแต่ละประเภท ─────────────────────────
@@ -614,6 +678,7 @@
         if (partsMode === 'keep_panels') renderReplace(panelParts || new Set());
         const caps = keepPanels ? salvageCaps() : null;
         const row = (r, i) => {
+            if (steelAsk && partsMode !== 'repair' && /^STL-/.test(r.code)) return '';   // โครงเหล็กตอบในกล่อง 🏗️ ด้านล่าง
             const part = bomPartName(r.code);
             const isPanel = !!panelParts && panelParts.has(part);
             const max = caps ? Math.min(r.bomQty * retQty, caps[part] || 0) : r.bomQty * retQty;
@@ -735,6 +800,8 @@
         if (!handling) { toast('กรุณาเลือกว่าจะจัดการของยังไง'); return; }
         if (!Number.isInteger(qty) || qty < 1 || qty > maxQty) { toast('จำนวนต้องอยู่ระหว่าง 1 ถึง ' + maxQty); qtyEl.focus(); return; }
 
+        const steel = getSteel(qty);
+        if (steel && steel.error) { toast(steel.error, 4500); document.getElementById('steelBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
         const repairItems = (handling === 'repair' || handling === 'salvage' || handling === 'keep_panels') ? getRepairItems() : [];
         const panels = handling === 'keep_panels' ? getPanels() : [];
         const replaceItems = handling === 'keep_panels' ? getReplaceItems() : [];
@@ -759,7 +826,7 @@
         }
         if (handling === 'salvage') {
             if (!bomRows.length) { toast('สินค้านี้ยังไม่มีสูตรวัสดุ แยกชิ้นส่วนไม่ได้'); return; }
-            if (!repairItems.length) { toast('ติ๊กชิ้นส่วนที่ยังใช้ได้อย่างน้อย 1 รายการ (ถ้าไม่มีเลย ให้เลือก "ทิ้ง")'); return; }
+            if (!repairItems.length) { toast('ติ๊กชิ้นส่วนที่ยังใช้ได้อย่างน้อย 1 รายการ (ถ้าไม่มีเลย ให้เลือก "ทิ้ง"' + (steelAsk ? ' — ตอบเรื่องโครงเหล็กได้เหมือนกัน' : '') + ')', 5000); return; }
             const badQty = repairItems.find(it => !Number.isInteger(it.qty) || it.qty < 1 || it.qty > it.max);
             if (badQty) { toast('จำนวน "' + badQty.name + '" ต้องอยู่ระหว่าง 1 ถึง ' + badQty.max); return; }
         }
@@ -792,7 +859,9 @@
             + ((handling === 'salvage' || (handling === 'keep_panels' && repairItems.length))
                 ? '\n\nเก็บชิ้นส่วนเข้าสต็อกวัสดุ ' + repairItems.length + ' รายการ:\n'
                   + repairItems.map(it => '• ' + it.name + ' + ' + it.qty).join('\n')
-                : '');
+                : '')
+            + (steel ? '\n\n🏗️ ' + steelAsk.name + ': '
+                + ([steel.good ? 'ยังดี ' + steel.good + ' ตัว เข้าสต็อก' : '', steel.bad ? 'เสีย ' + steel.bad + ' ตัว เข้ากองรอซ่อม (' + steel.symptom + ')' : ''].filter(Boolean).join(' · ') || 'ไม่มีโครงกลับมา') : '');
         if (!confirm('ยืนยันบันทึกของตีกลับ\n\nเลขที่ผลิต: ' + (current.production_number || '-') + '\nสาเหตุ: ' + reason + (note ? ' — ' + note : '')
             + '\nสภาพ: ' + (condition === 'good' ? 'ดี' : 'เสียหาย') + '\nจัดการ: ' + HANDLING_LABEL[handling].replace(/^\S+ /, '')
             + '\nรูป: ' + photoBlobs.length + ' รูป\n\n' + after)) return;
@@ -809,13 +878,14 @@
                 uploaded.push(path);
             }
             btn.textContent = '⏳ กำลังบันทึก...';
-            const { data, error } = await db.rpc('rpc_record_order_return', {
+            const { data, error } = await db.rpc(steel ? 'rpc_record_order_return_steel' : 'rpc_record_order_return', {
                 p_order_id: current.id, p_reason: reason, p_reason_note: note || null,
                 p_condition: condition, p_action: handling, p_quantity: qty, p_photo_paths: uploaded,
                 p_repair_items: repairItems.map(it => ({ code: it.code, qty: it.qty })),
                 p_panels: panels.filter(p => p.qty > 0).map(p => ({ type: p.type, qty: p.qty })),
                 p_panel_location: panelLoc,
-                p_replace_items: replaceItems.map(it => ({ code: it.code, qty: it.qty }))
+                p_replace_items: replaceItems.map(it => ({ code: it.code, qty: it.qty })),
+                ...(steel ? { p_steel: steel } : {})
             });
             if (error) throw error;
             toast('✅ บันทึกของตีกลับแล้ว' + (handling === 'backup_stock' && data && data.backup_qty_after != null
@@ -1038,12 +1108,15 @@
         });
         document.getElementById('formCard').addEventListener('change', e => {
             if (e.target.name === 'condition' || e.target.name === 'handling') syncChoices();
+            if (e.target.name === 'steel') syncSteel();
         });
         document.getElementById('photos').addEventListener('change', e => addPhotos([...e.target.files]));
         document.getElementById('qty').addEventListener('input', () => {
             if (document.getElementById('panelInputs').childElementCount) renderPanelInputs();   // ก่อน renderBom (ใช้จำนวนบานที่เก็บ)
             if (bomRows.length) renderBom();
+            syncSteel();
         });
+        document.getElementById('steelBad').addEventListener('input', syncSteel);
         // เก็บบาน: เปลี่ยนจำนวนบานที่เก็บ → ชิ้นส่วนจากบานที่ไม่ได้เก็บ (เช่น กระจก) ขึ้น/ลดตาม
         document.getElementById('panelInputs').addEventListener('input', e => {
             if (e.target.matches('input[data-pt]') && partsMode === 'keep_panels' && bomRows.length) renderBom();
@@ -1080,6 +1153,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-returns.js?v=20261211-1"></script>
+<script src="help-returns.js?v=20261216-steel1"></script>
 </body>
 </html>

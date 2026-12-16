@@ -749,6 +749,29 @@ async function fetchNeverStocked(codes) {
     }
 }
 
+// 🏗️ โครงเหล็กประตู (เจ้าของเคาะ 16/12/2569): ประตูบานเลื่อนทุกใบต้องใช้ · ไม่มีของ = เริ่มไม่ได้ ต้องรอรับเข้า (ไม่ใช่ของตัดสด)
+// ติ๊กออกได้เฉพาะ CEO — ฐานข้อมูลกันซ้ำอีกชั้น (trg_steel_skip_guard)
+function isSteelComponent(c) { return /^STL-/.test(String(c?.component_product_code || '').trim()); }
+async function fetchSteelIncoming(code) {
+    try {
+        const { data, error } = await db.rpc('rpc_steel_incoming', { p_code: code });
+        if (error) throw error;
+        return data;
+    } catch (err) {
+        console.warn('fetchSteelIncoming', err);
+        return null;
+    }
+}
+function steelShortText(c) {
+    const i = c.steel_info || {};
+    const due = i.due ? new Date(i.due + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '';
+    const more = [
+        Number(i.on_order) > 0 ? `สั่งไว้แล้ว ${i.on_order} ตัว${due ? ' กำหนดมา ' + due : ''}` : (c.steel_info ? 'ยังไม่ได้สั่งเพิ่ม' : ''),
+        Number(i.repairing) > 0 ? `อยู่ร้านซ่อม ${i.repairing} ตัว` : ''
+    ].filter(Boolean).join(' · ');
+    return `⛔ ${c.component_product_name || c.component_product_code} ไม่พอ (มี ${c.have} ต้องใช้ ${c.need}) — เริ่มผลิตยังไม่ได้ ต้องรอรับโครงเข้าก่อน${more ? ' · ' + more : ''}`;
+}
+
 async function fetchBackupStockOption(order) {
     const productCode = String(order?.product_code || '').trim();
     const requiredQty = Math.max(1, parseInt(order?.quantity) || 1);
@@ -898,14 +921,14 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         const byKey = new Map(normalizedComps.map(c => [c.row_key, c]));
         const neverShort = normalizedComps.filter(autoOf);
         const hasInsufficientStock = normalizedComps.some(isShort);
-        const askShort = normalizedComps.some(c => isShort(c) && !c.never_stocked);
+        const askShort = normalizedComps.some(c => isShort(c) && !c.never_stocked && !c.steel_locked);
         const canUseBackup = backupOption?.canUse === true;
         const backupLots = Array.isArray(backupOption?.lots) ? backupOption.lots : [];
         const warningHtml = hasInsufficientStock
             ? canUseBackup
                 ? `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(2,132,199,0.1);color:#0369a1;border:1px solid rgba(2,132,199,0.25);font-size:0.9rem;">
                     📦 วัสดุไม่เพียงพอ แต่มีสินค้าสำเร็จรูปในสต็อกสำรอง ${backupOption.availableQty} ชิ้น สามารถเลือกใช้สต็อกสำรองได้</div>`
-                : !askShort ? '' : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
+                : !askShort ? (normalizedComps.filter(c => c.steel_locked && isShort(c)).map(c => `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">${esc(steelShortText(c))}</div>`).join('')) : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
                     ❌ มีวัสดุไม่พอ — ลงรับของเข้าสต็อกก่อน หรือเอาติ๊กออกแล้ว<b>เลือกเหตุผล</b> (ระบบจดไว้ให้ฝ่ายสต๊อกตามลงยอด)</div>`
             : '';
         const neverHtml = neverShort.length
@@ -949,12 +972,13 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             const isInsufficient = (parseInt(c.have) || 0) < (parseInt(c.need) || 0);
             const short = `<label class="component-select-row ${isInsufficient ? 'is-insufficient' : ''}">
                         <div class="component-select-box">
-                            <input type="checkbox" class="component-checkbox" data-row-key="${esc(c.row_key)}" checked>
+                            <input type="checkbox" class="component-checkbox" data-row-key="${esc(c.row_key)}" checked${c.steel_locked ? ' disabled' : ''}>
                         </div>
                         <div style="flex:1; min-width:0; text-align:left;">
                             <div style="font-weight:600; font-size:0.88rem; color:#f1f5f9; word-break:break-all;">${esc(c.component_product_code)}</div>
                             ${nameHtml}
                             ${c.never_stocked && isInsufficient ? '<div class="component-never-tag">✂️ ไม่เคยมีในสต็อก · ตัดสด</div>' : ''}
+                            ${isSteelComponent(c) ? `<div class="component-never-tag">${isInsufficient ? '⛔ ต้องรอรับโครงเข้า' : '🏗️ ประตูทุกใบต้องใช้'}${c.steel_locked ? ' · ติ๊กออกไม่ได้' : ''}</div>` : ''}
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;font-size:0.82rem;white-space:nowrap;">
                             <span style="color:var(--muted);">ต้องการ <strong style="color:#fff;" data-need-key="${esc(c.row_key)}">${c.need}</strong></span>
@@ -970,7 +994,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     <div class="component-skip" data-skip-key="${esc(c.row_key)}" hidden>
                         ${c.never_stocked ? '<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ระบบส่งการ์ด 🟪 ไปแผนกจัดของ ไม่ต้องเลือกเหตุผล</span>' : ''}
                         <span class="skip-ask">ข้ามชิ้นนี้เพราะ</span>
-                        <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(SKIP_REASONS)}</select>
+                        <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(isSteelComponent(c) ? SKIP_REASONS.filter(([v]) => v !== 'cut_fresh') : SKIP_REASONS)}</select>
                         <select data-skip-from="${esc(c.row_key)}" aria-label="ตัดสด ตัดจากอะไร ${esc(c.component_product_code)}" hidden>${skipFromOptions(isGlassComponent(c))}</select>
                         <span class="skip-from-note" hidden></span>
                     </div>`;
@@ -1137,9 +1161,11 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
 
             const problems = [];
             if (selectedInsufficient) {
-                const shortRows = selectedComponents.filter(c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0));
+                const allShort = selectedComponents.filter(c => (parseInt(c.have) || 0) < (parseInt(c.need) || 0));
+                allShort.filter(c => c.steel_locked).forEach(c => problems.push(steelShortText(c)));
+                const shortRows = allShort.filter(c => !c.steel_locked);
                 const shortList = shortRows.map(c => c.component_product_code);
-                problems.push(shortRows.every(autoOf)
+                if (shortRows.length) problems.push(shortRows.every(autoOf)
                     ? `✂️ ชิ้นที่ไม่เคยมีของในสต็อกยังติ๊กอยู่ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — เอาติ๊กออก (ตัดสด ไม่ต้องเลือกเหตุผล)`
                     : `❌ ชิ้นที่ติ๊กไว้มีของในระบบไม่พอ ${shortList.length} รายการ (${shortList.slice(0, 3).join(', ')}${shortList.length > 3 ? ' …' : ''}) — ลงรับของก่อน หรือเอาติ๊กออกแล้วเลือกเหตุผล`);
             }
@@ -1254,7 +1280,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
         if (selectAllCheckbox) {
             selectAllCheckbox.addEventListener('change', () => {
                 componentCheckboxes.forEach(input => {
-                    input.checked = selectAllCheckbox.checked;
+                    if (!input.disabled) input.checked = selectAllCheckbox.checked;   // โครงเหล็กติ๊กออกไม่ได้
                 });
                 updateComponentSelectionState();
             });
@@ -1491,8 +1517,11 @@ async function performDeduction(order) {
             );
             const component_product_name = stockItem ? stockItem.product_name : '';
             return { component_product_code: c.component_product_code, component_product_name, need, have,
-                never_stocked: neverStocked.has(String(c.component_product_code || '').trim()) };
+                never_stocked: !isSteelComponent(c) && neverStocked.has(String(c.component_product_code || '').trim()),
+                steel_locked: isSteelComponent(c) && window.auth?.role !== 'Ceo' };
         });
+        const steelShort = compsWithNeed.filter(c => isSteelComponent(c) && c.have < c.need);
+        await Promise.all(steelShort.map(async c => { c.steel_info = await fetchSteelIncoming(c.component_product_code); }));
 
         const backupOption = await fetchBackupStockOption(order);
         const panelOption = isBOM ? await getPanelUseOption(order) : null;

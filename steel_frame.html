@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>โครงเหล็กประตู | Steel Frame</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261216-steel1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        .shell [hidden], .modal [hidden] { display:none !important; }
+        body { margin:0; font-family:'Kanit',sans-serif; background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:1000px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0; }
+        h3 { font-size:.98rem; margin:0 0 8px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 12px; line-height:1.55; }
+        #user-display-area { margin-bottom:12px; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:12px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:10px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.35rem; line-height:1.25; color: var(--text-main,#0f5e7a); }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .btn { padding:8px 12px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer; min-height:38px;
+               font:600 .86rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background:#0f5e7a; color:#fff; border-color:#0f5e7a; }
+        .btn-ok { background:#16a34a; color:#fff; border-color:#16a34a; }
+        .btn-x { color:#dc2626; border-color:#fecaca; }
+        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+        .tab { padding:8px 13px; border-radius:11px; border:1px solid var(--border-strong,#cbd5e1); background: var(--surface,#fff); min-height:40px;
+               cursor:pointer; font:600 .88rem 'Kanit',sans-serif; color: var(--text-main,#0f172a); }
+        .tab.active { background:#0f5e7a; color:#fff; border-color:#0f5e7a; }
+        .tab i { font-style:normal; background:#dc2626; color:#fff; border-radius:99px; padding:0 7px; font-size:.74rem; margin-left:4px; }
+        .view { display:none; } .view.active { display:block; }
+        .who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; font-size:.88rem; }
+        .shell input[type=text], .modal input[type=text], .shell input[type=number], .modal input[type=number], .modal input[type=date], .modal select, .modal textarea {
+               font-family:inherit; font-size:.95rem; padding:8px 10px; border:1px solid var(--border-strong,#cbd5e1);
+               border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:0; }
+        .who input { width:200px; }
+        .row { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:9px; background: var(--surface,#fff); }
+        .r-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+        .r-top > div:first-child { min-width:0; }
+        .r-name { font-weight:700; }
+        .code { font-size:.78rem; color: var(--muted-strong,#64748b); font-family:ui-monospace,monospace; font-weight:400; }
+        .have { text-align:center; min-width:62px; }
+        .have b { display:block; font-size:1.5rem; line-height:1.1; color: var(--text-main,#0f5e7a); }
+        .have.zero b { color:#dc2626; }
+        .have small { font-size:.72rem; color: var(--muted-strong,#64748b); }
+        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.76rem; font-weight:600; margin:3px 4px 0 0; background:#e2e8f0; color:#334155; }
+        .t-red { background:#fee2e2; color:#b91c1c; } .t-ok { background:#dcfce7; color:#15803d; }
+        .t-warn { background:#fef3c7; color:#92400e; } .t-blue { background:#e0f2fe; color:#075985; }
+        .loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.74rem; }
+        .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:9px; }
+        .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
+        .notice { border:2px solid #d97706; background:rgba(217,119,6,.07); border-radius:14px; padding:12px 14px; margin-bottom:12px; }
+        .notice ol { margin:6px 0 10px; padding-left:22px; font-size:.9rem; line-height:1.7; }
+        .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+        .f > label { font-weight:600; min-width:112px; font-size:.9rem; }
+        .f > input, .f > select { flex:1 1 180px; }
+        .f > input.num, input.num { flex:0 0 92px; width:92px; text-align:center; }
+        table.t { width:100%; border-collapse:collapse; font-size:.88rem; }
+        table.t th, table.t td { padding:7px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; vertical-align:middle; }
+        table.t th { font-size:.8rem; color: var(--muted-strong,#64748b); font-weight:600; }
+        table.t td.n, table.t th.n { text-align:center; white-space:nowrap; }
+        table.t input.two { width:68px; flex:none; }
+        .pick { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+        .pick input[type=checkbox] { width:20px; height:20px; margin-top:2px; flex:none; }
+        .pick > div { flex:1; min-width:0; }
+        .rep-item { padding:8px 0; border-top:1px solid var(--border-strong,#e2e8f0); margin-top:8px; }
+        .seg { display:flex; gap:5px; flex-wrap:wrap; margin-top:6px; }
+        .seg label { position:relative; border:1px solid var(--border-strong,#cbd5e1); border-radius:9px; padding:7px 10px; cursor:pointer; font-size:.84rem; font-weight:600; }
+        .seg input { position:absolute; opacity:0; width:1px; height:1px; }
+        .seg label:has(input:focus-visible) { outline:2px solid #0f5e7a; }
+        .seg label:has(input:checked) { background:#16a34a; color:#fff; border-color:#16a34a; }
+        .seg label.again:has(input:checked) { background:#b45309; border-color:#b45309; }
+        .seg label.no:has(input:checked) { background:#dc2626; border-color:#dc2626; }
+        .modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:flex-start; justify-content:center; z-index:950; overflow:auto; padding:18px 10px; }
+        .modal.show { display:flex; }
+        .modal-box { background: linear-gradient(var(--surface,#fff), var(--surface,#fff)), var(--bg-body,#fff); border-radius:16px; width:100%; max-width:640px; padding:16px; position:relative; }
+        .modal-x { position:absolute; right:6px; top:4px; border:0; background:transparent; font-size:1.3rem; cursor:pointer; color: var(--muted-strong,#64748b); width:42px; height:42px; }
+        .modal h3 { padding-right:40px; font-size:1.05rem; }
+        .m-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; flex-wrap:wrap; }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:calc(100vw - 32px); text-align:center; }
+        .bad { color:#dc2626; } .warn { color:#b45309; }
+        details.h { margin-top:8px; font-size:.84rem; } details.h summary { cursor:pointer; color: var(--muted-strong,#64748b); }
+        details.h > div { padding:6px 0; border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .small { min-height:30px; padding:3px 8px; }
+        #printArea { display:none; }
+        @media print {
+            body > *:not(#printArea) { display:none !important; }
+            #printArea { display:block; font-family:'Kanit',sans-serif; color:#000; }
+            #printArea h2 { font-size:20px; }
+            #printArea table { width:100%; border-collapse:collapse; font-size:14px; margin:10px 0; }
+            #printArea th, #printArea td { border:1px solid #000; padding:6px 8px; text-align:left; }
+            #printArea .sign { display:flex; justify-content:space-around; margin-top:50px; }
+        }
+        @media (max-width: 560px) {
+            .f > label { min-width:0; width:100%; }
+            .who input { width:100%; }
+        }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="stock_management.html" class="back">← ไปหน้าจัดการสต็อก</a>
+        <h1>🏗️ โครงเหล็กประตู</h1>
+        <p class="sub">โครงเหล็กเสริมประตูบานเลื่อน สั่งทำจากข้างนอก · ประตู 1 ชุดใช้โครง 1 ตัว ตามขนาดประตู (2 บาน/4 บาน ขาว/ดำ ใช้ตัวเดียวกัน)</p>
+
+        <div id="user-display-area"></div>
+
+        <div class="notice" id="startBox" hidden></div>
+        <div class="notice" id="retBox" hidden></div>
+
+        <div class="kpis">
+            <div class="kpi"><b id="kReady">-</b><span>พร้อมใช้ (ตัว)</span></div>
+            <div class="kpi"><b id="kLack">-</b><span>งานรอผลิตที่ยังขาดโครง</span></div>
+            <div class="kpi"><b id="kOrder">-</b><span>สั่งไว้ ยังไม่มา</span></div>
+            <div class="kpi"><b id="kWait">-</b><span>โครงเสีย รอส่งซ่อม</span></div>
+            <div class="kpi"><b id="kSent">-</b><span>อยู่ที่ร้านซ่อม</span></div>
+        </div>
+
+        <div class="who"><label for="whoName">👤 ชื่อคนทำรายการ</label> <input id="whoName" type="text" maxlength="60" placeholder="ชื่อเล่น เช่น เมย์">
+            <span class="meta">จำไว้ในเครื่องนี้ · ลงในประวัติทุกครั้ง</span></div>
+
+        <div class="tabs" id="tabs">
+            <button class="tab active" data-view="stock" type="button">📦 สต็อกโครง</button>
+            <button class="tab" data-view="orders" type="button">🧾 ใบสั่งทำ<i id="bOrders" hidden></i></button>
+            <button class="tab" data-view="repair" type="button">🔧 โครงเสีย / ส่งซ่อม<i id="bRepair" hidden></i></button>
+            <button class="tab" data-view="settings" type="button">⚙️ ตั้งค่า</button>
+        </div>
+
+        <div class="view active" id="v-stock">
+            <div class="card">
+                <div class="card-head"><h2>📦 โครงแต่ละขนาด</h2><button class="btn btn-main" data-act="order-new" type="button">🧾 เปิดใบสั่งทำโครง</button></div>
+                <div class="meta" id="suggestHint" style="margin-bottom:10px;"></div>
+                <div id="sizes"><div class="empty">กำลังโหลด...</div></div>
+                <label class="meta" style="cursor:pointer;"><input type="checkbox" id="showAll"> แสดงขนาดที่ไม่มีของและไม่มีงานด้วย <span id="hiddenN"></span></label>
+            </div>
+        </div>
+
+        <div class="view" id="v-orders">
+            <div class="card">
+                <div class="card-head"><h2>🧾 ใบสั่งทำโครง</h2><button class="btn btn-main" data-act="order-new" type="button">➕ เปิดใบใหม่</button></div>
+                <div id="orders"></div>
+            </div>
+        </div>
+
+        <div class="view" id="v-repair">
+            <div class="card">
+                <div class="card-head"><h2>🔧 กองรอซ่อม</h2><button class="btn" data-act="dmg-new" type="button">➕ ลงโครงเสีย</button></div>
+                <div class="meta" style="margin-bottom:8px;">มาจากของตีกลับ · แจ้งเสียตอนประกอบ · มาแล้วเสียตั้งแต่ตอนรับ · ติ๊กตัวที่จะส่ง แล้วกด 🚚</div>
+                <div id="waits"></div>
+                <div class="acts"><button class="btn btn-main" id="btnSend" data-act="repair-new" type="button" disabled>🚚 ส่งซ่อม</button></div>
+            </div>
+            <div class="card"><h3>🚚 ใบส่งซ่อม</h3><div id="repairs"></div></div>
+            <div class="card"><h3>🕘 ปิดแล้วล่าสุด</h3><div id="closed"></div></div>
+        </div>
+
+        <div class="view" id="v-settings"><div class="card" id="settings"></div></div>
+    </div>
+
+    <div class="modal" id="modal"><div class="modal-box" role="dialog" aria-modal="true"><button class="modal-x" type="button" data-act="close" aria-label="ปิด">✕</button><div id="mBody"></div></div></div>
+    <div id="printArea"></div>
+
+<script>
+(function () {
+    'use strict';
+    // เจ้าของเคาะ 16/12/2569: ประตูบานเลื่อนทุกใบใช้โครง · ต่างกันที่ขนาดอย่างเดียว · โครงหมด = เริ่มผลิตไม่ได้ ต้องรอ
+    // ทุกอย่างผ่านฟังก์ชัน rpc_steel_* (ตารางอ่าน/เขียนตรงไม่ได้) · ไฟล์ฐานข้อมูล steel-frame-step1-20261216.sql
+    let db = null, B = null, modalKey = '', picked = new Set();
+    const $ = id => document.getElementById(id);
+    const ST = { open: ['รอของ', 't-blue'], partial: ['มาบางส่วน', 't-warn'], received: ['รับครบ', 't-ok'], closed: ['ปิดใบ (ไม่รอแล้ว)', ''], cancelled: ['ยกเลิก', 't-red'] };
+    const SRC = { return: 'ของตีกลับ', production: 'เสียตอนประกอบ', stock: 'เสียในสต็อก', receive: 'มาแล้วเสีย', found: 'โครงเสียที่มีอยู่เดิม' };
+    const ACT = { keep_panels: '🪟 เก็บบาน', salvage: '♻️ แยกชิ้นส่วน', damaged: '🗑️ ทิ้ง' };
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function num(n) { return Number(n || 0).toLocaleString('th-TH'); }
+    function toast(m, ms) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), ms || 3500); }
+    function dt(v) { return v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-'; }
+    function day(v) { return v ? new Date(v + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : ''; }
+    function iso(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+    function ago(v) { const n = Math.floor((Date.now() - new Date(v)) / 864e5); return n < 1 ? 'วันนี้' : n + ' วันแล้ว'; }
+    function newKey(p) { return p + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10); }
+    function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
+    const int = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; };
+    const size = c => B.sizes.find(x => x.code === c);
+    const short = n => String(n || '').replace('โครงเหล็กประตู ', '');
+    async function rpc(fn, args) { const { data, error } = await db.rpc(fn, args || {}); if (error) throw new Error(errMsg(error)); return data; }
+    function who() {
+        const v = ($('whoName').value || '').trim();
+        if (v.length < 2) {
+            toast('ใส่ชื่อคนทำรายการก่อน (2 ตัวอักษรขึ้นไป) แล้วกดบันทึกใหม่', 4500);
+            const n = (window.prompt('ชื่อคนทำรายการ (ชื่อเล่น)') || '').trim();
+            if (n.length < 2) return null;
+            $('whoName').value = n;
+            return who();
+        }
+        try { localStorage.setItem('ccga_steel_name', v); } catch (e) { /* โหมดส่วนตัว */ }
+        return v;
+    }
+
+    // ---------- โหลด + วาด ----------
+    async function load() {
+        try { B = await rpc('rpc_steel_boot'); }
+        catch (e) {
+            const m = /could not find|does not exist|schema cache/i.test(errMsg(e)) ? 'ฐานข้อมูลยังไม่มีระบบโครงเหล็ก (ต้องรัน SQL ก่อน)' : errMsg(e);
+            $('sizes').innerHTML = '<div class="empty bad">❌ โหลดไม่สำเร็จ: ' + esc(m) + '</div>';
+            return false;
+        }
+        draw();
+        return true;
+    }
+    function draw() {
+        const sum = f => B.sizes.reduce((s, x) => s + Number(f(x) || 0), 0);
+        const lack = sum(x => Math.max(0, x.need - x.qty));
+        $('kReady').textContent = num(sum(x => x.qty));
+        $('kLack').textContent = num(lack); $('kLack').style.color = lack ? '#dc2626' : '';
+        $('kOrder').textContent = num(sum(x => x.on_order));
+        $('kWait').textContent = num(sum(x => x.wait));
+        $('kSent').textContent = num(sum(x => x.sent));
+        badge('bOrders', B.orders.filter(late).length);
+        badge('bRepair', B.damaged.filter(d => d.status === 'wait').length);
+        drawStart(); drawReturns(); drawSizes(); drawOrders(); drawRepair(); drawSettings();
+    }
+    function badge(id, n) { $(id).hidden = !n; $(id).textContent = n; }
+    const late = o => (o.status === 'open' || o.status === 'partial') && o.due && o.due < iso(new Date());
+
+    function drawStart() {
+        const s = B.settings, b = B.bom, miss = b.skus - b.with, box = $('startBox');
+        if (!s.started_at) {
+            box.hidden = false;
+            box.innerHTML = '<b>⏸ ยังไม่เริ่มตัดโครงเหล็กกับงานผลิต</b><ol><li>นับโครงที่มีจริงทุกขนาด กด 🔢 นับ ใส่ยอด</li><li>โครงที่สั่งไว้แล้วแต่ยังไม่มา เปิดใบสั่งทำให้ครบ · โครงเสียที่กองอยู่ ลงในแท็บ 🔧</li>'
+                + '<li>CEO กด ▶️ เริ่มใช้ — ประตูบานเลื่อน ' + num(b.skus) + ' SKU จะมีโครง 1 ตัวในสูตร ใบที่เริ่มผลิตหลังจากนั้นตัดโครงทุกใบ <b>ไม่มีโครง = เริ่มไม่ได้</b></li></ol>'
+                + (B.ceo ? '<button class="btn btn-ok" data-act="start" type="button">▶️ เริ่มใช้</button>' : '<span class="meta">กด ▶️ ได้เฉพาะ CEO</span>');
+        } else if (miss > 0) {
+            box.hidden = false;
+            box.innerHTML = '<b>⚠️ มีประตู ' + num(miss) + ' SKU ที่ในสูตรยังไม่มีโครงเหล็ก</b> <span class="meta">(SKU ใหม่ หรือสูตรถูกแก้) — ใบของ SKU เหล่านี้จะไม่ตัดโครง</span>'
+                + '<div class="acts"><button class="btn btn-main" data-act="sync" type="button">เติมโครงเข้าสูตรให้ครบ</button></div>';
+        } else box.hidden = true;
+    }
+    function drawReturns() {
+        const r = B.returns, box = $('retBox');
+        box.hidden = !r.length;
+        if (!r.length) return;
+        box.innerHTML = '<b>📦 ประตูตีกลับ ' + num(r.length) + ' ใบ ยังไม่ได้บอกว่าโครงเป็นยังไง</b>'
+            + r.map(x => '<div class="row" style="margin:8px 0 0;"><div class="r-name">🧾 ' + esc(x.production_number || x.order_number || '-') + ' · ' + esc(short((size(x.code) || {}).name || x.code)) + (x.qty > 1 ? ' · ' + x.qty + ' ชุด' : '') + '</div>'
+                + '<div class="meta">' + esc(x.product_name || x.product_code) + ' · ' + esc(ACT[x.action] || '') + ' · ตีกลับ ' + dt(x.at) + '</div>'
+                + '<div class="acts"><button class="btn btn-main" data-act="ret" data-id="' + esc(x.return_id) + '" type="button">ตอบเรื่องโครง</button></div></div>').join('');
+    }
+    const active = x => !!(x.qty || x.on_order || x.wait || x.sent || x.need || x.d90);
+    function drawSizes() {
+        const all = $('showAll').checked, rows = B.sizes.filter(x => all || active(x)).sort((a, b) => (b.need > b.qty) - (a.need > a.qty)), hid = B.sizes.filter(x => !active(x)).length;
+        $('hiddenN').textContent = hid ? '(' + hid + ' ขนาด)' : '';
+        $('suggestHint').innerHTML = '<b>ควรสั่ง</b> = งานรอผลิต + ยอดใช้เฉลี่ยต่อวัน (30 วันล่าสุด) × ' + num(B.settings.lead_days + B.settings.cover_days) + ' วัน − ของที่มี / สั่งไว้ / อยู่ร้านซ่อม · แก้จำนวนวันได้ที่ ⚙️';
+        $('sizes').innerHTML = rows.length ? rows.map(x => {
+            const lack = x.need - x.qty;
+            return '<div class="row"><div class="r-top"><div><div class="r-name">' + esc(x.name) + ' <span class="code">' + esc(x.code) + '</span>' + (x.loc ? ' <span class="loc">📍 ' + esc(x.loc) + '</span>' : '') + '</div>'
+                + (lack > 0 ? '<span class="tag t-red">⛔ งานรอผลิตขาดโครง ' + num(lack) + ' ตัว</span>' : x.need ? '<span class="tag t-ok">งานรอผลิต ' + num(x.need) + ' ใบ มีครบ</span>' : '')
+                + (x.on_order ? '<span class="tag t-blue">สั่งไว้ ' + num(x.on_order) + '</span>' : '')
+                + (x.wait ? '<span class="tag t-warn">รอส่งซ่อม ' + num(x.wait) + '</span>' : '')
+                + (x.sent ? '<span class="tag t-warn">อยู่ร้านซ่อม ' + num(x.sent) + '</span>' : '')
+                + '<div class="meta">ใช้ 30 วัน ' + num(x.d30) + ' · 90 วัน ' + num(x.d90) + ' ตัว' + (x.suggest ? ' · <b class="warn">ควรสั่ง ' + num(x.suggest) + ' ตัว</b>' : '') + ' · นับล่าสุด ' + (x.checked_at ? dt(x.checked_at) : 'ยังไม่เคยนับ') + '</div></div>'
+                + '<div class="have' + (x.qty ? '' : ' zero') + '"><b>' + num(x.qty) + '</b><small>พร้อมใช้</small></div></div>'
+                + '<div class="acts">' + (B.can_count ? '<button class="btn" data-act="count" data-code="' + esc(x.code) + '" type="button">🔢 นับ</button>' : '')
+                + '<button class="btn" data-act="dmg-new" data-code="' + esc(x.code) + '" type="button">🔧 ลงโครงเสีย</button></div></div>';
+        }).join('') : '<div class="empty">ยังไม่มีโครงในสต็อก — ติ๊ก "แสดงขนาดที่ไม่มีของ" ด้านล่าง แล้วกด 🔢 นับ เพื่อใส่ยอดเริ่ม</div>';
+    }
+    function drawOrders() {
+        $('orders').innerHTML = B.orders.length ? B.orders.map(o => {
+            const live = o.status === 'open' || o.status === 'partial', st = ST[o.status] || [o.status, ''];
+            const lines = o.lines.map(l => '<tr><td>' + esc(short(l.name)) + '</td><td class="n">' + num(l.qty) + '</td><td class="n">' + num(l.good) + '</td><td class="n' + (l.bad ? ' bad' : '') + '">' + num(l.bad) + '</td><td class="n"><b>' + (live ? num(l.qty - l.good - l.bad) : '-') + '</b></td></tr>').join('');
+            const recs = o.receipts.map(r => '<div>' + dt(r.at) + ' · ' + esc(r.by) + ' · ' + r.lines.map(l => esc(short(l.name)) + ' ดี ' + l.good + (l.bad ? ' เสีย ' + l.bad : '')).join(', ') + (r.note ? ' · ' + esc(r.note) : '')
+                + (r.undone_at ? ' <span class="tag t-red">ย้อนแล้ว: ' + esc(r.undone_note) + ' (' + esc(r.undone_by) + ')</span>'
+                    : ' <button class="btn small" data-act="undo" data-id="' + esc(r.id) + '" type="button">↩️ รับผิด ย้อนกลับ</button>') + '</div>').join('');
+            return '<div class="row"><div class="r-name">' + esc(o.no) + ' <span class="tag ' + st[1] + '">' + st[0] + '</span>' + (late(o) ? '<span class="tag t-red">เลยกำหนด</span>' : '') + '</div>'
+                + '<div class="meta">' + esc(o.supplier || 'ไม่ระบุร้าน') + ' · สั่ง ' + dt(o.at) + ' โดย ' + esc(o.by) + (o.due ? ' · กำหนดมา <b>' + day(o.due) + '</b>' : '') + (o.note ? '<br>📝 ' + esc(o.note) : '')
+                + (o.close_note ? '<br>' + esc(st[0]) + ': ' + esc(o.close_note) + ' (' + esc(o.closed_by) + ')' : '') + '</div>'
+                + '<table class="t"><thead><tr><th>ขนาด</th><th class="n">สั่ง</th><th class="n">รับดี</th><th class="n">มาเสีย</th><th class="n">เหลือ</th></tr></thead><tbody>' + lines + '</tbody></table>'
+                + (recs ? '<details class="h"><summary>ประวัติรับเข้า ' + o.receipts.length + ' ครั้ง</summary>' + recs + '</details>' : '')
+                + '<div class="acts">' + (live ? '<button class="btn btn-ok" data-act="receive" data-id="' + esc(o.id) + '" type="button">📥 รับเข้า</button>' : '')
+                + '<button class="btn" data-act="o-copy" data-id="' + esc(o.id) + '" type="button">📋 คัดลอกส่งไลน์</button><button class="btn" data-act="o-print" data-id="' + esc(o.id) + '" type="button">🖨️ พิมพ์</button>'
+                + (live ? '<button class="btn btn-x" data-act="o-close" data-id="' + esc(o.id) + '" type="button">' + (o.status === 'open' ? '✕ ยกเลิกใบ' : '✕ ปิดใบ (ที่เหลือไม่มาแล้ว)') + '</button>' : '') + '</div></div>';
+        }).join('') : '<div class="empty">ยังไม่มีใบสั่งทำ</div>';
+    }
+    const dText = d => '<div class="r-name">' + esc(d.name) + '</div><div class="meta"><b>' + esc(SRC[d.source] || d.source) + (d.ref ? ' ' + esc(d.ref) : '') + '</b>' + (d.symptom ? ' · ' + esc(d.symptom) : '') + (d.rounds ? ' · ส่งซ่อมมาแล้ว ' + d.rounds + ' รอบ' : '') + '</div>';
+    function drawRepair() {
+        const w = B.damaged.filter(d => d.status === 'wait'), ids = new Set(w.map(d => Number(d.id)));
+        picked = new Set([...picked].filter(x => ids.has(x)));
+        $('waits').innerHTML = w.length ? w.map(d => '<div class="row"><label class="pick"><input type="checkbox" data-pick="' + d.id + '"' + (picked.has(Number(d.id)) ? ' checked' : '') + ' aria-label="เลือกส่งซ่อม ' + esc(d.name) + '"><div>' + dText(d) + '<div class="meta">เข้ากอง ' + dt(d.at) + ' (' + ago(d.at) + ')</div></div></label>'
+            + '<div class="acts"><button class="btn" data-act="d-ok" data-id="' + d.id + '" type="button">✅ ใช้ได้แล้ว เข้าสต็อก</button><button class="btn btn-x" data-act="d-scrap" data-id="' + d.id + '" type="button">🗑️ ทิ้ง</button></div></div>').join('')
+            : '<div class="empty">ไม่มีโครงเสียค้างอยู่</div>';
+        syncPick();
+        const opts = [['ok', '✅ ซ่อมแล้วใช้ได้', ''], ['again', '🔁 ยังไม่ดี', 'again'], ['scrap', '🗑️ ซ่อมไม่ได้', 'no']];
+        $('repairs').innerHTML = B.repairs.length ? B.repairs.map(r => {
+            const open = r.status === 'open', od = open && r.due && r.due < iso(new Date());
+            const st = open ? ['อยู่ที่ร้าน ' + r.items.length + ' ตัว', 't-warn'] : r.status === 'done' ? ['รับกลับครบ', 't-ok'] : ['ยกเลิก', 't-red'];
+            return '<div class="row" data-rep="' + esc(r.id) + '"><div class="r-name">' + esc(r.no) + ' <span class="tag ' + st[1] + '">' + st[0] + '</span>' + (od ? '<span class="tag t-red">เลยกำหนด</span>' : '') + '</div>'
+                + '<div class="meta">' + esc(r.supplier || 'ไม่ระบุร้าน') + ' · ส่ง ' + dt(r.at) + ' โดย ' + esc(r.by) + (r.due ? ' · กำหนดเสร็จ <b>' + day(r.due) + '</b>' : '') + (r.note ? '<br>📝 ' + esc(r.note) : '') + '</div>'
+                + (open ? r.items.map(d => '<div class="rep-item"><b>' + esc(d.name) + '</b> <span class="meta">' + esc([d.ref, d.symptom].filter(Boolean).join(' · ')) + '</span><div class="seg">'
+                        + opts.map(o => '<label class="' + o[2] + '"><input type="radio" name="rr' + d.id + '" value="' + o[0] + '">' + o[1] + '</label>').join('') + '</div></div>').join('')
+                    + '<div class="acts"><button class="btn btn-ok" data-act="rep-recv" data-id="' + esc(r.id) + '" type="button">📥 รับกลับตัวที่เลือกผลแล้ว</button><button class="btn" data-act="r-copy" data-id="' + esc(r.id) + '" type="button">📋 คัดลอกส่งไลน์</button><button class="btn" data-act="r-print" data-id="' + esc(r.id) + '" type="button">🖨️ พิมพ์</button><button class="btn btn-x" data-act="rep-cancel" data-id="' + esc(r.id) + '" type="button">✕ ยกเลิกใบ</button></div>' : '') + '</div>';
+        }).join('') : '<div class="empty">ยังไม่เคยส่งซ่อม</div>';
+        $('closed').innerHTML = B.closed.length ? B.closed.map(d => '<div class="row">' + dText(d) + '<span class="tag ' + (d.status === 'fixed' ? 't-ok' : 't-red') + '">' + (d.status === 'fixed' ? '✅ กลับเข้าสต็อก' : '🗑️ ทิ้ง') + '</span><span class="meta">' + dt(d.at) + ' · ' + esc(d.by) + '</span></div>').join('') : '<div class="empty">ยังไม่มี</div>';
+    }
+    function syncPick() { $('btnSend').disabled = !picked.size; $('btnSend').textContent = picked.size ? '🚚 ส่งซ่อม ' + picked.size + ' ตัว' : '🚚 ส่งซ่อม (ติ๊กก่อน)'; }
+    function drawSettings() {
+        const s = B.settings, ro = B.ceo ? '' : ' disabled';
+        $('settings').innerHTML = '<h2>⚙️ ตั้งค่า' + (B.ceo ? '' : ' <span class="meta">(แก้ได้เฉพาะ CEO)</span>') + '</h2>'
+            + '<div class="f"><label for="sName">ร้านที่สั่งทำ</label><input id="sName" type="text" maxlength="120" value="' + esc(s.supplier_name) + '"' + ro + '></div>'
+            + '<div class="f"><label for="sPhone">เบอร์ / ไลน์</label><input id="sPhone" type="text" maxlength="60" value="' + esc(s.supplier_phone) + '"' + ro + '></div>'
+            + '<div class="f"><label for="sLead">สั่งแล้วได้ของ</label><input id="sLead" class="num" type="number" min="0" max="180" value="' + s.lead_days + '"' + ro + '><span class="meta">วัน</span></div>'
+            + '<div class="f"><label for="sCover">เก็บของสำรองไว้</label><input id="sCover" class="num" type="number" min="0" max="180" value="' + s.cover_days + '"' + ro + '><span class="meta">วัน — ใช้คิดว่าควรสั่งกี่ตัว</span></div>'
+            + (B.ceo ? '<div class="m-foot"><button class="btn btn-main" data-act="set-save" type="button">💾 บันทึก</button></div>' : '')
+            + '<hr style="border:0; border-top:1px solid var(--border-strong,#e2e8f0); margin:16px 0"><div class="meta">สูตรประตูบานเลื่อน ' + num(B.bom.skus) + ' SKU · มีโครงในสูตรแล้ว ' + num(B.bom.with) + ' SKU'
+            + (s.started_at ? ' · เริ่มใช้ ' + dt(s.started_at) + ' โดย ' + esc(s.started_by) : ' · ยังไม่เริ่มใช้') + '</div>'
+            + (B.ceo && s.started_at ? '<div class="acts"><button class="btn btn-x" data-act="stop" type="button">⏸ หยุดใช้ (ถอดโครงออกจากสูตร)</button></div>' : '');
+    }
+
+    // ---------- หน้าต่าง ----------
+    function openModal(html) {
+        $('mBody').innerHTML = html;
+        $('modal').classList.add('show');
+        modalKey = newKey('steel');
+        const f = $('mBody').querySelector('input[type=text], input[type=number], textarea');
+        if (f && window.innerWidth > 700) f.focus();   // มือถือไม่เด้งแป้นพิมพ์ทับรายการ
+    }
+    function closeModal() { $('modal').classList.remove('show'); $('mBody').innerHTML = ''; }
+    const foot = (act, text, id, cls) => '<div class="m-foot"><button class="btn" data-act="close" type="button">ปิด</button><button class="btn ' + (cls || 'btn-main') + '" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + ' type="button">' + text + '</button></div>';
+    const reasonForm = (title, info, act, text, id, cls) => openModal('<h3>' + title + '</h3><div class="meta">' + info + '</div><div class="f"><label for="mWhy">เหตุผล *</label><input id="mWhy" type="text" maxlength="200"></div>' + foot(act, text, id, cls));
+    function dueDefault() { const d = new Date(); d.setDate(d.getDate() + B.settings.lead_days); return iso(d); }
+
+    function orderForm() {
+        const main = B.sizes.filter(active), rest = B.sizes.filter(x => !active(x));
+        const line = x => '<tr><td>' + esc(short(x.name)) + '<div class="meta">มี ' + num(x.qty) + ' · สั่งไว้ ' + num(x.on_order) + (x.need ? ' · งานรอ ' + num(x.need) : '') + '</div></td><td class="n">' + (x.suggest ? '<b class="warn">' + num(x.suggest) + '</b>' : '-') + '</td><td class="n"><input class="num" type="number" min="0" max="2000" inputmode="numeric" data-oq="' + esc(x.code) + '" value="' + (x.suggest || '') + '" aria-label="จำนวนสั่ง ' + esc(x.name) + '"></td></tr>';
+        openModal('<h3>🧾 เปิดใบสั่งทำโครง</h3><div class="meta">ใส่จำนวนที่ระบบแนะนำไว้ให้แล้ว แก้ได้ · ช่องว่าง = ไม่สั่ง</div><table class="t"><thead><tr><th>ขนาดประตู</th><th class="n">ควรสั่ง</th><th class="n">สั่ง (ตัว)</th></tr></thead><tbody>' + main.map(line).join('') + '</tbody>'
+            + (rest.length ? '<tbody id="oRest"' + (main.length ? ' hidden' : '') + '>' + rest.map(line).join('') + '</tbody>' : '') + '</table>'
+            + (rest.length && main.length ? '<button class="btn" data-act="o-rest" type="button" style="margin-top:8px">แสดงขนาดอื่นอีก ' + rest.length + ' ขนาด</button>' : '')
+            + '<div class="f"><label for="oSup">ร้านที่สั่งทำ</label><input id="oSup" type="text" maxlength="120" value="' + esc(B.settings.supplier_name) + '"></div>'
+            + '<div class="f"><label for="oDue">กำหนดมา</label><input id="oDue" type="date" value="' + dueDefault() + '"></div><div class="f"><label for="oNote">หมายเหตุ</label><input id="oNote" type="text" maxlength="200" placeholder="ไม่บังคับ"></div>' + foot('order-save', '💾 บันทึกใบสั่ง'));
+    }
+    function receiveForm(id) {
+        const o = B.orders.find(x => x.id === id); if (!o) return;
+        openModal('<h3>📥 รับโครงเข้า ' + esc(o.no) + '</h3><div class="meta">ของดี = เข้าสต็อกทันที · มาแล้วเสีย = เข้ากองรอซ่อม · ใส่เฉพาะที่มาวันนี้</div><table class="t"><thead><tr><th>ขนาด</th><th class="n">เหลือรับ</th><th class="n">ดี</th><th class="n">เสีย</th></tr></thead><tbody>'
+            + o.lines.filter(l => l.qty > l.good + l.bad).map(l => {
+                const r = l.qty - l.good - l.bad;
+                return '<tr><td>' + esc(short(l.name)) + '</td><td class="n">' + r + '</td><td class="n"><input class="num two" type="number" min="0" max="' + r + '" inputmode="numeric" data-rg="' + esc(l.code) + '" value="' + r + '" aria-label="รับดี ' + esc(l.name) + '"></td><td class="n"><input class="num two" type="number" min="0" max="' + r + '" inputmode="numeric" data-rb="' + esc(l.code) + '" value="0" aria-label="มาแล้วเสีย ' + esc(l.name) + '"></td></tr>';
+            }).join('')
+            + '</tbody></table><div class="f"><label for="rNote">หมายเหตุ</label><input id="rNote" type="text" maxlength="200" placeholder="ถ้ามีตัวเสีย พิมพ์อาการด้วย"></div>' + foot('recv-save', '📥 รับเข้า', id, 'btn-ok'));
+        // ใส่ตัวเสีย → ช่อง "ดี" ลดให้เอง (รวมกันไม่เกินที่เหลือรับ)
+        $('mBody').querySelectorAll('[data-rb]').forEach(i => i.addEventListener('input', () => {
+            const g = $('mBody').querySelector('[data-rg="' + i.dataset.rb + '"]'), m = int(i.max);
+            if (int(g.value) + int(i.value) > m) g.value = Math.max(0, m - int(i.value));
+        }));
+    }
+    function damageForm(code) {
+        const opts = B.sizes.map(x => '<option value="' + esc(x.code) + '"' + (x.code === code ? ' selected' : '') + '>' + esc(short(x.name)) + ' (มี ' + num(x.qty) + ')</option>').join('');
+        openModal('<h3>🔧 ลงโครงเสีย</h3><div class="f"><label for="dCode">ขนาด</label><select id="dCode">' + opts + '</select></div>'
+            + '<div class="f"><label for="dQty">จำนวน</label><input id="dQty" class="num" type="number" min="1" max="200" value="1" inputmode="numeric"><span class="meta">ตัว</span></div>'
+            + '<div style="margin-top:10px"><b style="font-size:.9rem">โครงตัวนี้ *</b><div class="seg"><label><input type="radio" name="dFrom" value="stock">อยู่ในสต็อก (ตัดยอดออก)</label><label><input type="radio" name="dFrom" value="found">เสียอยู่ก่อนแล้ว ไม่ได้นับในยอด</label></div></div>'
+            + '<div class="f"><label for="dSym">อาการเสีย *</label><input id="dSym" type="text" maxlength="200" placeholder="เช่น งอมุมล่าง / รอยเชื่อมแตก"></div>'
+            + '<div class="meta" style="margin-top:8px">เสียตอนกำลังประกอบ → แจ้งวัสดุเสียหายตามเดิม จะได้ตัวใหม่ไปเปลี่ยน แล้วตัวเสียเข้ากองนี้เอง ไม่ต้องลงซ้ำ</div>' + foot('dmg-save', '💾 ลงกองรอซ่อม'));
+    }
+    function repairForm() {
+        const ds = B.damaged.filter(d => picked.has(Number(d.id))); if (!ds.length) return;
+        openModal('<h3>🚚 ส่งซ่อม ' + ds.length + ' ตัว</h3><ul class="meta" style="padding-left:20px">' + ds.map(d => '<li>' + esc(d.name) + (d.symptom ? ' — ' + esc(d.symptom) : '') + '</li>').join('') + '</ul>'
+            + '<div class="f"><label for="pSup">ส่งร้าน</label><input id="pSup" type="text" maxlength="120" value="' + esc(B.settings.supplier_name) + '"></div><div class="f"><label for="pDue">กำหนดเสร็จ</label><input id="pDue" type="date" value="' + dueDefault() + '"></div>'
+            + '<div class="f"><label for="pNote">หมายเหตุ</label><input id="pNote" type="text" maxlength="200" placeholder="ไม่บังคับ"></div>' + foot('repair-save', '🚚 บันทึกใบส่งซ่อม'));
+    }
+    function returnForm(id) {
+        const r = B.returns.find(x => x.return_id === id); if (!r) return;
+        openModal('<h3>📦 โครงจากประตูตีกลับ ' + esc(r.production_number || r.order_number || '') + '</h3><div class="meta">' + esc(r.product_name || r.product_code) + ' · ' + num(r.qty) + ' ชุด</div>'
+            + (r.qty > 1 ? '<div class="f"><label for="xGood">✅ ยังดี</label><input id="xGood" class="num" type="number" min="0" max="' + r.qty + '" value="0"></div><div class="f"><label for="xBad">🔧 เสีย</label><input id="xBad" class="num" type="number" min="0" max="' + r.qty + '" value="0"><span class="meta">ที่เหลือ = ไม่มีโครงกลับมา</span></div>'
+                : '<div class="seg" style="margin-top:10px"><label><input type="radio" name="xOne" value="good">✅ ยังดี เข้าสต็อก</label><label class="again"><input type="radio" name="xOne" value="bad">🔧 เสีย เข้ากองรอซ่อม</label><label class="no"><input type="radio" name="xOne" value="none">🚫 ไม่มีโครงกลับมา / ทิ้ง</label></div>')
+            + '<div class="f"><label for="xSym">อาการเสีย</label><input id="xSym" type="text" maxlength="200" placeholder="ใส่ถ้าเสีย"></div>' + foot('ret-save', '💾 บันทึก', id));
+    }
+    function countForm(code) {
+        const x = size(code); if (!x) return;
+        openModal('<h3>🔢 นับ ' + esc(x.name) + '</h3><div class="meta">นับเฉพาะตัวดีที่พร้อมใช้ · ไม่รวมโครงเสีย · ในระบบมี <b>' + num(x.qty) + '</b> ตัว</div><div class="f"><label for="cQty">นับได้จริง</label><input id="cQty" class="num" type="number" min="0" max="9999" inputmode="numeric"><span class="meta">ตัว</span></div>' + foot('count-save', '💾 บันทึกยอดนับ', code));
+    }
+
+    // ---------- ข้อความส่งไลน์ / พิมพ์ ----------
+    function copyText(t) {
+        const manual = () => openModal('<h3>คัดลอกข้อความนี้</h3><textarea rows="10" style="width:100%">' + esc(t) + '</textarea>');
+        if (!navigator.clipboard) return manual();
+        navigator.clipboard.writeText(t).then(() => toast('📋 คัดลอกแล้ว ไปวางในไลน์ได้เลย'), manual);
+    }
+    const orderText = o => 'ใบสั่งทำโครงเหล็กประตู ' + o.no + '\n' + o.lines.map(l => '• ประตูขนาด ' + short(l.name) + ' = ' + l.qty + ' ตัว').join('\n') + '\nรวม ' + o.lines.reduce((s, l) => s + l.qty, 0) + ' ตัว' + (o.due ? '\nขอของวันที่ ' + day(o.due) : '') + (o.note ? '\nหมายเหตุ: ' + o.note : '');
+    const repText = r => 'ใบส่งซ่อมโครงเหล็กประตู ' + r.no + '\n' + r.items.map((d, i) => (i + 1) + '. ประตูขนาด ' + short(d.name) + (d.symptom ? ' — ' + d.symptom : '')).join('\n') + '\nรวม ' + r.items.length + ' ตัว' + (r.due ? '\nขอรับคืนวันที่ ' + day(r.due) : '') + (r.note ? '\nหมายเหตุ: ' + r.note : '');
+    function printDoc(title, sub, head, rows) {
+        $('printArea').innerHTML = '<h2>' + esc(title) + '</h2><div>' + sub + '</div><table><thead><tr>' + head.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('')
+            + '</tbody></table><div class="sign"><div>ผู้ส่ง ........................................</div><div>ผู้รับ ........................................</div></div>';
+        window.print();
+    }
+    function printOrder(o) {
+        printDoc('ใบสั่งทำโครงเหล็กประตู ' + o.no, 'ร้าน: ' + esc(o.supplier || '-') + ' · วันที่สั่ง ' + dt(o.at) + (o.due ? ' · ขอของวันที่ ' + day(o.due) : '') + (o.note ? '<br>หมายเหตุ: ' + esc(o.note) : ''),
+            ['ลำดับ', 'สำหรับประตูขนาด (กว้าง x สูง)', 'จำนวน (ตัว)'], o.lines.map((l, i) => [i + 1, esc(short(l.name)), l.qty]));
+    }
+    function printRepair(r) {
+        printDoc('ใบส่งซ่อมโครงเหล็กประตู ' + r.no, 'ร้าน: ' + esc(r.supplier || '-') + ' · วันที่ส่ง ' + dt(r.at) + (r.due ? ' · ขอรับคืนวันที่ ' + day(r.due) : '') + (r.note ? '<br>หมายเหตุ: ' + esc(r.note) : ''),
+            ['ลำดับ', 'สำหรับประตูขนาด', 'อาการเสีย', 'อ้างอิง'], r.items.map((d, i) => [i + 1, esc(short(d.name)), esc(d.symptom || ''), esc(d.ref || '')]));
+    }
+
+    // ---------- บันทึก ----------
+    let busy = false;
+    async function run(btn, fn, ok) {   // กดซ้ำระหว่างรอ = ไม่ทำซ้ำ · สำเร็จคืน true
+        if (busy) return false;
+        busy = true; if (btn) btn.disabled = true;
+        try { const r = await fn(); toast(typeof ok === 'function' ? ok(r) : ok); closeModal(); await load(); return true; }
+        catch (e) { toast('❌ ' + errMsg(e), 7000); return false; }
+        finally { busy = false; if (btn) btn.disabled = false; syncPick(); }
+    }
+    const val = id => ($(id) ? $(id).value.trim() : '');
+    const why = () => { const v = val('mWhy'); if (v.length < 3) { toast('พิมพ์เหตุผลก่อน (อย่างน้อย 3 ตัวอักษร)'); return null; } return v; };
+    const radio = n => (document.querySelector('input[name="' + n + '"]:checked') || {}).value;
+
+    async function act(b) {
+        const a = b.dataset.act, id = b.dataset.id;
+        const order = () => B.orders.find(o => o.id === id), rep = () => B.repairs.find(r => r.id === id);
+        let w, y;
+        switch (a) {
+            case 'close': return closeModal();
+            case 'order-new': return orderForm();
+            case 'o-rest': $('oRest').hidden = false; b.remove(); return;
+            case 'order-save': {
+                const lines = [...document.querySelectorAll('[data-oq]')].map(i => ({ code: i.dataset.oq, qty: int(i.value) })).filter(l => l.qty > 0);
+                if (!lines.length) return toast('ใส่จำนวนที่จะสั่งอย่างน้อย 1 ขนาด');
+                if (!(w = who())) return;
+                if (await run(b, () => rpc('rpc_steel_order_create', { p_lines: lines, p_supplier: val('oSup'), p_due: val('oDue') || null, p_note: val('oNote'), p_who: w, p_key: modalKey }), r => '✅ บันทึกใบ ' + r.no + ' แล้ว')) show('orders');
+                return;
+            }
+            case 'receive': return receiveForm(id);
+            case 'recv-save': {
+                const lines = [...document.querySelectorAll('[data-rg]')].map(i => ({ code: i.dataset.rg, good: int(i.value), bad: int($('mBody').querySelector('[data-rb="' + i.dataset.rg + '"]').value) })).filter(l => l.good || l.bad);
+                if (!lines.length) return toast('ใส่จำนวนที่รับเข้าอย่างน้อย 1 ตัว');
+                if (lines.some(l => l.bad) && val('rNote').length < 2) { toast('มีตัวเสีย — พิมพ์อาการในช่องหมายเหตุด้วย'); $('rNote').focus(); return; }
+                if (!(w = who())) return;
+                return run(b, () => rpc('rpc_steel_receive', { p_order: id, p_lines: lines, p_note: val('rNote'), p_who: w, p_key: modalKey }), () => {
+                    const g = lines.reduce((s, l) => s + l.good, 0), bd = lines.reduce((s, l) => s + l.bad, 0);
+                    return '✅ รับเข้าสต็อก ' + g + ' ตัว' + (bd ? ' · เข้ากองรอซ่อม ' + bd + ' ตัว' : '');
+                });
+            }
+            case 'undo': return reasonForm('↩️ ย้อนการรับครั้งนี้', 'ยอดที่รับเข้าจะถูกตัดออกจากสต็อก · ใบสั่งกลับไปรอรับ', 'undo-save', '↩️ ย้อน', id, 'btn-x');
+            case 'undo-save': if ((y = why()) && (w = who())) return run(b, () => rpc('rpc_steel_receipt_undo', { p_receipt: id, p_note: y, p_who: w }), '✅ ย้อนการรับแล้ว'); return;
+            case 'o-close': { const o = order(), op = o.status === 'open'; return reasonForm((op ? '✕ ยกเลิกใบ ' : '✕ ปิดใบ ') + esc(o.no), op ? 'ยังไม่ได้รับของเลย ใบนี้จะถูกยกเลิก' : 'ที่รับไปแล้วอยู่ในสต็อกเหมือนเดิม · ส่วนที่เหลือไม่รอแล้ว', 'o-close-save', 'ยืนยัน', id, 'btn-x'); }
+            case 'o-close-save': if ((y = why()) && (w = who())) return run(b, () => rpc('rpc_steel_order_close', { p_order: id, p_note: y, p_who: w }), '✅ ปิดใบแล้ว'); return;
+            case 'o-copy': return copyText(orderText(order()));
+            case 'o-print': return printOrder(order());
+            case 'dmg-new': return damageForm(b.dataset.code);
+            case 'dmg-save': {
+                const from = radio('dFrom');
+                if (int(val('dQty')) < 1) return toast('ใส่จำนวนอย่างน้อย 1 ตัว');
+                if (!from) return toast('เลือกก่อนว่าโครงตัวนี้อยู่ในยอดสต็อกไหม');
+                if (val('dSym').length < 2) { toast('พิมพ์อาการเสียด้วย (ร้านซ่อมจะได้รู้)'); $('dSym').focus(); return; }
+                if (!(w = who())) return;
+                if (await run(b, () => rpc('rpc_steel_damaged_add', { p_code: $('dCode').value, p_qty: int(val('dQty')), p_from: from, p_symptom: val('dSym'), p_ref: null, p_who: w, p_key: modalKey }), '✅ ลงกองรอซ่อมแล้ว')) show('repair');
+                return;
+            }
+            case 'repair-new': return repairForm();
+            case 'repair-save': if ((w = who())) return run(b, () => rpc('rpc_steel_repair_send', { p_ids: [...picked], p_supplier: val('pSup'), p_due: val('pDue') || null, p_note: val('pNote'), p_who: w, p_key: modalKey }), r => '✅ บันทึกใบส่งซ่อม ' + r.no + ' แล้ว'); return;
+            case 'rep-recv': {
+                const res = [...b.closest('[data-rep]').querySelectorAll('input[type=radio]:checked')].map(i => ({ id: int(i.name.slice(2)), result: i.value }));
+                if (!res.length) return toast('เลือกผลซ่อมของแต่ละตัวก่อน');
+                if (!(w = who())) return;
+                const n = k => res.filter(x => x.result === k).length;
+                return run(b, () => rpc('rpc_steel_repair_receive', { p_repair: id, p_results: res, p_note: null, p_who: w }), () => '✅ รับกลับแล้ว · เข้าสต็อก ' + n('ok') + (n('again') ? ' · ยังไม่ดี กลับไปกองรอซ่อม ' + n('again') : '') + (n('scrap') ? ' · ทิ้ง ' + n('scrap') : ''));
+            }
+            case 'rep-cancel': return reasonForm('✕ ยกเลิกใบส่งซ่อม ' + esc(rep().no), 'โครงที่ยังอยู่ในใบนี้กลับไปกองรอซ่อม', 'rep-cancel-save', 'ยืนยันยกเลิก', id, 'btn-x');
+            case 'rep-cancel-save': if ((y = why()) && (w = who())) return run(b, () => rpc('rpc_steel_repair_cancel', { p_repair: id, p_note: y, p_who: w }), '✅ ยกเลิกใบส่งซ่อมแล้ว'); return;
+            case 'r-copy': return copyText(repText(rep()));
+            case 'r-print': return printRepair(rep());
+            case 'd-ok': return reasonForm('✅ ใช้ได้แล้ว เข้าสต็อก', 'ตรวจแล้วใช้ได้ หรือซ่อมเองในโรงงานแล้ว · สต็อกเพิ่ม 1 ตัว', 'd-ok-save', '✅ เข้าสต็อก', id, 'btn-ok');
+            case 'd-scrap': return reasonForm('🗑️ ทิ้งโครงตัวนี้', 'ซ่อมไม่คุ้ม · ออกจากกองรอซ่อม ไม่กลับเข้าสต็อก', 'd-scrap-save', '🗑️ ทิ้ง', id, 'btn-x');
+            case 'd-ok-save': case 'd-scrap-save': if ((y = why()) && (w = who())) return run(b, () => rpc('rpc_steel_damaged_close', { p_id: int(id), p_result: a === 'd-ok-save' ? 'ok' : 'scrap', p_note: y, p_who: w }), '✅ บันทึกแล้ว'); return;
+            case 'ret': return returnForm(id);
+            case 'ret-save': {
+                const r = B.returns.find(x => x.return_id === id), one = radio('xOne'), many = r.qty > 1;
+                if (!many && !one) return toast('เลือกก่อนว่าโครงเป็นยังไง');
+                const g = many ? int(val('xGood')) : one === 'good' ? 1 : 0, bd = many ? int(val('xBad')) : one === 'bad' ? 1 : 0;
+                if (g < 0 || bd < 0 || g + bd > r.qty) return toast('รวมกันต้องไม่เกิน ' + r.qty + ' ตัว');
+                if (bd && val('xSym').length < 2) { toast('พิมพ์อาการเสียด้วย'); $('xSym').focus(); return; }
+                if (!(w = who())) return;
+                return run(b, () => rpc('rpc_steel_return_answer', { p_return: id, p_good: g, p_bad: bd, p_symptom: val('xSym'), p_who: w }), '✅ บันทึกแล้ว');
+            }
+            case 'count': return countForm(b.dataset.code);
+            case 'count-save': {
+                const x = size(id), n = int(val('cQty'));
+                if (val('cQty') === '' || n < 0) return toast('ใส่จำนวนที่นับได้');
+                if (!(w = who())) return;
+                return run(b, () => rpc('rpc_record_stock_count', { p_item_id: x.item_id, p_counted_qty: n, p_note: 'นับโครงเหล็ก โดย ' + w }), n === x.qty ? '✅ ยอดตรง บันทึกแล้ว' : '✅ ปรับยอด ' + num(x.qty) + ' → ' + num(n));
+            }
+            case 'set-save': return run(b, () => rpc('rpc_steel_settings_save', { p_supplier: val('sName'), p_phone: val('sPhone'), p_lead: int(val('sLead')), p_cover: int(val('sCover')) }), '✅ บันทึกตั้งค่าแล้ว');
+            case 'sync': return run(b, () => rpc('rpc_steel_bom_sync'), '✅ เติมโครงเข้าสูตรแล้ว');
+            case 'start': {
+                const lack = B.sizes.filter(x => x.need > x.qty).length;
+                return openModal('<h3>▶️ เริ่มใช้โครงเหล็กกับงานผลิต</h3><div>ประตูบานเลื่อน ' + num(B.bom.skus) + ' SKU จะมีโครง 1 ตัวในสูตร · ใบที่กำลังผลิตอยู่ไม่ถูกแตะ<br>ตั้งแต่ตอนนี้ เริ่มผลิตประตูใบไหน ระบบตัดโครงขนาดนั้น 1 ตัว · <b>ไม่มีโครง = พนักงานเริ่มผลิตไม่ได้</b></div>'
+                    + '<p>ตอนนี้ในระบบมีโครงพร้อมใช้รวม <b>' + num(B.sizes.reduce((s, x) => s + x.qty, 0)) + '</b> ตัว' + (lack ? ' · <b class="bad">มี ' + lack + ' ขนาดที่มีงานรอผลิตอยู่แต่โครงไม่พอ</b>' : '') + '</p>' + foot('start-save', '▶️ เริ่มใช้เลย', '', 'btn-ok'));
+            }
+            case 'start-save': return run(b, () => rpc('rpc_steel_start'), '✅ เริ่มใช้แล้ว · ใส่โครงในสูตรประตูบานเลื่อนทุก SKU');
+            case 'stop': return openModal('<h3>⏸ หยุดใช้</h3><div>ถอดโครงเหล็กออกจากสูตรประตูทั้งหมด · เริ่มผลิตได้โดยไม่ตัดโครง · ยอดสต็อก ใบสั่ง กองรอซ่อม อยู่เหมือนเดิม · กด ▶️ ใหม่เมื่อไหร่ก็ได้</div>' + foot('stop-save', '⏸ หยุดใช้', '', 'btn-x'));
+            case 'stop-save': return run(b, () => rpc('rpc_steel_stop'), '✅ หยุดใช้แล้ว');
+        }
+    }
+    function show(v) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+        document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
+    }
+
+    window.addEventListener('auth-ready', async () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('sizes').innerHTML = '<div class="empty bad">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        if (!await load()) return;
+        let saved = ''; try { saved = localStorage.getItem('ccga_steel_name') || ''; } catch (e) { /* โหมดส่วนตัว */ }
+        $('whoName').value = saved || (B.who && !/@/.test(B.who) ? B.who : '');
+        document.addEventListener('click', e => {
+            if (e.target === $('modal')) return closeModal();
+            const b = e.target.closest('[data-act]');
+            if (b && !b.disabled) act(b);
+        });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+        $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) show(t.dataset.view); });
+        $('showAll').addEventListener('change', drawSizes);
+        $('waits').addEventListener('change', e => { const c = e.target.closest('[data-pick]'); if (!c) return; const n = int(c.dataset.pick); if (c.checked) picked.add(n); else picked.delete(n); syncPick(); });
+        const want = (location.hash || '').slice(1);
+        if (['orders', 'repair', 'settings'].includes(want)) show(want);
+    });
+})();
+</script>
+</body>
+</html>

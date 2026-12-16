@@ -222,6 +222,7 @@
                 <option value="aluminum">📐 อลูมิเนียม</option>
                 <option value="tools">🔩 อะไหล่</option>
                 <option value="bar">🧱 เส้น (เส้นเต็ม · เศษนับที่หน้า 🧱)</option>
+                <option value="steel">🏗️ โครงเหล็ก (นับเฉพาะตัวดี)</option>
             </select>
             <select id="color">
                 <option value="">ทุกสี</option>
@@ -484,7 +485,7 @@
         document.getElementById('moreBtn').style.display = (data && data.length === PAGE_SIZE) ? 'block' : 'none';
     }
 
-    const CAT_LABEL = { glass: 'กระจก', aluminum: 'อลูมิเนียม', tools: 'อะไหล่', bar: 'เส้น' };
+    const CAT_LABEL = { glass: 'กระจก', aluminum: 'อลูมิเนียม', tools: 'อะไหล่', bar: 'เส้น', steel: 'โครงเหล็ก' };
 
     function filterParts(f) {
         const parts = [];
@@ -631,8 +632,8 @@
 
     // ── ใบนับสำหรับพิมพ์ (ตามตัวกรองที่เลือก · ทุกรายการ ไม่ใช่แค่ที่โหลดบนจอ) ─────────
     // ค่าเริ่มต้นไม่ใส่ยอดในระบบ → คนนับต้องนับของจริง ไม่ลอกตัวเลข
-    const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3, bar: 4 };
-    const CAT_HEAD = { glass: '🪟 กระจก', aluminum: '📐 อลูมิเนียม', tools: '🔩 อะไหล่', bar: '🧱 เส้นเต็ม (เศษนับที่หน้า 🧱 สต็อกเส้น)' };
+    const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3, bar: 4, steel: 5 };
+    const CAT_HEAD = { glass: '🪟 กระจก', aluminum: '📐 อลูมิเนียม', tools: '🔩 อะไหล่', bar: '🧱 เส้นเต็ม (เศษนับที่หน้า 🧱 สต็อกเส้น)', steel: '🏗️ โครงเหล็กประตู (นับเฉพาะตัวดี ไม่รวมกองรอซ่อม)' };
     const coll = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
 
     // ใบนับ: อะไหล่ที่นับเป็นกล่อง → หน่วยบอกกล่องละกี่ชิ้น · หลังเริ่มใช้ = นับเฉพาะคลังหลัก
