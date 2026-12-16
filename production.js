@@ -2246,7 +2246,7 @@ function prebuiltPartGroup(code) {
     const p = bomPartName(code);
     if (p === 'กระจก') return 'glass';
     if (['กรอบมุ้งกว้าง', 'กรอบมุ้งสูง', 'มือจับมุ้ง', 'ล้อมุ้งมุม'].includes(p)) return 'net';
-    if (['กล่องเรียบข้าง', 'กล่องเรียบบน', 'เฟรมบน', 'เฟรมล่าง', 'ชนกลางข้าง', 'ยางกันชนกลม'].includes(p)) return 'frame';
+    if (['กล่องเรียบข้าง', 'กล่องเรียบบน', 'เฟรมบน', 'เฟรมล่าง', 'ชนกลางข้าง', 'ยางกันชนกลม', 'STL'].includes(p)) return 'frame';
     return 'leaf';
 }
 
