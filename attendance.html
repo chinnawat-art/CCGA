@@ -139,7 +139,7 @@
     <div class="shell">
         <a href="index.html" class="back" id="backLink">← กลับหน้าหลัก</a>
         <h1>⏱ เวลาทำงาน</h1>
-        <p class="sub">เข้า-ออกจากเครื่องสแกน · สาย · ลา · โอที — หน้านี้สรุปเวลาอย่างเดียว ไม่คิดเงินเดือนและไม่หักเงินเอง</p>
+        <p class="sub">เข้า-ออกจากเครื่องสแกน · สาย · ลา · โอที — หน้านี้สรุปเวลาอย่างเดียว ไม่มีตัวเลขเงิน</p>
         <div id="user-display-area"></div>
         <div class="tabs" id="tabs">
             <button class="tab on" data-tab="today">วันนี้</button>
@@ -159,7 +159,7 @@
     const SLOT_KEY = { in: 'in', lunch_out: 'lo', lunch_in: 'li', out: 'out' };
     const KIND = { sick: 'ลาป่วย', personal: 'ลากิจ', annual: 'ลาพักร้อน', other: 'ลาอื่น ๆ', late: 'ขอเข้าสาย', early: 'ขอกลับก่อน' };
     const PART = { full: 'เต็มวัน', am: 'ครึ่งเช้า', pm: 'ครึ่งบ่าย' };
-    const ACT = { fix: 'แก้เวลา', fix_undo: 'ยกเลิกการแก้เวลา', ot: 'ติ๊กโอที', out_back: 'ปิดรายการออกข้างนอก', leave_new: 'ใส่/ขอวันลา', leave_ok: 'อนุมัติวันลา', leave_no: 'ไม่อนุมัติ',
+    const ACT = { leave_cert: 'ได้ใบรับรองแพทย์', leave_cert_off: 'เอาใบรับรองแพทย์ออก', fix: 'แก้เวลา', fix_undo: 'ยกเลิกการแก้เวลา', ot: 'ติ๊กโอที', out_back: 'ปิดรายการออกข้างนอก', leave_new: 'ใส่/ขอวันลา', leave_ok: 'อนุมัติวันลา', leave_no: 'ไม่อนุมัติ',
         leave_cancel: 'ยกเลิกวันลา', config: 'แก้ตั้งค่า', holiday: 'ตั้งวันหยุด', holiday_del: 'เอาวันหยุดออก', staff: 'แก้ข้อมูลพนักงาน', device_removed: 'ยืนยันลบจากเครื่องสแกน', purge: 'ลบข้อมูลเก่าตามกำหนด',
         line_ask: 'ขอผูกไลน์', line_ok: 'ยืนยันไลน์', line_unlink: 'ยกเลิกผูกไลน์', line_clock: 'ลงเวลาทางไลน์ เปิด/ปิด', line_clock_set: 'ยืนยันเวลาจากไลน์' };
     let db = null, isCeo = false, tab = 'today', busy = false, seq = 0;
@@ -384,13 +384,17 @@
     const lvText = l => KIND[l.kind] + ' · ' + dShort(l.from) + (l.kind === 'late' ? ' มาถึงประมาณ ' + l.time : l.kind === 'early' ? ' กลับ ' + l.time : l.to > l.from ? ' ถึง ' + dShort(l.to) + ' (' + num(l.days) + ' วัน)' : ' (' + PART[l.part] + ')');
     const ST = { wait: ['p-warn', 'รออนุมัติ'], ok: ['p-ok', 'อนุมัติแล้ว'], no: ['p-bad', 'ไม่อนุมัติ'], cancel: ['p-mut', 'ยกเลิก'] };
     const under1y = (s, at) => { if (!s) return false; const d = P(s); d.setFullYear(d.getFullYear() + 1); return iso(d) > at; };
+    // ใบรับรองแพทย์ของลาป่วย (ใช้ตัดสินเบี้ยขยัน) — ช่องนี้ขึ้นหลังรัน SQL เงินเดือนแล้วเท่านั้น
+    const certHtml = l => l.kind !== 'sick' || l.cert === undefined || !['ok', 'wait'].includes(l.status) ? '' : ME.add
+        ? '<label class="row small" style="gap:6px;margin-top:4px;cursor:pointer"><input type="checkbox" data-cert="' + l.id + '"' + (l.cert ? ' checked' : '') + '> 📄 มีใบรับรองแพทย์</label>'
+        : l.cert ? '<br><span class="small">📄 มีใบรับรองแพทย์</span>' : '';
     let addForm = { staff: '', kind: 'sick', from: '', to: '', part: 'full', time: '09:00', note: '' };
     function drawLeave() {
         const W = L.list.filter(l => l.status === 'wait'), R = L.list.filter(l => l.status !== 'wait'), req = ['late', 'early'].includes(addForm.kind);
         if (!addForm.from) addForm.from = L.today;
         const q = (u, r) => '<span class="' + (+u > +r ? 'over' : '') + '">' + num(u) + '</span> <small class="muted">/ ' + num(r) + '</small>';
         let h = '<div class="card"><h2>คำขอที่รอ ' + W.length + ' รายการ</h2>' + (W.length ? W.map(l => '<div class="lv wait"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
-                + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'หน้าเว็บ') + ' ' + when(l.at) + '</span></div>'
+                + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'หน้าเว็บ') + ' ' + when(l.at) + '</span>' + certHtml(l) + '</div>'
                 + (!ME.approve ? '<span class="pill p-warn">รอ HR / ผู้จัดการฝ่ายผลิต</span>' + (ME.add ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>' : '')
                   : l.kind === 'sick' ? '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">👌 รับทราบ</button>'
                   : '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">✅ อนุมัติ</button><button class="btn red sm" data-act="lv" data-do="no" data-id="' + l.id + '">❌ ไม่อนุมัติ</button>') + '</div>').join('') : '<div class="empty">ไม่มีคำขอค้าง</div>') + '</div>';
@@ -407,7 +411,7 @@
             + '<p class="small muted" style="margin:8px 0 0">เกินสิทธิขึ้นตัวแดงเตือนเฉย ๆ ระบบไม่บล็อก</p></div>';
         h += '<div class="card"><div class="nav"><h2 class="grow" style="margin:0">รายการปี ' + (L.year + 543) + '</h2><button class="btn sm" data-act="yr" data-n="-1">◀</button><button class="btn sm" data-act="yr" data-n="1">▶</button></div>'
             + (R.length ? R.map(l => '<div class="lv ' + (l.status === 'ok' ? '' : 'off') + '"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + ' <span class="pill ' + ST[l.status][0] + '">' + ST[l.status][1] + '</span>' + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
-                + '<br><span class="small muted">' + (l.decided_by ? 'โดย ' + who(l.decided_by) + ' ' + when(l.decided_at) : 'บันทึก ' + when(l.at)) + '</span></div>' + (l.status === 'ok' && ME.approve ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ยกเลิก</button>' : '') + '</div>').join('') : '<div class="empty">ยังไม่มีรายการ</div>') + '</div>';
+                + '<br><span class="small muted">' + (l.decided_by ? 'โดย ' + who(l.decided_by) + ' ' + when(l.decided_at) : 'บันทึก ' + when(l.at)) + '</span>' + certHtml(l) + '</div>' + (l.status === 'ok' && ME.approve ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ยกเลิก</button>' : '') + '</div>').join('') : '<div class="empty">ยังไม่มีรายการ</div>') + '</div>';
         $('box').innerHTML = h;
     }
 
@@ -525,6 +529,7 @@
     async function onChange(e) {
         const i = e.target;
         if (i.id === 'pickDay') { if (i.value) { day = i.value; load(); } return; }
+        if (i.dataset.cert) { const ok = await act(() => rpc('rpc_att_leave_cert', { p_id: +i.dataset.cert, p_on: i.checked }), i.checked ? '📄 บันทึกใบรับรองแพทย์แล้ว' : 'เอาออกแล้ว'); if (!ok) i.checked = !i.checked; return; }
         if (i.dataset.ot) { const ok = await act(() => rpc('rpc_att_ot', { p_staffs: [+i.dataset.ot], p_day: T.day, p_on: i.checked })); if (!ok) i.checked = !i.checked; return; }
         if (i.dataset.f) { addForm[i.dataset.f] = i.value; if (['kind', 'from', 'to'].includes(i.dataset.f)) drawLeave(); return; }
         if (i.dataset.s) {
