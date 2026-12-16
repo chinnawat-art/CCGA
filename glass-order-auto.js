@@ -114,6 +114,20 @@
     return dbErr(e);
   }
   /* อ่านสต็อก + ยอดใช้ + ใบที่กำลังมา ให้เป็นภาพเวลาเดียวกัน (ใบเดินสถานะระหว่างอ่าน = อ่านใหม่) · พลาด = ไม่ลองซ้ำเอง รอคนกด */
+  /* อ่านตารางของหน้านี้ใหม่ — เน็ตสะดุดอ่านไม่ครบ = ใช้ของเดิมต่อ (หน้าที่กำลังทำอยู่ไม่พัง) แล้วบอกว่าอ่านไม่สำเร็จ · คืนข้อความที่พลาด */
+  const tableErr = () => settingsErr || sheetErr || pieceErr || patErr || orderErr || '';
+  async function softReload() {
+    const ok0 = !tableErr() && pieces.length > 0, was = [settings, members, pendingCount, sizes, sheets, pieces, patterns, orders, ordFactory, verifyCols, verifyErr, factoryCols, membersErr, loadErr];
+    await reload();
+    const bad = tableErr();
+    if (!bad) { regAt = Date.now(); return ''; }
+    if (ok0 && !authDead) {
+      [settings, members, pendingCount, sizes, sheets, pieces, patterns, orders, ordFactory, verifyCols, verifyErr, factoryCols, membersErr, loadErr] = was;
+      settingsErr = sheetErr = pieceErr = patErr = orderErr = '';
+      updateBadge(); toast('อ่านข้อมูลใหม่ไม่ครบ (เน็ตสะดุด) — ใช้ข้อมูลเดิมไปก่อน', true);
+    }
+    return bad;
+  }
   async function readErp() {
     const hist = pol().hist_days;
     try {
@@ -126,7 +140,7 @@
         if (same) break;
       }
       if (!st.length || !dm.length) throw new Error('ข้อมูลจาก ERP ว่างเปล่า — ยังไม่ใช้คิด');
-      if (waitKey(w) !== memWait() || Date.now() - regAt > REG) { await reload(); regAt = Date.now(); }
+      if (waitKey(w) !== memWait() || Date.now() - regAt > REG) { const bad = await softReload(); if (bad) throw new Error(bad); }
       if (authDead) return false;
       data = { stock: st, demand: dm, hist, at: Date.now(), exp: Date.now() + FRESH, wait: new Set(w.map(o => o.id)), in: got };
       err = ''; filled = false;
@@ -725,8 +739,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
       let bad = '';
       try {
         const aged = () => !valid() || data.old || Date.now() - data.at > (counting ? 5e3 : RECHECK);   // เพิ่งไปนับมา = อ่านใหม่เสมอ (เผื่อเปิดสองหน้าต่างข้างกัน)
-        await reload(); regAt = Date.now();                                                    // ราคา/แบบตัด/ขนาด/เกณฑ์/ใบที่รออยู่ = ของตอนนี้เสมอ
-        bad = settingsErr || sheetErr || pieceErr || patErr || orderErr || '';
+        bad = await softReload();                                                    // ราคา/แบบตัด/ขนาด/เกณฑ์/ใบที่รออยู่ = ของตอนนี้เสมอ
         if (!bad && aged()) { if (!await load()) bad = err || 'อ่านข้อมูลไม่สำเร็จ'; }
       } catch (e) { bad = why(e); }
       if (authDead) return;
@@ -1022,7 +1035,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
   const lateNames = l => l.map(x => x.id + ' (' + x.status + ' · ' + baht(x.total_satang) + ' บาท)').join(', ');
   async function lateText(o) {                      // ต่อท้ายกล่องยืนยันส่ง/อนุมัติ — อ่านรายการใบล่าสุดก่อน (อีกเครื่องอาจเพิ่งสั่ง)
     if (!isAuto(o)) return '';
-    try { if (waitKey(await readWait()) !== memWait()) await reload(); } catch (e) {}
+    try { if (waitKey(await readWait()) !== memWait()) await softReload(); } catch (e) {}
     const l = late(o), d = lateIn(o);
     return (d.length ? '\n\n⛔ ใบนี้คิดไว้ก่อนที่กระจกของใบ ' + d.map(x => x.id).join(', ') + ' จะเข้าสต็อก ของอาจพอแล้ว — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก แล้วเปิดใบนี้ ✏️ แก้ กด 🧮 คิดใหม่ก่อน' : '') + (l.length ? '\n\n⛔ ระวังสั่งซ้ำ: ใบนี้คิดตอนที่ยังไม่ได้นับกระจกของใบ ' + lateNames(l) + ' ซึ่งกำลังมาเหมือนกัน — ถ้าไม่ได้ตั้งใจสั่งเพิ่ม ให้กดยกเลิก' : '');
   }
