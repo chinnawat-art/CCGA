@@ -8,6 +8,9 @@
 // ฐาน: rpc_damage_cut_list · rpc_damage_cut_done (damage-report-cards-20261214.sql) — ยังไม่รัน = ไม่โชว์อะไร
 // รูปเส้น: damage-report.js (DamageBar.svg) — โหลดก่อนไฟล์นี้
 // 🔄 15/12/2569: openReplace(id) = เปิดการ์ด 🔁 เป็นหน้าต่างทันที หลังกด "เปลี่ยนชิ้นเสียให้ฝ่ายผลิต" (เลือกว่าชิ้นใหม่เอามาจากไหน)
+// 🪟 16/12/2569: การ์ด ♻️ กระจกเสีย — ส่วนที่ยังดี กว้าง × ยาว → ระบบเลือกขนาดที่จะเก็บให้ (glass-salvage-engine.js)
+//        ✅ ตัดเสร็จ = เข้าสต็อกทันที (เปลี่ยนขนาด/จำนวนตามที่ตัดได้จริงได้) · 📏 วัดใหม่ · 🗑️ ทิ้ง ต้องบอกเหตุผล
+//        ฐาน: rpc_damage_glass_cards · rpc_damage_glass_done · rpc_damage_glass_edit (glass-damage-20261216.sql) — ยังไม่รัน = ไม่โชว์การ์ดกระจก
 (function () {
     const LATE_H = 4;
     const NAME_KEY = 'ccga.damageCutter';
@@ -53,6 +56,31 @@
             + '</article>';
     }
 
+    // ── 🪟 การ์ดกระจก ──
+    const DG = () => window.DamageGlass || null;
+    const dim = n => String(Math.round(Number(n) * 100) / 100);
+    const partsTxt = p => (p || []).map(x => '<b>' + dim(x.w) + '×' + dim(x.h) + ' ซม.</b>').join(' + ') || '-';
+    const codeDim = c => { const p = window.GlassRecut?.parse(c); return p ? dim(p.a) + '×' + dim(p.b) : String(c || '').split('-').pop(); };
+    const KICON = { scratch: '〰️', haze: '🌫️', broken: '💥' };
+    const gpic = (j, layouts) => DG() ? DG().pic({ a: j.a, b: j.b }, j.parts || [], layouts || [], j.glass_kind) : '';
+    function glassCard(j) {
+        const h = hoursAgo(j.created_at), o = j.outputs || [];
+        return `<article class="dcb-card salv glass${h >= LATE_H ? ' late' : ''}"><div class="dcb-top"><span class="dcb-tag">🪟 กระจกเสีย → ตัดส่วนดีเข้าสต็อก</span>`
+            + `<span class="dcb-age">${h >= LATE_H ? '🟥 ' : ''}${ageText(h)}</span></div>`
+            + (j.order_id ? `<div class="dcb-ord">📦 ${esc(j.order_number || '-')}${j.production_number ? ' · 🧾 ' + esc(j.production_number) : ''}</div>` : '<div class="dcb-ord">📦 ของในสต็อก (ไม่ผูกออเดอร์)</div>')
+            + `<div class="dcb-item"><b>${esc(j.item_name || j.item_code)}</b> <span class="dcb-code">${esc(j.item_code || '')}</span></div>`
+            + `<div class="dcb-meta">เสีย <b>${j.qty} แผ่น</b> · <b class="dcb-gk">${KICON[j.glass_kind] || ''} ${esc(j.glass_label || '')}</b> · ${esc(j.cause_label || '')}${j.location ? ' · 📍 <span class="dcb-loc">' + esc(j.location) + '</span>' : ''}</div>`
+            + (j.reported_by ? `<div class="dcb-who">แจ้งโดย ${esc(j.reported_by)}</div>` : '')
+            + `<div class="dcb-pic dcb-gpic">${gpic(j, j.layouts)}</div>`
+            + `<div class="dcb-take">ส่วนที่ยังดี ${partsTxt(j.parts)}${j.qty > 1 ? ' (ต่อแผ่น)' : ''}${o.length ? ' → ระบบเลือกเก็บเป็น:' : ''}</div>`
+            + (o.length ? `<div class="dcb-chips">${o.map(x => `<span class="dcb-tg big">${codeDim(x.code)} × ${x.qty} <small>มี ${Number(x.stock) || 0}${x.loc ? ' · 📍 ' + esc(x.loc) : ''}</small></span>`).join('')}</div>`
+                        : '<div class="dcb-note">ระบบจัดแบบตัดให้ไม่ได้ — กด ✅ แล้วเลือกขนาดเอง</div>')
+            + (canDo() ? `<div class="dcb-act"><button type="button" class="dcb-btn ok" data-dcb="gcut" data-id="${j.id}">✅ ตัดเสร็จ → เข้าสต็อก</button>`
+                + `<button type="button" class="dcb-btn" data-dcb="gedit" data-id="${j.id}">📏 วัดใหม่</button>`
+                + `<button type="button" class="dcb-btn ghost" data-dcb="gscrap" data-id="${j.id}">🗑️ ทิ้ง (ตัดไม่ได้)</button></div>` : '<div class="dcb-note">ต้องมีสิทธิ์จ่ายวัสดุถึงจะกดปิดการ์ดได้</div>')
+            + '</article>';
+    }
+
     function replaceCard(j) {
         const live = j.order_live !== false;
         const enough = (Number(j.shelf_qty) || 0) >= j.qty;
@@ -78,11 +106,11 @@
         if (!box) return;
         box.hidden = jobs.length === 0;
         if (!jobs.length) { box.innerHTML = ''; return; }
-        const salv = jobs.filter(j => j.kind === 'salvage').length, repl = jobs.length - salv;
+        const gls = jobs.filter(j => j.glass).length, salv = jobs.filter(j => j.kind === 'salvage' && !j.glass).length, repl = jobs.length - salv - gls;
         box.innerHTML = `<div class="dcb-head">⚠️ การ์ดวัสดุเสียหาย <span class="dcb-n">${jobs.length}</span>`
-            + (repl ? ` <span class="dcb-n r">🔁 ชิ้นทดแทน ${repl}</span>` : '') + (salv ? ` <span class="dcb-n s">♻️ ตัดลงไซส์ ${salv}</span>` : '')
+            + (repl ? ` <span class="dcb-n r">🔁 ชิ้นทดแทน ${repl}</span>` : '') + (salv ? ` <span class="dcb-n s">♻️ ตัดลงไซส์ ${salv}</span>` : '') + (gls ? ` <span class="dcb-n g">🪟 กระจก ${gls}</span>` : '')
             + '<div class="dcb-legend">🔁 = ฝ่ายผลิตรอชิ้นใหม่ (ทำก่อน) · ♻️ = ส่วนที่ยังดีของชิ้นเสีย ตัดเป็นไซส์สั้นแล้วเข้าสต็อกทันที · ลายแดงในรูป = บริเวณที่เสีย</div></div>'
-            + '<div class="dcb-grid">' + jobs.map(j => j.kind === 'salvage' ? salvageCard(j) : replaceCard(j)).join('') + '</div>';
+            + '<div class="dcb-grid">' + jobs.map(j => j.glass ? glassCard(j) : j.kind === 'salvage' ? salvageCard(j) : replaceCard(j)).join('') + '</div>';
     }
 
     async function load() {
@@ -91,9 +119,10 @@
         if (busy) { again = true; return; }
         busy = true;
         try {
-            const { data, error } = await c.rpc('rpc_damage_cut_list');
-            if (error) throw error;
-            jobs = (Array.isArray(data) ? data : []).filter(j => mineSku(j.product_code))
+            const [cut, gl] = await Promise.all([c.rpc('rpc_damage_cut_list'), c.rpc('rpc_damage_glass_cards')]);
+            if (cut.error) throw cut.error;
+            if (gl.error && !/rpc_damage_glass_cards|schema cache|สิทธิ์/i.test(String(gl.error.message || ''))) console.warn('glass cards:', gl.error);
+            jobs = [].concat(Array.isArray(cut.data) ? cut.data : [], Array.isArray(gl.data) ? gl.data : []).filter(j => mineSku(j.product_code))
                 .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'replace' ? -1 : 1) || new Date(a.created_at) - new Date(b.created_at));
         } catch (e) {
             jobs = [];   // ยังไม่รัน SQL / ไม่มีสิทธิ์ = ไม่โชว์
@@ -244,6 +273,151 @@
         }
     }
 
+    // ── 🪟 หน้าต่างปิดการ์ดกระจก / วัดใหม่ ──
+    function glassModal(j, title, inner, saveText, wide) {
+        closeModal();
+        const wrap = document.createElement('div');
+        wrap.id = 'dcbModal';
+        wrap.className = 'dcb-modal';
+        wrap.innerHTML = `<div class="dcb-box${wide ? ' dcb-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="dcbTitle"><h3 id="dcbTitle">${title}</h3>`
+            + `<div class="dcb-mi"><b>${esc(j.item_name || j.item_code)}</b> <span class="dcb-code">${esc(j.item_code)}</span> · เสีย ${j.qty} แผ่น${j.order_id ? ' · 📦 ' + esc(j.order_number || '-') : ''}</div>${inner}`
+            + '<div class="dcb-err" id="dcbErr" hidden></div>'
+            + `<div class="dcb-mact"><button type="button" class="dcb-btn ghost" data-dcm="close">ยกเลิก</button><button type="button" class="dcb-btn ok big" data-dcm="save">${saveText}</button></div></div>`;
+        document.body.appendChild(wrap);
+        wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-dcm="close"]')) closeModal(); });
+        wrap.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+        return wrap;
+    }
+    const nameBox = label => `<label class="dcb-l">${label} <b>*</b><input type="text" id="dcbName" maxlength="60" autocomplete="off" value="${esc(lastName())}"></label>`;
+    const noteBox = (label, req, ph) => `<label class="dcb-l">${label} ${req ? '<b>*</b>' : '<small>(ไม่บังคับ)</small>'}<input type="text" id="dcbNote" maxlength="300" autocomplete="off"${ph ? ` placeholder="${ph}"` : ''}></label>`;
+    const mErr = m => { const el = document.getElementById('dcbErr'); if (el) { el.hidden = !m; el.textContent = m ? '⚠️ ' + m : ''; } };
+    function readName() {
+        const el = document.getElementById('dcbName'), v = el.value.trim();
+        if (v.length < 2) { mErr('ใส่ชื่อ'); el.focus(); return null; }
+        return v;
+    }
+    async function glassSend(btn, call, done) {
+        btn.disabled = true;
+        const old = btn.textContent;
+        btn.textContent = '⏳ กำลังบันทึก...';
+        try {
+            const { data, error } = await call();
+            if (error) throw error;
+            try { localStorage.setItem(NAME_KEY, document.getElementById('dcbName').value.trim()); } catch (e) { /* ไม่เป็นไร */ }
+            closeModal();
+            done(data || {});
+            load();
+        } catch (e) {
+            mErr(e.message || String(e));
+            btn.disabled = false;
+            btn.textContent = old;
+            if (/ปิดไปแล้ว|ไม่พบการ์ด/.test(String(e.message))) load();
+        }
+    }
+    const closed = (j, data) => {
+        toast('✅ ' + (data.text || 'ปิดการ์ดแล้ว'), 'success');
+        window.dispatchEvent(new CustomEvent('damage-card-closed', { detail: { job: j.id, state: data.state } }));
+    };
+
+    function openGlassScrap(j) {
+        const w = glassModal(j, '🗑️ ทิ้งกระจกเสีย (ตัดใช้ไม่ได้)', nameBox('ชื่อคนตรวจ') + noteBox('ทำไมตัดใช้ไม่ได้', true, 'เช่น ร้าวลามถึงส่วนดี'), 'ยืนยันทิ้ง');
+        w.querySelector('[data-dcm="save"]').addEventListener('click', e => {
+            const name = readName();
+            if (!name) return;
+            const note = document.getElementById('dcbNote').value.trim();
+            if (note.length < 3) { mErr('บอกเหตุผลสั้น ๆ'); document.getElementById('dcbNote').focus(); return; }
+            glassSend(e.target, () => db().rpc('rpc_damage_glass_done', { p_job: j.id, p_mode: 'scrap', p_items: null, p_name: name, p_note: note }), d => closed(j, d));
+        });
+        setTimeout(() => document.getElementById(lastName() ? 'dcbNote' : 'dcbName')?.focus(), 50);
+    }
+
+    async function openGlassCut(j) {
+        const w = glassModal(j, '✅ ตัดเสร็จ → เข้าสต็อก', '<div id="dcbG"><div class="dcb-note">⏳ กำลังดูขนาดที่ตัดได้...</div></div>' + nameBox('ชื่อคนตัด') + noteBox('หมายเหตุ', false), 'บันทึก เข้าสต็อก', true);
+        const box = w.querySelector('#dcbG'), go = w.querySelector('[data-dcm="save"]');
+        go.disabled = true;
+        let info = null;
+        try { if (j.item_id && DG()) info = await DG().info(j.item_id); } catch (e) { console.warn('glass sizes:', e); }
+        if (!document.body.contains(w)) return;
+        const parts = (j.parts || []).map(p => ({ w: Number(p.w), h: Number(p.h) }));
+        const fit = info && info.glass ? DG().fitting(info, parts) : [];
+        const byCode = new Map(fit.map(s => [s.code, s]));
+        const sig = o => o.map(x => x.code + 'x' + x.qty).sort().join('|');
+        const opts = [];
+        const push = (outputs, layouts) => { if (outputs.length && !opts.some(o => sig(o.outputs) === sig(outputs))) opts.push({ outputs, layouts }); };
+        push((j.outputs || []).map(x => ({ code: x.code, qty: Number(x.qty), stock: x.stock, loc: x.loc })), j.layouts);
+        if (info && info.glass) DG().plans(info, parts, 3).forEach(p => push(p.outputs.map(o => ({ code: o.code, qty: o.n * j.qty, stock: o.qty, loc: o.loc })), p.layouts));
+        const goodArea = parts.reduce((t, p) => t + p.w * p.h, 0) * j.qty;
+        const L = window.GlassSalvage?.LEVEL || {};
+        const row = (code, qty) => {
+            const s = byCode.get(code), o = (opts.find(x => x.outputs.some(y => y.code === code))?.outputs || []).find(y => y.code === code) || {};
+            const stock = s ? s.qty : o.stock, loc = s ? s.loc : o.loc;
+            return `<label class="dcb-row${s && s.level === 'need' ? ' low' : ''}"><span><b>${codeDim(code)} ซม.</b> ${s ? (L[s.level] || '') : ''} <small>${esc(code)} · มี ${Number(stock) || 0}${loc ? ' · 📍 ' + esc(loc) : ''}</small></span>`
+                + `<input type="number" min="0" max="999" step="1" inputmode="numeric" value="${qty}" data-code="${esc(code)}" class="dcb-q" aria-label="จำนวน ${codeDim(code)}"></label>`;
+        };
+        let cur = 0;
+        function paint() {
+            const o = opts[cur] || { outputs: [], layouts: [] }, used = new Set(o.outputs.map(x => x.code)), rest = fit.filter(s => !used.has(s.code));
+            box.innerHTML = `<div class="dcb-mi">ส่วนที่ยังดี ${partsTxt(parts)}${j.qty > 1 ? ' × ' + j.qty + ' แผ่น' : ''}</div>`
+                + (opts.length > 1 ? '<div class="dcb-opts" role="group" aria-label="แบบการตัด">' + opts.map((x, i) => `<button type="button" class="dcb-btn dcb-opt${i === cur ? ' on' : ''}" aria-pressed="${i === cur}" data-opt="${i}">${i === 0 ? '⭐ ที่ระบบเลือก' : 'แบบที่ ' + (i + 1)}<small>${x.outputs.map(y => codeDim(y.code) + ' × ' + y.qty).join(' + ')}</small></button>`).join('') + '</div>' : '')
+                + `<div class="dcb-pic dcb-gpic">${gpic(j, o.layouts)}</div>`
+                + '<div class="dcb-mi">ใส่จำนวนที่<b>ตัดได้จริง</b> (ตัดแล้วแตก = ใส่น้อยลงได้)</div>'
+                + '<div class="dcb-rows">' + o.outputs.map(x => row(x.code, x.qty)).join('') + '</div>'
+                + (rest.length ? `<details class="dcb-more"${opts.length ? '' : ' open'}><summary>ตัดเป็นขนาดอื่น (${rest.length} ขนาดที่ตัดจากส่วนดีนี้ได้)</summary><div class="dcb-rows">${rest.map(s => row(s.code, 0)).join('')}</div></details>` : '')
+                + '<div class="dcb-sum" id="dcbSum"></div>';
+            sum();
+        }
+        function sum() {
+            let n = 0, area = 0;
+            box.querySelectorAll('.dcb-q').forEach(i => { const q = parseInt(i.value, 10) || 0, p = window.GlassRecut?.parse(i.dataset.code); n += q; if (p) area += p.a * p.b * q; });
+            const el = document.getElementById('dcbSum'), over = area > goodArea * 1.005;
+            el.className = 'dcb-sum ' + (!n ? '' : over ? 'bad' : 'ok');
+            el.textContent = !n ? 'ใส่จำนวนอย่างน้อย 1 แผ่น' : over ? '✗ เกินเนื้อกระจกส่วนที่ยังดี — ตรวจจำนวนอีกที' : `✓ เข้าสต็อก ${n} แผ่น · ใช้ส่วนดีได้ ${Math.round(area / goodArea * 100)}%`;
+            go.disabled = !n || over;
+        }
+        box.addEventListener('input', e => { if (e.target.matches('.dcb-q')) { mErr(''); sum(); } });
+        box.addEventListener('click', e => { const b = e.target.closest('[data-opt]'); if (b) { cur = Number(b.dataset.opt); paint(); } });
+        if (!opts.length && !fit.length) box.innerHTML = '<div class="dcb-sum bad">ไม่มีขนาดในสต็อกที่ตัดจากส่วนดีนี้ได้แล้ว — กด 🗑️ ทิ้ง หรือ 📏 วัดใหม่</div>';
+        else paint();
+        go.addEventListener('click', e => {
+            const name = readName();
+            if (!name) return;
+            const items = [];
+            box.querySelectorAll('.dcb-q').forEach(i => { const q = parseInt(i.value, 10) || 0; if (q > 0) items.push({ code: i.dataset.code, qty: q }); });
+            if (!items.length) { mErr('ใส่จำนวนอย่างน้อย 1 แผ่น'); return; }
+            const note = document.getElementById('dcbNote').value.trim();
+            glassSend(e.target, () => db().rpc('rpc_damage_glass_done', { p_job: j.id, p_mode: 'cut', p_items: items, p_name: name, p_note: note || null }), d => closed(j, d));
+        });
+    }
+
+    async function openGlassEdit(j) {
+        const w = glassModal(j, '📏 วัดส่วนที่ยังดีใหม่', `<div class="dcb-mi">แผ่นเดิม ${dim(j.a)}×${dim(j.b)} ซม. · แจ้งไว้ ${partsTxt(j.parts)}</div><div id="dcbGR"></div><div class="dcb-pic dcb-gpic" id="dcbGP"></div><div class="dr-salv" id="dcbGS"></div>` + nameBox('ชื่อคนวัด'), 'บันทึกขนาดใหม่', true);
+        const raw = (j.parts || []).map(p => ({ w: dim(p.w), h: dim(p.h) })), go = w.querySelector('[data-dcm="save"]'), rows = w.querySelector('#dcbGR');
+        go.disabled = true;
+        let info = null, parsed = null, plan = null, timer = null;
+        try { if (j.item_id && DG()) info = await DG().info(j.item_id); } catch (e) { mErr(e.message || String(e)); }
+        if (!document.body.contains(w)) return;
+        if (!info || !info.glass) { mErr('ไม่พบกระจกขนาดนี้ในสต็อกแล้ว — วัดใหม่ไม่ได้'); return; }
+        const calc = () => {
+            parsed = DG().parse(raw, info);
+            plan = parsed.err ? null : (DG().plans(info, parsed.parts, 1)[0] || null);
+            w.querySelector('#dcbGP').innerHTML = DG().pic(info, parsed.err ? [] : parsed.parts, plan?.layouts, j.glass_kind);
+            const r = DG().result(info, parsed, plan, j.qty), el = w.querySelector('#dcbGS');
+            el.className = 'dr-salv dr-salv-' + r.kind;
+            el.innerHTML = r.html;
+            go.disabled = Boolean(parsed.err || parsed.empty);
+        };
+        const paint = () => { rows.innerHTML = DG().rows(raw); calc(); };
+        rows.addEventListener('input', e => { const i = e.target.closest('[data-gp]'); if (!i) return; raw[Number(i.dataset.k)][i.dataset.gp] = i.value; mErr(''); go.disabled = true; clearTimeout(timer); timer = setTimeout(calc, 300); });
+        rows.addEventListener('click', e => { const b = e.target.closest('[data-gpact]'); if (!b) return; if (b.dataset.gpact === 'add') raw.push({ w: '', h: '' }); else raw.splice(Number(b.dataset.k), 1); paint(); });
+        paint();
+        go.addEventListener('click', e => {
+            const name = readName();
+            if (!name || !parsed || parsed.err || parsed.empty) return;
+            glassSend(e.target, () => db().rpc('rpc_damage_glass_edit', { p_job: j.id, p_parts: parsed.parts, p_plan: DG().payload(plan), p_name: name }),
+                () => toast('✅ แก้ขนาดส่วนดีแล้ว — ระบบเลือกขนาดที่เก็บให้ใหม่', 'success'));
+        });
+    }
+
     document.addEventListener('click', e => {
         const b = e.target.closest?.('[data-dcb]');
         if (!b) return;
@@ -251,7 +425,11 @@
         if (!inPick && !b.closest('#damageCutBoard')) return;
         const j = inPick ? pickJob : jobs.find(x => String(x.id) === String(b.dataset.id));
         if (inPick) closePick();
-        if (j) openModal(j, b.dataset.dcb);
+        if (!j) return;
+        if (b.dataset.dcb === 'gcut') return openGlassCut(j);
+        if (b.dataset.dcb === 'gedit') return openGlassEdit(j);
+        if (b.dataset.dcb === 'gscrap') return openGlassScrap(j);
+        openModal(j, b.dataset.dcb);
     });
 
     const CSS = `
@@ -311,6 +489,19 @@
 .dcb-err[hidden] { display: none; }
 .dcb-mact { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 @media (max-width: 640px) { .dcb-modal { padding: 0; } .dcb-box { border-radius: 0; min-height: 100%; } .dcb-act .dcb-btn { flex: 1 1 calc(50% - 6px); } }
+/* 🪟 กระจก (16/12/2569) */
+.dcb-n.g { background: #0e7490; }
+.dcb-card.glass { border-color: #0891b2; } .dcb-card.glass .dcb-tag { color: #0e7490; }
+.dcb-gk { color: #b91c1c; }
+.dcb-pic.dcb-gpic { text-align: center; }
+.dcb-pic.dcb-gpic svg { width: auto; max-width: 100%; display: inline-block; }
+.dcb-tg.big { font-size: 1.12rem; padding: 4px 11px; } .dcb-tg.big small { font-weight: 500; font-size: .8rem; }
+.dcb-wide { width: min(100%, 620px); }
+.dcb-opts { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 6px 0 8px; }
+.dcb-opt { text-align: left; } .dcb-opt small { display: block; font-weight: 500; font-size: .82rem; color: #475569; }
+.dcb-opt.on { border: 2px solid #16a34a; background: #dcfce7; }
+.dcb-more { margin: 4px 0 8px; } .dcb-more summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+#dcbModal .dr-btn, #dcbModal .dr-in { border: 1px solid #94a3b8; background: #fff; color: #0f172a; }
 @media print { .dcb { display: none !important; } }`;
     const css = document.createElement('style');
     css.textContent = CSS;

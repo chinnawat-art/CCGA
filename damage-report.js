@@ -11,6 +11,10 @@
 //      แจ้งของเสียในสต็อกกับชิ้นที่ใบกำลังผลิตใช้อยู่ → เตือน + ปุ่มสลับมาแบบนี้ (เดิมพนักงานแจ้งเป็น "เสียในที่เก็บ" ไม่ผูกใบงาน)
 //      DamageReport.open({ mode: 'return', source: 'prep_order', onDone, onReturnDone })
 //      DamageBar.svg({ len, color, spots, good, interactive }) — รูปเส้น (การ์ดในหน้าจัดเตรียมใช้ด้วย)
+// 🪟 16/12/2569 เจ้าของสั่ง "ระบบจัดการกระจกเสียหาย": กระจก = เลือกว่าเสียแบบไหน (รอยขีด / ขึ้นฝ้า / แตก) + เหลือส่วนดี กว้าง × ยาว เท่าไร
+//      → ระบบเลือกให้ว่าตัดเก็บเป็นขนาดไหน (glass-salvage-engine.js) แล้วขึ้นการ์ด ♻️ ที่หน้าจัดเตรียม
+//      ฐาน: rpc_damage_glass_sizes · rpc_damage_glass_report (glass-damage-20261216.sql) — ยังไม่รัน = แจ้งกระจกแบบเดิมได้ปกติ
+//      DamageReport.open({ glassOnly: true, … }) = ปุ่ม 🪟 แจ้งกระจกเสียหาย (ค้นเฉพาะกระจก) · DamageGlass = ชิ้นส่วนหน้าจอที่การ์ดใช้ร่วม
 (function () {
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const db = () => window.auth?.supabase || null;
@@ -27,6 +31,8 @@
     const PRODUCING = 'กำลังผลิต';
     const lenOf = code => { const m = String(code || '').match(/^[^-]+-.+-[^-]+-([0-9]+(?:\.[0-9]+)?)$/); return m ? Number(m[1]) : null; };
     const isAlu = it => it && it.category === 'aluminum' && lenOf(it.product_code) != null;
+    const isGlass = it => Boolean(it && it.category === 'glass');
+    const GLASS_KINDS = [['scratch', '〰️ เป็นรอยขีด'], ['haze', '🌫️ ขึ้นฝ้า'], ['broken', '💥 แตก / บิ่น']];
     const notReady = e => /Could not find the function|PGRST202|does not exist/i.test(String(e?.message || e || ''));
 
     // ── บริเวณที่เสีย → ท่อนที่ยังดี ──
@@ -92,6 +98,70 @@
         });
         return g + '</svg>';
     }
+
+    // ── 🪟 กระจก: ช่องกรอกส่วนดี + รูปแผ่น + "ระบบเลือกเก็บเป็น…" (หน้าต่างแจ้ง กับ การ์ด ♻️ ใช้ร่วมกัน) ──
+    const GS = () => window.GlassSalvage || null;
+    const dim = n => String(Math.round(Number(n) * 100) / 100);
+    const MAX_PARTS = 4;
+    const DamageGlass = {
+        async info(itemId) {
+            const { data, error } = await db().rpc('rpc_damage_glass_sizes', { p_item_id: itemId });
+            if (error) throw error;
+            return data;
+        },
+        // แถวกรอก [{w, h}] → { parts, err, empty } · ตรวจแบบเดียวกับฐาน
+        parse(raw, info) {
+            const parts = [], a = Number(info.a), b = Number(info.b);
+            let area = 0;
+            for (const r of raw) {
+                const bw = String(r.w == null ? '' : r.w).trim(), bh = String(r.h == null ? '' : r.h).trim();
+                if (!bw && !bh) continue;
+                if (!bw || !bh) return { parts, err: 'ใส่ให้ครบทั้ง กว้าง และ ยาว', part: true };
+                const w = Number(bw), h = Number(bh);
+                if (!(w > 0) || !(h > 0)) return { parts, err: 'กว้าง/ยาว ต้องเป็นตัวเลขมากกว่า 0' };
+                if (!((w <= a + 0.15 && h <= b + 0.15) || (w <= b + 0.15 && h <= a + 0.15)))
+                    return { parts, err: `ส่วนดี ${dim(w)}×${dim(h)} ใหญ่กว่าแผ่นเดิม (${dim(a)}×${dim(b)} ซม.) — วัดเป็น ซม. หรือเปล่า` };
+                area += w * h;
+                parts.push({ w, h });
+            }
+            if (!parts.length) return { parts, empty: true };
+            if (area >= a * b * 0.999) return { parts, err: 'ส่วนดีรวมกันเท่าหรือเกินทั้งแผ่น — ต้องหักส่วนที่เสียออก' };
+            return { parts };
+        },
+        plans(info, parts, n) {
+            if (!GS() || !parts.length) return [];
+            try { return GS().plan({ sheet: { a: info.a, b: info.b }, parts, sizes: info.sizes || [], windowDays: info.window_days, options: n || 1 }); }
+            catch (e) { console.warn('glass salvage plan:', e); return []; }
+        },
+        fitting(info, parts) {
+            if (!GS() || !parts.length) return [];
+            return GS().fitting({ sheet: { a: info.a, b: info.b }, parts, sizes: info.sizes || [], windowDays: info.window_days });
+        },
+        payload: plan => plan ? { outputs: plan.outputs.map(o => ({ code: o.code, qty: o.n })), layouts: plan.layouts } : null,
+        pic: (sheet, parts, layouts, kind, none) => GS() ? GS().svg(sheet, parts, layouts || [], { kind, none }) : '',
+        rows(raw) {
+            return raw.map((r, k) => `<div class="dr-gp"><span class="dr-gpn">${raw.length > 1 ? 'ก้อนที่ ' + (k + 1) : 'ส่วนดี'}</span>`
+                + `<input type="number" class="dr-in" data-gp="w" data-k="${k}" min="0" max="999" step="0.1" inputmode="decimal" aria-label="กว้าง ซม. ก้อนที่ ${k + 1}" placeholder="กว้าง" value="${esc(r.w)}"><b>×</b>`
+                + `<input type="number" class="dr-in" data-gp="h" data-k="${k}" min="0" max="999" step="0.1" inputmode="decimal" aria-label="ยาว ซม. ก้อนที่ ${k + 1}" placeholder="ยาว" value="${esc(r.h)}"><span>ซม.</span>`
+                + (raw.length > 1 ? `<button type="button" class="dr-x" data-gpact="del" data-k="${k}" aria-label="เอาก้อนที่ ${k + 1} ออก">✕</button>` : '') + '</div>').join('')
+                + (raw.length < MAX_PARTS ? '<button type="button" class="dr-btn dr-sm" data-gpact="add">➕ มีส่วนดีอีกก้อน</button>' : '');
+        },
+        // กล่อง "ระบบเลือกเก็บเป็น" · qty = จำนวนแผ่นที่เสีย (เหลือเท่ากันทุกแผ่น)
+        result(info, parsed, plan, qty) {
+            if (parsed.empty) return { kind: 'wait', html: '✏️ วัดส่วนที่ยังดีเป็นสี่เหลี่ยม แล้วใส่ กว้าง × ยาว (ซม.) — ระบบจะเลือกให้ว่าเก็บเป็นขนาดไหน' };
+            if (parsed.err) return { kind: parsed.part ? 'wait' : 'err', html: '⚠️ ' + esc(parsed.err) };
+            if (!GS()) return { kind: 'wait', html: '♻️ บันทึกแล้วแผนกจัดเตรียมเลือกขนาดที่จะเก็บบนการ์ด' };
+            if (!plan) {
+                return DamageGlass.fitting(info, parsed.parts).length
+                    ? { kind: 'wait', html: '♻️ ระบบจัดแบบตัดที่หักขอบออกได้ให้ไม่ได้ (ขอบเหลือแคบกว่า 1 ซม.) — ขึ้นการ์ดให้แผนกจัดเตรียมเลือกขนาดเอง' }
+                    : { kind: 'none', html: '✂️ ส่วนดีเล็กเกิน ไม่มีขนาดที่ขายอยู่หรือมีในสต็อกตัดได้ — ไม่ขึ้นการ์ด ทิ้งได้' };
+            }
+            const L = GS().LEVEL;
+            return { kind: 'ok', html: '<div class="dr-gres-h">♻️ ระบบเลือกให้เก็บเป็น</div>'
+                + plan.outputs.map(o => `<div class="dr-gout"><b>${dim(o.a)}×${dim(o.b)} ซม.</b> <span class="dr-gq">× ${o.n * qty} แผ่น</span> <small>${L[o.level] || ''} · มี ${o.qty}${o.loc ? ' · 📍 ' + esc(o.loc) : ''}</small></div>`).join('')
+                + `<div class="dr-in2">ใช้ส่วนดีได้ ${Math.round(plan.util * 100)}% · เลือกจากขนาดที่ใกล้หมดและขายดีก่อน · คนตัดเปลี่ยนขนาดบนการ์ดได้</div>` };
+        }
+    };
 
     // ── วัสดุทั้งหมด (โหลดครั้งเดียว จำไว้ 10 นาที) ──
     let allCache = null, allAt = 0;
@@ -197,6 +267,18 @@
     <div id="drGood"></div>
     <div class="dr-salv" id="drSalv"></div>
   </div>
+  <div id="drGlassBox" hidden>
+    <label class="dr-l">กระจกเสียแบบไหน <b>*</b></label>
+    <div class="dr-chips" id="drGKinds">${GLASS_KINDS.map(([k, t]) => `<button type="button" class="dr-chip" data-gkind="${k}">${t}</button>`).join('')}</div>
+    <label class="dr-l">เหลือส่วนที่ยังดีไหม <b>*</b></label>
+    <div class="dr-chips" id="drGGood"><button type="button" class="dr-chip" data-ggood="yes">✅ เหลือส่วนดี ตัดใช้ได้</button><button type="button" class="dr-chip" data-ggood="no">✕ ใช้ไม่ได้ทั้งแผ่น</button></div>
+    <div id="drGParts" hidden>
+      <label class="dr-l">ส่วนที่ยังดี กว้าง × ยาว <b>*</b> <small id="drGSheet"></small></label>
+      <div id="drGRows"></div>
+    </div>
+    <div class="dr-gpic" id="drGPic"></div>
+    <div class="dr-salv" id="drGRes"></div>
+  </div>
   <label class="dr-l">สาเหตุ <b>*</b></label>
   <div class="dr-chips" id="drCauses">${CAUSES.map(([k, t]) => `<button type="button" class="dr-chip" data-cause="${k}">${t}</button>`).join('')}</div>
   <label class="dr-l" for="drNote">หมายเหตุ <small id="drNoteReq">(ไม่บังคับ)</small></label>
@@ -221,7 +303,14 @@
             if (e.target.checked) await ensureAll();
             renderResults();
         });
-        el.querySelector('#drQty').addEventListener('input', renderPlan);
+        el.querySelector('#drQty').addEventListener('input', () => { renderPlan(); if (st && st.ginfo) renderGlassRes(); });
+        el.querySelector('#drGRows').addEventListener('input', e => {
+            const i = e.target.closest('[data-gp]');
+            if (!i || !st) return;
+            st.gparts[Number(i.dataset.k)][i.dataset.gp] = i.value;
+            setErr('');
+            scheduleGlass();
+        });
         el.querySelector('#drNote').addEventListener('input', () => setErr(''));
     }
 
@@ -240,6 +329,23 @@
         if (pick) return selectItem(pick.dataset.pick);
         const zone = t.closest('.dr-zone,[data-spotbtn]');
         if (zone) return toggleSpot(zone.dataset.spot || zone.dataset.spotbtn);
+        const gk = t.closest('[data-gkind]');
+        if (gk) { st.gkind = gk.dataset.gkind; setErr(''); paintGlass(); return; }
+        const gg = t.closest('[data-ggood]');
+        if (gg) {
+            st.ggood = gg.dataset.ggood;
+            setErr('');
+            paintGlass();
+            if (st.ggood === 'yes') document.querySelector('#drGRows input')?.focus();
+            return;
+        }
+        const gp = t.closest('#drGRows [data-gpact]');
+        if (gp) {
+            if (gp.dataset.gpact === 'add') st.gparts.push({ w: '', h: '' }); else st.gparts.splice(Number(gp.dataset.k), 1);
+            paintGlass();
+            if (gp.dataset.gpact === 'add') document.querySelectorAll('#drGRows [data-gp="w"]')[st.gparts.length - 1]?.focus();
+            return;
+        }
         const cause = t.closest('[data-cause]');
         if (cause) {
             st.cause = cause.dataset.cause;
@@ -273,14 +379,14 @@
     }
 
     function pool() {
-        if (st.mode !== 'order' || document.getElementById('drWide').checked) return st.all || st.own || [];
-        return st.own || [];
+        const list = (st.mode !== 'order' || document.getElementById('drWide').checked) ? (st.all || st.own || []) : (st.own || []);
+        return st.glassOnly ? list.filter(isGlass) : list;
     }
 
     function renderResults() {
         if (!st) return;
         const res = document.getElementById('drRes');
-        const q = document.getElementById('drSearch').value.trim().toLowerCase();
+        const q = document.getElementById('drSearch').value.trim().toLowerCase().replace(/[×*]/g, 'x');
         const toks = q.split(/\s+/).filter(Boolean);
         const own = new Set((st.own || []).map(x => x.id));
         const list = pool().filter(it => {
@@ -308,10 +414,12 @@
         st.spots = [];
         st.good = [];
         st.preview = null;
+        st.ginfo = null; st.gkind = null; st.ggood = null; st.gparts = [{ w: '', h: '' }]; st.gparsed = null; st.gplan = null; st.gload = false;
         setErr('');
         if (st.mode === 'return') { st.order = null; st.showAllOrd = false; }
         paintItem();
         if (isAlu(it)) loadPreview(null);
+        if (isGlass(it)) loadGlass(it);
         if (st.mode === 'return') renderOrders();
         else if (st.mode === 'stock') checkReturnHint(it);
     }
@@ -327,13 +435,15 @@
     }
     const goText = () => (st && st.mode === 'return' ? '🔄 ยืนยัน → เลือกชิ้นใหม่' : '⚠️ ยืนยันวัสดุเสียหาย');
     function paintMode() {
-        const ret = st.mode === 'return', order = st.mode === 'order' ? st.order : null;
+        const ret = st.mode === 'return', order = st.mode === 'order' ? st.order : null, gl = st.glassOnly;
         document.querySelector('#drOverlay .dr-box').classList.toggle('dr-ret', ret);
-        document.getElementById('drTitle').textContent = ret ? '🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต' : (order ? '⚠️ รายงานวัสดุเสียหาย' : '⚠️ แจ้งของเสียในสต็อก');
+        document.getElementById('drTitle').textContent = ret ? '🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต' : (order ? '⚠️ รายงานวัสดุเสียหาย' : gl ? '🪟 แจ้งกระจกเสียหาย' : '⚠️ แจ้งของเสียในสต็อก');
+        document.getElementById('drSearch').placeholder = gl ? '🔍 พิมพ์สีหรือขนาดแผ่นที่เสีย เช่น เขียว 97.5' : '🔍 พิมพ์ชื่อหรือรหัส เช่น เฟรมข้าง ขาว 120';
         document.getElementById('drInfo').innerHTML = ret
             ? '🔄 <b>ชิ้นที่ฝ่ายผลิตส่งคืนเพราะเสีย</b> — เลือกชิ้นที่ถือมา → เลือกใบงาน → กดยืนยัน แล้วเลือกว่าชิ้นใหม่เอามาจากไหน (ระบบหักยอดตามนั้น)'
             : order
                 ? `📦 ออเดอร์: <b>${esc(order.order_number || '-')}</b>${order.production_number ? ` · 🧾 ${esc(order.production_number)}` : ''}${order.product_name ? ` — ${esc(order.product_name)}` : ''}`
+                : gl ? '🪟 <b>กระจกในสต็อก</b> (ไม่ผูกออเดอร์) — เลือกแผ่นที่เสีย → เสียแบบไหน → ถ้าเหลือส่วนดีใส่ กว้าง × ยาว แล้วระบบเลือกให้ว่าเก็บเป็นขนาดไหน'
                 : '📦 <b>ของในสต็อก</b> (ไม่ผูกออเดอร์ เช่น เสียจากขนส่ง / ตกหล่น) — ระบบจะตัดยอดของเสียออกจากสต็อก';
         document.getElementById('drWideBox').hidden = st.mode !== 'order';
         if (ret && st.cause && !RET_CAUSES.includes(st.cause)) {
@@ -407,6 +517,7 @@
     function switchToReturn() {
         if (!st || st.mode !== 'stock') return;
         st.mode = 'return';
+        st.glassOnly = false;
         st.source = 'prep_order';
         st.order = null;
         st.showAllOrd = false;
@@ -431,7 +542,50 @@
         if (!it || st.mode !== 'stock') { const w = document.getElementById('drWarn'); w.hidden = true; w.innerHTML = ''; }
         document.getElementById('drBarBox').hidden = !(it && isAlu(it));
         if (it && isAlu(it)) paintBar();
+        paintGlass();
         renderPlan();
+    }
+
+    // ── 🪟 กระจก ──
+    async function loadGlass(it) {
+        const mine = st;
+        st.gload = true;
+        let info = null;
+        try { info = await DamageGlass.info(it.id); }
+        catch (err) { if (!notReady(err)) console.warn('glass sizes:', err); mine.gerr = notReady(err) ? null : err; }
+        if (st !== mine || st.item !== it) return;
+        st.gload = false;
+        st.ginfo = info && info.glass ? info : null;   // ฐานยังไม่มี / รหัสอ่านขนาดไม่ได้ = แจ้งแบบเดิม (ตัดยอดอย่างเดียว)
+        paintGlass();
+        renderPlan();
+    }
+    function paintGlass() {
+        const box = document.getElementById('drGlassBox');
+        box.hidden = !(st.item && isGlass(st.item) && st.ginfo);
+        if (box.hidden) return;
+        document.querySelectorAll('#drGKinds .dr-chip').forEach(b => b.classList.toggle('on', b.dataset.gkind === st.gkind));
+        document.querySelectorAll('#drGGood .dr-chip').forEach(b => b.classList.toggle('on', b.dataset.ggood === st.ggood));
+        document.getElementById('drGParts').hidden = st.ggood !== 'yes';
+        document.getElementById('drGSheet').textContent = `แผ่นเดิม ${dim(st.ginfo.a)}×${dim(st.ginfo.b)} ซม.`;
+        document.getElementById('drGRows').innerHTML = DamageGlass.rows(st.gparts);
+        calcGlass();
+    }
+    let gTimer = null;
+    function scheduleGlass() { clearTimeout(gTimer); gTimer = setTimeout(() => { if (st && st.ginfo) calcGlass(); }, 300); }
+    function calcGlass() {
+        st.gparsed = st.ggood === 'yes' ? DamageGlass.parse(st.gparts, st.ginfo) : { parts: [] };
+        st.gplan = st.ggood === 'yes' && !st.gparsed.err ? (DamageGlass.plans(st.ginfo, st.gparsed.parts, 1)[0] || null) : null;
+        document.getElementById('drGPic').innerHTML = st.ggood ? DamageGlass.pic(st.ginfo, st.gparsed.err ? [] : st.gparsed.parts, st.gplan?.layouts, st.gkind, st.ggood === 'no') : '';
+        renderGlassRes();
+        renderPlan();
+    }
+    function renderGlassRes() {
+        const box = document.getElementById('drGRes');
+        if (st.ggood !== 'yes') { box.innerHTML = ''; return; }
+        const qty = Math.max(1, parseInt(document.getElementById('drQty').value, 10) || 1);
+        const r = DamageGlass.result(st.ginfo, st.gparsed, st.gplan, qty);
+        box.className = 'dr-salv dr-salv-' + r.kind;
+        box.innerHTML = r.html + (qty > 1 ? `<div class="dr-in2">⚠️ แจ้ง ${qty} แผ่นพร้อมกัน = ทุกแผ่นเหลือส่วนดีเท่ากัน · เหลือไม่เท่ากันให้แจ้งทีละแผ่น</div>` : '');
     }
 
     function paintBar() {
@@ -573,6 +727,9 @@
             const si = salvInfo();
             if (si && si.kind === 'ok') lines.push(`♻️ ส่วนที่ยังดีขึ้นการ์ด <b>ตัดลงไซส์เข้าสต็อก</b> (ห้ามทิ้งเงียบ ๆ)`);
         }
+        if (isGlass(it) && st.ginfo && st.gplan) {
+            lines.push(`♻️ ขึ้นการ์ดให้แผนกจัดเตรียมตัดเก็บเป็น <b>${st.gplan.outputs.map(o => dim(o.a) + '×' + dim(o.b) + ' × ' + o.n * qty + ' แผ่น').join(' + ')}</b> · ยอดเข้าสต็อกตอนตัดเสร็จกด ✅ บนการ์ด`);
+        }
         box.innerHTML = '<div class="dr-plan-h">หลังกดยืนยัน ระบบจะ:</div>' + lines.map(l => `<div>${l}</div>`).join('');
     }
 
@@ -600,6 +757,21 @@
             const len = lenOf(it.product_code);
             if (good.reduce((a, b) => a + b, 0) >= len) return fail(`ส่วนที่ยังดีรวมต้องสั้นกว่าเส้นทั้งเส้น (${cm(len)} ซม.)`);
         }
+        const useGlass = isGlass(it) && Boolean(st.ginfo);
+        let gParts = [];
+        if (isGlass(it) && st.gload) return fail('กำลังโหลดขนาดกระจก รอสักครู่แล้วกดใหม่');
+        if (useGlass) {
+            if (!st.gkind) return fail('เลือกว่ากระจกเสียแบบไหน (รอยขีด / ขึ้นฝ้า / แตก)');
+            if (!st.ggood) return fail('เลือกว่าเหลือส่วนดีไหม');
+            clearTimeout(gTimer);
+            calcGlass();
+            if (st.ggood === 'yes') {
+                if (st.gparsed.empty) { document.querySelector('#drGRows input')?.focus(); return fail('ใส่ กว้าง × ยาว ของส่วนที่ยังดี — ถ้าไม่เหลือ กด "ใช้ไม่ได้ทั้งแผ่น"'); }
+                if (st.gparsed.err) return fail(st.gparsed.err);
+                gParts = st.gparsed.parts;
+            }
+            if (note.length > 180) return fail('หมายเหตุยาวเกินไป (ไม่เกิน 180 ตัวอักษร)', 'drNote');
+        }
         if (!st.cause) return fail('เลือกสาเหตุที่เสีย');
         if (st.mode === 'return' && !RET_CAUSES.includes(st.cause)) return fail('เลือกสาเหตุ: เสียตอนตัด / ตอนประกอบ / อื่น ๆ');
         if (st.cause === 'other' && note.length < 3) return fail('เลือก "อื่น ๆ" ต้องพิมพ์หมายเหตุ', 'drNote');
@@ -610,11 +782,11 @@
         btn.disabled = true;
         btn.textContent = '⏳ กำลังบันทึก...';
         try {
-            const { data, error } = await db().rpc('rpc_damage_report', {
-                p_item_id: it.id, p_qty: qty, p_order_id: st.order ? st.order.id : null,
-                p_cause: st.cause, p_note: note || null, p_spots: spots, p_good_cm: good,
-                p_reporter: name, p_source: st.source, p_key: st.key
-            });
+            const base = { p_item_id: it.id, p_qty: qty, p_order_id: st.order ? st.order.id : null,
+                p_cause: st.cause, p_note: note || null, p_reporter: name, p_source: st.source, p_key: st.key };
+            const { data, error } = useGlass
+                ? await db().rpc('rpc_damage_glass_report', Object.assign(base, { p_kind: st.gkind, p_parts: gParts, p_plan: DamageGlass.payload(st.gplan) }))
+                : await db().rpc('rpc_damage_report', Object.assign(base, { p_spots: spots, p_good_cm: good }));
             if (error) throw error;
             try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ไม่เป็นไร */ }
             const msg = st.mode === 'return' && data.status === 'card' ? '✅ ผูกกับใบงานแล้ว — เลือกว่าชิ้นใหม่เอามาจากไหน'
@@ -622,7 +794,7 @@
                 : data.status === 'card' ? '✅ บันทึกแล้ว — ขึ้นการ์ด 🔁 ตัดชิ้นทดแทนที่หน้าจัดเตรียมวัสดุ'
                 : data.status === 'pending' ? `✅ บันทึกแล้ว — หักชิ้นทดแทน ${qty} ชิ้น รอจ่ายของ`
                 : `✅ ตัดยอดของเสียแล้ว (เหลือ ${data.quantity})`;
-            toast(msg + (data.salvage_job ? ' · ♻️ ขึ้นการ์ดตัดลงไซส์' : ''), 'success');
+            toast(msg + (data.salvage_job ? (useGlass ? ' · ♻️ ขึ้นการ์ดตัดเก็บที่หน้าจัดเตรียมวัสดุ' : ' · ♻️ ขึ้นการ์ดตัดลงไซส์') : ''), 'success');
             const cb = st.mode === 'return' && typeof st.onReturnDone === 'function' ? st.onReturnDone : st.onDone;
             allCache = null;   // ยอดเปลี่ยนแล้ว — เปิดครั้งหน้าโหลดยอดใหม่
             close();
@@ -644,6 +816,7 @@
     // opts.extraCodes   = รหัสวัสดุเพิ่ม (เช่น ที่หักไปแล้วของใบนี้)
     // opts.fallbackCodes = async () => [รหัส] ใช้เมื่อหาสูตรไม่เจอ
     // opts.mode         = 'return' → 🔄 เปลี่ยนชิ้นเสียให้ฝ่ายผลิต (ไม่ต้องส่ง order — ให้เลือกในหน้าต่าง)
+    // opts.glassOnly    = true → 🪟 แจ้งกระจกเสียหาย (ค้นเฉพาะกระจก · ของในสต็อก)
     // opts.onReturnDone = ฟังก์ชันหลังบันทึกแบบเปลี่ยนชิ้น (รวมกรณีสลับมาจากแจ้งของเสียในสต็อก) — ไม่ส่ง = ใช้ onDone
     async function open(opts) {
         opts = opts || {};
@@ -654,6 +827,7 @@
         st = { mode: ret ? 'return' : (order ? 'order' : 'stock'), order,
                source: opts.source || (ret ? 'prep_order' : (order ? 'production' : 'prep_stock')),
                onDone: opts.onDone, onReturnDone: opts.onReturnDone, showAllOrd: false, prod: null, prodP: null, prodErr: null,
+               glassOnly: Boolean(opts.glassOnly), ginfo: null, gparts: [{ w: '', h: '' }],
                key: newKey(), item: null, spots: [], good: [], cause: null, own: null, all: null, loading: true };
         const el = document.getElementById('drOverlay');
         document.getElementById('drSearch').value = '';
@@ -782,6 +956,21 @@ body.dr-lock { overflow: hidden; }
 .dr-ord small { font-weight: 400; color: var(--muted, #556077); }
 .dr-hit { color: var(--status-success-text, #15803d); }
 .dr-allord { justify-self: start; }
+/* 🪟 กระจก (16/12/2569) */
+#drGKinds .dr-chip.on { background: #b91c1c; border-color: #b91c1c; }
+#drGGood .dr-chip.on { background: #15803d; border-color: #15803d; }
+#drGGood .dr-chip.on[data-ggood="no"] { background: #475569; border-color: #475569; }
+.dr-gp { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.dr-gp .dr-in { flex: 1 1 0; min-width: 0; max-width: 150px; font-size: 1.15rem; text-align: center; }
+.dr-gpn { font-size: .88rem; white-space: nowrap; min-width: 52px; }
+.dr-gpic { margin-top: 10px; text-align: center; }
+.dr-gpic:empty { display: none; }
+.gs-svg { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; display: inline-block; }   /* พื้นสว่างเสมอ */
+.dr-gres-h { font-weight: 700; }
+.dr-gout { margin: 4px 0; font-size: 1.05rem; }
+.dr-gout b { font-size: 1.2rem; }
+.dr-gout small { color: var(--muted, #556077); }
+.dr-gq { font-weight: 700; }
 .dr-err { margin-top: 10px; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.45); color: #b91c1c; border-radius: 10px; padding: 9px 12px; font-weight: 600; }
 @media (max-width: 640px) {
   .dr-ov { padding: 0; align-items: stretch; }
@@ -795,6 +984,7 @@ body.dr-lock { overflow: hidden; }
     document.head.appendChild(styleEl);
 
     window.DamageBar = { svg: barSvg, goodSlots, spotText, normSpots };
+    window.DamageGlass = DamageGlass;
     window.DamageReport = { open, close };
     window.addEventListener('damage-card-closed', () => { allCache = null; });   // ปิดการ์ดแล้วยอดเปลี่ยน — โชว์ "มี N" ให้ตรง
 })();
