@@ -383,8 +383,9 @@
         if (!addForm.from) addForm.from = L.today;
         const q = (u, r) => '<span class="' + (+u > +r ? 'over' : '') + '">' + num(u) + '</span> <small class="muted">/ ' + num(r) + '</small>';
         let h = '<div class="card"><h2>คำขอที่รอ ' + W.length + ' รายการ</h2>' + (W.length ? W.map(l => '<div class="lv wait"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
-                + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'ERP') + ' ' + when(l.at) + '</span></div>'
-                + (l.kind === 'sick' ? '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">👌 รับทราบ</button>'
+                + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'หน้าเว็บ') + ' ' + when(l.at) + '</span></div>'
+                + (!L.can_approve ? '<span class="pill p-warn">รอ HR / ผู้จัดการฝ่ายผลิต</span><button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>'
+                  : l.kind === 'sick' ? '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">👌 รับทราบ</button>'
                   : '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">✅ อนุมัติ</button><button class="btn red sm" data-act="lv" data-do="no" data-id="' + l.id + '">❌ ไม่อนุมัติ</button>') + '</div>').join('') : '<div class="empty">ไม่มีคำขอค้าง</div>') + '</div>';
         h += '<div class="card"><h2>ใส่วันลาแทนพนักงาน</h2><div class="form" id="addForm">'
             + '<label>ใคร<select data-f="staff"><option value="">— เลือกชื่อ —</option>' + L.staff.map(s => '<option value="' + s.id + '"' + (String(s.id) === addForm.staff ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>'
@@ -393,13 +394,13 @@
             + (req ? '<label>' + (addForm.kind === 'late' ? 'มาถึงกี่โมง' : 'กลับกี่โมง') + '<input type="time" data-f="time" value="' + addForm.time + '"></label>'
               : '<label>ถึงวันที่ (ว่าง = วันเดียว)<input type="date" data-f="to" value="' + addForm.to + '"></label><label>ช่วง<select data-f="part"' + (addForm.to && addForm.to !== addForm.from ? ' disabled' : '') + '>' + Object.entries(PART).map(([k, n]) => '<option value="' + k + '"' + (k === addForm.part ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>')
             + '<label>หมายเหตุ (ไม่ต้องใส่อาการป่วย)<input data-f="note" maxlength="200" value="' + esc(addForm.note) + '"></label>'
-            + '<button class="btn main" data-act="lvadd">บันทึก (อนุมัติแล้ว)</button></div></div>';
+            + '<button class="btn main" data-act="lvadd">' + (L.can_approve ? 'บันทึก (อนุมัติแล้ว)' : 'ส่งให้อนุมัติ') + '</button></div></div>';
         h += '<div class="card"><h2>สิทธิวันลาปี ' + (L.year + 543) + ' <span class="small muted">(ใช้ไป / สิทธิ)</span></h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th class="n">ลาป่วย</th><th class="n">ลากิจ</th><th class="n">พักร้อน</th><th class="n">รออนุมัติ</th></tr></thead><tbody>'
             + L.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td class="n">' + q(s.q.sick, s.q.q_sick) + '</td><td class="n">' + q(s.q.personal, s.q.q_personal) + '</td><td class="n">' + (under1y(s.q.start_date, L.today) ? '<small class="p-warn">ยังไม่ครบปี</small> ' : '') + q(s.q.annual, s.q.q_annual) + '</td><td class="n">' + (+s.q.wait ? num(s.q.wait) : '<span class="z">–</span>') + '</td></tr>').join('') + '</tbody></table></div>'
             + '<p class="small muted" style="margin:8px 0 0">เกินสิทธิขึ้นตัวแดงเตือนเฉย ๆ ระบบไม่บล็อก</p></div>';
         h += '<div class="card"><div class="nav"><h2 class="grow" style="margin:0">รายการปี ' + (L.year + 543) + '</h2><button class="btn sm" data-act="yr" data-n="-1">◀</button><button class="btn sm" data-act="yr" data-n="1">▶</button></div>'
             + (R.length ? R.map(l => '<div class="lv ' + (l.status === 'ok' ? '' : 'off') + '"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + ' <span class="pill ' + ST[l.status][0] + '">' + ST[l.status][1] + '</span>' + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
-                + '<br><span class="small muted">' + (l.decided_by ? 'โดย ' + who(l.decided_by) + ' ' + when(l.decided_at) : 'บันทึก ' + when(l.at)) + '</span></div>' + (l.status === 'ok' ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ยกเลิก</button>' : '') + '</div>').join('') : '<div class="empty">ยังไม่มีรายการ</div>') + '</div>';
+                + '<br><span class="small muted">' + (l.decided_by ? 'โดย ' + who(l.decided_by) + ' ' + when(l.decided_at) : 'บันทึก ' + when(l.at)) + '</span></div>' + (l.status === 'ok' && L.can_approve ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ยกเลิก</button>' : '') + '</div>').join('') : '<div class="empty">ยังไม่มีรายการ</div>') + '</div>';
         $('box').innerHTML = h;
     }
 
@@ -429,11 +430,11 @@
             + (C.ceo ? '<button class="btn main" data-act="cfgsave">บันทึกตั้งค่า</button>' : '') + '</div>';
         h += '<div class="card"><h2>วันหยุดบริษัท</h2>' + (C.holidays.length ? C.holidays.map(x => '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="grow">' + dLong(x.day) + ' — <b>' + esc(x.name) + '</b></span><button class="btn red sm" data-act="holdel" data-d="' + x.day + '">เอาออก</button></div>').join('') : '<div class="muted small">ยังไม่ได้ใส่วันหยุด — วันหยุดนักขัตฤกษ์ต้องใส่เอง ไม่งั้นระบบจะนับว่าขาด</div>')
             + '<div class="row" style="margin-top:10px"><input type="date" id="holD" aria-label="วันที่หยุด"><input id="holN" maxlength="80" placeholder="ชื่อวันหยุด เช่น วันปีใหม่" class="grow"><button class="btn main" data-act="holadd">เพิ่ม</button></div></div>';
-        h += '<div class="card"><h2>พนักงาน ' + C.staff.length + ' คน</h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th>เลขในเครื่อง</th><th>ต้องลงเวลา</th><th>วันเริ่มงาน</th><th>ลากิจ</th><th>พักร้อน</th><th>อนุมัติลาได้</th><th>ไลน์</th></tr></thead><tbody>'
+        h += '<div class="card"><h2>พนักงาน ' + C.staff.length + ' คน</h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th>เลขในเครื่อง</th><th>ต้องลงเวลา</th><th>วันเริ่มงาน</th><th>ลากิจ</th><th>พักร้อน</th><th>รับคำขอลาทางไลน์</th><th>ไลน์</th></tr></thead><tbody>'
             + C.staff.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td>' + x.id + (x.in_device ? ' ✅' : '') + '</td><td><input type="checkbox" data-s="need_clock" data-id="' + x.id + '"' + (x.need_clock ? ' checked' : '') + dis + ' aria-label="ต้องลงเวลา"></td><td><input type="date" data-s="start_date" data-id="' + x.id + '" value="' + (x.start_date || '') + '" aria-label="วันเริ่มงาน"></td>'
                 + ['q_personal', 'q_annual'].map(k => '<td><input type="number" min="0" max="365" step="0.5" style="width:78px" data-s="' + k + '" data-id="' + x.id + '" value="' + (x[k] == null ? '' : +x[k]) + '" placeholder="' + (+s[k]) + '" aria-label="สิทธิ"></td>').join('')
-                + '<td><input type="checkbox" data-s="approver" data-id="' + x.id + '"' + (x.approver ? ' checked' : '') + dis + ' aria-label="อนุมัติลาได้"></td><td style="white-space:nowrap">' + (x.line_state === 'ok' ? '<span class="pill p-ok">ผูกแล้ว</span> <button class="btn sm" data-act="line" data-do="unlink" data-id="' + x.id + '">ยกเลิก</button>' : x.line_state === 'pending' ? '<span class="pill p-warn">รอยืนยัน</span>' : '<span class="z">ยังไม่ผูก</span>') + '</td></tr>').join('')
-            + '</tbody></table></div><p class="small muted" style="margin:8px 0 0">ช่องสิทธิว่าง = ใช้ค่ากลาง · เพิ่ม/ลบ/เปลี่ยนชื่อพนักงาน ทำที่หน้า 📺 จอโรงงานสด · "เลขในเครื่อง" คือ PIN ที่ต้องใส่ตอนลงทะเบียนคนในเครื่องสแกน</p></div>';
+                + '<td><input type="checkbox" data-s="approver" data-id="' + x.id + '"' + (x.approver ? ' checked' : '') + dis + ' aria-label="รับคำขอลาทางไลน์"></td><td style="white-space:nowrap">' + (x.line_state === 'ok' ? '<span class="pill p-ok">ผูกแล้ว</span> <button class="btn sm" data-act="line" data-do="unlink" data-id="' + x.id + '">ยกเลิก</button>' : x.line_state === 'pending' ? '<span class="pill p-warn">รอยืนยัน</span>' : '<span class="z">ยังไม่ผูก</span>') + '</td></tr>').join('')
+            + '</tbody></table></div><p class="small muted" style="margin:8px 0 0">ช่องสิทธิว่าง = ใช้ค่ากลาง · คนที่ติ๊ก "รับคำขอลาทางไลน์" กดอนุมัติในไลน์ได้ ส่วนการอนุมัติในหน้าเว็บนี้ใช้สิทธิ์ ✅ อนุมัติวันลา ในหน้าจัดการสมาชิก · เพิ่ม/ลบ/เปลี่ยนชื่อพนักงาน ทำที่หน้า 📺 จอโรงงานสด · "เลขในเครื่อง" คือ PIN ที่ต้องใส่ตอนลงทะเบียนคนในเครื่องสแกน</p></div>';
         h += '<div class="card"><h2>บอทไลน์กลุ่ม HR</h2>' + (LI ? (LI.groups.length ? '<p style="margin:0 0 6px">✅ ผูกกลุ่มแล้ว: ' + LI.groups.map(g => esc(g.name || 'กลุ่ม HR')).join(', ') + '</p>' : '<p style="margin:0 0 6px" class="p-warn">ยังไม่ได้ผูกกลุ่ม — เชิญบอทเข้ากลุ่ม แล้วให้เจ้าของพิมพ์ <b>ผูกกลุ่ม HR</b></p>')
                 + '<p class="small muted" style="margin:0">พนักงานผูกไลน์แล้ว ' + C.staff.filter(x => x.line_state === 'ok').length + ' / ' + C.staff.length + ' คน · คนอนุมัติที่รับแจ้งทางไลน์ ' + LI.approvers + ' คน' + (LI.approvers ? '' : ' (ยังไม่มี → คำขอลาจะเห็นในหน้านี้อย่างเดียว)') + '<br>พนักงานเพิ่มบอทเป็นเพื่อน แล้วพิมพ์ <b>ชื่อ</b> ตามด้วยชื่อในตารางข้างบน</p>' : '<p class="small muted" style="margin:0">ยังไม่ได้เปิดใช้บอท HR</p>') + '</div>';
         h += '<div class="card"><h2>เครื่องสแกน</h2>' + (C.devices.length ? C.devices.map(d => '<div>' + (d.active ? '🟢' : '⚪') + ' <b>' + esc(d.name || d.sn) + '</b> <span class="small muted">' + esc(d.sn) + ' · ติดต่อล่าสุด ' + when(d.last_seen) + (d.active ? '' : ' · ยังไม่เปิดใช้') + '</span></div>').join('') : '<div class="muted small">ยังไม่มีเครื่องต่อเข้ามา</div>') + '</div>';
@@ -490,7 +491,7 @@
         if (a === 'lv') {
             const l = L.list.find(x => x.id === id), d = b.dataset.do;
             if (d === 'no' && !confirm('ไม่อนุมัติ ' + l.name + ' — ' + lvText(l) + '?')) return;
-            if (d === 'cancel' && !confirm('ยกเลิกวันลาของ ' + l.name + ' — ' + lvText(l) + '?\nวันนั้นจะกลับเป็นวันทำงานปกติ')) return;
+            if (d === 'cancel' && !confirm(l.status === 'wait' ? 'ถอนคำขอของ ' + l.name + ' — ' + lvText(l) + '?' : 'ยกเลิกวันลาของ ' + l.name + ' — ' + lvText(l) + '?\nวันนั้นจะกลับเป็นวันทำงานปกติ')) return;
             return act(() => rpc('rpc_att_leave_set', { p_id: id, p_act: d }), { ok: '✅ อนุมัติแล้ว', no: '❌ ตอบว่าไม่อนุมัติแล้ว', cancel: '↩️ ยกเลิกแล้ว' }[d]);
         }
         if (a === 'lvadd') {
@@ -498,7 +499,7 @@
             if (!f.staff) return toast('เลือกชื่อพนักงานก่อน'); if (!f.from) return toast('เลือกวันที่ก่อน');
             const many = !req && f.to && f.to !== f.from;
             return act(async () => { await rpc('rpc_att_leave_add', { p_staff: +f.staff, p_kind: f.kind, p_from: f.from, p_to: many ? f.to : null, p_part: req || many ? 'full' : f.part, p_time: req ? f.time : null, p_note: f.note || null });
-                addForm = { ...addForm, staff: '', to: '', part: 'full', note: '' }; }, '✅ บันทึกแล้ว');
+                addForm = { ...addForm, staff: '', to: '', part: 'full', note: '' }; }, L.can_approve ? '✅ บันทึกแล้ว' : '📨 ส่งให้ HR กับผู้จัดการฝ่ายผลิตอนุมัติแล้ว');
         }
         if (a === 'line') {
             const x = C.staff.find(q => q.id === id), d = b.dataset.do;
