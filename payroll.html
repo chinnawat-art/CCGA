@@ -149,7 +149,7 @@
     <div class="shell">
         <a href="index.html" class="back" id="backLink">← กลับหน้าหลัก</a>
         <h1>💵 เงินเดือน</h1>
-        <p class="sub">คิดจากเวลาในหน้า ⏱ เวลาทำงาน · HR ทำ → CFO อนุมัติจ่าย · คนที่ไม่มีสิทธิ์ 💵 มองไม่เห็นตัวเลขเลย</p>
+        <p class="sub">คิดจากเวลาในหน้า ⏱ เวลาทำงาน · CFO ตั้งค่าจ้าง → HR ทำงวด → CFO อนุมัติจ่าย · คนที่ไม่มีสิทธิ์มองไม่เห็นตัวเลขเลย</p>
         <div id="user-display-area"></div>
         <div class="tabs" id="tabs">
             <button class="tab on" data-tab="home">งวดจ่าย</button>
@@ -232,14 +232,14 @@
     // ───────── งวดจ่าย ─────────
     function drawHome() {
         let h = '';
-        if (H.no_rate.length) h += '<div class="note warn"><b>ยังไม่ได้ตั้งค่าจ้าง ' + H.no_rate.length + ' คน</b> (จะไม่อยู่ในงวด): ' + H.no_rate.map(esc).join(', ') + (ME.make ? ' <button class="btn sm" data-act="go" data-tab="staff">ไปตั้ง</button>' : '') + '</div>';
+        if (H.no_rate.length) h += '<div class="note warn"><b>ยังไม่ได้ตั้งค่าจ้าง ' + H.no_rate.length + ' คน</b> (จะไม่อยู่ในงวด): ' + H.no_rate.map(esc).join(', ') + (ME.rate ? ' <button class="btn sm" data-act="go" data-tab="staff">ไปตั้ง</button>' : ' — แจ้ง CFO ให้ตั้งค่าจ้างก่อนทำงวด') + '</div>';
         if (ME.make && H.todo.length) h += '<div class="card"><h2>งวดที่ยังไม่ได้ทำ</h2>' + H.todo.map(t => '<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><span class="grow"><b>' + perName(t) + '</b> <span class="small muted">จ่าย ' + dS(t.pay)
             + (t.to >= H.today ? ' · งวดยังไม่จบ ตัวเลขจะเปลี่ยนตามเวลาที่สแกนเพิ่ม' : '') + '</span></span><button class="btn main sm" data-act="create" data-kind="' + t.kind + '" data-from="' + t.from + '">สร้างงวดนี้</button></div>').join('') + '</div>';
         h += '<div class="nav"><button class="btn" data-act="yr" data-n="-1" aria-label="ปีก่อนหน้า">◀</button><span class="ttl">งวดของปี ' + (H.year + 543) + '</span><button class="btn" data-act="yr" data-n="1" aria-label="ปีถัดไป">▶</button></div>';
         h += H.periods.length ? H.periods.map(p => '<button class="per" data-act="open" data-id="' + p.id + '"><span class="d"><b>' + perName(p) + '</b> <span class="pill ' + ST[p.status][0] + '">' + ST[p.status][1] + '</span><br><span class="small muted">จ่าย ' + dS(p.pay) + ' · ' + p.n + ' คน'
                 + (p.paid_by ? ' · จ่ายโดย ' + who(p.paid_by) : p.ok_by ? ' · อนุมัติโดย ' + who(p.ok_by) : p.sent_by ? ' · ส่งโดย ' + who(p.sent_by) : '') + '</span>'
                 + (p.back ? '<br><span class="small p-bad">↩️ ' + who(p.back_by) + ': ' + esc(p.back) + '</span>' : '') + '</span><span class="m"><span class="small muted">จ่ายสุทธิรวม</span><br><b>' + B(p.net) + '</b></span></button>').join('')
-            : '<div class="card empty">ยังไม่มีงวดในปีนี้' + (ME.make ? (H.todo.length ? ' — กด "สร้างงวดนี้" ด้านบน' : ' — เริ่มจากตั้งค่าจ้างพนักงานก่อน') : '') + '</div>';
+            : '<div class="card empty">ยังไม่มีงวดในปีนี้' + (ME.make ? (H.todo.length ? ' — กด "สร้างงวดนี้" ด้านบน' : (ME.rate ? ' — เริ่มจากตั้งค่าจ้างพนักงานก่อน' : ' — รอ CFO ตั้งค่าจ้างพนักงานก่อน')) : '') + '</div>';
         $('box').innerHTML = h;
     }
 
@@ -401,9 +401,9 @@
     // ───────── ค่าจ้างพนักงาน ─────────
     function drawStaff() {
         const on = S.filter(s => s.w && s.w.active), miss = S.filter(s => !s.w && s.slot !== 'ceo' && s.on);
-        let h = '<div class="note">' + (ME.make ? 'กดที่ชื่อเพื่อตั้งหรือแก้ค่าจ้าง · แก้แล้วมีผลกับงวดที่ยังเป็นร่างและงวดต่อไป งวดที่ส่งหรือจ่ายแล้วไม่ขยับ' : 'ดูได้อย่างเดียว — HR เป็นคนตั้งค่าจ้าง') + '</div>';
+        let h = '<div class="note">' + (ME.rate ? 'กดที่ชื่อเพื่อตั้งหรือแก้ค่าจ้าง · แก้แล้วมีผลกับงวดที่ยังเป็นร่างและงวดต่อไป · งวดที่ส่งมาแล้วไม่ขยับ ถ้าต้องใช้ค่าจ้างใหม่ ให้ตีกลับงวดนั้นก่อน' : 'ดูได้อย่างเดียว — CFO เป็นคนตั้งค่าจ้าง') + '</div>';
         h += '<div class="card"><h2>ตั้งแล้ว ' + on.length + ' คน' + (miss.length ? ' · ยังไม่ตั้ง ' + miss.length + ' คน' : '') + '</h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th>แบบ</th><th class="n">ค่าจ้าง</th><th class="n">เบี้ยขยัน/เดือน</th><th>ประกันสังคม</th><th>ภาษี</th><th>รายการประจำ</th><th>เริ่มงาน</th></tr></thead><tbody>'
-            + S.map(s => { const w = s.w; return '<tr class="' + (ME.make ? 'click' : '') + '"' + (ME.make ? ' tabindex="0" data-act="staff" data-id="' + s.id + '"' : '') + '><td><b>' + esc(s.name) + '</b>' + (!s.on ? ' <span class="pill p-mut">ออกแล้ว</span>' : '') + (w && !w.active ? ' <span class="pill p-mut">ไม่ทำเงินเดือน</span>' : '') + '</td>'
+            + S.map(s => { const w = s.w; return '<tr class="' + (ME.rate ? 'click' : '') + '"' + (ME.rate ? ' tabindex="0" data-act="staff" data-id="' + s.id + '"' : '') + '><td><b>' + esc(s.name) + '</b>' + (!s.on ? ' <span class="pill p-mut">ออกแล้ว</span>' : '') + (w && !w.active ? ' <span class="pill p-mut">ไม่ทำเงินเดือน</span>' : '') + '</td>'
                 + (w ? '<td>' + (w.pay_type === 'day' ? 'รายวัน' : 'รายเดือน') + '</td><td class="n">' + B(w.rate) + '</td><td class="n">' + z(w.bonus) + '</td><td>' + (w.sso ? 'หัก' : '<span class="p-warn">ไม่หัก</span>') + '</td><td>' + ({ auto: 'คิดให้', none: 'ไม่หัก', fix: 'คงที่ ' + B(w.tax_fix) }[w.tax_mode]) + '</td><td class="small">' + (w.items.map(i => (i.t === 'add' ? '➕ ' : '➖ ') + esc(i.label) + ' ' + num(i.amt)).join('<br>') || '<span class="z">–</span>') + '</td>'
                   : '<td colspan="6">' + (s.slot === 'ceo' ? '<span class="z">ไม่ต้องตั้งก็ได้</span>' : '<span class="p-warn">ยังไม่ได้ตั้ง</span>') + '</td>')
                 + '<td class="small" style="white-space:nowrap">' + (s.start ? dS(s.start) : '<span class="p-warn">ยังไม่ใส่</span>') + (w && w.end_date ? '<br>ออก ' + dS(w.end_date) : '') + '</td></tr>'; }).join('')
