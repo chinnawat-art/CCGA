@@ -131,21 +131,21 @@
         #bs .psum strong { display:block; font-size:19px; line-height:1.3; } #bs .psum > div span, #bs .psum > div small { display:block; }
         #bs .donem { width:72px; height:72px; margin:12px auto 8px; border-radius:50%; background:var(--b-ok); color:#fff; display:grid; place-items:center; font-size:40px; font-weight:700; }
 
-        #bs .list { background:var(--b-card); border:1px solid var(--b-line); border-radius:var(--b-r); overflow:hidden; margin:0 0 12px; }
-        #bs .row { display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:10px 16px; border:0; border-top:1px solid var(--b-line); background:none; color:inherit; text-decoration:none;
+        :is(#bs,#bs-dlg) .list { background:var(--b-card); border:1px solid var(--b-line); border-radius:var(--b-r); overflow:hidden; margin:0 0 12px; }
+        :is(#bs,#bs-dlg) .row { display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:10px 16px; border:0; border-top:1px solid var(--b-line); background:none; color:inherit; text-decoration:none;
                    font-family:inherit; font-size:17px; line-height:1.45; text-align:left; cursor:pointer; }
-        #bs .list > .row:first-child, #bs .card > .row:first-of-type { border-top:0; }
+        :is(#bs,#bs-dlg) .list > .row:first-child, #bs .card > .row:first-of-type { border-top:0; }
         #bs .card > .row { padding-left:0; padding-right:0; }
-        #bs .row > .g { flex:1; min-width:0; } #bs .row strong { display:block; font-weight:600; overflow-wrap:anywhere; } #bs .row small { display:block; color:var(--b-ink2); font-size:14px; }
-        #bs .row small .plus { color:var(--b-ok); }
-        #bs .row.off { opacity:.6; } #bs .row.st { cursor:default; }
-        #bs .th { flex:none; width:60px; height:52px; display:grid; place-items:center; border:1px solid var(--b-line); border-radius:10px; background:#fff; overflow:hidden; color:var(--b-brand); font-weight:700; font-size:20px; }
-        #bs .th img { width:100%; height:100%; object-fit:contain; padding:4px; }
+        :is(#bs,#bs-dlg) .row > .g { flex:1; min-width:0; } :is(#bs,#bs-dlg) .row strong { display:block; font-weight:600; overflow-wrap:anywhere; } :is(#bs,#bs-dlg) .row small { display:block; color:var(--b-ink2); font-size:14px; }
+        :is(#bs,#bs-dlg) .row small .plus { color:var(--b-ok); }
+        :is(#bs,#bs-dlg) .row.off { opacity:.6; } :is(#bs,#bs-dlg) .row.st { cursor:default; }
+        :is(#bs,#bs-dlg) .th { flex:none; width:60px; height:52px; display:grid; place-items:center; border:1px solid var(--b-line); border-radius:10px; background:#fff; overflow:hidden; color:var(--b-brand); font-weight:700; font-size:20px; }
+        :is(#bs,#bs-dlg) .th img { width:100%; height:100%; object-fit:contain; padding:4px; }
         #bs .th.big2 { width:88px; height:72px; font-size:28px; } #bs .ct.big3 { font-size:24px; min-width:92px; padding:6px 10px; } #bs .delta small { font-size:12px; font-weight:400; }
-        #bs .qty { flex:none; text-align:right; } #bs .qty b { display:block; font-size:24px; font-weight:600; line-height:1.15; } #bs .qty small { font-size:13px; }
-        #bs .qty.zero b, #bs .num.zero { color:var(--b-ink2); } #bs .qty.low b { color:var(--b-danger); }
+        :is(#bs,#bs-dlg) .qty { flex:none; text-align:right; } :is(#bs,#bs-dlg) .qty b { display:block; font-size:24px; font-weight:600; line-height:1.15; } :is(#bs,#bs-dlg) .qty small { font-size:13px; }
+        :is(#bs,#bs-dlg) .qty.zero b, #bs .num.zero { color:var(--b-ink2); } :is(#bs,#bs-dlg) .qty.low b { color:var(--b-danger); }
         #bs .chev { flex:none; color:var(--b-ink2); font-size:26px; line-height:1; }
-        #bs .sect { font-size:16px; color:var(--b-ink2); margin:20px 4px 8px; }
+        :is(#bs,#bs-dlg) .sect { font-size:16px; color:var(--b-ink2); margin:20px 4px 8px; }
         #bs .stat { text-align:center; } #bs .stat .simg { display:block; width:170px; height:104px; object-fit:contain; margin:8px auto 0; }
         #bs .num { font-size:56px; font-weight:600; line-height:1.1; margin-top:8px; } #bs .mid { font-size:28px; font-weight:600; margin:4px 0; }
         #bs .codeb { font-size:44px; font-weight:600; line-height:1.1; letter-spacing:1px; font-variant-numeric:tabular-nums; }
@@ -186,6 +186,9 @@
                     font:600 16px/1.45 'Noto Sans Thai','Kanit',sans-serif; text-align:center; white-space:pre-line; }
         body.perm-nav-pinned #bs-toast { left:calc(var(--perm-nav-w,236px) + 12px); }
         #bs-dlg { width:min(92vw,440px); max-height:86vh; overflow:auto; padding:20px; border:0; border-radius:16px; color:var(--b-ink); background:#fff; }
+        #bs .pick { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; text-align:left; cursor:pointer; } #bs .pick::after { content:''; flex:none; width:9px; height:9px; margin-top:-4px; border:solid var(--b-ink2); border-width:0 2px 2px 0; transform:rotate(45deg); } #bs .pick.none { color:var(--b-ink2); }
+        #bs-dlg .pkh { position:sticky; top:-20px; z-index:1; background:#fff; margin:-20px -20px 0; padding:20px 20px 10px; } #bs-dlg .pkh div { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; } #bs-dlg .pkh .cb { width:auto; min-height:44px; }
+        #bs .pcard .have { color:var(--b-ok); font-weight:600; }
         #bs-dlg::backdrop { background:rgba(0,0,0,.45); }
         #bs-dlg .msg { white-space:pre-line; } #bs-dlg .dacts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; } #bs-dlg .dacts.one { grid-template-columns:1fr; }
         #bs-dlg ul { margin:6px 0 0; padding-left:22px; } #bs-dlg li { margin:5px 0; }
@@ -245,7 +248,7 @@
     // 16/12/2569: เปลี่ยนหน้าตาเป็นแบบแอปช่วยช่าง + เลือกแบรนด์ → รุ่น (รูปหน้าตัด) → สี → จำนวน · ฟังก์ชันในฐานและวิธีคิดเหมือนเดิมทุกตัว
     const APP_SITE = 'https://chuaychang-cloud.pages.dev/';   // แบรนด์/รูปหน้าตัด/สี ดึงจากแอปช่วยช่าง (แก้ที่แอปที่เดียว)
     let db = null, boot = null, items = [], bootAt = 0, seq = 0, trail = [], repl = false, busy = false;
-    let detail = null, sel = null, issuesRows = [], movesRows = [], movesDays = 30, stockQ = '', stockBrand = '', showOff = false;
+    let detail = null, sel = null, issuesRows = [], movesRows = [], movesDays = 30, stockQ = '', stockBrand = '', showOff = false, homeAll = false;
     let cut = null, cnt = null, addF = null, adj = null, lastPieces = null;
     const $ = id => document.getElementById(id);
     const pg = $('pg'), dlg = $('bs-dlg');
@@ -382,6 +385,15 @@
     // สีที่มีรหัสของแบรนด์ (เช่น 512) เก็บรหัสไว้หน้าชื่อ · ยาวเกิน 30 ตัว = ตัดวงเล็บท้ายออก
     function colorValue(c) { const v = clean((/^(\d|E&A)/.test(c.code || '') ? c.code + ' ' : '') + c.name, 80); return v.length > 30 ? clean(v.replace(/\s*\(.*\)\s*$/, ''), 30) : v; }
     const COLORS0 = [['ขาว', '#f7f7f5'], ['ดำ', '#1d1d1f'], ['ชา', '#5b3a21'], ['เทาซาฮาร่า', '#6f6b66'], ['แอชเทคเกรย์', '#8b8f92'], ['ชุบอลูมิเนียม', '#c9ccd0']];
+    // ชื่อรุ่นในสต็อกพิมพ์ไม่เหมือนแคตตาล็อกได้ (สะกดต่าง · มีสีต่อท้าย) → ดูที่รหัสข้างหน้าแทน เช่น FKSL0101 ... = FKSL-0101
+    function matchModel(models, s) {
+        const k = nk(s), ex = models.find(m => nk(m.value) === k) || models.find(m => nk(m.code) === k);
+        if (ex || !k) return ex || null;
+        let best = null;
+        models.forEach(m => { const c = nk(m.code); if (c.length >= 4 && /\d/.test(c) && k.startsWith(c) && !/[a-z0-9]/.test(k[c.length] || '') && (!best || c.length > nk(best.code).length)) best = m; });
+        return best && !models.some(m => nk(m.code) === nk(best.code) && nk(m.name) !== nk(best.name)) ? best : null;   // รหัสเดียวหลายแบบ = ไม่เดา
+    }
+    const nc = s => nk(s).replace(/^(สี)?(อบ|พ่น)?(สี)?/, '');   // ขาว = อบขาว = สีขาว
     const pics = {};   // รูปของรุ่นที่มีอยู่แล้ว: item_id → url
     async function loadPics() {
         const need = [...new Set(items.filter(x => !(x.item_id in pics)).map(x => nk(x.brand)))];
@@ -390,13 +402,12 @@
             await Promise.all(need.map(async k => {
                 const b = bs.find(y => nk(y.name) === k); if (!b) return;
                 try {
-                    const d = await loadBrand(b), m = new Map();
-                    d.models.forEach(x => { if (x.img) { if (!m.has(nk(x.value))) m.set(nk(x.value), x.img); if (!m.has(nk(x.code))) m.set(nk(x.code), x.img); } });
-                    items.filter(x => nk(x.brand) === k).forEach(x => { const u = m.get(nk(x.model)); if (u) pics[x.item_id] = u; });
+                    const d = await loadBrand(b);
+                    items.filter(x => nk(x.brand) === k).forEach(x => { const m = matchModel(d.models, x.model); if (m && m.img) pics[x.item_id] = m.img; });
                 } catch (e) {}
             }));
         }
-        document.querySelectorAll('#pg [data-pic]').forEach(el => { const u = pics[el.dataset.pic]; if (u && !el.querySelector('img')) { el.innerHTML = img(u, el.dataset.cls || ''); el.hidden = false; } });
+        document.querySelectorAll('#pg [data-pic], #bs-dlg [data-pic]').forEach(el => { const u = pics[el.dataset.pic]; if (u && !el.querySelector('img')) { el.innerHTML = img(u, el.dataset.cls || ''); el.hidden = false; } });
     }
     const img = (u, cls) => '<img src="' + esc(u) + '"' + (cls ? ' class="' + cls + '"' : '') + ' alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">';
     const initial = s => esc([...String(s || '?')][0] || '?');
@@ -462,9 +473,26 @@
         const b = (by, t, a) => '<button class="cb sec" type="button" data-a="step" data-for="' + id + '" data-by="' + by + '" data-min="' + (o.min == null ? 1 : o.min) + '" data-max="' + (o.max || 99999) + '" aria-label="' + a + '">' + t + '</button>';
         return '<div class="field"><span class="label">' + esc(label) + '</span><div class="stepper">' + b(-1, '−', 'ลด') + '<input class="input" id="' + id + '" inputmode="numeric" maxlength="5" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(o.ph || '') + '" autocomplete="off" aria-label="' + esc(label) + '">' + b(1, '+', 'เพิ่ม') + '</div>' + (o.hint ? '<small class="hint">' + esc(o.hint) + '</small>' : '') + '</div>';
     }
+    const hasAny = x => Number(x.full) > 0 || Number(x.pieces_n) > 0;
+    const hit = (hay, s) => { const h = nk(hay); return String(s || '').split(/[\s-]+/).every(w => h.includes(nk(w))); };   // ค้นหลายคำได้ เช่น 0102 ขาว
+    const matchQ = (x, s) => hit([x.name, x.code, x.brand, x.model, x.color, x.location].join('|'), s);
+    // รายการรุ่น: ที่มีของขึ้นก่อน ที่ยังไม่มีของอยู่ล่าง
+    function splitList(rows, one) {
+        const box = r => '<div class="list">' + r.map(one).join('') + '</div>', y = rows.filter(hasAny), n = rows.filter(x => !hasAny(x));
+        if (!rows.length) return '<div class="list"><p class="empty" style="margin:0">ไม่พบเส้นที่ค้นหา</p></div>';
+        return y.length && n.length ? '<h3 class="sect">มีของ ' + num(y.length) + ' รุ่น</h3>' + box(y) + '<h3 class="sect">ยังไม่มีของ ' + num(n.length) + ' รุ่น</h3>' + box(n) : '<div style="margin-top:10px">' + box(rows) + '</div>';
+    }
+    const pickText = x => x ? x.brand + ' · ' + typeName(x) : 'แตะเพื่อเลือกเส้น';
     function itemPick(id, cur) {
-        return '<label class="field"><span class="label">เส้นไหน</span><select class="input" id="' + id + '"><option value="">เลือกเส้น</option>'
-            + items.filter(x => x.active || x.item_id === cur).map(x => '<option value="' + esc(x.item_id) + '"' + (x.item_id === cur ? ' selected' : '') + '>' + esc(x.brand + ' · ' + typeName(x)) + ' · ' + num(x.length_cm) + ' ซม. (เต็ม ' + num(x.full) + ' · เศษ ' + num(x.pieces_n) + ')</option>').join('') + '</select></label>';
+        const x = item(cur);
+        return '<div class="field"><span class="label">เส้นไหน</span><input type="hidden" id="' + id + '" value="' + esc(x ? cur : '') + '"><button class="input pick' + (x ? '' : ' none') + '" type="button" data-a="itempick" data-for="' + id + '"><span>' + esc(pickText(x)) + '</span></button></div>';
+    }
+    function pickItem(done) {   // กล่องเลือกเส้น · แตะรุ่นไหน = เรียก done(item_id) ทันที
+        openDlg('<div class="pkh"><div><h2>เลือกเส้น</h2><button class="cb sec" type="button" data-d="no">ปิด</button></div><input class="input" type="search" id="pkQ" placeholder="ค้นหารหัส ชื่อ หรือสี" autocomplete="off"></div><div id="pkList"></div>');
+        const paint = () => { const q = $('pkQ').value; $('pkList').innerHTML = splitList(items.filter(x => x.active && matchQ(x, q)), x => '<button class="row" type="button" data-p="' + esc(x.item_id) + '">' + rowBody(x) + '</button>'); loadPics(); };
+        $('pkQ').oninput = paint; paint();
+        dlg.onclick = e => { const r = e.target.closest('[data-p]'); if (r) done(r.dataset.p); if (r || e.target.closest('[data-d]')) dlg.close(); };
+        dlg.onclose = () => { dlg.onclose = dlg.onclick = null; };
     }
     const sumCard = x => '<div class="card psum">' + thumb(x, true) + '<div><small class="muted">' + esc(x.brand) + '</small><strong>' + esc(typeName(x)) + '</strong><span class="muted">ยาว ' + num(x.length_cm) + ' ซม. · เส้นเต็ม ' + num(x.full) + ' · เศษ ' + num(x.pieces_n) + '</span></div></div>';
     const noItems = () => '<div class="card empty"><p>ยังไม่มีเส้นในระบบ</p>' + (canM() ? '<a class="cb" href="#/new">+ เพิ่มเส้นเข้าโรงงาน</a>' : '') + '</div>';
@@ -473,7 +501,7 @@
     const PAGES = {};
     // ========== หน้าแรก ==========
     PAGES.home = async () => {
-        const act = items.filter(x => x.active), lows = act.filter(low), sum = k => items.reduce((s, x) => s + Number(x[k] || 0), 0);
+        const act = items.filter(x => x.active), lows = act.filter(low).sort((x, y) => hasAny(y) - hasAny(x)), top = homeAll ? lows : lows.slice(0, 5), sum = k => items.reduce((s, x) => s + Number(x[k] || 0), 0);
         put('<div class="hello"><div><small>สวัสดี</small><strong>' + esc(myName() || 'ช่างโรงงาน') + '</strong></div><span class="pill">' + num(act.length) + ' รุ่น</span></div>'
             + orphansHtml() + '<div class="bigs">'
             + (canM() ? '<a class="big main" href="#/cut">' + ICO.cut + '<span><strong>มีงานเข้า</strong><small>ใส่ขนาดที่ต้องตัด ระบบหาเศษให้</small></span></a>' : '')
@@ -481,7 +509,7 @@
             + (canM() ? '<a class="big" href="#/addpiece">' + ICO.plus + '<span><strong>ลงเศษ</strong><small>เศษเดิมหรือเจอเพิ่ม ลงไว้ใช้ต่อ</small></span></a>' : '')
             + '<a class="big" href="#/count">' + ICO.count + '<span><strong>นับเส้น</strong><small>ไล่ดูเศษทีละท่อน กับเส้นเต็ม</small></span></a></div>'
             + '<div class="card three"><div><b>' + num(sum('full')) + '</b><small>เส้นเต็ม</small></div><div><b>' + num(sum('pieces_n')) + '</b><small>เศษ (ท่อน)</small></div><div><b>' + num(Math.round(sum('total_m') * 10) / 10) + '</b><small>รวม (เมตร)</small></div></div>'
-            + (lows.length ? '<h3 class="sect">เส้นเต็มใกล้หมด ' + lows.length + ' รุ่น</h3><div class="list">' + lows.map(rowItem).join('') + '</div>' : ''));
+            + (lows.length ? '<h3 class="sect">เส้นเต็มใกล้หมดหรือหมด ' + num(lows.length) + ' รุ่น</h3><div class="list">' + top.map(rowItem).join('') + '</div>' + (lows.length > top.length ? '<button class="cb sec" type="button" data-a="homeall">ดูอีก ' + num(lows.length - top.length) + ' รุ่น</button>' : '') : ''));
     };
     function orphansHtml() {
         const o = (boot && boot.orphans) || [];
@@ -489,9 +517,12 @@
             + o.map(x => '<div class="row st"><span class="g"><strong>' + esc(x.name) + '</strong><small>' + num(x.full) + ' ' + esc(x.unit || '') + '</small></span>' + (canM() ? '<a class="cb sec auto" href="#/adopt/' + esc(x.item_id) + '">ตั้งความยาว</a>' : '') + '</div>').join('') + '</div>';
     }
     function rowItem(x) {
-        return '<a class="row' + (x.active ? '' : ' off') + '" href="#/item/' + esc(x.item_id) + '">' + thumb(x) + '<span class="g"><strong>' + esc(typeName(x)) + '</strong><small>' + esc(x.brand) + ' · ยาว ' + num(x.length_cm) + ' ซม.'
+        return '<a class="row' + (x.active ? '' : ' off') + '" href="#/item/' + esc(x.item_id) + '">' + rowBody(x) + '</a>';
+    }
+    function rowBody(x) {
+        return thumb(x) + '<span class="g"><strong>' + esc(typeName(x)) + '</strong><small>' + esc(x.brand) + ' · ยาว ' + num(x.length_cm) + ' ซม.'
             + (Number(x.pieces_n) ? ' · <span class="plus">เศษ ' + num(x.pieces_n) + ' ท่อน</span>' : '') + (x.active ? '' : ' · ปิดใช้') + '</small></span>'
-            + '<span class="qty' + (low(x) ? ' low' : Number(x.full) ? '' : ' zero') + '"><b>' + num(x.full) + '</b><small>เส้น</small></span></a>';
+            + '<span class="qty' + (low(x) ? ' low' : Number(x.full) ? '' : ' zero') + '"><b>' + num(x.full) + '</b><small>เส้น</small></span>';
     }
     // ========== เส้นในโรงงาน ==========
     PAGES.stock = async () => {
@@ -504,9 +535,9 @@
     function paintStock() {
         const brands = [...new Set(items.filter(x => showOff || x.active).map(x => x.brand))].sort((a, b) => a.localeCompare(b, 'th'));
         if (stockBrand && brands.indexOf(stockBrand) < 0) stockBrand = '';
-        const q = nk(stockQ), rows = items.filter(x => (showOff || x.active) && (!stockBrand || x.brand === stockBrand) && (!q || [x.name, x.code, x.brand, x.model, x.color, x.location].some(v => nk(v).includes(q))));
+        const rows = items.filter(x => (showOff || x.active) && (!stockBrand || x.brand === stockBrand) && matchQ(x, stockQ));
         $('stockList').innerHTML = (brands.length > 1 ? '<div class="gchips">' + [''].concat(brands).map(b => '<button class="gchip" type="button" data-a="sbrand" data-v="' + esc(b) + '" aria-pressed="' + (b === stockBrand) + '">' + esc(b || 'ทุกยี่ห้อ') + '</button>').join('') + '</div>' : '')
-            + '<div class="list" style="margin-top:10px">' + (rows.length ? rows.map(rowItem).join('') : '<p class="empty" style="margin:0">ไม่พบเส้นที่ค้นหา</p>') + '</div><p class="hint" style="text-align:center">ตัวเลขด้านขวา = เส้นเต็ม · กดรายการเพื่อดูเศษทีละท่อน</p>';
+            + splitList(rows, rowItem) + '<p class="hint" style="text-align:center">ตัวเลขด้านขวา = เส้นเต็ม · กดรายการเพื่อดูเศษทีละท่อน</p>';
         loadPics();
     }
     // ========== รายละเอียดรุ่น ==========
@@ -557,11 +588,14 @@
             addF.line = (addF.models.find(m => m.series) || {}).series || '';
         }
         if (b) {   // รุ่นที่พิมพ์เองไว้ในแบรนด์นี้ ขึ้นให้แตะซ้ำได้ (เช่น เพิ่มอีกสี)
-            const known = new Set(addF.models.map(m => nk(m.value)));
-            addF.typed = [...new Map(items.filter(x => nk(x.brand) === nk(b.name) && !known.has(nk(x.model))).map(x => [nk(x.model), x.model])).values()];
+            addF.have = new Map();   // รุ่นในแคตตาล็อกที่มีในโรงงานแล้ว → กี่สี
+            const mine = items.filter(x => nk(x.brand) === nk(b.name)), left = mine.filter(x => { const m = matchModel(addF.models, x.model); if (m && x.active) addF.have.set(m, (addF.have.get(m) || new Set()).add(nc(x.color))); return !m; });
+            addF.typed = [...new Map(left.map(x => [nk(x.model), x.model])).values()];
         }
         paintNew();
     };
+    const usedColors = () => { const n = new Map(); items.filter(x => nk(x.brand) === nk(addF.brand.name) && x.color).forEach(x => n.set(x.color, (n.get(x.color) || 0) + 1)); return [...n].sort((p, q) => q[1] - p[1]).map(p => p[0]); };
+    const colorBtn = c => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(c.v) + '">' + (/^#[0-9a-f]{3,8}$/i.test(c.hex || '') ? '<i style="background:' + c.hex + '"></i>' : '') + '<span>' + esc(c.v) + '</span></button>';
     const lines = () => [...new Set(addF.models.map(m => m.series).filter(Boolean))];
     function wizHead(n, title, sub) {
         return '<div class="wh">' + (n === 1 ? '<a class="lnk" href="#/stock">‹ ยกเลิก</a>' : '<button class="lnk" type="button" data-a="newback">‹ ย้อนกลับ</button>') + '<span class="muted">ขั้น ' + n + ' จาก 4</span></div>'
@@ -573,10 +607,10 @@
         return '<div class="card"' + (addF.models.length ? ' style="margin-top:16px"' : '') + '><p class="label">' + (addF.models.length ? 'ไม่เจอรุ่นที่ใช้? พิมพ์เอง' : 'พิมพ์รหัสหรือชื่อรุ่นของ ' + esc(b.name)) + '</p>' + typeRow('nModel', 'เช่น P022 ฉากข้อต่อ', 'nmodelown', 60) + '<small class="hint">ขีด "-" จะเปลี่ยนเป็นเว้นวรรคให้เอง</small></div>';
     }
     function modelCards() {
-        const f = addF, q = nk(f.q), typed = (f.typed || []).filter(v => !q || nk(v).includes(q));
-        const list = f.models.map((m, i) => ({ m, i })).filter(({ m }) => q ? nk(m.code + m.name).includes(q) : (!f.line || m.series === f.line) && (!f.group || m.group === f.group));
+        const f = addF, q = nk(f.q), typed = (f.typed || []).filter(v => hit(v, f.q));
+        const list = f.models.map((m, i) => ({ m, i })).filter(({ m }) => q ? hit(m.code + '|' + m.name, f.q) : (!f.line || m.series === f.line) && (!f.group || m.group === f.group));
         return (typed.length ? '<p class="glabel">รุ่นที่พิมพ์เองไว้</p><div class="pgrid">' + typed.map(v => '<button class="pcard" type="button" data-a="ntyped" data-v="' + esc(v) + '"><b>' + esc(v) + '</b><small>พิมพ์เอง</small></button>').join('') + '</div>' : '')
-            + (list.length ? '<div class="pgrid">' + list.slice(0, f.limit).map(({ m, i }) => '<button class="pcard" type="button" data-a="nmodel" data-i="' + i + '">' + (m.img ? img(m.img) : '') + '<b>' + esc(m.code) + '</b><small>' + esc(m.name) + '</small></button>').join('') + '</div>'
+            + (list.length ? '<div class="pgrid">' + list.slice(0, f.limit).map(({ m, i }) => '<button class="pcard" type="button" data-a="nmodel" data-i="' + i + '">' + (m.img ? img(m.img) : '') + '<b>' + esc(m.code) + '</b><small>' + esc(m.name) + '</small>' + (f.have && f.have.has(m) ? '<small class="have">มีแล้ว ' + f.have.get(m).size + ' สี</small>' : '') + '</button>').join('') + '</div>'
                 + (list.length > f.limit ? '<button class="cb sec" type="button" data-a="nmore" style="margin-top:10px">ดูอีก (เหลือ ' + num(list.length - f.limit) + ' รุ่น)</button>' : '')
                : f.models.length && !typed.length ? '<p class="muted" style="margin-top:12px">ไม่พบรุ่นที่ค้นหา พิมพ์ชื่อรุ่นเองได้ที่ช่องด้านล่าง</p>' : '');
     }
@@ -599,12 +633,14 @@
                     + '<div id="nCards">' + modelCards() + '</div>' + modelBox()
                    : modelBox() + '<div id="nCards">' + modelCards() + '</div>'));
         } else if (f.step === 3) {
-            const cs = f.colors.length ? f.colors.map(c => ({ v: colorValue(c), hex: c.hex, type: c.type || '' })) : COLORS0.map(c => ({ v: c[0], hex: c[1], type: '' }));
-            const used = [...new Set(items.filter(x => nk(x.brand) === nk(b.name)).map(x => x.color))].filter(v => !cs.some(c => nk(c.v) === nk(v)));
+            let cs = f.colors.length ? f.colors.map(c => ({ v: colorValue(c), hex: c.hex, type: c.type || '' })) : COLORS0.map(c => ({ v: c[0], hex: c[1], type: '' }));
+            // สีที่ใช้อยู่ขึ้นก่อน · สีทั่วไปที่เป็นสีเดียวกัน (ขาว = อบขาว) ไม่โชว์ซ้ำ กันลงแยกเป็น 2 รุ่น
+            const used = usedColors().filter(v => !cs.some(c => nk(c.v) === nk(v)) || !f.colors.length).map(v => ({ v, hex: (cs.find(c => nc(c.v) === nc(v)) || {}).hex }));
+            if (!f.colors.length) cs = cs.filter(c => !used.some(u => nc(u.v) === nc(c.v)));
             put(wizHead(3, 'เลือกสี', b.name + ' · ' + f.model.value)
                 + (f.colors.length ? '' : '<p class="muted">ยังไม่มีตารางสีของ ' + esc(b.name) + ' ใช้สีทั่วไปไปก่อน</p>')
-                + (used.length ? '<p class="glabel">สีที่พิมพ์เองไว้</p><div class="cgrid">' + used.map(v => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(v) + '"><span>' + esc(v) + '</span></button>').join('') + '</div>' : '')
-                + [...new Set(cs.map(c => c.type))].map(t => (t ? '<p class="glabel">' + esc(t) + '</p>' : '') + '<div class="cgrid">' + cs.filter(c => c.type === t).map(c => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(c.v) + '">' + (/^#[0-9a-f]{3,8}$/i.test(c.hex || '') ? '<i style="background:' + c.hex + '"></i>' : '') + '<span>' + esc(c.v) + '</span></button>').join('') + '</div>').join('')
+                + (used.length ? '<p class="glabel">สีที่ใช้อยู่</p><div class="cgrid">' + used.map(colorBtn).join('') + '</div>' + (f.colors.length || !cs.length ? '' : '<p class="glabel">สีอื่น</p>') : '')
+                + [...new Set(cs.map(c => c.type))].map(t => (t ? '<p class="glabel">' + esc(t) + '</p>' : '') + '<div class="cgrid">' + cs.filter(c => c.type === t).map(colorBtn).join('') + '</div>').join('')
                 + '<p class="hint">สีบนจอเป็นค่าประมาณ</p><div class="card" style="margin-top:16px"><p class="label">สีอื่น พิมพ์เอง</p>' + typeRow('nColor', 'เช่น ชาเข้ม', 'ncolorown', 30) + '</div>');
         } else if (f.step === 4) {
             const same = sameItems(), len = same.length ? same[0].length_cm : commonLen();
@@ -623,7 +659,7 @@
     }
     const brandSub = x => '<small data-bsub="' + esc(x.id) + '">' + esc(x.sub || 'แตะเพื่อดูรุ่น') + '</small>';
     const newSum = extra => { const f = addF; return '<div class="card psum">' + (f.model.img ? img(f.model.img) : '<span class="th big2">' + initial(f.brand.name) + '</span>') + '<div><small class="muted">' + esc(f.brand.name) + (f.model.series ? ' · ' + esc(f.model.series) : '') + '</small><strong>' + esc(f.model.value) + '</strong><span>สี ' + esc(f.color) + '</span>' + (extra || '') + '</div></div>'; };
-    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && nk(x.model) === nk(addF.model.value) && nk(x.color) === nk(addF.color)).sort((a, b) => b.active - a.active);
+    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && (nk(x.model) === nk(addF.model.value) || (addF.model.code && matchModel(addF.models, x.model) === addF.model)) && nk(x.color) === nk(addF.color)).sort((a, b) => b.active - a.active);
     function commonLen() { const c = {}; items.forEach(x => { c[x.length_cm] = (c[x.length_cm] || 0) + 1; }); const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? Number(t[0]) : 640; }
     function newHint() {
         const ex = sameItems().find(x => Number(x.length_cm) === cm($('nLen').value)), h = $('nHint');
@@ -639,7 +675,7 @@
         let ex = find();
         if (!ex) {
             if (rp == null || rp < 0) { fail('ช่องเตือนเมื่อเหลือ ใส่เป็นเลขเต็ม'); return; }
-            ex = await rpc('rpc_bar_item_save', { p: { brand: f.brand.name, model: f.model.value, color: f.color, length_cm: String(len), location: $('nLoc').value.trim(), reorder_point: String(rp), note: '' } });
+            ex = await rpc('rpc_bar_item_save', { p: { brand: (items.find(x => nk(x.brand) === nk(f.brand.name)) || {}).brand || f.brand.name, model: f.model.value, color: f.color, length_cm: String(len), location: $('nLoc').value.trim(), reorder_point: String(rp), note: '' } });
             items.push(ex);   // ถ้าขั้นรับเข้าพลาด กดใหม่จะเจอรุ่นนี้ ไม่สร้างซ้ำ
         } else if (!ex.active) {
             ex = await rpc('rpc_bar_item_save', { p: { item_id: ex.item_id, brand: ex.brand, model: ex.model, color: ex.color, length_cm: String(ex.length_cm), location: ex.location || '', reorder_point: String(ex.reorder_point), note: ex.note || '', active: true } });
@@ -925,7 +961,8 @@
         const x = id && item(id);
         if (!x) {
             const act = items.filter(y => y.active);
-            put(!act.length ? noItems() : '<button class="cb sec" type="button" data-a="printcount" style="margin-bottom:12px">พิมพ์ใบนับ (ทุกรุ่น)</button><h3 class="sect">เลือกรุ่นที่จะนับ</h3><div class="list">' + act.map(y => rowItem(y).replace('#/item/', '#/count/')).join('') + '</div>');
+            put(!act.length ? noItems() : '<button class="cb sec" type="button" data-a="printcount" style="margin-bottom:12px">พิมพ์ใบนับ (ทุกรุ่น)</button><input class="input" type="search" id="cntQ" placeholder="ค้นหารุ่นที่จะนับ" autocomplete="off"><div id="cntList"></div>');
+            if (act.length) paintCntList();
             return;
         }
         put(sumCard(x) + '<div class="card empty">กำลังโหลด...</div>');
@@ -937,6 +974,7 @@
                 + '<h3 class="sect">เส้นเต็ม</h3><div class="card">' + stepper('cFull', 'นับเส้นเต็มได้กี่เส้น', '', { min: 0, ph: 'ยังไม่นับ', hint: 'ปล่อยว่าง = ไม่ได้นับเส้นเต็ม' }) + field('cNt', 'หมายเหตุ', '', { max: 200, ph: 'ต้องใส่ถ้ามีเศษที่หาไม่เจอ' }) + FERR + '<div class="acts"><button class="cb" type="button" data-a="cntsave">บันทึกผลนับ</button></div></div>' + whoLine()
                : '<div class="card empty">บัญชีนี้ดูได้อย่างเดียว บันทึกผลนับไม่ได้</div>'));
     };
+    function paintCntList() { const q = $('cntQ').value; $('cntList').innerHTML = splitList(items.filter(y => y.active && matchQ(y, q)), y => rowItem(y).replace('#/item/', '#/count/')); loadPics(); }
     function paintMarks() { document.querySelectorAll('#bs .yn').forEach(y => y.querySelectorAll('button').forEach(b => b.classList.toggle('on', cnt.mark[y.dataset.pid] === b.dataset.v))); }
     async function saveCount() {
         const ps = cnt.pieces, of = v => ps.filter(p => cnt.mark[p.id] === v).map(p => p.id), found = of('y'), lost = of('n'), raw = $('cFull').value.trim(), full = raw === '' ? null : int(raw), note = $('cNt').value.trim(), x = item(cnt.id);
@@ -1059,6 +1097,12 @@
             i.value = cur == null ? Math.max(min, Number(b.dataset.by) > 0 ? (b.dataset.for === 'cFull' ? Number((item(cnt.id) || {}).full) : min) : min) : Math.min(Number(b.dataset.max), Math.max(min, cur + Number(b.dataset.by)));
             i.dispatchEvent(new Event('input', { bubbles: true }));
         },
+        homeall: () => { homeAll = true; route(); },
+        itempick: b => pickItem(id => {
+            const i = $(b.dataset.for); if (!i) return;
+            i.value = id; b.classList.remove('none'); b.firstElementChild.textContent = pickText(item(id));
+            i.dispatchEvent(new Event('change', { bubbles: true }));
+        }),
         sbrand: b => { stockBrand = b.dataset.v; paintStock(); },
         selmode: () => { sel = sel ? null : new Set(); paintItem(true); },
         lblall: () => printLabels(detail.item, detail.pieces || []),
@@ -1074,9 +1118,9 @@
         nmore: () => { addF.limit += 120; $('nCards').innerHTML = modelCards(); },
         nmodel: b => { addF.model = addF.models[Number(b.dataset.i)]; addF.step = 3; paintNew(); },
         ntyped: b => { addF.model = { value: b.dataset.v }; addF.step = 3; paintNew(); },
-        nmodelown: () => { const v = clean($('nModel').value, 60); if (!v) { $('nModel').focus(); return; } addF.model = addF.models.find(m => nk(m.value) === nk(v) || nk(m.code) === nk(v)) || { value: v }; addF.step = 3; paintNew(); },
+        nmodelown: () => { const v = clean($('nModel').value, 60); if (!v) { $('nModel').focus(); return; } addF.model = matchModel(addF.models, v) || { value: v }; addF.step = 3; paintNew(); },
         ncolor: b => { addF.color = b.dataset.v; addF.step = 4; paintNew(); },
-        ncolorown: () => { const v = clean($('nColor').value, 30); if (!v) { $('nColor').focus(); return; } addF.color = v; addF.step = 4; paintNew(); },
+        ncolorown: () => { const v = clean($('nColor').value, 30); if (!v) { $('nColor').focus(); return; } addF.color = usedColors().find(u => nc(u) === nc(v)) || v; addF.step = 4; paintNew(); },
         nsave: b => run(b, saveNew), nagain: (b, e) => { e.preventDefault(); go(b.getAttribute('href')); },
         typesave: b => run(b, () => saveType(b)), pricesave: b => run(b, () => savePrice(b)), recvsave: b => run(b, () => saveRecv(b)),
         adjtype: b => { adj.type = b.dataset.v; adj.note = $('aNote').value; adj.val = adj.type === 'damage' ? 1 : adj.full; paintAdj(true); }, adjsave: b => run(b, saveAdj),
@@ -1098,11 +1142,12 @@
             const t = e.target, id = t.id;
             if (id === 'stockQ') { stockQ = t.value; paintStock(); }
             else if (id === 'nQ') { addF.q = t.value; addF.limit = 120; $('nCards').innerHTML = modelCards(); document.querySelectorAll('.lchip').forEach(c => c.setAttribute('aria-pressed', String(!addF.q && c.dataset.v === addF.line))); }
+            else if (id === 'cntQ') paintCntList();
             else if (id === 'nLen') newHint();
             else if (id === 'rQty') recvDiff();
             else if (id === 'aVal') adjDiff();
             else if (id === 'eLen') $('eWhy').hidden = cm(t.value) === Number(detail.pieces.find(p => p.id === Number(document.querySelector('[data-a="pieceedit"]').dataset.pid)).length_cm);
-            else if (id === 'mQ') { const q = nk(t.value); $('mList').innerHTML = movesHtml(movesRows.filter(m => !q || [m.item_name, m.ref, m.by_name, m.reason].some(v => nk(v).includes(q))), true); }
+            else if (id === 'mQ') $('mList').innerHTML = movesHtml(movesRows.filter(m => hit([m.item_name, m.ref, m.by_name, m.reason].join('|'), t.value)), true);
         });
         $('bs').addEventListener('change', e => {
             const t = e.target;
