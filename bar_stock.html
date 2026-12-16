@@ -2,9 +2,9 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#6366f1">
+    <meta name="theme-color" content="#1f6feb">
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/icon-180.png">
     <meta name="mobile-web-app-capable" content="yes">
@@ -12,93 +12,200 @@
     <meta name="apple-mobile-web-app-title" content="Alu ERP">
     <script src="pwa.js?v=20260918-2" defer></script>
     <title>สต็อกเส้น | Bar Stock</title>
-    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261216-books1"></script>
     <link rel="stylesheet" href="theme.css">
-    <script src="theme.js" defer></script>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+    <!-- หน้าตาแบบแอปช่วยช่าง (chuaychang-cloud) · เจ้าของขอ 16/12/2569
+         ไม่โหลด theme.js = หน้านี้สว่างอย่างเดียวเหมือนแอป (theme.css ยังโหลดไว้ให้เมนู ERP ใช้สี)
+         ทุกสไตล์อยู่ใต้ #bs กันไฟล์สีกลางทับ -->
     <style>
-        * { box-sizing: border-box; }
-        body { margin:0; font-family:'Kanit',sans-serif;
-               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
-        .shell { max-width:1000px; margin:0 auto; padding:16px 14px 90px; }
-        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
-        h1 { font-size:1.35rem; margin:10px 0 2px; }
-        h2 { font-size:1.05rem; margin:0; }
-        h3 { font-size:.98rem; margin:14px 0 6px; }
-        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 12px; line-height:1.55; }
-        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:12px; }
-        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:10px 8px; text-align:center; }
-        .kpi b { display:block; font-size:1.35rem; line-height:1.25; color:#b45309; }
-        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
-        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
-        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
-        .btn { padding:7px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer;
-               font:600 .85rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); white-space:nowrap; }
-        .btn:disabled { opacity:.5; cursor:not-allowed; }
-        .btn-main { background: linear-gradient(135deg,#d97706,#b45309); color:#fff; border:0; padding:9px 14px; font-size:.9rem; }
-        .btn-ok { background:#16a34a; color:#fff; border-color:#16a34a; }
-        .btn-x { color:#dc2626; border-color:#fecaca; }
-        .btn-sm { padding:5px 9px; font-size:.8rem; }
-        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.5; }
-        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
-        .tab { padding:8px 13px; border-radius:11px; border:1px solid var(--border-strong,#cbd5e1); background: var(--surface,#fff);
-               cursor:pointer; font:600 .88rem 'Kanit',sans-serif; color: var(--text-main,#0f172a); }
-        .tab.active { background:#b45309; color:#fff; border-color:#b45309; }
-        .view { display:none; } .view.active { display:block; }
-        .who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; font-size:.88rem; }
-        .who input { font-family:inherit; font-size:.92rem; padding:7px 10px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; width:200px;
-                     background: var(--surface,#fff); color: var(--text-main,#0f172a); }
-        .search { width:100%; font-family:inherit; font-size:.95rem; padding:9px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px;
-                  background: var(--surface,#fff); color: var(--text-main,#0f172a); margin-bottom:10px; }
-        .model { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:9px; }
-        .model.off { opacity:.6; }
-        .m-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
-        .model-name { font-weight:700; }
-        .model-code { font-size:.78rem; color: var(--muted-strong,#64748b); font-family:ui-monospace,monospace; word-break:break-all; }
-        .have { text-align:center; min-width:62px; }
-        .have b { display:block; font-size:1.45rem; line-height:1.1; color:#b45309; }
-        .have.zero b { color:#94a3b8; }
-        .have small { font-size:.72rem; color: var(--muted-strong,#64748b); }
-        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.74rem; font-weight:700; }
-        .tag-low { background:#fee2e2; color:#b91c1c; }
-        .tag-off { background:#e2e8f0; color:#475569; }
-        .tag-ok { background:#dcfce7; color:#15803d; }
-        .tag-warn { background:#fef3c7; color:#b45309; }
-        .loc { display:inline-block; padding:0 7px; border-radius:6px; background:#0f766e; color:#fff; font-weight:700; font-size:.74rem; white-space:nowrap; }
-        .acts { display:flex; gap:5px; flex-wrap:wrap; margin-top:8px; }
-        .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
-        .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:9px; }
-        .f > label { font-weight:600; min-width:112px; font-size:.9rem; }
-        .f select, .f input[type=text], .f input[type=number] { font-family:inherit; font-size:.95rem; padding:8px 10px; flex:1 1 180px; min-width:0;
-               border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
-        .f input.num { flex:0 0 110px; text-align:center; }
-        .form-box { border:2px solid #d97706; border-radius:13px; padding:12px; margin:10px 0; background: rgba(217,119,6,.05); }
-        .form-title { font-weight:700; }
-        table.t { width:100%; border-collapse:collapse; font-size:.85rem; }
-        table.t th, table.t td { padding:6px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; vertical-align:top; }
-        table.t td.n, table.t th.n { text-align:right; white-space:nowrap; }
-        .steps { margin:4px 0 0; padding-left:22px; font-size:.8rem; }
-        .steps li { margin:1px 0; }
-        .bad { color:#dc2626; } .ok { color:#16a34a; } .warn { color:#b45309; }
-        .log-row { border-bottom:1px solid var(--border-strong,#e2e8f0); padding:8px 2px; font-size:.85rem; }
-        .log-row:last-child { border-bottom:0; }
-        .modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:flex-start; justify-content:center;
-                 z-index:950; overflow:auto; padding:18px 10px; }  /* สูงกว่าเมนูปักซ้าย (900) */
-        .modal.show { display:flex; }
-        .modal-box { background: var(--surface,#fff); border-radius:16px; width:100%; max-width:820px; padding:16px; position:relative; }
-        .modal-x { position:absolute; right:10px; top:8px; border:0; background:transparent; font-size:1.4rem; cursor:pointer; color: var(--muted-strong,#64748b); }
-        .cnt-row { display:flex; align-items:center; gap:8px; padding:7px 2px; border-bottom:1px solid var(--border-strong,#e2e8f0); flex-wrap:wrap; }
-        .cnt-row .pc { flex:1 1 160px; }
-        .seg label { border:1px solid var(--border-strong,#cbd5e1); border-radius:9px; padding:5px 10px; cursor:pointer; font-size:.85rem; font-weight:600; }
-        .seg input { display:none; }
-        .seg label:has(input:checked) { background:#16a34a; color:#fff; border-color:#16a34a; }
-        .seg label.no:has(input:checked) { background:#dc2626; border-color:#dc2626; }
-        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
-                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:calc(100vw - 32px); text-align:center; }
+        :root { --b-brand:#1f6feb; --b-brand-soft:#e8f0fe; --b-ok:#1a7f37; --b-ok-soft:#dafbe1; --b-warn:#bc4c00; --b-warn-soft:#fff1e5;
+                --b-danger:#cf222e; --b-danger-soft:#ffebe9; --b-bg:#f6f7f9; --b-card:#fff; --b-ink:#1c2128; --b-ink2:#57606a; --b-line:#d8dee4;
+                --b-r:14px; --b-tab:64px; }
+        html, body { background:var(--b-bg); }
+        body { margin:0; color-scheme:light; -webkit-tap-highlight-color:transparent; }
+        [hidden] { display:none !important; }
+        #bs, #bs-dlg { font-family:'Noto Sans Thai','Kanit',system-ui,sans-serif; font-size:17px; line-height:1.55; color:var(--b-ink); }
+        #bs *, #bs-dlg * { box-sizing:border-box; }
+        #bs h1, #bs h2, #bs h3, #bs-dlg h2 { margin:0; font-weight:600; line-height:1.3; letter-spacing:0; }
+        #bs h2, #bs-dlg h2 { font-size:20px; margin-bottom:6px; }
+        #bs p, #bs-dlg p { margin:0 0 8px; }
+        #bs .muted, #bs-dlg .muted { color:var(--b-ink2); }
+        #bs .plus { color:var(--b-ok); } #bs .minus { color:var(--b-danger); } #bs .warnt { color:var(--b-warn); font-weight:600; }
+
+        #bs .top { position:sticky; top:0; z-index:10; background:var(--b-card); border-bottom:1px solid var(--b-line); padding:calc(env(safe-area-inset-top) + 10px) 16px 10px; }
+        #bs .top-in { max-width:640px; margin:0 auto; display:flex; align-items:center; gap:10px; }
+        #bs .top-in > div { flex:1; min-width:0; }
+        #bs .top small { display:block; color:var(--b-ink2); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #bs .top h1 { font-size:22px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #bs .tbtn { flex:none; width:48px; height:48px; display:grid; place-items:center; padding:0; border:1px solid var(--b-line); border-radius:12px; background:var(--b-card);
+                    color:var(--b-ink); font-family:inherit; cursor:pointer; text-decoration:none; }
+        #bs .tbtn svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; }
+        #bs .tbtn.back { font-size:34px; font-weight:600; line-height:1; color:var(--b-brand); padding-bottom:4px; }
+        #bs .tbtn.help { font-size:24px; font-weight:800; line-height:1; color:var(--b-brand); }
+
+        #bs main { max-width:640px; margin:0 auto; padding:16px 16px calc(var(--b-tab) + env(safe-area-inset-bottom) + 84px); }
+        #bs .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:10; background:var(--b-card); border-top:1px solid var(--b-line); padding-bottom:env(safe-area-inset-bottom); }
+        body.perm-nav-pinned #bs .tabbar { left:var(--perm-nav-w,236px); }
+        #bs .tabs3 { display:grid; grid-template-columns:repeat(3,1fr); max-width:640px; margin:0 auto; }
+        #bs .tabs3 a { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:var(--b-tab); color:var(--b-ink2); text-decoration:none; font-size:15px; font-weight:600; }
+        #bs .tabs3 a[aria-current] { color:var(--b-brand); }
+        #bs .tabs3 svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
+        #bs .card { background:var(--b-card); border:1px solid var(--b-line); border-radius:var(--b-r); padding:16px; margin:0 0 12px; }
+        #bs .card.warnc { border-color:var(--b-warn); background:var(--b-warn-soft); }
+        #bs .empty { text-align:center; color:var(--b-ink2); padding:24px 16px; }
+        #bs .cb, #bs-dlg .cb { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:52px; padding:6px 16px; border:1px solid transparent; border-radius:12px;
+                  background:var(--b-brand); color:#fff; font:600 17px/1.3 'Noto Sans Thai','Kanit',sans-serif; text-decoration:none; text-align:center; cursor:pointer; }
+        #bs .cb:active, #bs-dlg .cb:active { transform:translateY(1px); }
+        #bs .cb:disabled, #bs-dlg .cb:disabled { opacity:.5; cursor:default; }
+        #bs .cb.sec, #bs-dlg .cb.sec { background:var(--b-card); color:var(--b-ink); border-color:var(--b-line); }
+        #bs .cb.dng, #bs-dlg .cb.dng { background:var(--b-card); color:var(--b-danger); border-color:var(--b-danger); }
+        #bs-dlg .cb.dngf { background:var(--b-danger); }
+        #bs .cb.auto { width:auto; flex:none; }
+        #bs .acts { display:grid; gap:8px; margin-top:16px; }
+        #bs .pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+        #bs .field, #bs-dlg .field { display:block; margin-top:16px; }
+        #bs .card > .field:first-child { margin-top:0; }
+        #bs .label, #bs-dlg .label { display:block; font-weight:600; margin-bottom:6px; }
+        #bs .iw { position:relative; display:block; }
+        #bs .input, #bs-dlg .input { width:100%; min-height:52px; padding:0 14px; border:1px solid var(--b-line); border-radius:12px; background:#fff; color:var(--b-ink); font-family:inherit; font-size:17px; line-height:1.4; }
+        #bs .input:focus, #bs-dlg .input:focus { outline:2px solid var(--b-brand); outline-offset:1px; border-color:var(--b-brand); }
+        #bs .input:disabled { background:var(--b-bg); color:var(--b-ink2); }
+        #bs .iw.u .input { padding-right:56px; }
+        #bs .unit { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:var(--b-ink2); pointer-events:none; }
+        #bs .hint, #bs-dlg .hint { display:block; color:var(--b-ink2); font-size:14px; margin-top:4px; }
+        #bs .err, #bs-dlg .err { display:block; background:var(--b-danger-soft); color:var(--b-danger); border-radius:12px; padding:10px 14px; font-weight:600; margin-top:12px; white-space:pre-line; }
+        #bs .glabel { font-weight:600; margin:16px 0 8px; }
+        #bs .chips, #bs-dlg .chips { display:flex; flex-wrap:wrap; gap:8px; }
+        #bs .chip, #bs-dlg .chip { min-height:44px; padding:4px 16px; border:1.5px solid var(--b-line); border-radius:999px; background:#fff; color:var(--b-ink); font:600 16px/1.3 'Noto Sans Thai','Kanit',sans-serif; cursor:pointer; }
+        #bs .chip[aria-pressed="true"], #bs-dlg .chip[aria-pressed="true"] { background:var(--b-brand-soft); border-color:var(--b-brand); color:var(--b-brand); }
+        #bs .stepper { display:grid; grid-template-columns:64px 1fr 64px; gap:8px; }
+        #bs .stepper .cb { min-height:56px; padding:0; font-size:28px; }
+        #bs .stepper .input { min-height:56px; text-align:center; font-size:24px !important; font-weight:600; }
+        #bs .diff { margin:12px 0 0; padding:12px; border-radius:12px; background:var(--b-bg); text-align:center; font-weight:600; }
+        #bs .diff.plus { background:var(--b-ok-soft); } #bs .diff.minus { background:var(--b-danger-soft); }
+        #bs .addrow { display:flex; gap:8px; } #bs .addrow .input { flex:1; min-width:0; }
+
+        #bs .hello { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:4px 2px 14px; }
+        #bs .hello small { display:block; color:var(--b-ink2); font-size:16px; }
+        #bs .hello strong { display:block; font-size:26px; line-height:1.25; }
+        #bs .pill { flex:none; background:var(--b-brand-soft); color:var(--b-brand); border-radius:999px; padding:6px 12px; font-weight:700; font-size:14px; }
+        #bs .bigs { display:grid; gap:12px; margin-bottom:16px; }
+        #bs .big { display:flex; align-items:center; gap:16px; width:100%; min-height:88px; padding:14px 18px; border-radius:18px; background:var(--b-card); border:1.5px solid var(--b-line); color:var(--b-ink);
+                   text-decoration:none; text-align:left; font-family:inherit; font-size:17px; line-height:1.45; cursor:pointer; }
+        #bs .big > span { min-width:0; }
+        #bs .big.main { background:var(--b-brand); border-color:var(--b-brand); color:#fff; } #bs .big.main small { color:rgba(255,255,255,.88); }
+        #bs .big svg { width:40px; height:40px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+        #bs .big strong { display:block; font-size:21px; } #bs .big small { display:block; font-size:15px; color:var(--b-ink2); }
+        #bs .big:active { transform:translateY(1px); }
+        #bs .blogo { width:76px; height:44px; object-fit:contain; flex:none; }
+        #bs .binit { width:76px; height:44px; flex:none; display:grid; place-items:center; border-radius:10px; background:var(--b-brand-soft); color:var(--b-brand); font-style:normal; font-size:24px; font-weight:700; }
+
+        #bs .wh { display:flex; align-items:center; justify-content:space-between; }
+        #bs .wbar { height:6px; border-radius:3px; background:var(--b-line); overflow:hidden; margin:2px 0 12px; } #bs .wbar i { display:block; height:100%; background:var(--b-brand); }
+        #bs .wt { font-size:28px; margin:0 0 4px; } #bs .ws { margin:0 0 14px; }
+        #bs .lnk { display:inline-flex; align-items:center; min-height:44px; padding:0; border:0; background:none; color:var(--b-brand); font:600 17px/1.3 'Noto Sans Thai','Kanit',sans-serif; text-decoration:none; cursor:pointer; }
+        #bs .lnk.sm { min-height:0; font-size:14px; }
+        #bs .lchips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+        #bs .lchip { min-height:52px; padding:6px 10px; border:1.5px solid var(--b-line); border-radius:12px; background:#fff; color:var(--b-ink); font:700 16px/1.3 'Noto Sans Thai','Kanit',sans-serif; cursor:pointer; }
+        #bs .lchip small { display:block; font-weight:400; font-size:13px; color:var(--b-ink2); }
+        #bs .lchip[aria-pressed="true"] { border-color:var(--b-brand); background:var(--b-brand-soft); color:var(--b-brand); }
+        #bs .gchips { display:flex; flex-wrap:wrap; gap:6px; padding:10px 0 2px; }
+        #bs .gchip { min-height:44px; padding:4px 14px; border:1.5px solid var(--b-line); border-radius:999px; background:#fff; color:var(--b-ink); font:600 16px/1.3 'Noto Sans Thai','Kanit',sans-serif; cursor:pointer; }
+        #bs .gchip[aria-pressed="true"] { background:var(--b-brand); border-color:var(--b-brand); color:#fff; }
+        #bs .pgrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+        #bs .pcard { display:flex; flex-direction:column; padding:8px; border:1.5px solid var(--b-line); border-radius:14px; background:#fff; color:var(--b-ink); font-family:inherit; font-size:15px; line-height:1.35; text-align:left; cursor:pointer; }
+        #bs .pcard img { width:100%; height:84px; object-fit:contain; }
+        #bs .pcard b { font-size:14px; color:var(--b-brand); margin-top:4px; overflow-wrap:anywhere; } #bs .pcard small { font-size:13px; }
+        #bs .pcard:active { border-color:var(--b-brand); background:var(--b-brand-soft); }
+        #bs .cgrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+        #bs .cbtn { display:flex; align-items:center; gap:10px; min-height:60px; padding:8px 12px; border:1.5px solid var(--b-line); border-radius:14px; background:#fff; color:var(--b-ink); font:600 16px/1.3 'Noto Sans Thai','Kanit',sans-serif; text-align:left; cursor:pointer; }
+        #bs .cbtn i { width:26px; height:26px; border-radius:50%; border:1px solid rgba(0,0,0,.2); flex:none; }
+        #bs .psum { display:flex; align-items:center; gap:14px; } #bs .psum > div { min-width:0; }
+        #bs .psum img { width:96px; height:80px; object-fit:contain; flex:none; }
+        #bs .psum strong { display:block; font-size:19px; line-height:1.3; } #bs .psum > div span, #bs .psum > div small { display:block; }
+        #bs .donem { width:72px; height:72px; margin:12px auto 8px; border-radius:50%; background:var(--b-ok); color:#fff; display:grid; place-items:center; font-size:40px; font-weight:700; }
+
+        #bs .list { background:var(--b-card); border:1px solid var(--b-line); border-radius:var(--b-r); overflow:hidden; margin:0 0 12px; }
+        #bs .row { display:flex; align-items:center; gap:12px; width:100%; min-height:64px; padding:10px 16px; border:0; border-top:1px solid var(--b-line); background:none; color:inherit; text-decoration:none;
+                   font-family:inherit; font-size:17px; line-height:1.45; text-align:left; cursor:pointer; }
+        #bs .list > .row:first-child, #bs .card > .row:first-of-type { border-top:0; }
+        #bs .card > .row { padding-left:0; padding-right:0; }
+        #bs .row > .g { flex:1; min-width:0; } #bs .row strong { display:block; font-weight:600; overflow-wrap:anywhere; } #bs .row small { display:block; color:var(--b-ink2); font-size:14px; }
+        #bs .row small .plus { color:var(--b-ok); }
+        #bs .row.off { opacity:.6; } #bs .row.st { cursor:default; }
+        #bs .th { flex:none; width:60px; height:52px; display:grid; place-items:center; border:1px solid var(--b-line); border-radius:10px; background:#fff; overflow:hidden; color:var(--b-brand); font-weight:700; font-size:20px; }
+        #bs .th img { width:100%; height:100%; object-fit:contain; padding:4px; }
+        #bs .th.big2 { width:88px; height:72px; font-size:28px; } #bs .ct.big3 { font-size:24px; min-width:92px; padding:6px 10px; } #bs .delta small { font-size:12px; font-weight:400; }
+        #bs .qty { flex:none; text-align:right; } #bs .qty b { display:block; font-size:24px; font-weight:600; line-height:1.15; } #bs .qty small { font-size:13px; }
+        #bs .qty.zero b, #bs .num.zero { color:var(--b-ink2); } #bs .qty.low b { color:var(--b-danger); }
+        #bs .chev { flex:none; color:var(--b-ink2); font-size:26px; line-height:1; }
+        #bs .sect { font-size:16px; color:var(--b-ink2); margin:20px 4px 8px; }
+        #bs .stat { text-align:center; } #bs .stat .simg { display:block; width:170px; height:104px; object-fit:contain; margin:8px auto 0; }
+        #bs .num { font-size:56px; font-weight:600; line-height:1.1; margin-top:8px; } #bs .mid { font-size:28px; font-weight:600; margin:4px 0; }
+        #bs .codeb { font-size:44px; font-weight:600; line-height:1.1; letter-spacing:1px; font-variant-numeric:tabular-nums; }
+        #bs .three { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; text-align:center; } #bs .three b { display:block; font-size:26px; font-weight:600; line-height:1.2; } #bs .three small { color:var(--b-ink2); font-size:14px; }
+        #bs .rm { display:flex; align-items:center; gap:12px; min-width:0; flex:1; } #bs .rm > span:last-child { min-width:0; }
+        #bs .ct { flex:none; display:inline-flex; align-items:center; justify-content:center; min-width:70px; padding:4px 8px; border-radius:8px; background:var(--b-ink); color:#fff; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
+        #bs .rs { display:block; font-size:20px; font-weight:600; }
+        #bs .kv { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--b-line); } #bs .kv:first-of-type { border-top:0; } #bs .kv > :last-child { text-align:right; overflow-wrap:anywhere; min-width:0; }
+        #bs .bdg { display:inline-block; padding:2px 10px; border-radius:999px; font-size:14px; font-weight:600; white-space:nowrap; background:var(--b-bg); color:var(--b-ink2); }
+        #bs .bdg.ok { background:var(--b-ok-soft); color:var(--b-ok); } #bs .bdg.wr { background:var(--b-warn-soft); color:var(--b-warn); } #bs .bdg.bad { background:var(--b-danger-soft); color:var(--b-danger); }
+        #bs .choice, #bs-dlg .choice { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:72px; margin:0 0 8px; padding:12px 16px; border:1.5px solid var(--b-line); border-radius:var(--b-r); background:var(--b-card);
+                      color:var(--b-ink); font-family:inherit; font-size:17px; line-height:1.45; text-align:left; cursor:pointer; }
+        #bs .choice small, #bs-dlg .choice small { display:block; color:var(--b-ink2); font-size:14px; }
+        #bs .choice.best { border-color:var(--b-ok); background:#f3fbf5; } #bs .choice.full { border-color:var(--b-warn); background:var(--b-warn-soft); }
+        #bs .choice:disabled { opacity:.6; cursor:default; } #bs-dlg .choice[aria-pressed="true"] { border-color:var(--b-brand); background:var(--b-brand-soft); }
+        #bs .brow { margin-bottom:16px; } #bs .brow:last-child { margin-bottom:4px; }
+        #bs .bhead { display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap; }
+        #bs .bar { display:flex; height:40px; border:1px solid var(--b-line); border-radius:8px; overflow:hidden; background:var(--b-bg); }
+        #bs .sg { display:flex; align-items:center; justify-content:center; min-width:2px; overflow:hidden; white-space:nowrap; font-size:13px; font-weight:600; flex-basis:0; }
+        #bs .sg.cut { background:#dbe7fb; color:#0c447c; box-shadow:inset -1px 0 0 #fff; } #bs .sg.kerf { background:var(--b-ink2); flex-shrink:0; } #bs .sg.keep { background:var(--b-ok-soft); color:var(--b-ok); } #bs .sg.scrap { background:var(--b-warn-soft); color:var(--b-warn); }
+        #bs .bnote { margin-top:6px; font-size:14px; color:var(--b-ink2); }
+        #bs .lgd { display:flex; flex-wrap:wrap; gap:14px; margin:0 0 4px; font-size:13px; color:var(--b-ink2); } #bs .lgd i { display:inline-block; width:12px; height:12px; margin-right:5px; border-radius:3px; vertical-align:-1px; }
+        #bs .move { display:flex; align-items:flex-start; gap:12px; padding:12px 16px; border-top:1px solid var(--b-line); } #bs .move:first-child { border-top:0; }
+        #bs .move > div:first-child { flex:1; min-width:0; overflow-wrap:anywhere; } #bs .move small { display:block; color:var(--b-ink2); font-size:14px; }
+        #bs .delta { flex:none; text-align:right; font-size:20px; font-weight:600; }
+        #bs details > summary { display:flex; align-items:center; min-height:44px; color:var(--b-brand); font-weight:600; cursor:pointer; }
+        #bs .seg { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin:0 0 12px; border-radius:12px; background:#e6eaef; }
+        #bs .seg a { display:flex; align-items:center; justify-content:center; min-height:44px; border-radius:9px; color:var(--b-ink2); font-weight:600; text-decoration:none; }
+        #bs .seg a[aria-current] { background:var(--b-card); color:var(--b-ink); box-shadow:0 1px 2px rgba(0,0,0,.12); }
+        #bs .yn { flex:none; display:flex; gap:6px; } #bs .yn button { min-height:44px; padding:4px 12px; border:1.5px solid var(--b-line); border-radius:12px; background:#fff; color:var(--b-ink); font:600 15px/1.3 'Noto Sans Thai','Kanit',sans-serif; cursor:pointer; }
+        #bs .yn button.on[data-v="y"] { background:var(--b-ok); border-color:var(--b-ok); color:#fff; } #bs .yn button.on[data-v="n"] { background:var(--b-danger); border-color:var(--b-danger); color:#fff; }
+        #bs .chk { display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; } #bs input[type=checkbox] { width:26px; height:26px; margin:0; flex:none; accent-color:var(--b-brand); }
+        #bs .sfoot { position:sticky; bottom:calc(var(--b-tab) + env(safe-area-inset-bottom)); z-index:5; margin:0 -16px 12px; padding:12px 16px; background:var(--b-bg); border-top:1px solid var(--b-line); }
+        #bs .sfoot p { text-align:center; font-weight:600; }
+        #bs .whol { margin:14px 0 0; text-align:center; color:var(--b-ink2); font-size:14px; }
+
+        #bs-toast { position:fixed; z-index:960; left:12px; right:12px; bottom:calc(var(--b-tab) + env(safe-area-inset-bottom) + 12px); max-width:616px; margin:0 auto; padding:14px 16px; border-radius:12px; background:var(--b-ink); color:#fff;
+                    font:600 16px/1.45 'Noto Sans Thai','Kanit',sans-serif; text-align:center; white-space:pre-line; }
+        body.perm-nav-pinned #bs-toast { left:calc(var(--perm-nav-w,236px) + 12px); }
+        #bs-dlg { width:min(92vw,440px); max-height:86vh; overflow:auto; padding:20px; border:0; border-radius:16px; color:var(--b-ink); background:#fff; }
+        #bs-dlg::backdrop { background:rgba(0,0,0,.45); }
+        #bs-dlg .msg { white-space:pre-line; } #bs-dlg .dacts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; } #bs-dlg .dacts.one { grid-template-columns:1fr; }
+        #bs-dlg ul { margin:6px 0 0; padding-left:22px; } #bs-dlg li { margin:5px 0; }
+        /* ปุ่มเมนู ERP กับปุ่มติดตั้งแอป ให้อยู่เหนือแถบล่าง ไม่ทับปุ่มเมนูของหน้านี้ */
+        body #permission-page-navigation { top:auto !important; bottom:calc(var(--b-tab) + env(safe-area-inset-bottom) + 12px) !important; right:12px !important; }
+        body #permission-page-navigation .permission-nav-panel { top:auto !important; bottom:56px !important; }
+        body #permission-page-navigation .permission-nav-toggle { width:48px; min-height:48px; padding:0; justify-content:center; border-radius:50%; background:#fff; color:var(--b-ink); border-color:var(--b-line); box-shadow:0 4px 14px rgba(0,0,0,.18); position:relative; }
+        body #permission-page-navigation .permission-nav-toggle > span:first-child { font-size:0; }
+        body #permission-page-navigation .permission-nav-toggle > span:first-child::before { content:'☰'; font-size:22px; }
+        body #permission-page-navigation .permission-nav-count { display:none; }
+        body #permission-page-navigation .permission-nav-alert { position:absolute; top:-6px; right:-4px; }
+        body:not(.perm-nav-pinned):has(#permission-page-navigation) #bs-toast { right:72px; }
+        body:has(#bs .sfoot) #permission-page-navigation { bottom:calc(var(--b-tab) + env(safe-area-inset-bottom) + 130px) !important; }
+        body #pwa-install-btn { bottom:calc(var(--b-tab) + env(safe-area-inset-bottom) + 12px) !important; }
+        @media (min-width:700px) { #bs .pgrid { grid-template-columns:repeat(3,minmax(0,1fr)); } #bs .lchips { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+        @media (max-width:400px) { #bs .top-in { gap:8px; } #bs .top h1 { font-size:20px; } #bs .tbtn.back { width:40px; } }
+
         #printArea { display:none; }
         @media print {
+            html, body { background:#fff; }
             body > *:not(#printArea) { display:none !important; }
             #printArea { display:block; font-family:'Kanit',sans-serif; color:#000; }
             #printArea table { width:100%; border-collapse:collapse; font-size:12px; }
@@ -108,660 +215,911 @@
             #printArea .lbl { border:1.5px dashed #000; padding:6px 10px; width:62mm; page-break-inside:avoid; }
             #printArea .lbl b { font-size:22px; }
         }
-        @media (max-width: 560px) {
-            .c-wide { display:none; }   /* ตารางเศษบนมือถือ: ซ่อน มาจาก/นับล่าสุด ไม่ให้แถวสูงเกิน */
-            .f > label { min-width:0; width:100%; }
-            .who input { width:100%; }
-        }
     </style>
-    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
 </head>
 <body>
-    <div class="shell">
-        <a href="stock_management.html" class="back">← ไปหน้าจัดการสต็อก</a>
-        <h1>🧱 สต็อกเส้น</h1>
-        <p class="sub">เส้นอลูมิเนียมหลายยี่ห้อ/รุ่นที่โรงงาน CGA — ใช้ทำงานพิเศษ + ขาย ·
-            <b>เส้นเต็ม</b> นับเป็นเส้น (ขายเต็มเส้นในหน้า 🛒 ขาย ได้ตามปกติ) ·
-            <b>ตัดขายเป็นเมตร</b> ทำในหน้า 🛒 ขาย (การ์ด 🧱 ตัดเส้นขาย) ·
-            <b>เศษ</b> เก็บทีละท่อน — ตัดครั้งไหนระบบใช้เศษที่สั้นที่สุดที่ยังยาวพอก่อน ไม่มีค่อยเปิดเส้นใหม่ · เหลือสั้นกว่า <b id="minTxt">30</b> ซม. = ทิ้ง</p>
-
-        <div id="user-display-area"></div>
-
-        <div class="kpis">
-            <div class="kpi"><b id="kTypes">-</b><span>รุ่นเส้น</span></div>
-            <div class="kpi"><b id="kFull">-</b><span>เส้นเต็มรวม (เส้น)</span></div>
-            <div class="kpi"><b id="kPieces">-</b><span>เศษในกอง (ท่อน)</span></div>
-            <div class="kpi"><b id="kMeters">-</b><span>รวมทั้งหมด (เมตร)</span></div>
-            <div class="kpi"><b id="kLow" style="color:#dc2626">-</b><span>รุ่นที่เส้นเต็มใกล้หมด</span></div>
-        </div>
-
-        <div class="who" id="whoBox">👤 ชื่อคนทำรายการ <input id="whoName" type="text" maxlength="60" placeholder="ชื่อเล่น เช่น เมย์">
-            <span class="meta">จำไว้ในเครื่องนี้ · ลงในประวัติทุกครั้ง</span></div>
-
-        <div class="tabs" id="tabs">
-            <button class="tab active" data-view="items" type="button">🧱 รุ่นเส้น</button>
-            <button class="tab" data-view="issue" type="button">📤 เบิกไปงานพิเศษ</button>
-            <button class="tab" data-view="count" type="button">🔢 นับเศษ</button>
-            <button class="tab" data-view="moves" type="button">🕘 ประวัติ</button>
-            <button class="tab" data-view="settings" type="button">⚙️ ตั้งค่า</button>
-        </div>
-
-        <!-- ============ รุ่นเส้น ============ -->
-        <div class="view active" id="v-items">
-            <div class="card">
-                <div class="card-head">
-                    <h2>🧱 รุ่นเส้นทั้งหมด</h2>
-                    <button class="btn btn-main" id="btnNewItem" type="button" data-manage>➕ เพิ่มรุ่นเส้น</button>
-                </div>
-                <div id="itemForm"></div>
-                <div id="orphans"></div>
-                <input id="itemQ" class="search" type="text" placeholder="🔍 ค้นยี่ห้อ / รุ่น / สี / รหัส" autocomplete="off">
-                <label class="meta" style="cursor:pointer;"><input type="checkbox" id="showOff"> แสดงรุ่นที่ปิดใช้</label>
-                <div id="items" style="margin-top:8px;"><div class="empty">กำลังโหลด...</div></div>
-            </div>
-        </div>
-
-        <!-- ============ เบิกไปงานพิเศษ ============ -->
-        <div class="view" id="v-issue">
-            <div class="card" data-manage>
-                <h2>📤 เบิกเส้นไปทำงานพิเศษ</h2>
-                <div class="meta">ตัดเส้นไปใช้ในงานของโรงงาน (ไม่ได้ขาย) · ระบบคิดว่าตัดจากเศษไหน/เปิดเส้นใหม่กี่เส้น แล้วลงเศษใหม่ให้เอง · ได้เลขใบ BI-xxxx</div>
-                <div class="f"><label for="iItem">เส้น *</label><select id="iItem"></select></div>
-                <div class="f"><label for="iCut">ตัดยาว *</label><input id="iCut" class="num" type="number" min="1" step="0.1" inputmode="decimal"><span class="meta">ซม.</span>
-                    <input id="iQty" class="num" type="number" min="1" max="200" step="1" value="1" inputmode="numeric"><span class="meta">ท่อน</span></div>
-                <div class="f"><label for="iSrc">ตัดจาก</label><select id="iSrc"></select></div>
-                <div class="f"><label for="iJob">งาน *</label><input id="iJob" type="text" maxlength="80" placeholder="เลขที่ผลิต / ชื่อลูกค้า / งานอะไร"></div>
-                <div class="f"><label for="iNote">หมายเหตุ</label><input id="iNote" type="text" maxlength="200" placeholder="ไม่บังคับ"></div>
-                <div id="iPlan" class="meta" style="margin-top:8px;"></div>
-                <div class="f" style="justify-content:flex-end;"><button class="btn btn-main" id="btnIssue" type="button">💾 เบิก</button></div>
-            </div>
-            <div class="card">
-                <div class="card-head"><h2>📋 ใบเบิกล่าสุด (60 วัน)</h2><button class="btn btn-sm" id="btnIssues" type="button">🔄 โหลดใหม่</button></div>
-                <div id="issues"><div class="empty">กำลังโหลด...</div></div>
-            </div>
-        </div>
-
-        <!-- ============ นับเศษ ============ -->
-        <div class="view" id="v-count">
-            <div class="card">
-                <div class="card-head">
-                    <h2>🔢 นับเศษ + เส้นเต็ม</h2>
-                    <button class="btn" id="btnPrintCount" type="button">🖨️ พิมพ์ใบนับ (ทุกรุ่น)</button>
-                </div>
-                <div class="meta">เลือกรุ่น → ไล่ดูเศษทีละท่อน ติ๊ก <b>เจอ</b> / <b>ไม่เจอ</b> · ใส่จำนวนเส้นเต็มที่นับได้ (ไม่โชว์ยอดในระบบ ให้นับของจริง) ·
-                    ไม่เจอ = เศษถูกปิดเป็น "หาไม่เจอ" · เส้นเต็มไม่ตรง = ระบบปรับยอดให้ตรงที่นับ</div>
-                <div class="f"><label for="cItem">รุ่นเส้น</label><select id="cItem"></select></div>
-                <div id="cBody" style="margin-top:8px;"></div>
-            </div>
-        </div>
-
-        <!-- ============ ประวัติ ============ -->
-        <div class="view" id="v-moves">
-            <div class="card">
-                <div class="card-head">
-                    <h2>🕘 ความเคลื่อนไหวทั้งหมด</h2>
-                    <select id="mDays" class="btn"><option value="7">7 วัน</option><option value="30" selected>30 วัน</option><option value="90">90 วัน</option><option value="365">1 ปี</option></select>
-                </div>
-                <input id="mQ" class="search" type="text" placeholder="🔍 กรองชื่อเส้น / เลขใบ / ชื่อคน" autocomplete="off">
-                <div id="moves"><div class="empty">กำลังโหลด...</div></div>
-            </div>
-        </div>
-
-        <!-- ============ ตั้งค่า ============ -->
-        <div class="view" id="v-settings">
-            <div class="card">
-                <h2>⚙️ ตั้งค่าการตัด</h2>
-                <div class="f"><label for="sMin">เศษขั้นต่ำ</label><input id="sMin" class="num" type="number" min="5" max="200" step="1"><span class="meta">ซม. — เหลือสั้นกว่านี้ = ทิ้ง ไม่ลงเป็นเศษ</span></div>
-                <div class="f"><label for="sKerf">ร่องเลื่อย</label><input id="sKerf" class="num" type="number" min="0" max="2" step="0.1"><span class="meta">ซม. — เนื้อที่เสียไปกับใบเลื่อยต่อการตัด 1 ครั้ง</span></div>
-                <div class="f" style="justify-content:flex-end;" data-manage><button class="btn btn-main" id="btnSaveSet" type="button">💾 บันทึก</button></div>
-                <div class="meta" style="margin-top:10px;">ตัวอย่าง: เศษ 150 ซม. ตัด 100 → เหลือ 150 − 100 − 0.5 = 49.5 ซม. (ยาวกว่าขั้นต่ำ = เก็บเป็นเศษใหม่)</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal" id="dModal"><div class="modal-box"><button class="modal-x" type="button" data-close>✕</button><div id="dBox"></div></div></div>
-    <div id="printArea"></div>
+<div id="user-display-area" hidden></div><!-- auth.js เติมชื่อบัญชีให้ · แท็บ "ฉัน" เอาไปแสดง -->
+<div id="bs">
+    <header class="top"><div class="top-in">
+        <button class="tbtn back" id="backBtn" type="button" data-a="back" aria-label="ย้อนกลับ" hidden>‹</button>
+        <div><small id="subT">โรงงาน CGA · สต็อกเส้น</small><h1 id="ttl">สต็อกเส้น</h1></div>
+        <button class="tbtn help" type="button" data-a="help" aria-label="หน้านี้ใช้ยังไง" title="หน้านี้ใช้ยังไง">?</button>
+        <button class="tbtn" type="button" data-a="search" aria-label="ค้นหาเส้น" title="ค้นหาเส้น"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></button>
+    </div></header>
+    <main id="pg"><div class="card empty">กำลังโหลด...</div></main>
+    <nav class="tabbar" aria-label="เมนูสต็อกเส้น"><div class="tabs3">
+        <a href="#/home" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12H3l9-9 9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M9 21v-6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6"/></svg>หน้าแรก</a>
+        <a href="#/stock" data-tab="stock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4-8 4 8 4 8-4-8-4"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/></svg>เส้นในโรงงาน</a>
+        <a href="#/me" data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>ฉัน</a>
+    </div></nav>
+</div>
+<div id="bs-toast" role="status" hidden></div>
+<dialog id="bs-dlg"></dialog>
+<div id="printArea"></div>
 
 <script>
 (function () {
     'use strict';
     // เจ้าของเคาะ 08–09/12/2569: เส้นอยู่ในสต็อกเดิม (หมวด bar · รหัส BAR-) · ตัดขายเป็นเมตร · เศษเก็บทีละท่อน (< 30 ซม. ทิ้ง)
     // คนดูแล = เมย์ + มายด์ (สิทธิ์ action_bar_manage) · ทุกอย่างผ่านฟังก์ชันในฐาน (ตารางเส้นอ่าน/เขียนตรงไม่ได้)
-    let db = null, boot = null, items = [], detail = null, detailId = null, issuesRows = [], movesRows = [];
-    let iSeq = 0, iTimer = null, cData = null, iPieces = { id: '', list: [] };
+    // 16/12/2569: เปลี่ยนหน้าตาเป็นแบบแอปช่วยช่าง + เลือกแบรนด์ → รุ่น (รูปหน้าตัด) → สี → จำนวน · ฟังก์ชันในฐานและวิธีคิดเหมือนเดิมทุกตัว
+    const APP_SITE = 'https://chuaychang-cloud.pages.dev/';   // แบรนด์/รูปหน้าตัด/สี ดึงจากแอปช่วยช่าง (แก้ที่แอปที่เดียว)
+    let db = null, boot = null, items = [], bootAt = 0, seq = 0, trail = [], repl = false, busy = false;
+    let detail = null, sel = null, issuesRows = [], movesRows = [], movesDays = 30, stockQ = '', stockBrand = '', showOff = false;
+    let cut = null, cnt = null, addF = null, adj = null, lastPieces = null;
     const $ = id => document.getElementById(id);
+    const pg = $('pg'), dlg = $('bs-dlg');
     const KIND = {
-        sale: '🛒 ตัดขาย', issue: '📤 เบิกไปงาน', sale_undo: '↩️ ยกเลิกใบขาย', issue_undo: '↩️ ยกเลิกใบเบิก',
-        piece_add: '➕ ลงเศษ', piece_scrap: '🗑️ ทิ้งเศษ', piece_lost: '❓ เศษหาไม่เจอ', piece_edit: '✏️ แก้เศษ',
-        count: '🔢 นับ', full_adjust: '📦 ปรับยอดเส้นเต็ม', type_new: '🆕 เพิ่ม/ตั้งรุ่น', type_edit: '✏️ แก้ข้อมูลรุ่น'
+        sale: 'ตัดขาย', issue: 'เบิกไปงาน', sale_undo: 'ยกเลิกใบขาย', issue_undo: 'ยกเลิกใบเบิก',
+        piece_add: 'ลงเศษ', piece_scrap: 'ทิ้งเศษ', piece_lost: 'เศษหาไม่เจอ', piece_edit: 'แก้เศษ',
+        count: 'นับ', full_adjust: 'ปรับยอดเส้นเต็ม', type_new: 'เพิ่ม/ตั้งรุ่น', type_edit: 'แก้ข้อมูลรุ่น'
     };
     const SRC = { cut: 'เหลือจากตัด', manual: 'ลงเอง', cancel: 'คืนจากยกเลิก' };
+    const CLOSED = { used: 'ใช้แล้ว', scrap: 'ทิ้ง', lost: 'หาไม่เจอ', void: 'ยกเลิก (ไม่ได้ตัดจริง)' };
+    const ICO = {
+        cut: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 19 19"/><path d="M8.6 15.4 19 5"/></svg>',
+        stock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4-8 4 8 4 8-4-8-4"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/></svg>',
+        plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+        count: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="4" rx="1"/><path d="m8.5 14 2.5 2.5 4.5-5"/></svg>'
+    };
 
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
     function num(n) { return Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
     function baht(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-    function toast(msg, ms) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms || 3200); }
-    function fmtDate(v) { return v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'; }
+    function fmtDate(v) { return v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'; }
     function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
     function newKey(p) { return p + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10); }
-    function cm(v) { const n = Number(v); return n > 0 ? Math.round(n * 10) / 10 : 0; }
+    function cm(v) { const n = Number(String(v == null ? '' : v).replace(/,/g, '').trim()); return n > 0 ? Math.round(n * 10) / 10 : 0; }
+    function int(v) { const s = String(v == null ? '' : v).replace(/,/g, '').trim(); return /^-?\d{1,5}$/.test(s) ? Number(s) : null; }
+    const nk = s => String(s || '').toLowerCase().replace(/[\s-]+/g, '');
+    // ในฐานห้ามมีขีด "-" ในยี่ห้อ/รุ่น/สี (รหัส BAR- ใช้ขีดคั่น) → เปลี่ยนเป็นเว้นวรรค
+    const clean = (s, max) => String(s || '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 60).trim();
+    let toastT = null;
+    function toast(msg, ms) { const t = $('bs-toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 3400); }
     async function rpc(fn, args) {
         const { data, error } = await db.rpc(fn, args || {});
         if (error) throw new Error(errMsg(error));
         return data;
     }
-    function who() {
-        const v = ($('whoName').value || '').trim();
-        if (v.length < 2) { toast('ใส่ชื่อคนทำรายการด้านบนก่อน (2 ตัวอักษรขึ้นไป)'); $('whoName').focus(); return null; }
-        try { localStorage.setItem('ccga_bar_name', v); } catch (e) {}
-        return v;
-    }
     function item(id) { return items.find(x => x.item_id === id) || null; }
     function canM() { return !!(boot && boot.can_manage); }
+    const low = x => x.active && Number(x.full) <= Number(x.reorder_point);
+    const typeName = x => [x.model, x.color].filter(Boolean).join(' · ');
+
+    // ---------- ชื่อคนทำ (จำไว้ในเครื่อง) ----------
+    function myName() {
+        let v = ''; try { v = (localStorage.getItem('ccga_bar_name') || '').trim(); } catch (e) {}
+        return v || (boot && boot.me && !/@/.test(boot.me) ? boot.me : '');
+    }
+    function setName(v) { try { localStorage.setItem('ccga_bar_name', v); } catch (e) {} }
+    async function who() {
+        const v = myName();
+        if (v.length >= 2) return v;
+        const n = await askText({ title: 'คุณชื่ออะไร', msg: 'ลงไว้ในประวัติทุกครั้งว่าใครทำ · จำไว้ในเครื่องนี้', label: 'ชื่อเล่น', ph: 'เช่น เมย์', min: 2, max: 60, ok: 'ใช้ชื่อนี้' });
+        if (n) { setName(n); document.querySelectorAll('[data-who]').forEach(el => { el.textContent = n; }); }
+        return n;
+    }
+    const whoLine = () => '<p class="whol">ลงชื่อ: <b data-who>' + esc(myName() || 'ยังไม่ได้ใส่') + '</b> · <button type="button" class="lnk sm" data-a="rename">เปลี่ยน</button></p>';
+
+    // ---------- กล่องถาม ----------
+    function openDlg(html) {
+        if (dlg.open) dlg.close();
+        dlg.innerHTML = html;
+        dlg.showModal();
+    }
+    function ask(o) {   // ถามยืนยัน → true/false
+        return new Promise(done => {
+            let yes = false;
+            openDlg('<h2>' + esc(o.title) + '</h2>' + (o.msg ? '<p class="msg">' + esc(o.msg) + '</p>' : '')
+                + '<div class="dacts"><button class="cb sec" type="button" data-d="no">' + esc(o.no || 'ยังก่อน') + '</button><button class="cb' + (o.danger ? ' dngf' : '') + '" type="button" data-d="yes">' + esc(o.ok || 'ยืนยัน') + '</button></div>');
+            dlg.onclick = e => { const b = e.target.closest('[data-d]'); if (b) { yes = b.dataset.d === 'yes'; dlg.close(); } };
+            dlg.onclose = () => { dlg.onclose = dlg.onclick = null; done(yes); };
+        });
+    }
+    function askText(o) {   // ถามข้อความ → ข้อความ หรือ null · มี o.choices = ต้องเลือกข้อก่อน → {choice, text}
+        return new Promise(done => {
+            let out = null, choice = null;
+            openDlg('<h2>' + esc(o.title) + '</h2>' + (o.msg ? '<p class="msg">' + esc(o.msg) + '</p>' : '')
+                + (o.choices ? o.choices.map(c => '<button class="choice" type="button" data-c="' + esc(c[0]) + '" aria-pressed="false"><span><strong>' + esc(c[1]) + '</strong><small>' + esc(c[2]) + '</small></span></button>').join('') : '')
+                + '<label class="field"><span class="label">' + esc(o.label || '') + '</span><input class="input" id="dlgIn" maxlength="' + (o.max || 200) + '" placeholder="' + esc(o.ph || '') + '" value="' + esc(o.value || '') + '" autocomplete="off"></label>'
+                + (o.chips ? '<div class="chips" style="margin-top:8px">' + o.chips.map(c => '<button class="chip" type="button" data-t="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' : '')
+                + '<p class="err" id="dlgErr" hidden></p>'
+                + '<div class="dacts"><button class="cb sec" type="button" data-d="no">ปิด</button><button class="cb' + (o.danger ? ' dngf' : '') + '" type="button" data-d="yes">' + esc(o.ok || 'ตกลง') + '</button></div>');
+            const err = m => { $('dlgErr').textContent = m; $('dlgErr').hidden = !m; };
+            const ok = () => {
+                const v = $('dlgIn').value.replace(/\s+/g, ' ').trim();
+                if (o.choices && !choice) { err('เลือกข้อด้านบนก่อน'); return; }
+                if (v.length < (o.min || 0)) { err('พิมพ์อย่างน้อย ' + o.min + ' ตัวอักษร'); $('dlgIn').focus(); return; }
+                out = o.choices ? { choice, text: v } : v; dlg.close();
+            };
+            dlg.onclick = e => {
+                const b = e.target.closest('button'); if (!b) return;
+                if (b.dataset.d === 'no') dlg.close();
+                else if (b.dataset.d === 'yes') ok();
+                else if (b.dataset.t) { $('dlgIn').value = b.dataset.t; err(''); }
+                else if (b.dataset.c) { choice = b.dataset.c; dlg.querySelectorAll('[data-c]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); err(''); }
+            };
+            $('dlgIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+            dlg.onclose = () => { dlg.onclose = dlg.onclick = null; done(out); };
+            if (!o.choices) $('dlgIn').focus();
+        });
+    }
+    function info(title, lines) {
+        openDlg('<h2>' + esc(title) + '</h2><ul>' + lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul><div class="dacts one"><button class="cb" type="button" data-d="no">เข้าใจแล้ว</button></div>');
+        dlg.onclick = e => { if (e.target.closest('[data-d]')) dlg.close(); };
+    }
+    // กันกดซ้ำ: งานบันทึกทำทีละอย่าง · ปุ่มกดไม่ได้ระหว่างบันทึก
+    async function run(btn, fn) {
+        if (busy) return;
+        busy = true; if (btn) btn.disabled = true;
+        const f = $('ferr'); if (f) f.hidden = true;
+        try { await fn(); } catch (e) { fail(errMsg(e)); } finally { busy = false; if (btn && btn.isConnected) btn.disabled = false; }
+    }
+    function fail(m) {
+        const b = $('ferr');
+        if (b) { b.textContent = m; b.hidden = false; b.scrollIntoView({ block: 'center' }); } else toast('❌ ' + m, 7000);
+    }
+    const FERR = '<p class="err" id="ferr" hidden role="alert"></p>';
+
+    // ---------- แบรนด์ / รุ่น / รูป จากแอปช่วยช่าง (โหลดไม่ได้ = พิมพ์เองได้ ไม่กระทบงานอื่น) ----------
+    let brandsP = null; const brandData = {};
+    async function getJson(p) {   // รอเกิน 10 วิ = ถือว่าโหลดไม่ได้ ให้พิมพ์เองแทน
+        const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
+        try { const r = await fetch(APP_SITE + p, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: c.signal }); if (!r.ok) throw new Error('โหลดไม่ได้'); return await r.json(); }
+        finally { clearTimeout(t); }
+    }
+    function loadBrands() {
+        if (!brandsP) brandsP = getJson('catalog/brands.json').then(j => (j.brands || []).map(b => ({ id: b.id, name: clean(b.name, 40), logo: APP_SITE + b.logo, dir: b.dir, hasColors: !!b.colors })))
+            .catch(() => { brandsP = null; return []; });
+        return brandsP;
+    }
+    function loadBrand(b) {   // รุ่น + สีของแบรนด์ (โหลดครั้งเดียว)
+        if (!brandData[b.id]) brandData[b.id] = Promise.all([getJson(b.dir + 'models.json'), b.hasColors ? getJson(b.dir + 'colors.json').catch(() => ({ colors: [] })) : { colors: [] }])
+            .then(([m, c]) => ({ models: (Array.isArray(m) ? m : m.models || []).map(x => ({ code: x.code, name: x.name, series: x.series || '', group: x.group || '', img: x.img ? APP_SITE + b.dir + x.img : '', value: clean(x.code + ' ' + x.name, 60) })), colors: c.colors || [] }))
+            .catch(e => { delete brandData[b.id]; throw e; });
+        return brandData[b.id];
+    }
+    // สีที่มีรหัสของแบรนด์ (เช่น 512) เก็บรหัสไว้หน้าชื่อ · ยาวเกิน 30 ตัว = ตัดวงเล็บท้ายออก
+    function colorValue(c) { const v = clean((/^(\d|E&A)/.test(c.code || '') ? c.code + ' ' : '') + c.name, 80); return v.length > 30 ? clean(v.replace(/\s*\(.*\)\s*$/, ''), 30) : v; }
+    const COLORS0 = [['ขาว', '#f7f7f5'], ['ดำ', '#1d1d1f'], ['ชา', '#5b3a21'], ['เทาซาฮาร่า', '#6f6b66'], ['แอชเทคเกรย์', '#8b8f92'], ['ชุบอลูมิเนียม', '#c9ccd0']];
+    const pics = {};   // รูปของรุ่นที่มีอยู่แล้ว: item_id → url
+    async function loadPics() {
+        const need = [...new Set(items.filter(x => !(x.item_id in pics)).map(x => nk(x.brand)))];
+        if (need.length) {
+            const bs = await loadBrands();
+            await Promise.all(need.map(async k => {
+                const b = bs.find(y => nk(y.name) === k); if (!b) return;
+                try {
+                    const d = await loadBrand(b), m = new Map();
+                    d.models.forEach(x => { if (x.img) { if (!m.has(nk(x.value))) m.set(nk(x.value), x.img); if (!m.has(nk(x.code))) m.set(nk(x.code), x.img); } });
+                    items.filter(x => nk(x.brand) === k).forEach(x => { const u = m.get(nk(x.model)); if (u) pics[x.item_id] = u; });
+                } catch (e) {}
+            }));
+        }
+        document.querySelectorAll('#pg [data-pic]').forEach(el => { const u = pics[el.dataset.pic]; if (u && !el.querySelector('img')) { el.innerHTML = img(u, el.dataset.cls || ''); el.hidden = false; } });
+    }
+    const img = (u, cls) => '<img src="' + esc(u) + '"' + (cls ? ' class="' + cls + '"' : '') + ' alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">';
+    const initial = s => esc([...String(s || '?')][0] || '?');
+    const thumb = (x, big) => '<span class="th' + (big ? ' big2' : '') + '" data-pic="' + esc(x.item_id) + '">' + (pics[x.item_id] ? img(pics[x.item_id]) : initial(x.brand)) + '</span>';
 
     // ---------- โหลด ----------
     async function loadBoot() {
+        boot = await rpc('rpc_bar_boot');
+        items = boot.items || []; bootAt = Date.now();
+    }
+    const getDetail = id => rpc('rpc_bar_detail', { p_item: id });
+
+    // ---------- เส้นทาง ----------
+    const PARENT = { item: '#/stock', 'new': '#/stock', edit: '#/stock', adopt: '#/stock', receive: '#/stock', adjust: '#/stock', addpiece: '#/stock', piece: '#/stock', price: '#/stock', cut: '#/home', count: '#/home', history: '#/me', settings: '#/me' };
+    const TITLE = { home: 'หน้าแรก', stock: 'เส้นในโรงงาน', me: 'ฉัน', item: 'เส้นในโรงงาน', 'new': 'เพิ่มเส้นเข้าโรงงาน', edit: 'แก้ข้อมูลรุ่น', adopt: 'ตั้งความยาวเส้น', receive: 'รับเส้นเข้า', adjust: 'ปรับยอดเส้นเต็ม',
+                    addpiece: 'ลงเศษ', piece: 'เศษ', price: 'ตั้งราคา', cut: 'มีงานเข้า', count: 'นับเส้น', history: 'ประวัติ', settings: 'ตั้งค่าการตัด' };
+    const TAB = { home: 'home', cut: 'home', count: 'home', me: 'me', history: 'me', settings: 'me' };
+    const OLD = { issue: '#/cut', count: '#/count', moves: '#/history/moves', settings: '#/settings' };   // ลิงก์แบบเดิม
+    const NEED_M = ['new', 'edit', 'adopt', 'receive', 'adjust', 'addpiece', 'cut'];
+    const pageOf = () => { const p = (location.hash || '').replace(/^#\/?/, '').split('/'); return TITLE[p[0]] ? p[0] : 'home'; };
+    function go(h, replace) {
+        if (location.hash === h) { route(); return; }
+        if (replace) { repl = true; location.replace(h); } else location.hash = h;
+    }
+    // กลับไปหน้า h: ถ้าเพิ่งมาจากหน้านั้น = ย้อนกลับ (ไม่ทิ้งหน้าซ้ำไว้ในประวัติ)
+    function leave(h) { if (trail[trail.length - 2] === h) history.back(); else go(h, true); }
+    async function route() {
+        const raw = (location.hash || '').slice(1);
+        if (OLD[raw]) { go(OLD[raw], true); return; }
+        const h = location.hash || '#/home';
+        if (repl) { trail[Math.max(0, trail.length - 1)] = h; repl = false; } else if (trail[trail.length - 2] === h) trail.pop(); else if (trail[trail.length - 1] !== h) trail.push(h);
+        const p = raw.replace(/^\//, '').split('/').map(decodeURIComponent), page = TITLE[p[0]] ? p[0] : 'home', my = ++seq;
+        $('ttl').textContent = TITLE[page];
+        $('backBtn').hidden = !PARENT[page];
+        document.querySelectorAll('#bs .tabs3 a').forEach(a => { if (a.dataset.tab === (TAB[page] || 'stock')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+        if (page !== 'item') sel = null;
+        const live = () => my === seq;
         try {
-            boot = await rpc('rpc_bar_boot');
+            if (Date.now() - bootAt > 60000) { await loadBoot(); if (!live()) return; }
+            if (NEED_M.indexOf(page) >= 0 && !canM()) { put('<div class="card empty">บัญชีนี้ดูสต็อกเส้นได้อย่างเดียว<br>ถ้าต้องลงข้อมูล ให้เจ้าของเปิดสิทธิ์ 🧱 จัดการสต็อกเส้น ให้ก่อน</div>'); return; }
+            await PAGES[page](p.slice(1), live);
         } catch (e) {
             const m = /rpc_bar_boot|does not exist|schema cache/i.test(errMsg(e)) ? 'ฐานข้อมูลยังไม่มีระบบสต็อกเส้น (ต้องรัน SQL ก่อน)' : errMsg(e);
-            $('items').innerHTML = '<div class="empty bad">❌ โหลดไม่สำเร็จ: ' + esc(m) + '</div>';
-            return false;
+            if (live()) put('<div class="card empty"><p>โหลดไม่สำเร็จ: ' + esc(m) + '</p><button class="cb sec" type="button" data-a="retry">ลองใหม่</button></div>');
         }
-        items = boot.items || [];
-        $('minTxt').textContent = num(boot.settings.min_piece_cm);
-        document.querySelectorAll('[data-manage]').forEach(el => { el.style.display = canM() ? '' : 'none'; });
-        if (!canM()) $('whoBox').style.display = 'none';
-        renderKpis(); renderItems(); renderOrphans(); fillItemSelects();
-        $('sMin').value = boot.settings.min_piece_cm; $('sKerf').value = boot.settings.kerf_cm;
-        $('sMin').disabled = $('sKerf').disabled = !canM();
-        return true;
     }
-    function renderKpis() {
-        const act = items.filter(x => x.active);
-        $('kTypes').textContent = num(act.length);
-        $('kFull').textContent = num(items.reduce((s, x) => s + Number(x.full || 0), 0));
-        $('kPieces').textContent = num(items.reduce((s, x) => s + Number(x.pieces_n || 0), 0));
-        $('kMeters').textContent = num(items.reduce((s, x) => s + Number(x.total_m || 0), 0));
-        $('kLow').textContent = num(act.filter(x => Number(x.full) <= Number(x.reorder_point)).length);
+    function put(html, keepScroll) { pg.innerHTML = html; if (!keepScroll) window.scrollTo(0, 0); loadPics(); }
+    function back() {
+        const page = pageOf();
+        if (page === 'new' && addF && addF.step > 2 && addF.step < 5) { addF.step--; paintNew(); return; }
+        if (page === 'cut' && location.hash === '#/cut/done') { go('#/home'); return; }
+        if (trail.length > 1) history.back(); else go(PARENT[page] || '#/home', true);
     }
-    function itemCard(x) {
-        const low = x.active && Number(x.full) <= Number(x.reorder_point);
-        return '<div class="model' + (x.active ? '' : ' off') + '">'
-            + '<div class="m-top"><div style="min-width:0">'
-            +   '<div class="model-name">' + esc(x.name) + ' ' + (low ? '<span class="tag tag-low">ใกล้หมด</span>' : '') + (x.active ? '' : '<span class="tag tag-off">ปิดใช้</span>') + '</div>'
-            +   '<div class="model-code">' + esc(x.code) + '</div>'
-            +   '<div class="meta">เส้นยาว ' + num(x.length_cm) + ' ซม.' + (x.location ? ' · ที่เก็บ <span class="loc">' + esc(x.location) + '</span>' : '')
-            +   ' · เศษ <b>' + num(x.pieces_n) + '</b> ท่อน' + (x.longest_cm ? ' (ยาวสุด ' + num(x.longest_cm) + ' ซม.)' : '') + ' · รวม <b>' + num(x.total_m) + ' ม.</b></div>'
-            +   '<div class="meta">ราคา/ม. ' + (x.meter_price != null ? '฿' + baht(x.meter_price) : '<span class="warn">ยังไม่ตั้ง</span>')
-            +   ' · ราคา/เส้น ' + (x.bar_price != null ? '฿' + baht(x.bar_price) : '<span class="warn">ยังไม่ตั้ง</span>') + (x.note ? ' · ' + esc(x.note) : '') + '</div>'
-            + '</div><div class="have' + (Number(x.full) ? '' : ' zero') + '"><b>' + num(x.full) + '</b><small>เส้นเต็ม</small></div></div>'
-            + '<div class="acts"><button class="btn btn-sm" data-act="open" data-id="' + esc(x.item_id) + '" type="button">📂 เปิดดู / เศษ</button>'
-            + (canM() ? '<button class="btn btn-sm" data-act="adj" data-id="' + esc(x.item_id) + '" type="button">📥 รับ/ปรับเส้นเต็ม</button>'
-                      + '<button class="btn btn-sm" data-act="padd" data-id="' + esc(x.item_id) + '" type="button">➕ ลงเศษ</button>' : '')
-            + '</div></div>';
+
+    // ---------- ชิ้นส่วนหน้า ----------
+    function field(id, label, val, o) {
+        o = o || {};
+        return '<label class="field"><span class="label">' + esc(label) + '</span><span class="iw' + (o.unit ? ' u' : '') + '"><input class="input" id="' + id + '" value="' + esc(val == null ? '' : val) + '"' + (o.mode ? ' inputmode="' + o.mode + '"' : '')
+            + ' maxlength="' + (o.max || 60) + '" placeholder="' + esc(o.ph || '') + '" autocomplete="off"' + (o.dis ? ' disabled' : '') + '>' + (o.unit ? '<span class="unit">' + esc(o.unit) + '</span>' : '') + '</span>' + (o.hint ? '<small class="hint">' + esc(o.hint) + '</small>' : '') + '</label>';
     }
-    function renderItems() {
-        const q = ($('itemQ').value || '').trim().toLowerCase(), off = $('showOff').checked;
-        const rows = items.filter(x => (off || x.active) && (!q || [x.name, x.code, x.brand, x.model, x.color, x.location].some(v => String(v || '').toLowerCase().includes(q))));
-        $('items').innerHTML = !items.length ? '<div class="empty">ยังไม่มีรุ่นเส้น' + (canM() ? ' — กด "➕ เพิ่มรุ่นเส้น"' : '') + '</div>'
-            : !rows.length ? '<div class="empty">ไม่พบ</div>' : rows.map(itemCard).join('');
+    function stepper(id, label, val, o) {
+        o = o || {};
+        const b = (by, t, a) => '<button class="cb sec" type="button" data-a="step" data-for="' + id + '" data-by="' + by + '" data-min="' + (o.min == null ? 1 : o.min) + '" data-max="' + (o.max || 99999) + '" aria-label="' + a + '">' + t + '</button>';
+        return '<div class="field"><span class="label">' + esc(label) + '</span><div class="stepper">' + b(-1, '−', 'ลด') + '<input class="input" id="' + id + '" inputmode="numeric" maxlength="5" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(o.ph || '') + '" autocomplete="off" aria-label="' + esc(label) + '">' + b(1, '+', 'เพิ่ม') + '</div>' + (o.hint ? '<small class="hint">' + esc(o.hint) + '</small>' : '') + '</div>';
     }
-    function renderOrphans() {
+    function itemPick(id, cur) {
+        return '<label class="field"><span class="label">เส้นไหน</span><select class="input" id="' + id + '"><option value="">เลือกเส้น</option>'
+            + items.filter(x => x.active || x.item_id === cur).map(x => '<option value="' + esc(x.item_id) + '"' + (x.item_id === cur ? ' selected' : '') + '>' + esc(x.brand + ' · ' + typeName(x)) + ' · ' + num(x.length_cm) + ' ซม. (เต็ม ' + num(x.full) + ' · เศษ ' + num(x.pieces_n) + ')</option>').join('') + '</select></label>';
+    }
+    const sumCard = x => '<div class="card psum">' + thumb(x, true) + '<div><small class="muted">' + esc(x.brand) + '</small><strong>' + esc(typeName(x)) + '</strong><span class="muted">ยาว ' + num(x.length_cm) + ' ซม. · เส้นเต็ม ' + num(x.full) + ' · เศษ ' + num(x.pieces_n) + '</span></div></div>';
+    const noItems = () => '<div class="card empty"><p>ยังไม่มีเส้นในระบบ</p>' + (canM() ? '<a class="cb" href="#/new">+ เพิ่มเส้นเข้าโรงงาน</a>' : '') + '</div>';
+    const kv = (k, v) => '<div class="kv"><span class="muted">' + esc(k) + '</span><span>' + v + '</span></div>';
+
+    const PAGES = {};
+    // ========== หน้าแรก ==========
+    PAGES.home = async () => {
+        const act = items.filter(x => x.active), lows = act.filter(low), sum = k => items.reduce((s, x) => s + Number(x[k] || 0), 0);
+        put('<div class="hello"><div><small>สวัสดี</small><strong>' + esc(myName() || 'ช่างโรงงาน') + '</strong></div><span class="pill">' + num(act.length) + ' รุ่น</span></div>'
+            + orphansHtml() + '<div class="bigs">'
+            + (canM() ? '<a class="big main" href="#/cut">' + ICO.cut + '<span><strong>มีงานเข้า</strong><small>ใส่ขนาดที่ต้องตัด ระบบหาเศษให้</small></span></a>' : '')
+            + '<a class="big" href="#/stock">' + ICO.stock + '<span><strong>เส้นในโรงงาน</strong><small>ดูเส้นเต็มกับเศษทุกรุ่น</small></span></a>'
+            + (canM() ? '<a class="big" href="#/addpiece">' + ICO.plus + '<span><strong>ลงเศษ</strong><small>เศษเดิมหรือเจอเพิ่ม ลงไว้ใช้ต่อ</small></span></a>' : '')
+            + '<a class="big" href="#/count">' + ICO.count + '<span><strong>นับเส้น</strong><small>ไล่ดูเศษทีละท่อน กับเส้นเต็ม</small></span></a></div>'
+            + '<div class="card three"><div><b>' + num(sum('full')) + '</b><small>เส้นเต็ม</small></div><div><b>' + num(sum('pieces_n')) + '</b><small>เศษ (ท่อน)</small></div><div><b>' + num(Math.round(sum('total_m') * 10) / 10) + '</b><small>รวม (เมตร)</small></div></div>'
+            + (lows.length ? '<h3 class="sect">เส้นเต็มใกล้หมด ' + lows.length + ' รุ่น</h3><div class="list">' + lows.map(rowItem).join('') + '</div>' : ''));
+    };
+    function orphansHtml() {
         const o = (boot && boot.orphans) || [];
-        $('orphans').innerHTML = !o.length ? '' : '<div class="form-box" style="border-color:#dc2626; background:rgba(220,38,38,.05)"><b>⚠️ มี ' + o.length + ' รายการหมวด "เส้น" ที่ยังไม่ได้ตั้งความยาว</b>'
-            + '<div class="meta">สร้างจากหน้าจัดการสต็อก — ต้องตั้งยี่ห้อ/รุ่น/สี/ความยาวก่อน ถึงจะตัดขาย/เบิก/ลงเศษได้</div>'
-            + o.map(x => '<div class="f"><span style="flex:1">' + esc(x.name) + ' <span class="model-code">' + esc(x.code || '') + '</span> · ' + num(x.full) + ' ' + esc(x.unit || '') + '</span>'
-                + (canM() ? '<button class="btn btn-sm" data-act="adopt" data-id="' + esc(x.item_id) + '" type="button">ตั้งความยาว</button>' : '') + '</div>').join('') + '</div>';
+        return !o.length ? '' : '<div class="card warnc"><h2>มี ' + o.length + ' รายการที่ยังไม่ได้ตั้งความยาว</h2><p class="muted">สร้างจากหน้าจัดการสต็อก ต้องตั้งยี่ห้อ รุ่น สี ความยาวก่อน ถึงจะตัดหรือลงเศษได้</p>'
+            + o.map(x => '<div class="row st"><span class="g"><strong>' + esc(x.name) + '</strong><small>' + num(x.full) + ' ' + esc(x.unit || '') + '</small></span>' + (canM() ? '<a class="cb sec auto" href="#/adopt/' + esc(x.item_id) + '">ตั้งความยาว</a>' : '') + '</div>').join('') + '</div>';
     }
-    function fillItemSelects() {
-        const act = items.filter(x => x.active);
-        const opts = act.map(x => '<option value="' + esc(x.item_id) + '">' + esc(x.name) + ' · เต็ม ' + num(x.full) + ' · เศษ ' + num(x.pieces_n) + '</option>').join('');
-        const ic = $('iItem').value, cc = $('cItem').value;
-        $('iItem').innerHTML = '<option value="">— เลือกเส้น —</option>' + opts;
-        $('cItem').innerHTML = '<option value="">— เลือกรุ่นที่จะนับ —</option>' + opts;
-        if (ic && item(ic)) $('iItem').value = ic;
-        if (cc && item(cc)) $('cItem').value = cc;
+    function rowItem(x) {
+        return '<a class="row' + (x.active ? '' : ' off') + '" href="#/item/' + esc(x.item_id) + '">' + thumb(x) + '<span class="g"><strong>' + esc(typeName(x)) + '</strong><small>' + esc(x.brand) + ' · ยาว ' + num(x.length_cm) + ' ซม.'
+            + (Number(x.pieces_n) ? ' · <span class="plus">เศษ ' + num(x.pieces_n) + ' ท่อน</span>' : '') + (x.active ? '' : ' · ปิดใช้') + '</small></span>'
+            + '<span class="qty' + (low(x) ? ' low' : Number(x.full) ? '' : ' zero') + '"><b>' + num(x.full) + '</b><small>เส้น</small></span></a>';
     }
-    async function reloadAll() {
-        await loadBoot();
-        if (detailId && $('dModal').classList.contains('show')) openDetail(detailId, true);
-        if ($('v-issue').classList.contains('active')) { await loadIssuePieces(); fillSrc(); issuePreview(); }
+    // ========== เส้นในโรงงาน ==========
+    PAGES.stock = async () => {
+        put((canM() ? '<a class="cb" href="#/new" style="margin-bottom:10px">+ เพิ่มเส้นเข้าโรงงาน</a><div class="pair" style="margin-bottom:12px"><a class="cb sec" href="#/receive">+ รับเส้นเข้า</a><a class="cb sec" href="#/addpiece">+ ลงเศษ</a></div>' : '')
+            + orphansHtml()
+            + (!items.length ? noItems() : '<input class="input" type="search" id="stockQ" placeholder="ค้นหารุ่น ยี่ห้อ สี" autocomplete="off" value="' + esc(stockQ) + '"><div id="stockList"></div>'
+                + (items.some(x => !x.active) ? '<label class="chk muted"><input type="checkbox" id="showOff"' + (showOff ? ' checked' : '') + '> แสดงรุ่นที่ปิดใช้ด้วย</label>' : '')));
+        if (items.length) paintStock();
+    };
+    function paintStock() {
+        const brands = [...new Set(items.filter(x => showOff || x.active).map(x => x.brand))].sort((a, b) => a.localeCompare(b, 'th'));
+        if (stockBrand && brands.indexOf(stockBrand) < 0) stockBrand = '';
+        const q = nk(stockQ), rows = items.filter(x => (showOff || x.active) && (!stockBrand || x.brand === stockBrand) && (!q || [x.name, x.code, x.brand, x.model, x.color, x.location].some(v => nk(v).includes(q))));
+        $('stockList').innerHTML = (brands.length > 1 ? '<div class="gchips">' + [''].concat(brands).map(b => '<button class="gchip" type="button" data-a="sbrand" data-v="' + esc(b) + '" aria-pressed="' + (b === stockBrand) + '">' + esc(b || 'ทุกยี่ห้อ') + '</button>').join('') + '</div>' : '')
+            + '<div class="list" style="margin-top:10px">' + (rows.length ? rows.map(rowItem).join('') : '<p class="empty" style="margin:0">ไม่พบเส้นที่ค้นหา</p>') + '</div><p class="hint" style="text-align:center">ตัวเลขด้านขวา = เส้นเต็ม · กดรายการเพื่อดูเศษทีละท่อน</p>';
+        loadPics();
     }
-
-    // ---------- ฟอร์มรุ่นเส้น (เพิ่ม / แก้ / ตั้งความยาวรายการเดิม) ----------
-    function itemFormHtml(x, adopt) {
-        const v = k => esc(x ? (x[k] == null ? '' : x[k]) : '');
-        return '<div class="form-box"><div class="form-title">' + (adopt ? '📏 ตั้งความยาวเส้น: ' + esc(adopt.name) : x ? '✏️ แก้ข้อมูล ' + esc(x.name) : '➕ เพิ่มรุ่นเส้นใหม่')
-            + '</div><div class="meta">ชื่อในสต็อกจะเป็น "เส้น ยี่ห้อ รุ่น สี ยาว ม." · รหัส BAR-ยี่ห้อ-รุ่น-สี-ยาวซม. · ห้ามใช้ขีด "-" ในช่อง (ใช้เว้นวรรคแทน)'
-            + (x ? ' · เปลี่ยนความยาวได้เฉพาะตอนไม่มีเส้น/เศษเหลือ' : '') + '</div>'
-            + '<div class="f"><label>ยี่ห้อ *</label><input type="text" id="fBrand" maxlength="40" value="' + v('brand') + '" placeholder="เช่น Alutop"></div>'
-            + '<div class="f"><label>รุ่น/รูปแบบ *</label><input type="text" id="fModel" maxlength="60" value="' + v('model') + '" placeholder="เช่น P022 ฉากข้อต่อ"></div>'
-            + '<div class="f"><label>สี *</label><input type="text" id="fColor" maxlength="30" value="' + v('color') + '" placeholder="เช่น ขาว / ดำ / ชา"></div>'
-            + '<div class="f"><label>ความยาวเส้น *</label><input type="number" class="num" id="fLen" min="30" max="1500" step="0.1" value="' + v('length_cm') + '" placeholder="600"><span class="meta">ซม. (6 ม. = 600)</span></div>'
-            + (adopt ? '' : '<div class="f"><label>ที่เก็บ</label><input type="text" id="fLoc" maxlength="60" value="' + v('location') + '" placeholder="เช่น ชั้น B / R01"></div>')
-            + '<div class="f"><label>เตือนเมื่อเหลือ</label><input type="number" class="num" id="fRp" min="0" step="1" value="' + (x ? v('reorder_point') : adopt ? '' : '2') + '"><span class="meta">เส้น</span></div>'
-            + '<div class="f"><label>หมายเหตุ</label><input type="text" id="fNote" maxlength="200" value="' + v('note') + '"></div>'
-            + (x ? '<div class="f"><label></label><label style="font-weight:400; cursor:pointer;"><input type="checkbox" id="fActive"' + (x.active ? ' checked' : '') + '> ใช้งานอยู่ (ไม่ติ๊ก = ซ่อนจากหน้าขาย/เบิก)</label></div>' : '')
-            + '<div class="f" style="justify-content:flex-end;"><button class="btn" type="button" data-act="formclose">ปิด</button>'
-            + '<button class="btn btn-main" type="button" data-act="itemsave" data-id="' + esc(x ? x.item_id : adopt ? adopt.item_id : '') + '" data-mode="' + (x ? 'edit' : adopt ? 'adopt' : 'new') + '">💾 บันทึก</button></div></div>';
+    // ========== รายละเอียดรุ่น ==========
+    PAGES.item = async ([id], live) => {
+        if (!detail || detail.item.item_id !== id) put('<div class="card empty">กำลังโหลด...</div>');
+        const d = await getDetail(id); if (!live()) return;
+        detail = d; paintItem();
+    };
+    function pieceMain(p) { return '<span class="g"><span class="rs">' + num(p.length_cm) + ' ซม.</span><small>' + (p.location ? 'เก็บที่ ' + esc(p.location) : 'ยังไม่ระบุที่เก็บ') + '</small></span>'; }
+    function paintItem(keep) {
+        const x = detail.item, ps = detail.pieces || [], m = canM(), u = esc(x.item_id), pr = v => v != null ? baht(v) + ' บาท' : '<span class="warnt">ยังไม่ตั้ง</span>';
+        put('<div class="card stat"><small class="muted">' + esc(x.brand) + '</small><h2>' + esc(typeName(x)) + '</h2><div class="muted">ยาว ' + num(x.length_cm) + ' ซม.' + (x.location ? ' · เก็บที่ ' + esc(x.location) : '') + '</div>'
+            + (x.active ? '' : '<span class="bdg">ปิดใช้อยู่</span>')
+            + '<div data-pic="' + u + '" data-cls="simg"' + (pics[x.item_id] ? '>' + img(pics[x.item_id], 'simg') : ' hidden>') + '</div>'
+            + '<div class="num' + (Number(x.full) ? '' : ' zero') + '">' + num(x.full) + '</div><div class="muted">เส้นเต็มในโรงงาน' + (low(x) ? ' · <span class="warnt">ใกล้หมด</span>' : '') + '</div>'
+            + (m ? '<div class="pair" style="margin-top:14px"><a class="cb" href="#/receive/' + u + '">+ รับเข้า</a><a class="cb sec" href="#/adjust/' + u + '">ปรับยอด</a></div>' : '') + '</div>'
+            + (m && x.active ? '<button class="cb sec" type="button" data-a="cutitem" data-id="' + u + '">ตัดเส้นนี้ไปทำงาน</button>' : '')
+            + '<h3 class="sect">เศษ ' + ps.length + ' ท่อน' + (ps.length ? ' · รวม ' + num(x.pieces_cm / 100) + ' เมตร' : '') + '</h3>'
+            + (m ? '<div class="pair" style="margin-bottom:10px"><a class="cb sec" href="#/addpiece/' + u + '">+ ลงเศษ</a><button class="cb sec" type="button" data-a="selmode"' + (ps.length ? '' : ' disabled') + '>' + (sel ? 'เลิกเลือก' : 'เลือกหลายท่อน') + '</button></div>'
+                 : ps.length ? '<button class="cb sec" type="button" data-a="lblall" style="margin-bottom:10px">พิมพ์ป้ายเศษ</button>' : '')
+            + (ps.length ? '<div class="list">' + ps.map(p => sel
+                ? '<label class="row"><input type="checkbox" data-sel="' + p.id + '"' + (sel.has(p.id) ? ' checked' : '') + '><span class="ct">#' + p.id + '</span>' + pieceMain(p) + '</label>'
+                : '<a class="row" href="#/piece/' + u + '/' + p.id + '"><span class="ct">#' + p.id + '</span>' + pieceMain(p) + '<span class="chev">›</span></a>').join('') + '</div>'
+              : '<div class="card empty">ยังไม่มีเศษของรุ่นนี้</div>')
+            + (sel ? '<div class="sfoot"><p id="selN">เลือก ' + sel.size + ' ท่อน</p><div class="three"><button class="cb sec" type="button" data-a="lblsel">พิมพ์ป้าย</button><button class="cb dng" type="button" data-a="closesel" data-st="lost">หาไม่เจอ</button><button class="cb dng" type="button" data-a="closesel" data-st="scrap">ทิ้ง</button></div></div>' : '')
+            + '<h3 class="sect">ข้อมูลรุ่น</h3><div class="card">'
+            + kv('รหัสในสต็อก', esc(x.code)) + kv('เตือนเมื่อเหลือ', num(x.reorder_point) + ' เส้น') + kv('เศษยาวสุด', x.longest_cm ? num(x.longest_cm) + ' ซม.' : '-') + kv('รวมทั้งหมด', num(x.total_m) + ' เมตร')
+            + kv('ราคาต่อเมตร', pr(x.meter_price)) + kv('ราคาต่อเส้น', pr(x.bar_price)) + (x.note ? kv('หมายเหตุ', esc(x.note)) : '')
+            + (m || boot.can_price ? '<div class="' + (m && boot.can_price ? 'pair' : 'acts') + '" style="margin-top:12px">' + (m ? '<a class="cb sec" href="#/edit/' + u + '">แก้ข้อมูลรุ่น</a>' : '') + (boot.can_price ? '<a class="cb sec" href="#/price/' + u + '">ตั้งราคา</a>' : '') + '</div>' : '') + '</div>'
+            + ((detail.closed || []).length ? '<details class="card"><summary>เศษที่ใช้หรือทิ้งไปแล้ว (60 วัน) · ' + detail.closed.length + ' ท่อน</summary>' + detail.closed.map(c => '<div class="row st"><span class="ct">#' + c.id + '</span><span class="g"><strong>' + num(c.length_cm) + ' ซม. · ' + esc(CLOSED[c.status] || c.status) + '</strong><small>' + fmtDate(c.closed_at) + ' · ' + esc(c.closed_by_name || '') + (c.closed_ref ? ' · ' + esc(c.closed_ref) : '') + (c.closed_reason ? ' · ' + esc(c.closed_reason) : '') + '</small></span></div>').join('') + '</details>' : '')
+            + '<h3 class="sect">ความเคลื่อนไหว</h3>' + movesHtml(detail.moves || [], false), keep);
     }
-    async function saveItem(btn) {
-        const p = { brand: $('fBrand').value.trim(), model: $('fModel').value.trim(), color: $('fColor').value.trim(),
-                    length_cm: $('fLen').value.trim(), reorder_point: $('fRp').value.trim(), note: $('fNote').value.trim() };
-        if ($('fLoc')) p.location = $('fLoc').value.trim();
-        if (btn.dataset.id) p.item_id = btn.dataset.id;
-        if ($('fActive')) p.active = $('fActive').checked;
-        if (btn.dataset.mode === 'edit' && !$('fLoc')) delete p.location;
-        btn.disabled = true;
-        try {
-            const r = await rpc('rpc_bar_item_save', { p });
-            toast('✅ ' + (r.mode === 'new' ? 'เพิ่ม ' : r.mode === 'adopt' ? 'ตั้งความยาว ' : 'แก้ ') + r.name + ' แล้ว');
-            $('itemForm').innerHTML = '';
-            if ($('dForm')) $('dForm').innerHTML = '';
-            await reloadAll();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
-        finally { btn.disabled = false; }
-    }
-
-    // ---------- รายละเอียดรุ่น (modal) ----------
-    async function openDetail(id, keepForm) {
-        detailId = id;
-        if (!keepForm) $('dBox').innerHTML = '<div class="empty">กำลังโหลด...</div>';
-        $('dModal').classList.add('show');
-        try {
-            detail = await rpc('rpc_bar_detail', { p_item: id });
-            renderDetail(keepForm);
-        } catch (e) { $('dBox').innerHTML = '<div class="empty bad">❌ ' + esc(errMsg(e)) + '</div>'; }
-    }
-    function renderDetail(keepForm) {
-        const x = detail.item, ps = detail.pieces || [];
-        const formHtml = keepForm && $('dForm') ? $('dForm').innerHTML : '';
-        $('dBox').innerHTML = '<h2>' + esc(x.name) + '</h2><div class="model-code">' + esc(x.code) + '</div>'
-            + '<div class="meta">เส้นยาว ' + num(x.length_cm) + ' ซม.' + (x.location ? ' · ที่เก็บ <span class="loc">' + esc(x.location) + '</span>' : '') + ' · เตือนเมื่อเหลือ ' + num(x.reorder_point) + ' เส้น</div>'
-            + '<div class="kpis" style="margin-top:10px"><div class="kpi"><b>' + num(x.full) + '</b><span>เส้นเต็ม</span></div><div class="kpi"><b>' + num(x.pieces_n) + '</b><span>เศษ (ท่อน)</span></div>'
-            + '<div class="kpi"><b>' + num(x.total_m) + '</b><span>รวม (เมตร)</span></div><div class="kpi"><b>' + (x.meter_price != null ? '฿' + baht(x.meter_price) : '-') + '</b><span>ราคา/ม.</span></div></div>'
-            + '<div class="acts">'
-            + (canM() ? '<button class="btn btn-sm" data-act="adj" data-id="' + esc(x.item_id) + '" type="button">📥 รับ/ปรับเส้นเต็ม</button>'
-                      + '<button class="btn btn-sm" data-act="padd" data-id="' + esc(x.item_id) + '" type="button">➕ ลงเศษ</button>'
-                      + '<button class="btn btn-sm" data-act="edit" data-id="' + esc(x.item_id) + '" type="button">✏️ แก้ข้อมูลรุ่น</button>' : '')
-            + (boot.can_price ? '<button class="btn btn-sm" data-act="price" data-id="' + esc(x.item_id) + '" type="button">🏷️ ตั้งราคา</button>' : '')
-            + '</div><div id="dForm">' + formHtml + '</div>'
-            + '<h3>✂️ เศษในกอง (' + ps.length + ' ท่อน)</h3>'
-            + (!ps.length ? '<div class="meta">ไม่มีเศษ</div>'
-               : '<table class="t"><thead><tr>' + (canM() ? '<th><input type="checkbox" id="pAll" title="เลือกทั้งหมด"></th>' : '') + '<th>#</th><th class="n">ยาว (ซม.)</th><th>ที่เก็บ</th><th class="c-wide">มาจาก</th><th class="c-wide">นับล่าสุด</th>' + (canM() ? '<th></th>' : '') + '</tr></thead><tbody>'
-                 + ps.map(p => '<tr>' + (canM() ? '<td><input type="checkbox" class="pChk" value="' + p.id + '"></td>' : '') + '<td>#' + p.id + '</td><td class="n"><b>' + num(p.length_cm) + '</b></td>'
-                    + '<td>' + (p.location ? '<span class="loc">' + esc(p.location) + '</span>' : '-') + '</td>'
-                    + '<td class="meta c-wide">' + esc(SRC[p.source] || p.source) + (p.source_ref ? ' · ' + esc(p.source_ref) : '') + '<br>' + fmtDate(p.created_at) + ' ' + esc(p.created_by_name || '') + '</td>'
-                    + '<td class="meta c-wide">' + (p.counted_at ? fmtDate(p.counted_at) + ' ' + esc(p.counted_by_name || '') : '-') + '</td>'
-                    + (canM() ? '<td><button class="btn btn-sm" data-act="pedit" data-pid="' + p.id + '" type="button">✏️</button></td>' : '') + '</tr>').join('')
-                 + '</tbody></table>'
-                 + (canM() ? '<div class="acts"><button class="btn btn-sm btn-x" data-act="pclose" data-st="scrap" type="button">🗑️ ทิ้งที่เลือก</button>'
-                            + '<button class="btn btn-sm btn-x" data-act="pclose" data-st="lost" type="button">❓ หาไม่เจอ</button>' : '<div class="acts">')
-                 + '<button class="btn btn-sm" data-act="plabel" type="button">🏷️ พิมพ์ป้ายเศษ' + (canM() ? 'ที่เลือก' : '') + '</button></div>')
-            + '<h3>🕘 ประวัติรุ่นนี้</h3>' + movesHtml(detail.moves || [], false)
-            + ((detail.closed || []).length ? '<details style="margin-top:8px"><summary class="meta" style="cursor:pointer">เศษที่ใช้/ทิ้งแล้ว (60 วัน)</summary>'
-                + '<table class="t"><tbody>' + detail.closed.map(c => '<tr><td>#' + c.id + '</td><td class="n">' + num(c.length_cm) + ' ซม.</td><td>' + esc({ used: 'ใช้แล้ว', scrap: 'ทิ้ง', lost: 'หาไม่เจอ', void: 'ยกเลิก (ไม่ได้ตัดจริง)' }[c.status] || c.status)
-                    + '</td><td class="meta">' + fmtDate(c.closed_at) + ' ' + esc(c.closed_by_name || '') + (c.closed_ref ? ' · ' + esc(c.closed_ref) : '') + (c.closed_reason ? '<br>' + esc(c.closed_reason) : '') + '</td></tr>').join('') + '</tbody></table></details>' : '');
-        if ($('pAll')) $('pAll').onchange = () => document.querySelectorAll('.pChk').forEach(c => { c.checked = $('pAll').checked; });
-    }
-    function adjFormHtml(x) {
-        return '<div class="form-box"><div class="form-title">📥 รับ/ปรับเส้นเต็ม · ' + esc(x.name) + '</div><div class="meta">ตอนนี้ในระบบ ' + num(x.full) + ' เส้น</div>'
-            + '<div class="f"><label>ทำอะไร *</label><select id="aType"><option value="receive">📥 รับเส้นเข้า (+)</option><option value="count">🔢 นับจริงได้ (ใส่ยอดที่นับ)</option>'
-            + '<option value="damage">💥 เส้นเสีย/หาย (−)</option><option value="correct">✏️ แก้ที่ลงผิดก่อนหน้า (+/−)</option></select></div>'
-            + '<div class="f"><label id="aQtyL">จำนวน *</label><input type="number" class="num" id="aQty" step="1" inputmode="numeric"><span class="meta" id="aHint">เส้น</span></div>'
-            + '<div class="f"><label>รายละเอียด</label><input type="text" id="aNote" maxlength="200" placeholder="เช่น ใบส่งของเลขที่ / เหตุผล (เสีย/แก้ ต้องใส่)"></div>'
-            + '<div class="f" style="justify-content:flex-end;"><button class="btn" type="button" data-act="formclose">ปิด</button>'
-            + '<button class="btn btn-main" type="button" data-act="adjsave" data-id="' + esc(x.item_id) + '" data-full="' + Number(x.full) + '" data-key="' + newKey('bar-adj') + '">💾 บันทึก</button></div></div>';
-    }
-    function adjTypeChanged() {
-        const t = $('aType').value;
-        $('aQtyL').textContent = t === 'count' ? 'นับได้ *' : t === 'correct' ? 'ปรับ (+/−) *' : 'จำนวน *';
-        $('aHint').textContent = t === 'count' ? 'เส้น (ยอดที่นับได้จริง)' : t === 'correct' ? 'เส้น (ใส่ติดลบถ้าลด เช่น -2)' : 'เส้น';
-    }
-    async function saveAdj(btn) {
-        const name = who(); if (!name) return;
-        const t = $('aType').value, raw = $('aQty').value.trim(), n = Number(raw), full = Number(btn.dataset.full);
-        if (raw === '' || !Number.isInteger(n)) { toast('ใส่จำนวนเป็นเลขเต็ม'); return; }
-        let delta = t === 'receive' ? n : t === 'damage' ? -Math.abs(n) : t === 'count' ? n - full : n;
-        if (t === 'count' && n < 0) { toast('ยอดที่นับต้องไม่ติดลบ'); return; }
-        if (t === 'receive' && n <= 0) { toast('จำนวนที่รับต้องมากกว่า 0'); return; }
-        if (delta === 0) { toast(t === 'count' ? '✅ นับได้ตรงกับระบบ ไม่ต้องปรับ' : 'ใส่จำนวนที่ไม่ใช่ 0'); return; }
-        if (delta < 0 && !confirm('ลดเส้นเต็ม ' + Math.abs(delta) + ' เส้น (' + full + ' → ' + (full + delta) + ')\nยืนยัน?')) return;
-        btn.disabled = true;
-        try {
-            const r = await rpc('rpc_bar_full_adjust', { p: { item_id: btn.dataset.id, delta, type: t, note: $('aNote').value.trim(), name, key: btn.dataset.key } });
-            toast(r.duplicate ? 'บันทึกไปแล้ว (กดซ้ำ)' : '✅ เส้นเต็ม ' + r.old_qty + ' → ' + r.new_qty);
-            btn.closest('.form-box').remove();
-            await reloadAll();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); btn.disabled = false; }
-    }
-    function pieceFormHtml(x) {
-        return '<div class="form-box"><div class="form-title">➕ ลงเศษ · ' + esc(x.name) + '</div>'
-            + '<div class="meta">ใช้ยกยอดเศษที่มีอยู่ก่อนเริ่มระบบ หรือเจอเพิ่มตอนนับ · เศษจากการตัดขาย/เบิก ระบบลงให้เอง · ยาวอย่างน้อย ' + num(boot.settings.min_piece_cm) + ' ซม. และสั้นกว่าเส้นเต็ม (' + num(x.length_cm) + ')</div>'
-            + '<div class="f"><label>ยาว *</label><input type="number" class="num" id="pLen" min="1" step="0.1" inputmode="decimal"><span class="meta">ซม.</span>'
-            + '<input type="number" class="num" id="pQty" min="1" max="100" step="1" value="1" inputmode="numeric"><span class="meta">ท่อน (ยาวเท่ากัน)</span></div>'
-            + '<div class="f"><label>ที่เก็บ</label><input type="text" id="pLoc" maxlength="60" value="' + esc(x.location || '') + '"></div>'
-            + '<div class="f"><label>เหตุผล *</label><input type="text" id="pReason" maxlength="200" value="ยกยอดเศษเดิม"></div>'
-            + '<div class="f" style="justify-content:flex-end;"><button class="btn" type="button" data-act="formclose">ปิด</button>'
-            + '<button class="btn btn-main" type="button" data-act="paddsave" data-id="' + esc(x.item_id) + '">💾 ลงเศษ</button></div></div>';
-    }
-    async function savePiece(btn) {
-        const name = who(); if (!name) return;
-        btn.disabled = true;
-        try {
-            const r = await rpc('rpc_bar_piece_add', { p: { item_id: btn.dataset.id, length_cm: String(cm($('pLen').value) || ''), qty: $('pQty').value.trim(),
-                                                           location: $('pLoc').value.trim(), reason: $('pReason').value.trim(), name } });
-            toast('✅ ลงเศษแล้ว ' + r.ids.map(i => '#' + i).join(' '));
-            $('pLen').value = ''; $('pQty').value = 1;
-            btn.disabled = false;
-            await reloadAll();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); btn.disabled = false; }
-    }
-    function priceFormHtml(x) {
-        return '<div class="form-box"><div class="form-title">🏷️ ตั้งราคา · ' + esc(x.name) + '</div><div class="meta">ราคาหน้าร้าน ไม่รวม VAT · ลูกค้าแต่ละระดับลด % ตามที่ตั้งในหน้าขาย · เว้นว่าง = ไม่เปลี่ยน</div>'
-            + '<div class="f"><label>ราคาต่อเมตร</label><input type="number" class="num" id="prM" min="0" step="0.01" value="' + (x.meter_price != null ? x.meter_price : '') + '"><span class="meta">บาท/ม. (ตัดขาย)</span></div>'
-            + '<div class="f"><label>ราคาต่อเส้น</label><input type="number" class="num" id="prB" min="0" step="0.01" value="' + (x.bar_price != null ? x.bar_price : '') + '"><span class="meta">บาท/เส้น (ขายเต็มเส้น)</span></div>'
-            + '<div class="f" style="justify-content:flex-end;"><button class="btn" type="button" data-act="formclose">ปิด</button>'
-            + '<button class="btn btn-main" type="button" data-act="pricesave" data-id="' + esc(x.item_id) + '">💾 บันทึกราคา</button></div></div>';
-    }
-    async function savePrice(btn) {
-        btn.disabled = true;
-        try {
-            await rpc('rpc_bar_price_save', { p: { item_id: btn.dataset.id, meter_price: $('prM').value.trim(), bar_price: $('prB').value.trim() } });
-            toast('✅ บันทึกราคาแล้ว');
-            btn.closest('.form-box').remove();
-            await reloadAll();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); btn.disabled = false; }
-    }
-    function checkedPieces() { return [...document.querySelectorAll('.pChk:checked')].map(c => Number(c.value)); }
-    async function closePieces(st) {
-        const ids = checkedPieces();
-        if (!ids.length) { toast('ติ๊กเลือกเศษก่อน'); return; }
-        const name = who(); if (!name) return;
-        const reason = prompt((st === 'scrap' ? '🗑️ ทิ้งเศษ ' : '❓ เศษหาไม่เจอ ') + ids.map(i => '#' + i).join(' ') + '\nเหตุผล (เช่น งอ/สั้นใช้ไม่ได้ · หาไม่เจอตอนนับ):', '');
-        if (reason == null) return;
-        if (reason.trim().length < 3) { toast('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
-        try {
-            const r = await rpc('rpc_bar_piece_close', { p: { ids, status: st, reason: reason.trim(), name } });
-            toast('✅ ปิดเศษแล้ว ' + r.closed + ' ท่อน');
-            await reloadAll();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
-    }
-    async function editPiece(pid) {
-        const p = (detail.pieces || []).find(x => x.id === pid); if (!p) return;
-        const name = who(); if (!name) return;
-        const len = prompt('เศษ #' + pid + ' — ยาวกี่ ซม. (วัดใหม่)?', String(p.length_cm));
-        if (len == null) return;
-        const loc = prompt('ที่เก็บของเศษ #' + pid + ' (เว้นว่าง = ไม่ระบุ):', p.location || '');
-        if (loc == null) return;
-        let reason = '';
-        if (cm(len) !== Number(p.length_cm)) {
-            reason = prompt('เหตุผลที่แก้ความยาว ' + num(p.length_cm) + ' → ' + num(cm(len)) + ' ซม.:', 'วัดใหม่');
-            if (reason == null) return;
+    // ========== เพิ่มเส้นเข้าโรงงาน: แบรนด์ → รุ่น → สี → จำนวน (ทีละขั้น แบบแอปช่วยช่าง) ==========
+    const OWN = 'own:';
+    PAGES['new'] = async ([bid], live) => {
+        put('<div class="card empty">กำลังโหลดแบรนด์...</div>');
+        const bs = await loadBrands(); if (!live()) return;
+        const own = [...new Map(items.filter(x => !bs.some(b => nk(b.name) === nk(x.brand))).map(x => [nk(x.brand), x.brand])).values()].sort((a, b) => a.localeCompare(b, 'th'));
+        let b = null;
+        if (bid && bid.startsWith(OWN)) {
+            const n = clean(bid.slice(OWN.length), 40);   // พิมพ์ชื่อตรงกับแบรนด์ในแคตตาล็อก = ใช้แบรนด์นั้นเลย มีรูปให้เลือก
+            b = n ? bs.find(x => nk(x.name) === nk(n) || x.id === nk(n)) || { id: OWN + n, name: own.find(o => nk(o) === nk(n)) || n, own: true } : null;
+        } else if (bid) b = bs.find(x => x.id === bid) || null;
+        addF = { step: b ? 2 : 1, bs, own, brand: b, models: [], colors: [], line: '', group: '', q: '', limit: 120, model: null, color: '', key: newKey('bar-adj'), result: null };
+        if (b && !b.own) {
+            put('<div class="card empty">กำลังโหลดรุ่นของ ' + esc(b.name) + '...</div>');
+            try { const d = await loadBrand(b); if (!live()) return; addF.models = d.models; addF.colors = d.colors; } catch (e) { if (!live()) return; addF.offline = true; }
+            addF.line = (addF.models.find(m => m.series) || {}).series || '';
         }
-        try {
-            await rpc('rpc_bar_piece_update', { p: { id: pid, length_cm: String(cm(len) || ''), location: loc.trim(), reason: reason.trim(), name } });
-            toast('✅ แก้เศษ #' + pid + ' แล้ว');
-            await reloadAll();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        if (b) {   // รุ่นที่พิมพ์เองไว้ในแบรนด์นี้ ขึ้นให้แตะซ้ำได้ (เช่น เพิ่มอีกสี)
+            const known = new Set(addF.models.map(m => nk(m.value)));
+            addF.typed = [...new Map(items.filter(x => nk(x.brand) === nk(b.name) && !known.has(nk(x.model))).map(x => [nk(x.model), x.model])).values()];
+        }
+        paintNew();
+    };
+    const lines = () => [...new Set(addF.models.map(m => m.series).filter(Boolean))];
+    function wizHead(n, title, sub) {
+        return '<div class="wh">' + (n === 1 ? '<a class="lnk" href="#/stock">‹ ยกเลิก</a>' : '<button class="lnk" type="button" data-a="newback">‹ ย้อนกลับ</button>') + '<span class="muted">ขั้น ' + n + ' จาก 4</span></div>'
+            + '<div class="wbar"><i style="width:' + n * 25 + '%"></i></div><h2 class="wt">' + esc(title) + '</h2>' + (sub ? '<p class="muted ws">' + esc(sub) + '</p>' : '');
     }
-    function printLabels() {
-        const x = detail.item, sel = canM() ? checkedPieces() : [];
-        const ps = (detail.pieces || []).filter(p => !sel.length || sel.indexOf(p.id) >= 0);
+    const typeRow = (id, ph, act, max) => '<div class="addrow"><input class="input" id="' + id + '" placeholder="' + esc(ph) + '" maxlength="' + max + '" autocomplete="off" data-enter="' + act + '"><button class="cb sec auto" type="button" data-a="' + act + '">ถัดไป</button></div>';
+    function modelBox() {
+        const b = addF.brand;
+        return '<div class="card"' + (addF.models.length ? ' style="margin-top:16px"' : '') + '><p class="label">' + (addF.models.length ? 'ไม่เจอรุ่นที่ใช้? พิมพ์เอง' : 'พิมพ์รหัสหรือชื่อรุ่นของ ' + esc(b.name)) + '</p>' + typeRow('nModel', 'เช่น P022 ฉากข้อต่อ', 'nmodelown', 60) + '<small class="hint">ขีด "-" จะเปลี่ยนเป็นเว้นวรรคให้เอง</small></div>';
+    }
+    function modelCards() {
+        const f = addF, q = nk(f.q), typed = (f.typed || []).filter(v => !q || nk(v).includes(q));
+        const list = f.models.map((m, i) => ({ m, i })).filter(({ m }) => q ? nk(m.code + m.name).includes(q) : (!f.line || m.series === f.line) && (!f.group || m.group === f.group));
+        return (typed.length ? '<p class="glabel">รุ่นที่พิมพ์เองไว้</p><div class="pgrid">' + typed.map(v => '<button class="pcard" type="button" data-a="ntyped" data-v="' + esc(v) + '"><b>' + esc(v) + '</b><small>พิมพ์เอง</small></button>').join('') + '</div>' : '')
+            + (list.length ? '<div class="pgrid">' + list.slice(0, f.limit).map(({ m, i }) => '<button class="pcard" type="button" data-a="nmodel" data-i="' + i + '">' + (m.img ? img(m.img) : '') + '<b>' + esc(m.code) + '</b><small>' + esc(m.name) + '</small></button>').join('') + '</div>'
+                + (list.length > f.limit ? '<button class="cb sec" type="button" data-a="nmore" style="margin-top:10px">ดูอีก (เหลือ ' + num(list.length - f.limit) + ' รุ่น)</button>' : '')
+               : f.models.length && !typed.length ? '<p class="muted" style="margin-top:12px">ไม่พบรุ่นที่ค้นหา พิมพ์ชื่อรุ่นเองได้ที่ช่องด้านล่าง</p>' : '');
+    }
+    function paintNew() {
+        const f = addF, b = f.brand;
+        if (f.step === 1) {
+            put(wizHead(1, 'เลือกแบรนด์', 'เส้นที่จะเพิ่มยี่ห้ออะไร')
+                + (f.bs.length ? '' : '<p class="muted">ตอนนี้โหลดรายการแบรนด์ไม่ได้ พิมพ์ชื่อแบรนด์เองไปก่อนได้</p>')
+                + '<div class="bigs">' + f.bs.map(x => '<a class="big" href="#/new/' + esc(x.id) + '"><img class="blogo" src="' + esc(x.logo) + '" alt="" referrerpolicy="no-referrer"><span><strong>' + esc(x.name) + '</strong>' + brandSub(x) + '</span></a>').join('')
+                + f.own.map(n => '<a class="big" href="#/new/' + encodeURIComponent(OWN + n) + '"><i class="binit">' + initial(n) + '</i><span><strong>' + esc(n) + '</strong><small>แบรนด์ที่พิมพ์เองไว้</small></span></a>').join('') + '</div>'
+                + '<div class="card"><p class="label">แบรนด์อื่น พิมพ์ชื่อเอง</p>' + typeRow('nBrand', 'เช่น Alutop', 'nbrandown', 40) + '<small class="hint">ไม่รู้ยี่ห้อ พิมพ์ว่า "ไม่ระบุ" ได้</small></div>');
+            // จำนวนรุ่นใต้ชื่อแบรนด์ (โหลดตามหลัง ไม่ต้องรอ)
+            f.bs.forEach(x => loadBrand(x).then(d => { x.sub = num(d.models.length) + ' รุ่น' + (d.models.some(m => m.series) ? ' · ' + [...new Set(d.models.map(m => m.series).filter(Boolean))].map(l => l.replace(/\s*\(.*\)$/, '')).join(' · ') : ''); const el = document.querySelector('[data-bsub="' + x.id + '"]'); if (el) el.textContent = x.sub; }).catch(() => {}));
+        } else if (f.step === 2) {
+            const ls = lines(), gs = [...new Set(f.models.filter(m => !f.line || m.series === f.line).map(m => m.group).filter(Boolean))];
+            put(wizHead(2, 'เลือกรุ่น · ' + b.name, f.models.length ? 'แตะรุ่นที่จะเพิ่ม' : f.offline ? 'โหลดรูปของแบรนด์นี้ไม่ได้ พิมพ์รุ่นเองไปก่อนได้' : 'แบรนด์นี้ไม่มีรูปให้เลือก พิมพ์รหัสหรือชื่อรุ่นได้เลย')
+                + (f.models.length ? '<input class="input" type="search" id="nQ" placeholder="ค้นหารหัส หรือ ชื่อ เช่น เสากุญแจ" autocomplete="off" value="' + esc(f.q) + '">'
+                    + (ls.length > 1 ? '<div class="lchips">' + ls.map(l => '<button class="lchip" type="button" data-a="nline" data-v="' + esc(l) + '" aria-pressed="' + (!f.q && l === f.line) + '">' + esc(l) + '<small>' + num(f.models.filter(m => m.series === l).length) + ' รายการ</small></button>').join('') + '</div>' : '')
+                    + (!f.q && gs.length > 1 ? '<div class="gchips">' + [''].concat(gs).map(g => '<button class="gchip" type="button" data-a="ngroup" data-v="' + esc(g) + '" aria-pressed="' + (g === f.group) + '">' + esc(g || 'ทั้งหมด') + '</button>').join('') + '</div>' : '')
+                    + '<div id="nCards">' + modelCards() + '</div>' + modelBox()
+                   : modelBox() + '<div id="nCards">' + modelCards() + '</div>'));
+        } else if (f.step === 3) {
+            const cs = f.colors.length ? f.colors.map(c => ({ v: colorValue(c), hex: c.hex, type: c.type || '' })) : COLORS0.map(c => ({ v: c[0], hex: c[1], type: '' }));
+            const used = [...new Set(items.filter(x => nk(x.brand) === nk(b.name)).map(x => x.color))].filter(v => !cs.some(c => nk(c.v) === nk(v)));
+            put(wizHead(3, 'เลือกสี', b.name + ' · ' + f.model.value)
+                + (f.colors.length ? '' : '<p class="muted">ยังไม่มีตารางสีของ ' + esc(b.name) + ' ใช้สีทั่วไปไปก่อน</p>')
+                + (used.length ? '<p class="glabel">สีที่พิมพ์เองไว้</p><div class="cgrid">' + used.map(v => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(v) + '"><span>' + esc(v) + '</span></button>').join('') + '</div>' : '')
+                + [...new Set(cs.map(c => c.type))].map(t => (t ? '<p class="glabel">' + esc(t) + '</p>' : '') + '<div class="cgrid">' + cs.filter(c => c.type === t).map(c => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(c.v) + '">' + (/^#[0-9a-f]{3,8}$/i.test(c.hex || '') ? '<i style="background:' + c.hex + '"></i>' : '') + '<span>' + esc(c.v) + '</span></button>').join('') + '</div>').join('')
+                + '<p class="hint">สีบนจอเป็นค่าประมาณ</p><div class="card" style="margin-top:16px"><p class="label">สีอื่น พิมพ์เอง</p>' + typeRow('nColor', 'เช่น ชาเข้ม', 'ncolorown', 30) + '</div>');
+        } else if (f.step === 4) {
+            const same = sameItems(), len = same.length ? same[0].length_cm : commonLen();
+            put(wizHead(4, 'มีกี่เส้น', 'นับเฉพาะเส้นเต็ม · เศษลงทีหลังที่ปุ่ม "ลงเศษ"') + newSum()
+                + '<div class="card">' + stepper('nQty', 'จำนวนเส้นเต็ม', same.length ? 1 : 0, { min: 0, hint: 'ยังไม่ได้นับ ใส่ 0 ไว้ก่อนได้' })
+                + field('nLen', 'ความยาวเส้นเต็ม', num(len).replace(/,/g, ''), { unit: 'ซม.', mode: 'decimal', max: 6, hint: 'เส้น 6 เมตร = 600 · เส้น 6.4 เมตร = 640' })
+                + '<div id="nNew">' + field('nLoc', 'ที่เก็บ (ไม่บังคับ)', '', { ph: 'เช่น ชั้น B' }) + field('nRp', 'เตือนเมื่อเหลือ', 2, { unit: 'เส้น', mode: 'numeric', max: 4 }) + '</div>'
+                + '<p class="diff" id="nHint" hidden></p>' + FERR
+                + '<div class="acts"><button class="cb" type="button" data-a="nsave">เพิ่มเข้าโรงงาน</button></div></div>' + whoLine());
+            newHint();
+        } else {
+            const x = f.result;
+            put('<div class="donem" aria-hidden="true">✓</div><h2 class="wt" style="text-align:center">เพิ่มเข้าโรงงานแล้ว</h2>' + newSum('<span class="' + (f.qty ? 'plus' : 'muted') + '">' + (f.qty ? '+' + num(f.qty) + ' เส้น · ' : '') + 'มีในโรงงาน ' + num(x.full) + ' เส้น</span>')
+                + '<div class="acts"><a class="cb" href="#/new/' + encodeURIComponent(b.id) + '" data-a="nagain">+ เพิ่มอีกรุ่น · ' + esc(b.name) + '</a><a class="cb sec" href="#/item/' + esc(x.item_id) + '">เสร็จแล้ว ดูรุ่นนี้</a><a class="cb sec" href="#/addpiece/' + esc(x.item_id) + '">ลงเศษของรุ่นนี้</a></div>');
+        }
+    }
+    const brandSub = x => '<small data-bsub="' + esc(x.id) + '">' + esc(x.sub || 'แตะเพื่อดูรุ่น') + '</small>';
+    const newSum = extra => { const f = addF; return '<div class="card psum">' + (f.model.img ? img(f.model.img) : '<span class="th big2">' + initial(f.brand.name) + '</span>') + '<div><small class="muted">' + esc(f.brand.name) + (f.model.series ? ' · ' + esc(f.model.series) : '') + '</small><strong>' + esc(f.model.value) + '</strong><span>สี ' + esc(f.color) + '</span>' + (extra || '') + '</div></div>'; };
+    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && nk(x.model) === nk(addF.model.value) && nk(x.color) === nk(addF.color)).sort((a, b) => b.active - a.active);
+    function commonLen() { const c = {}; items.forEach(x => { c[x.length_cm] = (c[x.length_cm] || 0) + 1; }); const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? Number(t[0]) : 640; }
+    function newHint() {
+        const ex = sameItems().find(x => Number(x.length_cm) === cm($('nLen').value)), h = $('nHint');
+        $('nNew').hidden = !!ex; h.hidden = !ex;
+        if (ex) h.textContent = 'มีรุ่นนี้อยู่แล้ว ' + num(ex.full) + ' เส้น' + (ex.active ? '' : ' (ปิดใช้อยู่ จะเปิดให้)') + ' · จำนวนที่ใส่จะบวกเพิ่ม';
+    }
+    async function saveNew() {
+        const f = addF, qty = int($('nQty').value), len = cm($('nLen').value), rp = int($('nRp').value);
+        if (qty == null || qty < 0) { fail('ใส่จำนวนเส้นเป็นเลขเต็ม (0 ได้)'); return; }
+        if (len < 30 || len > 1500) { fail('ความยาวเส้นต้อง 30–1,500 ซม. (ใส่เป็นเซนติเมตร เช่น 640)'); return; }
+        const name = await who(); if (!name) return;
+        const find = () => sameItems().find(x => Number(x.length_cm) === len);
+        let ex = find();
+        if (!ex) {
+            if (rp == null || rp < 0) { fail('ช่องเตือนเมื่อเหลือ ใส่เป็นเลขเต็ม'); return; }
+            ex = await rpc('rpc_bar_item_save', { p: { brand: f.brand.name, model: f.model.value, color: f.color, length_cm: String(len), location: $('nLoc').value.trim(), reorder_point: String(rp), note: '' } });
+            items.push(ex);   // ถ้าขั้นรับเข้าพลาด กดใหม่จะเจอรุ่นนี้ ไม่สร้างซ้ำ
+        } else if (!ex.active) {
+            ex = await rpc('rpc_bar_item_save', { p: { item_id: ex.item_id, brand: ex.brand, model: ex.model, color: ex.color, length_cm: String(ex.length_cm), location: ex.location || '', reorder_point: String(ex.reorder_point), note: ex.note || '', active: true } });
+        }
+        if (qty > 0) await rpc('rpc_bar_full_adjust', { p: { item_id: ex.item_id, delta: qty, type: 'receive', note: 'เพิ่มเส้นเข้าโรงงาน', name, key: f.key } });
+        await loadBoot();
+        f.qty = qty; f.result = item(ex.item_id) || ex; f.step = 5; paintNew();
+    }
+
+    // ========== แก้ข้อมูลรุ่น / ตั้งความยาวของรายการเดิม ==========
+    function typeForm(x, o) {
+        const v = k => x && x[k] != null ? x[k] : '';
+        put((o ? '<div class="card"><small class="muted">รายการเดิมในสต็อก</small><h2>' + esc(o.name) + '</h2><span class="muted">' + num(o.full) + ' ' + esc(o.unit || '') + '</span></div>' : sumCard(x))
+            + '<div class="card">' + field('tBrand', 'ยี่ห้อ', v('brand'), { max: 40, ph: 'เช่น Alutop' }) + field('tModel', 'รุ่น', v('model'), { ph: 'เช่น P022 ฉากข้อต่อ' }) + field('tColor', 'สี', v('color'), { max: 30, ph: 'เช่น ขาว' })
+            + field('tLen', 'ความยาวเส้นเต็ม', v('length_cm'), { unit: 'ซม.', mode: 'decimal', max: 6, hint: x ? 'เปลี่ยนได้เฉพาะตอนไม่มีเส้นเต็มและเศษเหลือ · เส้นยาวอื่นให้เพิ่มเป็นรุ่นใหม่' : 'เส้น 6 เมตร = 600' })
+            + (o ? '' : field('tLoc', 'ที่เก็บ', v('location'), { ph: 'เช่น ชั้น B' }))
+            + field('tRp', 'เตือนเมื่อเหลือ', o ? '' : v('reorder_point'), { unit: 'เส้น', mode: 'numeric', max: 4 }) + field('tNote', 'หมายเหตุ', v('note'), { max: 200 })
+            + (x ? '<label class="chk" style="margin-top:14px"><input type="checkbox" id="tActive"' + (x.active ? ' checked' : '') + '> <span>ใช้งานอยู่<small class="hint" style="margin:0">ไม่ติ๊ก = ซ่อนจากหน้าขายและหน้าตัด</small></span></label>' : '')
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="typesave" data-id="' + esc(x ? x.item_id : o.item_id) + '" data-mode="' + (x ? 'edit' : 'adopt') + '">บันทึก</button></div></div>');
+    }
+    PAGES.edit = async ([id]) => { const x = item(id); if (!x) { go('#/stock', true); return; } typeForm(x); };
+    PAGES.adopt = async ([id]) => { const o = ((boot && boot.orphans) || []).find(y => y.item_id === id); if (!o) { go('#/stock', true); return; } typeForm(null, o); };
+    async function saveType(b) {
+        const p = { item_id: b.dataset.id, brand: clean($('tBrand').value, 40), model: clean($('tModel').value, 60), color: clean($('tColor').value, 30), length_cm: String(cm($('tLen').value) || ''), reorder_point: $('tRp').value.trim(), note: $('tNote').value.trim() };
+        if ($('tLoc')) p.location = $('tLoc').value.trim();
+        if ($('tActive')) p.active = $('tActive').checked;
+        const r = await rpc('rpc_bar_item_save', { p });
+        delete pics[b.dataset.id];
+        await loadBoot();
+        toast((b.dataset.mode === 'edit' ? 'แก้ ' : 'ตั้งความยาว ') + r.name + ' แล้ว');
+        leave('#/item/' + b.dataset.id);
+    }
+    // ========== ราคา ==========
+    PAGES.price = async ([id]) => {
+        const x = item(id); if (!x || !boot.can_price) { go('#/stock', true); return; }
+        put(sumCard(x) + '<div class="card"><p class="muted">ราคาหน้าร้าน ไม่รวม VAT · ลูกค้าแต่ละระดับลดตามที่ตั้งไว้ในหน้าขาย</p>' + field('prM', 'ราคาต่อเมตร (ตัดขาย)', x.meter_price, { unit: 'บาท', mode: 'decimal', max: 11 }) + field('prB', 'ราคาต่อเส้น (ขายเต็มเส้น)', x.bar_price, { unit: 'บาท', mode: 'decimal', max: 11, hint: 'เว้นว่าง = ไม่เปลี่ยน' })
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="pricesave" data-id="' + esc(id) + '">บันทึกราคา</button></div></div>');
+    };
+    async function savePrice(b) {
+        const g = id => $(id).value.replace(/,/g, '').trim();
+        await rpc('rpc_bar_price_save', { p: { item_id: b.dataset.id, meter_price: g('prM'), bar_price: g('prB') } });
+        await loadBoot(); toast('บันทึกราคาแล้ว');
+        leave('#/item/' + b.dataset.id);
+    }
+    // ========== รับเส้นเข้า ==========
+    PAGES.receive = async ([id]) => {
+        if (!items.some(x => x.active)) { put(noItems()); return; }
+        const x = item(id); adj = { key: newKey('bar-adj'), type: 'receive' };
+        put((x ? sumCard(x) : '') + '<div class="card">' + (x ? '' : itemPick('rItem', '')) + stepper('rQty', 'รับเข้ากี่เส้น', 1) + field('rNote', 'ใบส่งของหรือหมายเหตุ (ไม่บังคับ)', '', { max: 200, ph: 'เช่น ใบส่งของ 123' })
+            + '<p class="diff plus" id="rDiff" hidden></p>' + FERR + '<div class="acts"><button class="cb" type="button" data-a="recvsave" data-id="' + esc(x ? id : '') + '">บันทึกรับเข้า</button></div></div>'
+            + (x ? '' : '<p class="hint" style="text-align:center">รุ่นใหม่ที่ยังไม่มีในรายการ กด <a class="lnk sm" href="#/new">เพิ่มเส้นเข้าโรงงาน</a></p>') + whoLine());
+        recvDiff();
+    };
+    function recvDiff() {
+        const b = document.querySelector('[data-a="recvsave"]'); if (!b) return;
+        const x = item(b.dataset.id || $('rItem').value), n = int($('rQty').value), d = $('rDiff');
+        d.hidden = !(x && n > 0); if (x && n > 0) d.textContent = num(x.full) + ' → ' + num(Number(x.full) + n) + ' เส้น (+' + num(n) + ')';
+    }
+    async function saveRecv(b) {
+        const id = b.dataset.id || $('rItem').value, n = int($('rQty').value);
+        if (!id) { fail('เลือกเส้นก่อน'); return; }
+        if (!(n > 0)) { fail('ใส่จำนวนที่รับ 1 เส้นขึ้นไป'); return; }
+        const name = await who(); if (!name) return;
+        const r = await rpc('rpc_bar_full_adjust', { p: { item_id: id, delta: n, type: 'receive', note: $('rNote').value.trim(), name, key: adj.key } });
+        await loadBoot();
+        toast(r.duplicate ? 'บันทึกไปแล้วก่อนหน้านี้ ไม่ได้บวกซ้ำ' : 'รับเข้าแล้ว · เส้นเต็ม ' + num(r.old_qty) + ' → ' + num(r.new_qty));
+        leave(trail[trail.length - 2] === '#/cut/choose' ? '#/cut/choose' : '#/item/' + id);
+    }
+    // ========== ปรับยอดเส้นเต็ม ==========
+    const ADJ = { count: ['นับได้ไม่ตรง', 'นับได้จริงกี่เส้น'], damage: ['เสีย / หาย', 'เสียหรือหายกี่เส้น'], correct: ['ลงผิดก่อนหน้า', 'ยอดที่ถูกต้องกี่เส้น'] };
+    PAGES.adjust = async ([id]) => {
+        const x = item(id); if (!x) { go('#/stock', true); return; }
+        adj = { key: newKey('bar-adj'), type: 'count', id, full: Number(x.full), val: Number(x.full), note: '' }; paintAdj();
+    };
+    function paintAdj(keep) {
+        const x = item(adj.id), dmg = adj.type === 'damage';
+        put(sumCard(x) + '<div class="card"><span class="label">ปรับเพราะอะไร</span><div class="chips">' + Object.keys(ADJ).map(k => '<button class="chip" type="button" data-a="adjtype" data-v="' + k + '" aria-pressed="' + (k === adj.type) + '">' + ADJ[k][0] + '</button>').join('') + '</div>'
+            + stepper('aVal', ADJ[adj.type][1], adj.val, { min: dmg ? 1 : 0 }) + '<p class="diff" id="aDiff"></p>'
+            + field('aNote', adj.type === 'count' ? 'หมายเหตุ (ไม่บังคับ)' : 'เกิดอะไรขึ้น (ต้องใส่)', adj.note, { max: 200, ph: dmg ? 'เช่น งอจากการขนย้าย' : adj.type === 'correct' ? 'เช่น รับเข้าซ้ำ 2 ครั้ง' : '' })
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="adjsave">บันทึกยอดใหม่</button></div></div>' + whoLine(), keep);
+        adjDiff();
+    }
+    const adjDelta = () => { const n = int($('aVal').value); return n == null || n < 0 ? null : adj.type === 'damage' ? -n : n - adj.full; };
+    function adjDiff() {
+        const d = adjDelta(), e = $('aDiff');
+        e.className = 'diff' + (d > 0 ? ' plus' : d < 0 ? ' minus' : '');
+        e.textContent = d == null ? 'ใส่จำนวนเป็นเลขเต็ม' : !d ? 'ตรงกับในระบบ (' + num(adj.full) + ' เส้น)' : num(adj.full) + ' → ' + num(adj.full + d) + ' เส้น (' + (d > 0 ? '+' : '−') + num(Math.abs(d)) + ')';
+    }
+    async function saveAdj() {
+        const d = adjDelta(), note = $('aNote').value.trim();
+        if (d == null) { fail('ใส่จำนวนเป็นเลขเต็ม'); return; }
+        if (!d) { if (adj.type === 'count') { toast('นับได้ตรงกับระบบ ไม่ต้องปรับ'); back(); } else fail('ยอดเท่าเดิม ไม่มีอะไรให้ปรับ'); return; }
+        if (adj.full + d < 0) { fail('ลดเกินที่มี ตอนนี้มี ' + num(adj.full) + ' เส้น'); return; }
+        if (adj.type !== 'count' && note.length < 3) { fail('เหตุผลนี้ต้องพิมพ์ด้วยว่าเกิดอะไรขึ้น (อย่างน้อย 3 ตัวอักษร)'); return; }
+        const name = await who(); if (!name) return;
+        if (d < 0 && !await ask({ title: 'ลดเส้นเต็ม ' + num(-d) + ' เส้น', msg: num(adj.full) + ' → ' + num(adj.full + d) + ' เส้น', ok: 'ลดยอด', danger: true })) return;
+        // ยอดอาจเปลี่ยนระหว่างเปิดหน้านี้ค้างไว้ (มีคนตัด/รับเข้า) — เช็คอีกทีก่อนบันทึก
+        await loadBoot();
+        const now = Number((item(adj.id) || {}).full);
+        if (now !== adj.full) { adj.full = now; adj.note = note; adj.val = int($('aVal').value); paintAdj(true); fail('ระหว่างนี้ยอดในระบบเปลี่ยนเป็น ' + num(now) + ' เส้น ตรวจตัวเลขแล้วกดบันทึกอีกครั้ง'); return; }
+        const r = await rpc('rpc_bar_full_adjust', { p: { item_id: adj.id, delta: d, type: adj.type, note, name, key: adj.key } });
+        await loadBoot();
+        toast(r.duplicate ? 'บันทึกไปแล้วก่อนหน้านี้' : 'เส้นเต็ม ' + num(r.old_qty) + ' → ' + num(r.new_qty));
+        leave('#/item/' + adj.id);
+    }
+    // ========== ลงเศษ ==========
+    const REASONS = ['ยกยอดเศษเดิม', 'นับเจอเพิ่ม', 'เหลือจากงานเก่า'];
+    PAGES.addpiece = async ([id]) => {
+        if (!items.some(x => x.active)) { put(noItems()); return; }
+        const x = item(id); lastPieces = null;
+        put((x ? sumCard(x) : '') + '<div class="card">' + (x ? '' : itemPick('pItem', '')) + field('pLen', 'ความยาวเศษ', '', { unit: 'ซม.', mode: 'decimal', max: 6, hint: 'ยาวอย่างน้อย ' + num(boot.settings.min_piece_cm) + ' ซม. · สั้นกว่านี้ไม่ต้องลง' })
+            + stepper('pQty', 'กี่ท่อน (ยาวเท่ากัน)', 1, { max: 100 }) + field('pLoc', 'เก็บที่ไหน', x ? x.location : '', { ph: 'เช่น ชั้น A' })
+            + '<div class="field"><span class="label">มาจากไหน</span><div class="chips" style="margin-bottom:8px">' + REASONS.map((r, i) => '<button class="chip" type="button" data-a="preason" data-v="' + r + '" aria-pressed="' + (!i) + '">' + r + '</button>').join('') + '</div><input class="input" id="pReason" maxlength="200" value="' + REASONS[0] + '" autocomplete="off" aria-label="มาจากไหน"></div>'
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="piecesave" data-id="' + esc(x ? id : '') + '">ลงเศษ</button></div></div><p class="hint" style="text-align:center">เศษจากการตัดในหน้า "มีงานเข้า" กับหน้าขาย ระบบลงให้เอง</p>' + whoLine());
+    };
+    async function savePiece(b) {
+        const id = b.dataset.id || $('pItem').value, x = item(id), len = cm($('pLen').value), qty = int($('pQty').value), reason = $('pReason').value.trim(), loc = $('pLoc').value.trim();
+        if (!x) { fail('เลือกเส้นก่อน'); return; }
+        if (!len) { fail('ใส่ความยาวเศษเป็นเซนติเมตร'); return; }
+        if (!(qty >= 1 && qty <= 100)) { fail('ใส่จำนวน 1–100 ท่อน'); return; }
+        if (reason.length < 3) { fail('ใส่ว่าเศษมาจากไหน (อย่างน้อย 3 ตัวอักษร)'); return; }
+        const name = await who(); if (!name) return;
+        const r = await rpc('rpc_bar_piece_add', { p: { item_id: id, length_cm: String(len), qty: String(qty), location: loc, reason, name } });
+        await loadBoot();
+        lastPieces = { x, list: r.ids.map(i => ({ id: i, length_cm: len, location: loc })) };
+        put('<div class="donem" aria-hidden="true">✓</div><h2 class="wt" style="text-align:center">ลงเศษแล้ว ' + r.ids.length + ' ท่อน</h2><p class="muted" style="text-align:center">' + esc(x.brand + ' · ' + typeName(x)) + ' · ' + num(len) + ' ซม.</p>' + tagsHtml(lastPieces.list)
+            + '<div class="acts"><a class="cb" href="#/addpiece/' + esc(id) + '" data-a="reload">+ ลงเศษอีก</a><button class="cb sec" type="button" data-a="lbllast">พิมพ์ป้ายเศษ</button><a class="cb sec" href="#/item/' + esc(id) + '">เสร็จแล้ว</a></div>');
+    }
+    const tagsHtml = list => !list.length ? '' : '<div class="card"><h2>เขียนเลขบนเศษ</h2><p class="muted">เขียนด้วยปากกาเคมี จะได้หาเจอตอนใช้</p>' + list.map(p => '<div class="row st"><span class="ct big3">#' + p.id + '</span><span class="g"><span class="rs">' + num(p.length_cm) + ' ซม.</span><small>' + (p.location ? 'เก็บที่ ' + esc(p.location) : 'เก็บเข้ากองเศษ') + '</small></span></div>').join('') + '</div>';
+    // ========== เศษ 1 ท่อน ==========
+    PAGES.piece = async ([id, pid], live) => {
+        if (!detail || detail.item.item_id !== id) put('<div class="card empty">กำลังโหลด...</div>');
+        const d = await getDetail(id); if (!live()) return;
+        detail = d;
+        const x = d.item, p = (d.pieces || []).find(y => String(y.id) === pid), c = (d.closed || []).find(y => String(y.id) === pid);
+        if (!p) { put('<div class="card stat"><div class="codeb">#' + esc(pid) + '</div>' + (c ? '<div class="mid">' + num(c.length_cm) + ' ซม.</div><span class="bdg">' + esc(CLOSED[c.status] || c.status) + '</span><p class="muted" style="margin-top:8px">' + fmtDate(c.closed_at) + ' · ' + esc(c.closed_by_name || '') + '</p>' : '<p class="muted">ไม่พบเศษนี้ในกองแล้ว</p>') + '</div><a class="cb sec" href="#/item/' + esc(id) + '">กลับไปดูรุ่นนี้</a>'); return; }
+        put('<div class="card stat"><div class="codeb">#' + p.id + '</div><div class="mid">' + num(p.length_cm) + ' ซม.</div><div class="muted">' + esc(x.brand + ' · ' + typeName(x)) + '</div><span class="bdg ok" style="margin-top:8px">อยู่ในกอง</span></div>'
+            + '<div class="card">' + kv('เก็บที่', p.location ? esc(p.location) : '<span class="warnt">ยังไม่ระบุ</span>') + kv('มาจาก', esc(SRC[p.source] || p.source) + (p.source_ref ? ' · ' + esc(p.source_ref) : '')) + kv('ลงเมื่อ', fmtDate(p.created_at) + ' · ' + esc(p.created_by_name || '')) + kv('นับเจอล่าสุด', p.counted_at ? fmtDate(p.counted_at) + ' · ' + esc(p.counted_by_name || '') : 'ยังไม่เคยนับ') + '</div>'
+            + '<button class="cb sec" type="button" data-a="lblone" data-pid="' + p.id + '">พิมพ์ป้าย</button>'
+            + (canM() ? '<h3 class="sect">แก้ข้อมูลเศษ</h3><div class="card">' + field('eLoc', 'ย้ายที่เก็บ', p.location, { ph: 'เช่น ชั้น A' }) + field('eLen', 'ความยาว (วัดใหม่)', p.length_cm, { unit: 'ซม.', mode: 'decimal', max: 6 })
+                + '<div id="eWhy" hidden>' + field('eReason', 'ทำไมความยาวเปลี่ยน', 'วัดใหม่', { max: 200 }) + '</div>' + FERR + '<div class="acts"><button class="cb" type="button" data-a="pieceedit" data-pid="' + p.id + '">บันทึก</button></div></div>'
+                + '<div class="card"><h2>ชิ้นนี้ไม่มีแล้ว?</h2><p class="muted">ปิดแล้วจะไม่ถูกเลือกไปตัดอีก ประวัติยังอยู่</p><div class="pair"><button class="cb dng" type="button" data-a="closeone" data-st="lost" data-pid="' + p.id + '">หาไม่เจอ</button><button class="cb dng" type="button" data-a="closeone" data-st="scrap" data-pid="' + p.id + '">ทิ้งแล้ว</button></div></div>' + whoLine() : ''));
+    };
+    async function editPiece(b) {
+        const pid = Number(b.dataset.pid), p = detail.pieces.find(y => y.id === pid), len = cm($('eLen').value), loc = $('eLoc').value.trim(), changed = len !== Number(p.length_cm), reason = changed ? $('eReason').value.trim() : '';
+        if (!len) { fail('ใส่ความยาวเป็นเซนติเมตร'); return; }
+        if (!changed && loc === (p.location || '')) { fail('ยังไม่ได้เปลี่ยนอะไร'); return; }
+        if (changed && reason.length < 3) { fail('ใส่ด้วยว่าทำไมความยาวเปลี่ยน'); return; }
+        const name = await who(); if (!name) return;
+        await rpc('rpc_bar_piece_update', { p: { id: pid, length_cm: String(len), location: loc, reason, name } });
+        await loadBoot(); toast('แก้เศษ #' + pid + ' แล้ว'); route();
+    }
+    async function closePieces(ids, st) {
+        if (!ids.length) { toast('เลือกเศษก่อน'); return false; }
+        const name = await who(); if (!name) return false;
+        const reason = await askText({ title: (st === 'scrap' ? 'ทิ้งเศษ ' : 'หาเศษไม่เจอ ') + ids.length + ' ท่อน', msg: ids.map(i => '#' + i).join(' '), label: 'เพราะอะไร', min: 3, danger: true, ok: st === 'scrap' ? 'ทิ้ง' : 'ปิดเป็นหาไม่เจอ', chips: st === 'scrap' ? ['งอ ใช้ไม่ได้', 'เป็นรอย', 'สั้นเกินใช้'] : ['หาแล้วไม่เจอ', 'ใช้ไปแล้วแต่ไม่ได้ลง'] });
+        if (!reason) return false;
+        const r = await rpc('rpc_bar_piece_close', { p: { ids, status: st, reason, name } });
+        await loadBoot(); toast('ปิดเศษแล้ว ' + r.closed + ' ท่อน'); return true;
+    }
+    function printLabels(x, ps) {
         if (!ps.length) { toast('ไม่มีเศษให้พิมพ์'); return; }
-        $('printArea').innerHTML = '<div class="lbls">' + ps.map(p => '<div class="lbl"><b>#' + p.id + '</b> · <b>' + num(p.length_cm) + ' ซม.</b><br>' + esc(x.name)
-            + (p.location ? '<br>ที่เก็บ ' + esc(p.location) : '') + '</div>').join('') + '</div>';
+        $('printArea').innerHTML = '<div class="lbls">' + ps.map(p => '<div class="lbl"><b>#' + p.id + '</b> · <b>' + num(p.length_cm) + ' ซม.</b><br>' + esc(x.name) + (p.location ? '<br>ที่เก็บ ' + esc(p.location) : '') + '</div>').join('') + '</div>';
         window.print();
     }
+    // ========== มีงานเข้า: กรอกงาน → เลือกว่าตัดจากไหน → ยืนยัน → เสร็จ ==========
+    const blankCut = id => ({ id: id || '', len: '', qty: 1, job: '', note: '', src: '', pieces: [], key: '', sig: '', done: null });
+    PAGES.cut = async ([step], live) => {
+        if (!items.some(x => x.active)) { put(noItems()); return; }
+        if (!cut) cut = blankCut();
+        if (step && step !== 'done' && !(item(cut.id) && cm(cut.len))) { go('#/cut', true); return; }
+        if (step === 'done') { if (!cut.done) { go('#/cut', true); return; } paintCutDone(); return; }
+        if (step === 'choose') { await paintChoose(live); return; }
+        if (step === 'confirm') { await paintConfirm(live); return; }
+        if (cut.done) cut = blankCut();
+        const x = item(cut.id);
+        put('<div id="cSum">' + (x ? sumCard(x) : '') + '</div><div class="card">' + itemPick('cItem', cut.id) + field('cLen', 'ตัดยาว', cut.len, { unit: 'ซม.', mode: 'decimal', max: 6, hint: 'วัดเป็นเซนติเมตร เช่น 1.5 เมตร = 150' }) + stepper('cQty', 'กี่ท่อน (ยาวเท่ากัน)', cut.qty, { max: 200 })
+            + field('cJob', 'เอาไปทำงานอะไร', cut.job, { max: 80, ph: 'เลขที่ผลิต หรือ ชื่อลูกค้า' }) + field('cNote', 'หมายเหตุ (ไม่บังคับ)', cut.note, { max: 200 })
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="cutfind">หาเศษที่ใช้ได้</button></div></div>'
+            + '<p class="hint" style="text-align:center">หน้านี้ใช้ตัดไปทำงานของโรงงาน · ตัดขายให้ลูกค้าทำในหน้า 🛒 ขาย</p>' + whoLine());
+    };
+    function readCut() { cut.id = $('cItem').value; cut.len = $('cLen').value.trim(); cut.qty = $('cQty').value.trim(); cut.job = $('cJob').value; cut.note = $('cNote').value; }
+    async function cutFind() {
+        readCut();
+        const x = item(cut.id), len = cm(cut.len), qty = int(cut.qty), job = cut.job.replace(/\s+/g, ' ').trim();
+        if (!x) { fail('เลือกเส้นก่อน'); return; }
+        if (!len) { fail('ใส่ความยาวที่จะตัด เป็นเซนติเมตร'); return; }
+        if (len > Number(x.length_cm)) { fail('ยาวกว่าเส้น เส้นนี้ยาว ' + num(x.length_cm) + ' ซม.'); return; }
+        if (!(qty >= 1 && qty <= 200)) { fail('ใส่จำนวน 1–200 ท่อน'); return; }
+        if (job.length < 2) { fail('ใส่ด้วยว่าเอาไปทำงานอะไร'); return; }
+        cut.qty = qty; cut.job = job; cut.src = '';
+        go('#/cut/choose');
+    }
+    const plan = src => rpc('rpc_bar_plan', { p_item: cut.id, p_cut: cm(cut.len), p_qty: Number(cut.qty), p_first: src || '' });
+    // เหลือเท่าไหร่ถ้าตัด 1 ท่อนจากของยาว L (วิธีเดียวกับในฐาน: หักร่องเลื่อย · สั้นกว่าขั้นต่ำ = ทิ้ง)
+    function leftText(L) {
+        const c = cm(cut.len), left = L - c <= 0 ? 0 : Math.max(Math.round((L - c - Number(boot.settings.kerf_cm)) * 10) / 10, 0);
+        return !left ? 'ตัดพอดี ไม่มีเศษ' : left >= Number(boot.settings.min_piece_cm) ? 'ตัดแล้วเหลือ ' + num(left) + ' ซม. เก็บเป็นเศษ' : 'ตัดแล้วเหลือ ' + num(left) + ' ซม. สั้นไป ทิ้ง';
+    }
+    const choice = (src, cls, title, sub, badge) => '<button class="choice ' + cls + '" type="button" data-a="cutpick" data-v="' + esc(src) + '"><span class="rm">' + (typeof title === 'object' ? '<span class="ct">#' + title.id + '</span><span><span class="rs">' + num(title.length_cm) + ' ซม.</span>' : '<span><strong>' + title + '</strong>') + '<small>' + sub + '</small></span></span>' + (badge || '<span class="chev">›</span>') + '</button>';
+    const reqCard = x => '<div class="card psum">' + thumb(x, true) + '<div><small class="muted">' + esc(x.brand + ' · ' + typeName(x)) + '</small><strong>ตัด ' + num(cm(cut.len)) + ' ซม. × ' + num(cut.qty) + ' ท่อน</strong><span class="muted">งาน ' + esc(cut.job) + '</span></div></div>';
+    async function paintChoose(live) {
+        const x = item(cut.id), c = cm(cut.len), one = Number(cut.qty) === 1;
+        put(reqCard(x) + '<div class="card empty">กำลังหาเศษที่ใช้ได้...</div>');
+        const [r, d] = await Promise.all([plan(''), getDetail(cut.id)]); if (!live()) return;
+        const ps = (d.pieces || []).filter(p => Number(p.length_cm) >= c).sort((a, b) => a.length_cm - b.length_cm || a.id - b.id), full = Number(d.item.full);
+        if (!r.ok) {
+            put(reqCard(x) + '<div class="card warnc"><h2>เส้นไม่พอ ขาดอีก ' + num(r.short) + ' ท่อน</h2><p>มีเส้นเต็ม ' + num(full) + ' เส้น และเศษที่ยาวพอ ' + ps.length + ' ท่อน</p><div class="acts"><a class="cb" href="#/receive/' + esc(cut.id) + '">รับเส้นเข้า</a><button class="cb sec" type="button" data-a="back">แก้จำนวนหรือความยาว</button></div></div>');
+            return;
+        }
+        const where = p => (p.location ? 'เก็บที่ ' + esc(p.location) + ' · ' : '');
+        let best, rest = ps;
+        if (one) {
+            const s = r.steps[0], p = s.from === 'piece' ? ps.find(y => y.id === s.piece_id) : null;
+            if (p) { best = choice(p.id, 'best', p, where(p) + leftText(Number(p.length_cm)), '<span class="bdg ok">แนะนำ</span>'); rest = ps.filter(y => y !== p); }
+        } else {
+            const g = groups(r.steps), used = g.filter(y => y.piece_id).length;
+            best = choice('', 'best', 'ให้ระบบเลือกให้', [used ? 'ใช้เศษ ' + used + ' ท่อน' : '', r.opened ? 'เปิดเส้นใหม่ ' + num(r.opened) + ' เส้น' : 'ไม่ต้องเปิดเส้นใหม่'].filter(Boolean).join(' · '), '<span class="bdg ok">แนะนำ</span>');
+        }
+        put(reqCard(x) + (best ? best : '<div class="card">ไม่มีเศษที่ยาวพอ ต้องเปิดเส้นใหม่</div>')
+            + (rest.length ? '<p class="glabel">' + (one ? 'เศษอื่นที่ใช้ได้' : 'หรือเลือกเองว่าท่อนแรกตัดจากไหน') + '</p>' + (one ? '' : '<p class="hint" style="margin:-4px 0 8px">ท่อนที่เหลือระบบเลือกต่อให้</p>') + rest.map(p => choice(p.id, '', p, where(p) + leftText(Number(p.length_cm)))).join('') : '')
+            + (full > 0 ? (rest.length || !best ? '' : '<p class="glabel">หรือ</p>') + choice('new', 'full', 'ตัดจากเส้นเต็ม', 'มี ' + num(full) + ' เส้น · ' + (one ? leftText(Number(x.length_cm)) : 'ท่อนแรกเปิดเส้นใหม่')) : ''));
+    }
+    // รวมทีละท่อนให้เป็นทีละเส้น/ทีละเศษ (ท่อนถัดไปที่ตัดต่อจากที่เหลือ = เส้นเดียวกัน)
+    function groups(steps) {
+        const by = {}, out = [];
+        (steps || []).forEach(s => {
+            if (s.from === 'short') return;
+            let g = s.from === 'left' ? by[s.from_step] : null;
+            if (!g) { g = { from_cm: Number(s.from_cm), piece_id: s.from === 'bar' ? null : s.piece_id, cuts: [] }; out.push(g); }
+            g.cuts.push(Number(s.cut_cm)); g.left = s.left_cm == null ? null : Number(s.left_cm); g.scrap = s.scrap_cm == null ? null : Number(s.scrap_cm); g.left_id = s.left_id || null;
+            by[s.n] = g;
+        });
+        return out;
+    }
+    function barsHtml(steps, locs) {
+        const gs = [], at = {};
+        groups(steps).forEach(g => {   // เส้นเต็มที่ตัดเหมือนกัน รวมเป็นแถวเดียว
+            const k = g.piece_id ? '' : [g.from_cm, g.cuts.join(), g.left, g.scrap].join('|');
+            if (k && at[k]) { at[k].n++; if (g.left_id) at[k].lefts.push(g.left_id); return; }
+            const y = Object.assign({ n: 1, lefts: g.left_id ? [g.left_id] : [] }, g); gs.push(y); if (k) at[k] = y;
+        });
+        return '<div class="lgd"><span><i style="background:#dbe7fb"></i>ท่อนที่ตัด</span><span><i style="background:var(--b-ok-soft)"></i>เก็บเป็นเศษ</span><span><i style="background:var(--b-warn-soft)"></i>ทิ้ง</span></div>'
+            + gs.map(g => {
+                const rest = g.left || g.scrap || 0, k = Math.max(0, g.from_cm - g.cuts.reduce((s, c) => s + c, 0) - rest) / g.cuts.length;
+                return '<div class="brow"><div class="bhead">' + (g.piece_id ? '<span class="ct">#' + g.piece_id + '</span><b>เศษยาว ' + num(g.from_cm) + ' ซม.</b>' + (locs && locs[g.piece_id] ? '<span class="muted">เก็บที่ ' + esc(locs[g.piece_id]) + '</span>' : '') : '<b>เส้นเต็ม ' + num(g.from_cm) + ' ซม.</b>' + (g.n > 1 ? '<span class="bdg wr">ตัดแบบนี้ ' + num(g.n) + ' เส้น</span>' : '<span class="bdg wr">เปิดเส้นใหม่</span>')) + '</div>'
+                    + '<div class="bar">' + g.cuts.map(c => '<span class="sg cut" style="flex-grow:' + c + '">' + num(c) + '</span>' + (k > 0.01 ? '<span class="sg kerf" style="flex-grow:' + k + '"></span>' : '')).join('') + (g.left ? '<span class="sg keep" style="flex-grow:' + g.left + '">' + num(g.left) + '</span>' : g.scrap ? '<span class="sg scrap" style="flex-grow:' + g.scrap + '">' + num(g.scrap) + '</span>' : '') + '</div>'
+                    + '<div class="bnote">ได้ ' + g.cuts.length + ' ท่อน' + (g.n > 1 ? ' ต่อเส้น' : '') + ' · ' + (g.left ? 'เหลือ ' + num(g.left) + ' ซม. เก็บเป็นเศษ' + (g.lefts.length ? ' ' + g.lefts.map(i => '#' + i).join(' ') : '') : g.scrap ? 'เหลือ ' + num(g.scrap) + ' ซม. ทิ้ง' : 'พอดี ไม่มีเศษ') + '</div></div>';
+            }).join('');
+    }
+    async function paintConfirm(live) {
+        const x = item(cut.id);
+        put(reqCard(x) + '<div class="card empty">กำลังคิดแผนตัด...</div>');
+        const r = await plan(cut.src); if (!live()) return;
+        if (!r.ok) { toast(r.error === 'pick' ? 'เศษที่เลือกถูกใช้ไปแล้ว เลือกใหม่อีกครั้ง' : 'เส้นไม่พอแล้ว'); go('#/cut/choose', true); return; }
+        cut.plan = r;
+        put('<div class="card"><h2>ตรวจก่อนตัด</h2>' + kv('เส้น', esc(x.brand + ' · ' + typeName(x))) + kv('ตัด', '<b>' + num(cm(cut.len)) + ' ซม. × ' + num(cut.qty) + ' ท่อน</b>') + kv('รวม', num(r.meters) + ' เมตร') + kv('เปิดเส้นใหม่', r.opened ? num(r.opened) + ' เส้น' : 'ไม่ต้องเปิด') + kv('งาน', esc(cut.job)) + (cut.note.trim() ? kv('หมายเหตุ', esc(cut.note.trim())) : '') + '</div>'
+            + '<div class="card"><h2>ตัดตามนี้</h2>' + barsHtml(r.steps, r.locations) + '</div>'
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="cutsave">ยืนยัน ลดสต็อกเลย</button><button class="cb sec" type="button" data-a="back">เลือกใหม่</button></div>' + whoLine());
+    }
+    async function saveCut() {
+        const name = await who(); if (!name) return;
+        const p = { item_id: cut.id, cut_cm: String(cm(cut.len)), qty: String(cut.qty), src: String(cut.src || ''), job: cut.job, note: cut.note.trim(), name };
+        // รหัสกันกดซ้ำผูกกับเนื้อใบ: เน็ตหลุดแล้วกดซ้ำ = ใบเดิม · แก้จำนวนแล้วกด = ใบใหม่
+        const sig = JSON.stringify(p); if (sig !== cut.sig) { cut.sig = sig; cut.key = newKey('bar-issue'); }
+        const r = await rpc('rpc_bar_issue_create', { p: Object.assign({ client_key: cut.key }, p) });
+        cut.done = r;
+        bootAt = 0; try { await loadBoot(); } catch (e) {}
+        go('#/cut/done', true);
+    }
+    function paintCutDone() {
+        const x = item(cut.id), r = cut.done, gone = {};
+        (r.plan.steps || []).forEach(s => { if (s.from === 'left') gone[s.piece_id] = 1; });
+        const lefts = (r.plan.steps || []).filter(s => s.left_id && !gone[s.left_id]).map(s => { const g = (cut.plan && cut.plan.locations) || {}; return { id: s.left_id, length_cm: s.left_cm, location: s.from === 'piece' && g[s.piece_id] ? g[s.piece_id] : x.location || '' }; });
+        lastPieces = { x, list: lefts };
+        put('<div class="donem" aria-hidden="true">✓</div><h2 class="wt" style="text-align:center">ลงแล้ว ตัด ' + num(r.plan.qty) + ' ท่อน</h2><p class="muted" style="text-align:center">ใบเบิก <b>' + esc(r.issue_no) + '</b> · ' + esc(cut.job) + '</p>'
+            + '<div class="card"><h2>ตัดตามนี้</h2>' + barsHtml(r.plan.steps, cut.plan && cut.plan.locations) + '</div>' + tagsHtml(lefts)
+            + '<div class="acts">' + (lefts.length ? '<button class="cb sec" type="button" data-a="lbllast">พิมพ์ป้ายเศษ</button>' : '') + '<a class="cb" href="#/cut" data-a="cutnew">ตัดงานต่อไป</a><a class="cb sec" href="#/item/' + esc(x.item_id) + '">ดูรุ่นนี้</a></div>');
+    }
 
-    // ---------- เบิกไปงานพิเศษ ----------
-    function fillSrc() {
-        const x = item($('iItem').value), cut = cm($('iCut').value), cur = $('iSrc').value;
-        if (!x) { $('iSrc').innerHTML = '<option value="">อัตโนมัติ</option>'; return; }
-        const ps = iPieces.id === x.item_id ? iPieces.list : [];
-        $('iSrc').innerHTML = '<option value="">อัตโนมัติ (เศษสั้นสุดที่ยาวพอก่อน)</option>' + (x.full > 0 ? '<option value="new">เปิดเส้นใหม่ (มี ' + num(x.full) + ' เส้น)</option>' : '')
-            + ps.filter(p => !cut || Number(p.length_cm) >= cut).map(p => '<option value="' + p.id + '">เศษ #' + p.id + ' · ' + num(p.length_cm) + ' ซม.' + (p.location ? ' · ' + esc(p.location) : '') + '</option>').join('');
-        if ([...$('iSrc').options].some(o => o.value === cur)) $('iSrc').value = cur;
-    }
-    async function loadIssuePieces() {
-        const id = $('iItem').value;
-        if (!id) { iPieces = { id: '', list: [] }; return; }
-        try { const d = await rpc('rpc_bar_detail', { p_item: id }); if ($('iItem').value === id) iPieces = { id, list: (d.pieces || []).slice().sort((a, b) => a.length_cm - b.length_cm || a.id - b.id) }; }
-        catch (e) { iPieces = { id: '', list: [] }; }
-    }
-    function stepText(s, locs) {
-        if (s.from === 'short') return '<span class="bad">⛔ ไม่มีเส้น/เศษให้ตัด ' + num(s.cut_cm) + ' ซม.</span>';
-        const loc = id => (locs && locs[id] ? ' ที่ ' + esc(locs[id]) : '');
-        const from = s.from === 'bar' ? 'เปิดเส้นใหม่ (' + num(s.from_cm) + ' ซม.)'
-            : s.from === 'left' && !s.piece_id ? 'เศษที่เหลือจากท่อนที่ ' + s.from_step + ' (' + num(s.from_cm) + ' ซม.)'
-            : (s.from === 'left' ? 'เศษที่เหลือ #' : 'เศษ #') + s.piece_id + ' (' + num(s.from_cm) + ' ซม.' + loc(s.piece_id) + ')';
-        const rest = s.left_cm != null ? ' → เหลือ <b>' + num(s.left_cm) + ' ซม.</b> เก็บเป็นเศษ' + (s.left_id ? ' #' + s.left_id : '')
-            : s.scrap_cm != null ? ' → เหลือ ' + num(s.scrap_cm) + ' ซม. ทิ้ง' : ' → พอดี ไม่มีเศษ';
-        return from + ' ตัด ' + num(s.cut_cm) + rest;
-    }
-    function stepsHtml(steps, locs, max) {
-        steps = steps || []; max = max || 10;
-        return '<ol class="steps">' + steps.slice(0, max).map(s => '<li>' + stepText(s, locs) + '</li>').join('') + '</ol>'
-            + (steps.length > max ? '<div class="meta">… อีก ' + (steps.length - max) + ' ท่อน</div>' : '');
-    }
-    async function issuePreview() {
-        const seq = ++iSeq, x = item($('iItem').value), cut = cm($('iCut').value), qty = Math.floor(Number($('iQty').value));
-        if (!x) { $('iPlan').textContent = 'เลือกเส้นก่อน'; return; }
-        if (!cut) { $('iPlan').textContent = 'ใส่ความยาวที่ตัด (ซม.) · เส้นยาว ' + num(x.length_cm) + ' ซม.'; return; }
-        if (cut > Number(x.length_cm)) { $('iPlan').innerHTML = '<span class="bad">ยาวกว่าเส้น (' + num(x.length_cm) + ' ซม.)</span>'; return; }
-        if (!(qty >= 1 && qty <= 200)) { $('iPlan').textContent = 'จำนวน 1–200 ท่อน'; return; }
-        try {
-            const r = await rpc('rpc_bar_plan', { p_item: x.item_id, p_cut: cut, p_qty: qty, p_first: $('iSrc').value || '' });
-            if (seq !== iSeq) return;
-            $('iPlan').innerHTML = (r.ok ? '' : r.error === 'pick' ? '<div class="bad">⛔ เศษที่เลือกสั้นกว่าที่ตัด</div>' : '<div class="bad">⛔ เส้นไม่พอ: ขาดอีก ' + r.short + ' ท่อน — รับเส้นเข้า/ลงเศษก่อน</div>')
-                + '<b>แผนตัด</b> รวม ' + num(r.meters) + ' ม.' + (r.opened ? ' · เปิดเส้นใหม่ ' + r.opened + ' เส้น' : ' · ไม่ต้องเปิดเส้นใหม่') + stepsHtml(r.steps, r.locations);
-        } catch (e) { if (seq === iSeq) $('iPlan').innerHTML = '<span class="bad">❌ ' + esc(errMsg(e)) + '</span>'; }
-    }
-    let issueKey = newKey('bar-issue');
-    async function saveIssue(btn) {
-        const name = who(); if (!name) return;
-        const x = item($('iItem').value), cut = cm($('iCut').value), qty = Math.floor(Number($('iQty').value)), job = $('iJob').value.trim();
-        if (!x) { toast('เลือกเส้นก่อน'); return; }
-        if (!cut) { toast('ใส่ความยาวที่ตัด'); return; }
-        if (job.length < 2) { toast('ใส่งานที่เอาไปใช้'); $('iJob').focus(); return; }
-        if (!confirm('เบิก ' + x.name + '\nตัด ' + num(cut) + ' ซม. × ' + qty + ' ท่อน (' + num(cut * qty / 100) + ' ม.)\nไปงาน: ' + job + '\n\nยืนยัน?')) return;
-        btn.disabled = true;
-        try {
-            const r = await rpc('rpc_bar_issue_create', { p: { item_id: x.item_id, cut_cm: String(cut), qty: String(qty), src: $('iSrc').value || '', job,
-                                                               note: $('iNote').value.trim(), name, client_key: issueKey } });
-            issueKey = newKey('bar-issue');
-            toast('✅ เบิกแล้ว ' + r.issue_no);
-            $('iPlan').innerHTML = '<div class="form-box" style="border-color:#16a34a"><b>✅ ' + esc(r.issue_no) + '</b> — ตัดตามนี้' + stepsHtml(r.plan.steps, null, 200) + '</div>';
-            $('iCut').value = ''; $('iQty').value = 1; $('iJob').value = ''; $('iNote').value = '';
-            await loadBoot(); await loadIssuePieces(); fillSrc(); loadIssues();
-        } catch (e) { toast('❌ ' + errMsg(e), 7000); }
-        finally { btn.disabled = false; }
-    }
-    async function loadIssues() {
-        $('issues').innerHTML = '<div class="empty">กำลังโหลด...</div>';
-        try {
-            issuesRows = await rpc('rpc_bar_issues', { p_days: 60 });
-            $('issues').innerHTML = !issuesRows.length ? '<div class="empty">ยังไม่มีใบเบิก</div>' : issuesRows.map(i => '<div class="log-row"><div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap">'
-                + '<div><b>' + esc(i.issue_no) + '</b> ' + (i.status === 'cancelled' ? '<span class="tag tag-off">ยกเลิกแล้ว</span>' : '') + '<br>' + esc((item(i.item_id) || {}).name || '')
-                + '<br>ตัด <b>' + num(i.cut_cm) + ' ซม. × ' + num(i.qty) + '</b> = ' + num(i.meters) + ' ม. · งาน: <b>' + esc(i.job) + '</b>' + (i.note ? ' · ' + esc(i.note) : '')
-                + '<div class="meta">' + fmtDate(i.created_at) + ' · ' + esc(i.created_by_name) + (i.status === 'cancelled' ? ' · ยกเลิก ' + fmtDate(i.cancelled_at) + ' ' + esc(i.cancelled_by_name || '') + ' (' + (i.cancel_mode === 'exact' ? 'ยังไม่ได้ตัด' : 'ตัดแล้ว ของคืน') + ') · ' + esc(i.cancel_reason || '') : '') + '</div></div>'
-                + (i.status === 'active' && canM() ? '<div><button class="btn btn-sm btn-x" data-act="icancel" data-id="' + i.id + '" type="button">ยกเลิกใบ</button></div>' : '') + '</div>'
-                + '<details><summary class="meta" style="cursor:pointer">ดูแผนตัด' + (i.cut_plan && i.cut_plan.opened ? ' (เปิดเส้นใหม่ ' + i.cut_plan.opened + ')' : '') + '</summary>' + stepsHtml(i.cut_plan && i.cut_plan.steps, null, 200) + '</details></div>').join('');
-        } catch (e) { $('issues').innerHTML = '<div class="empty bad">❌ ' + esc(errMsg(e)) + '</div>'; }
-    }
-    async function cancelIssue(id) {
-        const i = issuesRows.find(x => x.id === id); if (!i) return;
-        const name = who(); if (!name) return;
-        const m = prompt('ยกเลิกใบ ' + i.issue_no + ' — ตัดเส้นไปแล้วหรือยัง?\n\n1 = ยังไม่ได้ตัด (คืนเศษ/เส้นเต็มตามเดิม)\n2 = ตัดแล้ว ของคืนมา (ท่อนที่ตัดเก็บเป็นเศษ · เส้นเต็มไม่คืน)\n\nพิมพ์ 1 หรือ 2', '');
-        if (m == null) return;
-        if (m.trim() !== '1' && m.trim() !== '2') { toast('พิมพ์ 1 หรือ 2'); return; }
-        const reason = prompt('เหตุผลที่ยกเลิก ' + i.issue_no + ':', '');
-        if (reason == null) return;
-        if (reason.trim().length < 3) { toast('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
-        try {
-            const r = await rpc('rpc_bar_issue_cancel', { p: { id, mode: m.trim() === '1' ? 'exact' : 'keep', reason: reason.trim(), name } });
-            toast('✅ ยกเลิก ' + r.issue_no + ' แล้ว' + (r.bars_back ? ' · คืนเส้นเต็ม ' + r.bars_back : '') + (r.pieces_back ? ' · เข้ากองเศษ ' + r.pieces_back + ' ท่อน' : ''));
-            await loadBoot(); await loadIssuePieces(); fillSrc(); loadIssues();
-        } catch (e) { toast('❌ ' + errMsg(e), 7000); }
-    }
-
-    // ---------- นับ ----------
-    async function loadCount() {
-        const id = $('cItem').value;
-        cData = null;
-        if (!id) { $('cBody').innerHTML = ''; return; }
-        $('cBody').innerHTML = '<div class="empty">กำลังโหลด...</div>';
-        try {
-            cData = await rpc('rpc_bar_detail', { p_item: id });
-            const ps = cData.pieces || [];
-            $('cBody').innerHTML = '<h3>✂️ เศษ ' + ps.length + ' ท่อน</h3>'
-                + (ps.length ? '<div class="acts" style="margin:0 0 6px"><button class="btn btn-sm" type="button" id="cAllYes">✓ เจอทั้งหมด</button></div>' : '<div class="meta">ในระบบไม่มีเศษ</div>')
-                + ps.map(p => '<div class="cnt-row"><span class="pc"><b>#' + p.id + '</b> · <b>' + num(p.length_cm) + ' ซม.</b>' + (p.location ? ' <span class="loc">' + esc(p.location) + '</span>' : '') + '</span>'
-                    + '<span class="seg"><label><input type="radio" name="c' + p.id + '" value="y">เจอ</label> <label class="no"><input type="radio" name="c' + p.id + '" value="n">ไม่เจอ</label></span></div>').join('')
-                + '<h3>📦 เส้นเต็ม</h3><div class="f"><label>นับได้</label><input type="number" class="num" id="cFull" min="0" step="1" inputmode="numeric" placeholder="กี่เส้น"><span class="meta">เส้น (เว้นว่าง = ไม่ได้นับเส้นเต็ม)</span></div>'
-                + '<div class="f"><label>หมายเหตุ</label><input type="text" id="cNote" maxlength="200" placeholder="ต้องใส่ถ้ามีเศษที่หาไม่เจอ"></div>'
-                + '<div class="meta">เศษที่เจอแต่ยังไม่มีในระบบ → กด "➕ ลงเศษ" ในแท็บ 🧱 รุ่นเส้น</div>'
-                + (canM() ? '<div class="f" style="justify-content:flex-end;"><button class="btn btn-main" type="button" id="btnCountSave" data-key="' + newKey('bar-count') + '">💾 บันทึกผลนับ</button></div>' : '<div class="meta warn">ต้องมีสิทธิ์จัดการสต็อกเส้นถึงจะบันทึกได้</div>');
-            if ($('cAllYes')) $('cAllYes').onclick = () => document.querySelectorAll('#cBody input[value=y]').forEach(r => { r.checked = true; });
-            if ($('btnCountSave')) $('btnCountSave').onclick = e => saveCount(e.currentTarget);
-        } catch (e) { $('cBody').innerHTML = '<div class="empty bad">❌ ' + esc(errMsg(e)) + '</div>'; }
-    }
-    async function saveCount(btn) {
-        const name = who(); if (!name) return;
-        const ps = (cData && cData.pieces) || [], found = [], lost = [];
-        ps.forEach(p => { const r = document.querySelector('input[name="c' + p.id + '"]:checked'); if (r) (r.value === 'y' ? found : lost).push(p.id); });
-        const fullRaw = $('cFull').value.trim();
-        if (fullRaw !== '' && !(Number.isInteger(Number(fullRaw)) && Number(fullRaw) >= 0)) { toast('จำนวนเส้นเต็มต้องเป็นเลขเต็ม 0 ขึ้นไป'); return; }
-        const miss = ps.length - found.length - lost.length;
-        if (!found.length && !lost.length && fullRaw === '') { toast('ยังไม่ได้ติ๊ก/ใส่อะไร'); return; }
-        if (miss > 0 && !confirm('ยังไม่ได้ติ๊กเศษ ' + miss + ' ท่อน (จะถือว่ายังไม่ได้นับ)\nบันทึกต่อ?')) return;
-        if (lost.length && !confirm('เศษหาไม่เจอ ' + lost.length + ' ท่อน: ' + lost.map(i => '#' + i).join(' ') + '\nระบบจะปิดเป็น "หาไม่เจอ" · ยืนยัน?')) return;
-        btn.disabled = true;
-        try {
-            const r = await rpc('rpc_bar_count_save', { p: { item_id: $('cItem').value, found, lost, full: fullRaw === '' ? null : Number(fullRaw),
-                                                            note: $('cNote').value.trim(), name, key: btn.dataset.key } });
-            toast('✅ บันทึกผลนับแล้ว · เจอ ' + r.found + ' · ไม่เจอ ' + r.lost + (r.full_changed ? ' · ปรับยอดเส้นเต็มแล้ว' : ''), 5000);
-            await loadBoot();
-            loadCount();
-        } catch (e) { toast('❌ ' + errMsg(e), 7000); btn.disabled = false; }
+    // ========== นับเส้น ==========
+    PAGES.count = async ([id], live) => {
+        const x = id && item(id);
+        if (!x) {
+            const act = items.filter(y => y.active);
+            put(!act.length ? noItems() : '<button class="cb sec" type="button" data-a="printcount" style="margin-bottom:12px">พิมพ์ใบนับ (ทุกรุ่น)</button><h3 class="sect">เลือกรุ่นที่จะนับ</h3><div class="list">' + act.map(y => rowItem(y).replace('#/item/', '#/count/')).join('') + '</div>');
+            return;
+        }
+        put(sumCard(x) + '<div class="card empty">กำลังโหลด...</div>');
+        const d = await getDetail(id); if (!live()) return;
+        cnt = { id, pieces: d.pieces || [], mark: {}, key: newKey('bar-count') };
+        put(sumCard(d.item) + '<h3 class="sect">เศษในระบบ ' + cnt.pieces.length + ' ท่อน</h3>'
+            + (cnt.pieces.length ? (canM() ? '<button class="cb sec" type="button" data-a="cntall" style="margin-bottom:10px">เจอครบทุกท่อน</button>' : '') + '<div class="list">' + cnt.pieces.map(p => '<div class="row st"><span class="ct">#' + p.id + '</span>' + pieceMain(p) + (canM() ? '<span class="yn" data-pid="' + p.id + '"><button type="button" data-a="cntmark" data-v="y">เจอ</button><button type="button" data-a="cntmark" data-v="n">ไม่เจอ</button></span>' : '') + '</div>').join('') + '</div>' : '<div class="card empty">ในระบบไม่มีเศษของรุ่นนี้</div>')
+            + (canM() ? '<p class="hint" style="text-align:center">เจอเศษที่ไม่มีในรายการ กด <a class="lnk sm" href="#/addpiece/' + esc(id) + '">ลงเศษ</a></p>'
+                + '<h3 class="sect">เส้นเต็ม</h3><div class="card">' + stepper('cFull', 'นับเส้นเต็มได้กี่เส้น', '', { min: 0, ph: 'ยังไม่นับ', hint: 'ปล่อยว่าง = ไม่ได้นับเส้นเต็ม' }) + field('cNt', 'หมายเหตุ', '', { max: 200, ph: 'ต้องใส่ถ้ามีเศษที่หาไม่เจอ' }) + FERR + '<div class="acts"><button class="cb" type="button" data-a="cntsave">บันทึกผลนับ</button></div></div>' + whoLine()
+               : '<div class="card empty">บัญชีนี้ดูได้อย่างเดียว บันทึกผลนับไม่ได้</div>'));
+    };
+    function paintMarks() { document.querySelectorAll('#bs .yn').forEach(y => y.querySelectorAll('button').forEach(b => b.classList.toggle('on', cnt.mark[y.dataset.pid] === b.dataset.v))); }
+    async function saveCount() {
+        const ps = cnt.pieces, of = v => ps.filter(p => cnt.mark[p.id] === v).map(p => p.id), found = of('y'), lost = of('n'), raw = $('cFull').value.trim(), full = raw === '' ? null : int(raw), note = $('cNt').value.trim(), x = item(cnt.id);
+        if (raw !== '' && (full == null || full < 0)) { fail('จำนวนเส้นเต็มใส่เป็นเลขเต็ม 0 ขึ้นไป'); return; }
+        if (!found.length && !lost.length && full == null) { fail('ยังไม่ได้กดเจอ/ไม่เจอ และยังไม่ได้ใส่จำนวนเส้นเต็ม'); return; }
+        if (lost.length && note.length < 3) { fail('มีเศษที่หาไม่เจอ ใส่หมายเหตุด้วย (อย่างน้อย 3 ตัวอักษร)'); $('cNt').focus(); return; }
+        const name = await who(); if (!name) return;
+        const miss = ps.length - found.length - lost.length, diff = full == null ? 0 : full - Number(x.full), msg = [];
+        if (miss > 0) msg.push('ยังไม่ได้กดเศษ ' + miss + ' ท่อน (ถือว่ายังไม่ได้นับ)');
+        if (lost.length) msg.push('หาไม่เจอ ' + lost.length + ' ท่อน: ' + lost.map(i => '#' + i).join(' ') + ' จะปิดเป็น "หาไม่เจอ"');
+        if (diff) msg.push('เส้นเต็มในระบบ ' + num(x.full) + ' → ' + num(full) + ' เส้น');
+        if (msg.length && !await ask({ title: 'บันทึกผลนับ', msg: msg.join('\n'), ok: 'บันทึก', danger: !!lost.length || diff < 0 })) return;
+        const r = await rpc('rpc_bar_count_save', { p: { item_id: cnt.id, found, lost, full, note, name, key: cnt.key } });
+        await loadBoot();
+        toast('บันทึกผลนับแล้ว · เจอ ' + r.found + ' · ไม่เจอ ' + r.lost + (r.full_changed ? ' · ปรับยอดเส้นเต็มแล้ว' : ''), 5000);
+        leave('#/count');
     }
     async function printCount() {
         const act = items.filter(x => x.active);
         if (!act.length) { toast('ยังไม่มีรุ่นเส้น'); return; }
-        const btn = $('btnPrintCount'); btn.disabled = true;
-        try {
-            const ds = await Promise.all(act.map(x => rpc('rpc_bar_detail', { p_item: x.item_id })));
-            const now = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
-            $('printArea').innerHTML = '<h3 style="margin:0 0 6px">🧱 ใบนับสต็อกเส้น · ' + now + ' · ผู้นับ ....................</h3>'
-                + '<table><thead><tr><th>#</th><th>ยาว (ซม.)</th><th>ที่เก็บ</th><th>เจอ</th><th>ไม่เจอ</th></tr></thead><tbody>'
-                + ds.map(d => '<tr class="gh"><td colspan="5">' + esc(d.item.name) + ' · เส้นเต็มนับได้ ........ เส้น' + (d.item.location ? ' · ที่เก็บ ' + esc(d.item.location) : '') + '</td></tr>'
-                    + ((d.pieces || []).length ? d.pieces.map(p => '<tr><td>#' + p.id + '</td><td>' + num(p.length_cm) + '</td><td>' + esc(p.location || '') + '</td><td>☐</td><td>☐</td></tr>').join('')
-                       : '<tr><td colspan="5">(ไม่มีเศษในระบบ)</td></tr>')
-                    + '<tr><td colspan="5">เศษที่เจอแต่ไม่มีในรายการ: ............................................................</td></tr>').join('')
-                + '</tbody></table>';
-            window.print();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
-        finally { btn.disabled = false; }
+        const ds = await Promise.all(act.map(x => getDetail(x.item_id))), now = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+        $('printArea').innerHTML = '<h3 style="margin:0 0 6px">🧱 ใบนับสต็อกเส้น · ' + now + ' · ผู้นับ ....................</h3><table><thead><tr><th>#</th><th>ยาว (ซม.)</th><th>ที่เก็บ</th><th>เจอ</th><th>ไม่เจอ</th></tr></thead><tbody>'
+            + ds.map(d => '<tr class="gh"><td colspan="5">' + esc(d.item.name) + ' · เส้นเต็มนับได้ ........ เส้น' + (d.item.location ? ' · ที่เก็บ ' + esc(d.item.location) : '') + '</td></tr>'
+                + ((d.pieces || []).length ? d.pieces.map(p => '<tr><td>#' + p.id + '</td><td>' + num(p.length_cm) + '</td><td>' + esc(p.location || '') + '</td><td>☐</td><td>☐</td></tr>').join('') : '<tr><td colspan="5">(ไม่มีเศษในระบบ)</td></tr>')
+                + '<tr><td colspan="5">เศษที่เจอแต่ไม่มีในรายการ: ............................................................</td></tr>').join('') + '</tbody></table>';
+        window.print();
     }
 
-    // ---------- ประวัติ ----------
+    // ========== ประวัติ: ใบเบิก / ความเคลื่อนไหว ==========
+    const seg = m => '<div class="seg"><a href="#/history"' + (m ? '' : ' aria-current="page"') + '>ใบเบิก</a><a href="#/history/moves"' + (m ? ' aria-current="page"' : '') + '>ความเคลื่อนไหว</a></div>';
+    PAGES.history = async ([tab], live) => {
+        const mv = tab === 'moves';
+        put(seg(mv) + '<div class="card empty">กำลังโหลด...</div>');
+        if (mv) {
+            const r = await rpc('rpc_bar_moves', { p_days: movesDays }); if (!live()) return;
+            movesRows = r;
+            put(seg(mv) + '<div class="gchips" style="padding-top:0">' + [[7, '7 วัน'], [30, '30 วัน'], [90, '90 วัน'], [365, '1 ปี']].map(d => '<button class="gchip" type="button" data-a="mdays" data-v="' + d[0] + '" aria-pressed="' + (d[0] === movesDays) + '">' + d[1] + '</button>').join('') + '</div>'
+                + '<input class="input" type="search" id="mQ" placeholder="ค้นชื่อเส้น เลขใบ หรือชื่อคน" autocomplete="off" style="margin:8px 0 10px"><div id="mList">' + movesHtml(movesRows, true) + '</div>');
+            return;
+        }
+        const r = await rpc('rpc_bar_issues', { p_days: 60 }); if (!live()) return;
+        issuesRows = r;
+        put(seg(mv) + (!r.length ? '<div class="card empty">ยังไม่มีใบเบิกใน 60 วันนี้</div>' : r.map(i => {
+            const x = item(i.item_id), off = i.status === 'cancelled';
+            return '<div class="card"><div class="wh"><b>' + esc(i.issue_no) + '</b>' + (off ? '<span class="bdg bad">ยกเลิกแล้ว</span>' : '<span class="muted" style="font-size:14px">' + fmtDate(i.created_at) + '</span>') + '</div>'
+                + '<div style="margin-top:4px">' + esc(x ? x.brand + ' · ' + typeName(x) : i.item_name || '') + '</div><div><b>ตัด ' + num(i.cut_cm) + ' ซม. × ' + num(i.qty) + ' ท่อน</b> · งาน ' + esc(i.job) + '</div>'
+                + '<div class="hint">' + (off ? fmtDate(i.created_at) + ' · ' : '') + 'ลงโดย ' + esc(i.created_by_name) + ' · รวม ' + num(i.meters) + ' เมตร' + (i.note ? ' · ' + esc(i.note) : '') + '</div>'
+                + (off ? '<div class="hint">ยกเลิก ' + fmtDate(i.cancelled_at) + ' โดย ' + esc(i.cancelled_by_name || '') + ' (' + (i.cancel_mode === 'exact' ? 'ยังไม่ได้ตัด' : 'ตัดแล้ว ของคืน') + ') · ' + esc(i.cancel_reason || '') + '</div>' : '')
+                + '<details><summary>ดูแผนตัด</summary>' + barsHtml(i.cut_plan && i.cut_plan.steps) + '</details>'
+                + (!off && canM() ? '<button class="cb dng" type="button" data-a="issuecancel" data-id="' + i.id + '" style="margin-top:8px">ยกเลิกใบนี้</button>' : '') + '</div>';
+        }).join('')));
+    };
+    async function cancelIssue(id) {
+        const i = issuesRows.find(x => x.id === id); if (!i) return;
+        const name = await who(); if (!name) return;
+        const a = await askText({ title: 'ยกเลิกใบ ' + i.issue_no, msg: 'ตัดเส้นไปแล้วหรือยัง?', choices: [['exact', 'ยังไม่ได้ตัด', 'คืนเศษและเส้นเต็มกลับตามเดิม'], ['keep', 'ตัดแล้ว ของคืนมา', 'ท่อนที่ตัดแล้วเก็บเป็นเศษ · เส้นเต็มไม่คืน']], label: 'ยกเลิกเพราะอะไร', min: 3, danger: true, ok: 'ยกเลิกใบ' });
+        if (!a) return;
+        const r = await rpc('rpc_bar_issue_cancel', { p: { id, mode: a.choice, reason: a.text, name } });
+        await loadBoot();
+        toast('ยกเลิก ' + r.issue_no + ' แล้ว' + (r.bars_back ? ' · คืนเส้นเต็ม ' + r.bars_back + ' เส้น' : '') + (r.pieces_back ? ' · เข้ากองเศษ ' + r.pieces_back + ' ท่อน' : ''), 5000);
+        route();
+    }
     function moveDetail(m) {
-        const d = m.detail || {};
-        if (m.kind === 'sale' || m.kind === 'issue') return 'ตัด ' + num(d.cut_cm) + ' ซม. × ' + num(d.qty) + (m.bars_opened ? ' · เปิดเส้นใหม่ ' + m.bars_opened : '');
-        if (m.kind === 'sale_undo' || m.kind === 'issue_undo') return d.mode === 'exact' ? 'ยังไม่ได้ตัด: คืนเศษ' + (d.bars_back ? ' + เส้นเต็ม ' + d.bars_back : '') : 'ตัดแล้ว: เข้ากองเศษ ' + num(d.pieces_back) + ' ท่อน';
-        if (m.kind === 'piece_add') return num(d.length_cm) + ' ซม. × ' + num(d.qty) + ' (' + (d.ids || []).map(i => '#' + i).join(' ') + ')';
-        if (m.kind === 'piece_scrap' || m.kind === 'piece_lost') return '#' + d.id + ' · ' + num(d.length_cm) + ' ซม.';
-        if (m.kind === 'piece_edit') return '#' + d.id + (Number(d.from_cm) !== Number(d.to_cm) ? ' · ' + num(d.from_cm) + ' → ' + num(d.to_cm) + ' ซม.' : '') + ((d.from_loc || '') !== (d.to_loc || '') ? ' · ที่เก็บ ' + esc(d.from_loc || '-') + ' → ' + esc(d.to_loc || '-') : '');
-        if (m.kind === 'count') return 'เจอ ' + (d.found || []).length + ' · ไม่เจอ ' + (d.lost || []).length + (d.full != null ? ' · เส้นเต็มนับได้ ' + d.full + ' (ระบบ ' + d.full_before + ')' : '');
-        if (m.kind === 'full_adjust') return 'เส้นเต็ม ' + d.old + ' → ' + d.new;
+        const d = m.detail || {}, ids = a => (a || []).map(i => '#' + i).join(' ');
+        if (m.kind === 'sale' || m.kind === 'issue') return 'ตัด ' + num(d.cut_cm) + ' ซม. × ' + num(d.qty) + ' ท่อน' + (m.bars_opened ? ' · เปิดเส้นใหม่ ' + m.bars_opened + ' เส้น' : '');
+        if (m.kind === 'sale_undo' || m.kind === 'issue_undo') return d.mode === 'exact' ? 'ยังไม่ได้ตัด คืนเศษ' + (d.bars_back ? ' + เส้นเต็ม ' + d.bars_back + ' เส้น' : '') : 'ตัดแล้ว เข้ากองเศษ ' + num(d.pieces_back) + ' ท่อน';
+        if (m.kind === 'piece_add') return num(d.length_cm) + ' ซม. × ' + num(d.qty) + ' ท่อน · ' + esc(ids(d.ids));
+        if (m.kind === 'piece_scrap' || m.kind === 'piece_lost') return '#' + esc(d.id) + ' · ' + num(d.length_cm) + ' ซม.';
+        if (m.kind === 'piece_edit') return '#' + esc(d.id) + (Number(d.from_cm) !== Number(d.to_cm) ? ' · ' + num(d.from_cm) + ' → ' + num(d.to_cm) + ' ซม.' : '') + ((d.from_loc || '') !== (d.to_loc || '') ? ' · ที่เก็บ ' + esc(d.from_loc || '-') + ' → ' + esc(d.to_loc || '-') : '');
+        if (m.kind === 'count') return 'เจอ ' + (d.found || []).length + ' · ไม่เจอ ' + (d.lost || []).length + (d.full != null ? ' · เส้นเต็มนับได้ ' + num(d.full) + ' (ระบบ ' + num(d.full_before) + ')' : '');
+        if (m.kind === 'full_adjust') return 'เส้นเต็ม ' + num(d.old) + ' → ' + num(d.new);
         if (m.kind === 'type_new' || m.kind === 'type_edit') return esc([d.brand, d.model, d.color].filter(Boolean).join(' ')) + (d.length_cm ? ' · ยาว ' + num(d.length_cm) + ' ซม.' : '');
         return '';
     }
+    function moveDelta(m) {   // ตัวเลขขวามือ = เส้นเต็มเพิ่ม/ลดกี่เส้น
+        const n = m.kind === 'full_adjust' ? Number((m.detail || {}).new) - Number((m.detail || {}).old) : /_undo$/.test(m.kind) ? Number((m.detail || {}).bars_back || 0) : -Number(m.bars_opened || 0);
+        return n ? '<div class="delta ' + (n > 0 ? 'plus' : 'minus') + '">' + (n > 0 ? '+' : '−') + num(Math.abs(n)) + '<small>เส้น</small></div>' : '';
+    }
+    // ตัดชื่อรายการ+เลขใบที่ซ้ำกับหัวแถวออกจากเหตุผล
+    const why = m => String(m.reason || '').replace(m.ref ? (KIND[m.kind] || '') + ' ' + m.ref : '\u0000', '').replace(/^[\s·]+/, '');
     function movesHtml(rows, withItem) {
-        if (!rows.length) return '<div class="meta">ยังไม่มีประวัติ</div>';
-        return rows.map(m => '<div class="log-row"><b>' + esc(KIND[m.kind] || m.kind) + '</b>' + (m.ref ? ' <span class="model-code">' + esc(m.ref) + '</span>' : '')
-            + (withItem ? ' · ' + esc(m.item_name || '') : '') + '<br>' + moveDetail(m)
-            + '<div class="meta">' + fmtDate(m.at) + ' · ' + esc(m.by_name || '') + (m.reason ? ' · ' + esc(m.reason) : '') + '</div></div>').join('');
-    }
-    async function loadMoves() {
-        $('moves').innerHTML = '<div class="empty">กำลังโหลด...</div>';
-        try { movesRows = await rpc('rpc_bar_moves', { p_days: Number($('mDays').value) }); renderMoves(); }
-        catch (e) { $('moves').innerHTML = '<div class="empty bad">❌ ' + esc(errMsg(e)) + '</div>'; }
-    }
-    function renderMoves() {
-        const q = ($('mQ').value || '').trim().toLowerCase();
-        const rows = movesRows.filter(m => !q || [m.item_name, m.ref, m.by_name, m.reason].some(v => String(v || '').toLowerCase().includes(q)));
-        $('moves').innerHTML = movesHtml(rows, true);
+        if (!rows.length) return '<div class="card empty">ยังไม่มีความเคลื่อนไหว</div>';
+        return '<div class="list">' + rows.map(m => '<div class="move"><div><b>' + esc(KIND[m.kind] || m.kind) + '</b>' + (m.ref ? ' <span class="muted">' + esc(m.ref) + '</span>' : '') + (withItem ? '<br>' + esc((m.item_name || '').replace(/^เส้น\s+/, '')) : '') + '<br>' + moveDetail(m)
+            + '<small>' + fmtDate(m.at) + ' · ' + esc(m.by_name || '') + (why(m) ? ' · ' + esc(why(m)) : '') + '</small></div>' + moveDelta(m) + '</div>').join('') + '</div>';
     }
 
-    // ---------- ตั้งค่า ----------
-    async function saveSettings(btn) {
-        btn.disabled = true;
-        try {
-            await rpc('rpc_bar_settings_save', { p: { min_piece_cm: $('sMin').value.trim(), kerf_cm: $('sKerf').value.trim() } });
-            toast('✅ บันทึกแล้ว');
-            await loadBoot();
-        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
-        finally { btn.disabled = false; }
-    }
+    // ========== ฉัน / ตั้งค่า ==========
+    const navRow = (href, t, s) => '<a class="row" href="' + href + '"><span class="g"><strong>' + t + '</strong><small>' + s + '</small></span><span class="chev">›</span></a>';
+    PAGES.me = async () => {
+        const can = p => { try { return window.auth.canAccessPage(p); } catch (e) { return false; } };
+        put('<div class="card"><h2>ชื่อคนทำรายการ</h2><p class="muted">ลงไว้ในประวัติทุกครั้งว่าใครทำ · จำไว้ในเครื่องนี้</p><div class="addrow"><input class="input" id="meName" maxlength="60" value="' + esc(myName()) + '" placeholder="ชื่อเล่น เช่น เมย์" autocomplete="off" data-enter="mesave"><button class="cb auto" type="button" data-a="mesave">บันทึก</button></div></div>'
+            + '<div class="list">' + navRow('#/history', 'ใบเบิก', 'ดูหรือยกเลิกใบที่ตัดไปทำงาน') + navRow('#/history/moves', 'ความเคลื่อนไหว', 'รับเข้า ตัด ลงเศษ นับ ของทุกรุ่น') + navRow('#/count', 'นับเส้น', 'นับเศษกับเส้นเต็ม · พิมพ์ใบนับ') + navRow('#/settings', 'ตั้งค่าการตัด', 'เศษขั้นต่ำ ' + num(boot.settings.min_piece_cm) + ' ซม. · ร่องเลื่อย ' + num(boot.settings.kerf_cm) + ' ซม.') + '</div>'
+            + (can('sales.html') || can('stock_management.html') ? '<h3 class="sect">หน้าอื่นใน ERP</h3><div class="list">' + (can('sales.html') ? navRow('sales.html', '🛒 ขาย', 'ตัดเส้นขายเป็นเมตร หรือขายเต็มเส้น') : '') + (can('stock_management.html') ? navRow('stock_management.html', '📦 จัดการสต็อก', 'สต็อกวัสดุทั้งหมด') : '') + '</div>' : '')
+            + '<h3 class="sect">บัญชีที่ใช้อยู่</h3><div class="card">' + ($('user-display-area').innerHTML || '<span class="muted">-</span>') + '</div>');
+    };
+    PAGES.settings = async () => {
+        const s = boot.settings, dis = !canM();
+        put('<div class="card">' + field('sMin', 'เศษขั้นต่ำที่เก็บ', s.min_piece_cm, { unit: 'ซม.', mode: 'decimal', max: 5, dis, hint: 'ตัดแล้วเหลือสั้นกว่านี้ = ทิ้ง ไม่ลงเป็นเศษ' }) + field('sKerf', 'ร่องเลื่อย', s.kerf_cm, { unit: 'ซม.', mode: 'decimal', max: 4, dis, hint: 'เนื้อที่เสียไปกับใบเลื่อยต่อ 1 รอยตัด' })
+            + '<p class="diff">เศษ 150 ตัด 100 → เหลือ ' + num(Math.round((50 - Number(s.kerf_cm)) * 10) / 10) + ' ซม.</p>' + FERR + (dis ? '<p class="hint">บัญชีนี้ดูได้อย่างเดียว</p>' : '<div class="acts"><button class="cb" type="button" data-a="setsave">บันทึก</button></div>') + '</div>');
+    };
 
-    // ---------- ปุ่ม ----------
-    function showView(v) {
-        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
-        document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
-        if (v === 'issue') { loadIssuePieces().then(() => { fillSrc(); issuePreview(); }); loadIssues(); }
-        else if (v === 'moves') loadMoves();
-        else if (v === 'count') loadCount();
-    }
-    async function onClick(e) {
-        const b = e.target.closest('[data-act]'); if (!b) return;
-        const act = b.dataset.act, x = b.dataset.id ? item(b.dataset.id) : null;
-        const inModal = !!b.closest('#dModal');
-        const target = () => inModal ? $('dForm') : $('itemForm');
-        if (act === 'open') openDetail(b.dataset.id);
-        else if (act === 'adj' && x) { target().innerHTML = adjFormHtml(x); $('aType').onchange = adjTypeChanged; target().scrollIntoView({ block: 'nearest' }); $('aQty').focus(); }
-        else if (act === 'padd' && x) { target().innerHTML = pieceFormHtml(x); target().scrollIntoView({ block: 'nearest' }); $('pLen').focus(); }
-        else if (act === 'edit' && x) { target().innerHTML = itemFormHtml(x); }
-        else if (act === 'price' && x) { target().innerHTML = priceFormHtml(x); }
-        else if (act === 'adopt') { const o = (boot.orphans || []).find(y => y.item_id === b.dataset.id); if (o) { $('itemForm').innerHTML = itemFormHtml(null, o); $('fBrand').focus(); } }
-        else if (act === 'formclose') b.closest('.form-box').remove();
-        else if (act === 'itemsave') saveItem(b);
-        else if (act === 'adjsave') saveAdj(b);
-        else if (act === 'paddsave') savePiece(b);
-        else if (act === 'pricesave') savePrice(b);
-        else if (act === 'pclose') closePieces(b.dataset.st);
-        else if (act === 'pedit') editPiece(Number(b.dataset.pid));
-        else if (act === 'plabel') printLabels();
-        else if (act === 'icancel') cancelIssue(Number(b.dataset.id));
+    const HELP = {
+        home: ['มีงานเข้า = ใส่ขนาดที่ต้องตัด ระบบเลือกเศษที่สั้นที่สุดที่ยังยาวพอให้ก่อน ไม่มีค่อยเปิดเส้นใหม่', 'เส้นในโรงงาน = ดูเส้นเต็มกับเศษทุกรุ่น', 'ลงเศษ = เศษที่มีอยู่ก่อน หรือเจอเพิ่มตอนนับ (เศษจากการตัด ระบบลงให้เอง)', 'ตัดขายให้ลูกค้า ทำในหน้า 🛒 ขาย'],
+        stock: ['เพิ่มเส้นเข้าโรงงาน = รุ่นใหม่ที่ยังไม่มีในรายการ เลือกแบรนด์ รุ่น สี จำนวน', 'รับเส้นเข้า = รุ่นที่มีอยู่แล้ว เติมจำนวน', 'ตัวเลขสีแดง = เส้นเต็มใกล้หมด', 'กดที่รายการเพื่อดูเศษทีละท่อน'],
+        item: ['ตัวเลขใหญ่ = เส้นเต็มที่มีอยู่', 'ปรับยอด = นับได้ไม่ตรง เสีย หาย หรือเคยลงผิด', 'กดเศษเพื่อย้ายที่เก็บ วัดใหม่ ทิ้ง หรือพิมพ์ป้าย', 'เลือกหลายท่อน = ทิ้งหรือพิมพ์ป้ายทีเดียวหลายท่อน'],
+        'new': ['เลือกแบรนด์ แล้วแตะรูปหน้าตัดของรุ่น เลือกสี แล้วใส่จำนวนเส้นเต็ม', 'ไม่เจอแบรนด์หรือรุ่น พิมพ์เองได้ที่ช่องด้านล่าง', 'รุ่นที่มีอยู่แล้ว ระบบบวกจำนวนเพิ่มให้ ไม่สร้างซ้ำ', 'แบรนด์กับรูปมาจากแอปช่วยช่าง เพิ่มที่แอปแล้วหน้านี้เห็นด้วย'],
+        cut: ['ใส่ความยาว จำนวน และงานที่เอาไปทำ แล้วกดหาเศษที่ใช้ได้', 'ใบเขียว = ที่ระบบแนะนำ ใช้เศษสั้นที่สุดที่ยังยาวพอ', 'เลือกเศษชิ้นอื่นหรือเปิดเส้นใหม่เองได้', 'กดยืนยันแล้วสต็อกลดทันที ยกเลิกได้ที่ ฉัน → ใบเบิก'],
+        count: ['กด เจอ หรือ ไม่เจอ ทีละท่อน', 'ไม่เจอ = เศษถูกปิดเป็นหาไม่เจอ ต้องใส่หมายเหตุ', 'ใส่จำนวนเส้นเต็มที่นับได้ ไม่ตรงระบบจะปรับยอดให้', 'ปล่อยช่องเส้นเต็มว่าง = ไม่ได้นับ'],
+        history: ['ใบเบิก = เส้นที่ตัดไปทำงาน 60 วันล่าสุด', 'ยกเลิกใบได้ 2 แบบ: ยังไม่ได้ตัด (คืนของเดิม) หรือ ตัดแล้ว (เก็บเป็นเศษ)', 'ความเคลื่อนไหว = ทุกอย่างที่เกิดกับเส้นทุกรุ่น']
+    };
+
+    // ---------- ปุ่มทั้งหมด ----------
+    const ACT = {
+        back, help: () => info('หน้านี้ใช้ยังไง', HELP[pageOf()] || HELP[TAB[pageOf()] === 'home' ? 'home' : 'item']),
+        search: () => { const f = () => { const q = $('stockQ'); if (q) q.focus(); }; if (pageOf() === 'stock') f(); else { go('#/stock'); setTimeout(f, 120); } },
+        retry: () => { bootAt = 0; route(); }, reload: (b, e) => { e.preventDefault(); go(b.getAttribute('href')); },
+        rename: async () => { const n = await askText({ title: 'เปลี่ยนชื่อคนทำรายการ', label: 'ชื่อเล่น', value: myName(), min: 2, max: 60, ok: 'ใช้ชื่อนี้' }); if (n) { setName(n); document.querySelectorAll('[data-who]').forEach(el => { el.textContent = n; }); } },
+        step: b => {
+            const i = $(b.dataset.for), min = Number(b.dataset.min), cur = int(i.value);
+            i.value = cur == null ? Math.max(min, Number(b.dataset.by) > 0 ? (b.dataset.for === 'cFull' ? Number((item(cnt.id) || {}).full) : min) : min) : Math.min(Number(b.dataset.max), Math.max(min, cur + Number(b.dataset.by)));
+            i.dispatchEvent(new Event('input', { bubbles: true }));
+        },
+        sbrand: b => { stockBrand = b.dataset.v; paintStock(); },
+        selmode: () => { sel = sel ? null : new Set(); paintItem(true); },
+        lblall: () => printLabels(detail.item, detail.pieces || []),
+        lblsel: () => printLabels(detail.item, (detail.pieces || []).filter(p => sel.has(p.id))),
+        lblone: b => printLabels(detail.item, detail.pieces.filter(p => p.id === Number(b.dataset.pid))),
+        lbllast: () => printLabels(lastPieces.x, lastPieces.list),
+        closesel: b => run(b, async () => { if (await closePieces([...sel], b.dataset.st)) { sel = null; route(); } }),
+        closeone: b => run(b, async () => { if (await closePieces([Number(b.dataset.pid)], b.dataset.st)) leave('#/item/' + detail.item.item_id); }),
+        newback: () => back(),
+        nbrandown: () => { const v = clean($('nBrand').value, 40); if (!v) { $('nBrand').focus(); return; } go('#/new/' + encodeURIComponent(OWN + v)); },
+        nline: b => { addF.line = b.dataset.v; addF.group = ''; addF.q = ''; addF.limit = 120; paintNew(); },
+        ngroup: b => { addF.group = b.dataset.v; addF.limit = 120; paintNew(); },
+        nmore: () => { addF.limit += 120; $('nCards').innerHTML = modelCards(); },
+        nmodel: b => { addF.model = addF.models[Number(b.dataset.i)]; addF.step = 3; paintNew(); },
+        ntyped: b => { addF.model = { value: b.dataset.v }; addF.step = 3; paintNew(); },
+        nmodelown: () => { const v = clean($('nModel').value, 60); if (!v) { $('nModel').focus(); return; } addF.model = addF.models.find(m => nk(m.value) === nk(v) || nk(m.code) === nk(v)) || { value: v }; addF.step = 3; paintNew(); },
+        ncolor: b => { addF.color = b.dataset.v; addF.step = 4; paintNew(); },
+        ncolorown: () => { const v = clean($('nColor').value, 30); if (!v) { $('nColor').focus(); return; } addF.color = v; addF.step = 4; paintNew(); },
+        nsave: b => run(b, saveNew), nagain: (b, e) => { e.preventDefault(); go(b.getAttribute('href')); },
+        typesave: b => run(b, () => saveType(b)), pricesave: b => run(b, () => savePrice(b)), recvsave: b => run(b, () => saveRecv(b)),
+        adjtype: b => { adj.type = b.dataset.v; adj.note = $('aNote').value; adj.val = adj.type === 'damage' ? 1 : adj.full; paintAdj(true); }, adjsave: b => run(b, saveAdj),
+        preason: b => { document.querySelectorAll('[data-a="preason"]').forEach(c => c.setAttribute('aria-pressed', String(c === b))); $('pReason').value = b.dataset.v; },
+        piecesave: b => run(b, () => savePiece(b)), pieceedit: b => run(b, () => editPiece(b)),
+        cutitem: b => { cut = blankCut(b.dataset.id); go('#/cut'); }, cutnew: (b, e) => { e.preventDefault(); cut = blankCut(); go('#/cut'); },
+        cutfind: b => run(b, cutFind), cutpick: b => { cut.src = b.dataset.v; go('#/cut/confirm'); }, cutsave: b => run(b, saveCut),
+        cntall: () => { cnt.pieces.forEach(p => { cnt.mark[p.id] = 'y'; }); paintMarks(); },
+        cntmark: b => { const id = b.parentNode.dataset.pid; cnt.mark[id] = cnt.mark[id] === b.dataset.v ? '' : b.dataset.v; paintMarks(); },
+        cntsave: b => run(b, saveCount), printcount: b => run(b, printCount),
+        mdays: b => { movesDays = Number(b.dataset.v); route(); },
+        issuecancel: b => run(b, () => cancelIssue(Number(b.dataset.id))),
+        mesave: () => { const v = $('meName').value.replace(/\s+/g, ' ').trim(); if (v.length < 2) { toast('ใส่ชื่ออย่างน้อย 2 ตัวอักษร'); return; } setName(v); toast('จำชื่อ ' + v + ' ไว้ในเครื่องนี้แล้ว'); },
+        setsave: b => run(b, async () => { await rpc('rpc_bar_settings_save', { p: { min_piece_cm: $('sMin').value.trim(), kerf_cm: $('sKerf').value.trim() } }); await loadBoot(); toast('บันทึกแล้ว'); route(); })
+    };
+    function wire() {
+        $('bs').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && ACT[b.dataset.a]) ACT[b.dataset.a](b, e); });
+        $('bs').addEventListener('input', e => {
+            const t = e.target, id = t.id;
+            if (id === 'stockQ') { stockQ = t.value; paintStock(); }
+            else if (id === 'nQ') { addF.q = t.value; addF.limit = 120; $('nCards').innerHTML = modelCards(); document.querySelectorAll('.lchip').forEach(c => c.setAttribute('aria-pressed', String(!addF.q && c.dataset.v === addF.line))); }
+            else if (id === 'nLen') newHint();
+            else if (id === 'rQty') recvDiff();
+            else if (id === 'aVal') adjDiff();
+            else if (id === 'eLen') $('eWhy').hidden = cm(t.value) === Number(detail.pieces.find(p => p.id === Number(document.querySelector('[data-a="pieceedit"]').dataset.pid)).length_cm);
+            else if (id === 'mQ') { const q = nk(t.value); $('mList').innerHTML = movesHtml(movesRows.filter(m => !q || [m.item_name, m.ref, m.by_name, m.reason].some(v => nk(v).includes(q))), true); }
+        });
+        $('bs').addEventListener('change', e => {
+            const t = e.target;
+            if (t.id === 'showOff') { showOff = t.checked; paintStock(); }
+            else if (t.id === 'cItem') { const x = item(t.value); $('cSum').innerHTML = x ? sumCard(x) : ''; loadPics(); }
+            else if (t.id === 'rItem') recvDiff();
+            else if (t.id === 'pItem') { const x = item(t.value); if (x && !$('pLoc').value) $('pLoc').value = x.location || ''; }
+            else if (t.dataset.sel) { const n = Number(t.dataset.sel); if (t.checked) sel.add(n); else sel.delete(n); $('selN').textContent = 'เลือก ' + sel.size + ' ท่อน'; }
+        });
+        $('bs').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter) { e.preventDefault(); ACT[e.target.dataset.enter](e.target); } });
+        window.addEventListener('hashchange', route);
     }
 
     window.addEventListener('auth-ready', async () => {
         db = window.auth && window.auth.supabase;
-        if (!db) { $('items').innerHTML = '<div class="empty bad">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
-        const ok = await loadBoot();
-        if (!ok) return;
-        let saved = ''; try { saved = localStorage.getItem('ccga_bar_name') || ''; } catch (e) {}
-        $('whoName').value = saved || (boot.me && !/@/.test(boot.me) ? boot.me : '');
-        document.addEventListener('click', onClick);
-        document.addEventListener('click', e => { if (e.target.closest('[data-close]') || e.target === $('dModal')) { $('dModal').classList.remove('show'); detailId = null; } });
-        $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) showView(t.dataset.view); });
-        $('btnNewItem').onclick = () => { $('itemForm').innerHTML = $('itemForm').innerHTML ? '' : itemFormHtml(null); if ($('fBrand')) $('fBrand').focus(); };
-        $('itemQ').addEventListener('input', renderItems);
-        $('showOff').addEventListener('change', renderItems);
-        $('iItem').addEventListener('change', async () => { $('iSrc').value = ''; await loadIssuePieces(); fillSrc(); issuePreview(); });
-        $('iCut').addEventListener('input', () => { fillSrc(); clearTimeout(iTimer); iTimer = setTimeout(issuePreview, 350); });
-        $('iQty').addEventListener('input', () => { clearTimeout(iTimer); iTimer = setTimeout(issuePreview, 350); });
-        $('iSrc').addEventListener('change', issuePreview);
-        $('btnIssue').onclick = e => saveIssue(e.currentTarget);
-        $('btnIssues').onclick = loadIssues;
-        $('cItem').addEventListener('change', loadCount);
-        $('btnPrintCount').onclick = printCount;
-        $('mDays').addEventListener('change', loadMoves);
-        $('mQ').addEventListener('input', renderMoves);
-        $('btnSaveSet').onclick = e => saveSettings(e.currentTarget);
-        const want = (location.hash || '').slice(1);
-        if (['issue', 'count', 'moves', 'settings'].indexOf(want) >= 0) showView(want);
+        if (!db) { put('<div class="card empty">เชื่อมต่อฐานข้อมูลไม่ได้</div>'); return; }
+        wire(); route();
     });
 })();
 </script>
