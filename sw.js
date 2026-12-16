@@ -32,7 +32,10 @@ self.addEventListener('fetch', event => {
 
   event.respondWith((async () => {
     try {
-      const network = fetch(req).then(fresh => {
+      // ตัวหน้าเว็บ: ถามเว็บทุกครั้งว่ามีของใหม่ไหม (ไม่มี = ตอบกลับสั้น ๆ ไม่โหลดซ้ำ)
+      // ไม่ทำแบบนี้ เบราว์เซอร์จะใช้หน้าที่จำไว้ 10 นาที ปล่อยเวอร์ชันใหม่แล้วยังเห็นหน้าเก่า
+      const ask = req.mode === 'navigate' ? fetch(req, { cache: 'no-cache' }).catch(() => fetch(req)) : fetch(req);
+      const network = ask.then(fresh => {
         if (fresh && fresh.ok) {
           const copy = fresh.clone();
           caches.open(CACHE).then(cache => cache.put(req, copy)).catch(() => {});
