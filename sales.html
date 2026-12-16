@@ -717,14 +717,17 @@
     }
     function renderBars() {
         if (!bars) return;
-        const q = ($('barQ').value || '').trim().toLowerCase();
-        const rows = bars.filter(x => !q || [x.name, x.code, x.brand, x.model, x.color].some(v => String(v || '').toLowerCase().includes(q)));
+        // ค้นหลายคำได้ (0102 ขาว) · ไม่สนขีด/เว้นวรรค · รุ่นที่มีของขึ้นก่อน — แบบเดียวกับหน้า 🧱 สต็อกเส้น
+        const flat = v => String(v || '').toLowerCase().replace(/[\s-]+/g, ''), words = ($('barQ').value || '').split(/[\s-]+/).map(flat).filter(Boolean);
+        const hasAny = x => Number(x.full) > 0 || Number(x.pieces_n) > 0;
+        const rows = bars.filter(x => { const h = flat([x.name, x.code, x.brand, x.model, x.color].join('|')); return words.every(w => h.includes(w)); }).sort((a, b) => hasAny(b) - hasAny(a));
         $('barRes').innerHTML = !bars.length ? '<div class="empty small">ยังไม่มีรุ่นเส้น' + (P.bar ? ' — เพิ่มที่หน้า <a href="bar_stock.html">🧱 สต็อกเส้น</a>' : '') + '</div>'
             : !rows.length ? '<div class="empty small">ไม่พบเส้น</div>'
             : rows.slice(0, 30).map(x => '<div class="res-item' + (barSel && barSel.item_id === x.item_id ? ' on' : '') + '" data-bar="' + esc(x.item_id) + '">'
                 + '<div class="nm"><b>' + esc(x.name) + '</b><small>เส้นเต็ม ' + num(x.full) + ' เส้น · เศษ ' + num(x.pieces_n) + ' ท่อน'
                 + (x.longest_cm ? ' (ยาวสุด ' + num(x.longest_cm) + ' ซม.)' : '') + ' · รวม ' + num(x.total_m) + ' ม.</small></div>'
-                + '<div class="pr">' + (x.meter_price != null ? '฿' + baht(x.meter_price) + '<small>ต่อเมตร</small>' : '<span class="pill warn">ยังไม่มีราคา/ม.</span>') + '</div></div>').join('');
+                + '<div class="pr">' + (x.meter_price != null ? '฿' + baht(x.meter_price) + '<small>ต่อเมตร</small>' : '<span class="pill warn">ยังไม่มีราคา/ม.</span>') + '</div></div>').join('')
+            + (rows.length > 30 ? '<div class="empty small">อีก ' + num(rows.length - 30) + ' รุ่น · พิมพ์รหัสหรือสีเพื่อค้น</div>' : '');
     }
     function pickBar(id) {
         barSel = (bars || []).find(x => x.item_id === id) || null;

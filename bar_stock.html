@@ -255,7 +255,7 @@
     const KIND = {
         sale: 'ตัดขาย', issue: 'เบิกไปงาน', sale_undo: 'ยกเลิกใบขาย', issue_undo: 'ยกเลิกใบเบิก',
         piece_add: 'ลงเศษ', piece_scrap: 'ทิ้งเศษ', piece_lost: 'เศษหาไม่เจอ', piece_edit: 'แก้เศษ',
-        count: 'นับ', full_adjust: 'ปรับยอดเส้นเต็ม', type_new: 'เพิ่ม/ตั้งรุ่น', type_edit: 'แก้ข้อมูลรุ่น'
+        count: 'นับ', full_adjust: 'ปรับยอดเส้นเต็ม', other: 'แก้ยอดจากหน้าอื่น', type_new: 'เพิ่ม/ตั้งรุ่น', type_edit: 'แก้ข้อมูลรุ่น'
     };
     const SRC = { cut: 'เหลือจากตัด', manual: 'ลงเอง', cancel: 'คืนจากยกเลิก' };
     const CLOSED = { used: 'ใช้แล้ว', scrap: 'ทิ้ง', lost: 'หาไม่เจอ', void: 'ยกเลิก (ไม่ได้ตัดจริง)' };
@@ -543,7 +543,8 @@
     // ========== รายละเอียดรุ่น ==========
     PAGES.item = async ([id], live) => {
         if (!detail || detail.item.item_id !== id) put('<div class="card empty">กำลังโหลด...</div>');
-        const d = await getDetail(id); if (!live()) return;
+        const [d, o] = await Promise.all([getDetail(id), otherLogs([id])]); if (!live()) return;
+        d.moves = mixMoves(d.moves, o);
         detail = d; paintItem();
     };
     function pieceMain(p) { return '<span class="g"><span class="rs">' + num(p.length_cm) + ' ซม.</span><small>' + (p.location ? 'เก็บที่ ' + esc(p.location) : 'ยังไม่ระบุที่เก็บ') + '</small></span>'; }
@@ -1004,13 +1005,30 @@
     }
 
     // ========== ประวัติ: ใบเบิก / ความเคลื่อนไหว ==========
+    // เส้นเต็มแก้ยอดจากหน้าอื่นได้ด้วย (จัดการสต็อก · ตรวจนับ) ซึ่งลงแค่ประวัติกลาง → ดึงมาโชว์รวมกัน ไม่งั้นยอดเปลี่ยนโดยไม่บอกที่มา
+    // ที่ทำจากหน้า 🧱 / ตัดขาย อยู่ในประวัติของหน้านี้แล้ว (ประวัติกลางมีคำว่า 🧱 หรือ BAR-CUT:) → ข้าม · อ่านไม่ได้ = ไม่โชว์ ไม่ให้ทั้งหน้าพัง
+    async function otherLogs(ids, days) {
+        try {
+            const jobs = [];
+            for (let i = 0; i < ids.length; i += 100) {
+                let q = db.from('stock_movement_log').select('id, created_at, item_id, item_name, old_qty, new_qty, reason, entered_by').in('item_id', ids.slice(i, i + 100));
+                if (days) q = q.gte('created_at', new Date(Date.now() - days * 864e5).toISOString());
+                jobs.push(q.order('created_at', { ascending: false }).limit(300));
+            }
+            const out = [];
+            (await Promise.all(jobs)).forEach(r => { if (!r.error) out.push(...r.data); });
+            return out.filter(l => !/🧱|BAR-CUT:/.test(l.reason || '') && Number(l.old_qty) !== Number(l.new_qty))
+                .map(l => ({ id: 'L' + l.id, at: l.created_at, kind: 'other', item_id: l.item_id, item_name: l.item_name, by_name: l.entered_by || '', reason: String(l.reason || '').replace(/\s*·\s*ผู้ลง:.*$/, ''), detail: { old: l.old_qty, new: l.new_qty } }));
+        } catch (e) { return []; }
+    }
+    const mixMoves = (a, b) => b.length ? (a || []).concat(b).sort((x, y) => new Date(y.at) - new Date(x.at)) : (a || []);
     const seg = m => '<div class="seg"><a href="#/history"' + (m ? '' : ' aria-current="page"') + '>ใบเบิก</a><a href="#/history/moves"' + (m ? ' aria-current="page"' : '') + '>ความเคลื่อนไหว</a></div>';
     PAGES.history = async ([tab], live) => {
         const mv = tab === 'moves';
         put(seg(mv) + '<div class="card empty">กำลังโหลด...</div>');
         if (mv) {
-            const r = await rpc('rpc_bar_moves', { p_days: movesDays }); if (!live()) return;
-            movesRows = r;
+            const [r, o] = await Promise.all([rpc('rpc_bar_moves', { p_days: movesDays }), otherLogs(items.map(x => x.item_id), movesDays)]); if (!live()) return;
+            movesRows = mixMoves(r, o);
             put(seg(mv) + '<div class="gchips" style="padding-top:0">' + [[7, '7 วัน'], [30, '30 วัน'], [90, '90 วัน'], [365, '1 ปี']].map(d => '<button class="gchip" type="button" data-a="mdays" data-v="' + d[0] + '" aria-pressed="' + (d[0] === movesDays) + '">' + d[1] + '</button>').join('') + '</div>'
                 + '<input class="input" type="search" id="mQ" placeholder="ค้นชื่อเส้น เลขใบ หรือชื่อคน" autocomplete="off" style="margin:8px 0 10px"><div id="mList">' + movesHtml(movesRows, true) + '</div>');
             return;
@@ -1045,12 +1063,12 @@
         if (m.kind === 'piece_scrap' || m.kind === 'piece_lost') return '#' + esc(d.id) + ' · ' + num(d.length_cm) + ' ซม.';
         if (m.kind === 'piece_edit') return '#' + esc(d.id) + (Number(d.from_cm) !== Number(d.to_cm) ? ' · ' + num(d.from_cm) + ' → ' + num(d.to_cm) + ' ซม.' : '') + ((d.from_loc || '') !== (d.to_loc || '') ? ' · ที่เก็บ ' + esc(d.from_loc || '-') + ' → ' + esc(d.to_loc || '-') : '');
         if (m.kind === 'count') return 'เจอ ' + (d.found || []).length + ' · ไม่เจอ ' + (d.lost || []).length + (d.full != null ? ' · เส้นเต็มนับได้ ' + num(d.full) + ' (ระบบ ' + num(d.full_before) + ')' : '');
-        if (m.kind === 'full_adjust') return 'เส้นเต็ม ' + num(d.old) + ' → ' + num(d.new);
+        if (m.kind === 'full_adjust' || m.kind === 'other') return 'เส้นเต็ม ' + num(d.old) + ' → ' + num(d.new);
         if (m.kind === 'type_new' || m.kind === 'type_edit') return esc([d.brand, d.model, d.color].filter(Boolean).join(' ')) + (d.length_cm ? ' · ยาว ' + num(d.length_cm) + ' ซม.' : '');
         return '';
     }
     function moveDelta(m) {   // ตัวเลขขวามือ = เส้นเต็มเพิ่ม/ลดกี่เส้น
-        const n = m.kind === 'full_adjust' ? Number((m.detail || {}).new) - Number((m.detail || {}).old) : /_undo$/.test(m.kind) ? Number((m.detail || {}).bars_back || 0) : -Number(m.bars_opened || 0);
+        const n = m.kind === 'full_adjust' || m.kind === 'other' ? Number((m.detail || {}).new) - Number((m.detail || {}).old) : /_undo$/.test(m.kind) ? Number((m.detail || {}).bars_back || 0) : -Number(m.bars_opened || 0);
         return n ? '<div class="delta ' + (n > 0 ? 'plus' : 'minus') + '">' + (n > 0 ? '+' : '−') + num(Math.abs(n)) + '<small>เส้น</small></div>' : '';
     }
     // ตัดชื่อรายการ+เลขใบที่ซ้ำกับหัวแถวออกจากเหตุผล
@@ -1058,7 +1076,7 @@
     function movesHtml(rows, withItem) {
         if (!rows.length) return '<div class="card empty">ยังไม่มีความเคลื่อนไหว</div>';
         return '<div class="list">' + rows.map(m => '<div class="move"><div><b>' + esc(KIND[m.kind] || m.kind) + '</b>' + (m.ref ? ' <span class="muted">' + esc(m.ref) + '</span>' : '') + (withItem ? '<br>' + esc((m.item_name || '').replace(/^เส้น\s+/, '')) : '') + '<br>' + moveDetail(m)
-            + '<small>' + fmtDate(m.at) + ' · ' + esc(m.by_name || '') + (why(m) ? ' · ' + esc(why(m)) : '') + '</small></div>' + moveDelta(m) + '</div>').join('') + '</div>';
+            + '<small>' + fmtDate(m.at) + (m.by_name ? ' · ' + esc(m.by_name) : '') + (why(m) ? ' · ' + esc(why(m)) : '') + '</small></div>' + moveDelta(m) + '</div>').join('') + '</div>';
     }
 
     // ========== ฉัน / ตั้งค่า ==========
