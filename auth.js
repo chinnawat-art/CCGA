@@ -106,6 +106,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['stock_audit.html', 'ตรวจยอดผิดปกติ', '🔎'],
     ['backup_stock.html', 'สต็อกสำรอง', '🗄️'],
     ['bar_stock.html', 'สต็อกเส้น (ตัดขาย/เศษ)', '🧱'],
+    ['steel_frame.html', 'โครงเหล็กประตู', '🏗️'],
     ['glass_recut.html', 'ตัดกระจกส่วนเกิน', '✂️'],
     ['alu_recut.html', 'ตัดอลูมิเนียมส่วนเกิน', '✂️'],
     ['big_sheet.html', 'ตัดแผ่นใหญ่ 96×72', '📐'],
@@ -123,7 +124,7 @@ const PERMISSION_PAGE_GROUPS = [
     ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'stock_value.html', 'chw_purchase.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
     ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html', 'claims.html']],
     ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
-    ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'damage_report.html']],
+    ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'steel_frame.html', 'damage_report.html']],
     ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'alu_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],
     ['พนักงาน', ['attendance.html']],
     ['ตั้งค่าระบบ', ['sku_manage.html', 'stock_bom_manage.html', 'user_management.html']]

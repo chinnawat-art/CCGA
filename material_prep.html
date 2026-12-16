@@ -2904,10 +2904,11 @@
         const CATEGORY_LABELS = {
             aluminum: 'อลูมิเนียม',
             glass: 'กระจก',
+            steel: '🏗️ โครงเหล็ก',
             general: 'ของทั่วไป',
             tools: 'เครื่องมือ/อุปกรณ์'
         };
-        const CATEGORY_ORDER = ['aluminum', 'glass', 'general', 'tools'];
+        const CATEGORY_ORDER = ['aluminum', 'glass', 'steel', 'general', 'tools'];
 
         function materialUid(log, idx) {
             return String(log.id != null ? log.id : `${log.item_id || 'x'}_${idx}`);
@@ -2917,6 +2918,7 @@
             const c = materialCategoryMap[log.item_id];
             if (c && CATEGORY_LABELS[c]) return c;
             const n = (log.item_name || '').toLowerCase();
+            if (n.includes('โครงเหล็ก')) return 'steel';
             if (n.includes('กระจก') || n.includes('glass')) return 'glass';
             if (n.includes('อลูมิเนียม') || n.includes('aluminum') || n.includes('aluminium')) return 'aluminum';
             return 'general';
@@ -3483,6 +3485,7 @@
         function getCategoryIcon(name) {
             if (!name) return '📦';
             const n = name.toLowerCase();
+            if (n.includes('โครงเหล็ก')) return '🏗️';
             if (n.includes('กระจก') || n.includes('glass')) return '🪟';
             if (n.includes('อลูมิเนียม') || n.includes('aluminum') || n.includes('aluminium')) return '📐';
             if (n.includes('มุ้ง') || n.includes('screen')) return '🕸️';

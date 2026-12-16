@@ -262,7 +262,7 @@
     const PANEL_LABEL = { fixed: 'บานตาย (กลาง)', slide: 'บานเลื่อน', slide_left: 'บานเลื่อนซ้าย', slide_right: 'บานเลื่อนขวา', fixed_left: 'บาน 1 ตายซ้าย', slide_plain: 'บาน 2 เลื่อนฝั่งจับเรียบ', slide_handle: 'บาน 3 เลื่อนฝั่งจับล็อค', fixed_right: 'บาน 4 ตายขวา', net: 'บานมุ้ง' };
     const PANEL_ORDER = ['slide_left', 'fixed', 'slide_right', 'fixed_left', 'slide_plain', 'slide_handle', 'fixed_right', 'slide', 'net'];
     const CAUSE_LABEL = { shipping: '🚚 เสียหายจากขนส่ง', production: '🏭 ผลิตผิด/ชิ้นส่วนเสีย', missing: '➖ ของขาด/ส่งไม่ครบ', customer: '🙋 ลูกค้าทำเสีย', other: 'อื่น ๆ' };
-    const GROUPS = [['alu', '🟩 อลูมิเนียม'], ['glass', '🟦 กระจก'], ['net', '🦟 มุ้ง (กรอบมุ้ง + อุปกรณ์มุ้ง)'], ['parts', '🔩 อะไหล่'], ['other', '📦 อื่น ๆ']];
+    const GROUPS = [['alu', '🟩 อลูมิเนียม'], ['glass', '🟦 กระจก'], ['net', '🦟 มุ้ง (กรอบมุ้ง + อุปกรณ์มุ้ง)'], ['parts', '🔩 อะไหล่'], ['steel', '🏗️ โครงเหล็ก'], ['other', '📦 อื่น ๆ']];
 
     let db = null, isCeo = false;
     let foundOrders = [], current = null, opts = null;
@@ -303,6 +303,7 @@
         if (r.category === 'aluminum') return 'alu';
         if (r.category === 'glass') return 'glass';
         if (r.category === 'tools') return 'parts';
+        if (r.category === 'steel') return 'steel';
         return 'other';
     }
     const cuttable = r => r.category === 'aluminum' || r.category === 'glass';
