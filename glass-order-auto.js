@@ -72,14 +72,14 @@
   /* ลายเซ็นของทุกอย่างที่ทำให้ใบสั่งเปลี่ยน นอกจากยอด (ระดับที่คิดได้ · แบบตัด · ราคา · ขนาดแผ่น) */
   function sig() {
     const v = plan();
-    if (sc.v !== v || sc.a !== patterns || sc.b !== sheets || sc.c !== sizes || sc.f !== ordFactory) {
+    if (sc.v !== v || sc.a !== patterns || sc.b !== sheets || sc.c !== sizes || sc.f !== ordFactory || sc.o !== orders) {
       const t = Object.keys(v.cells).map(k => k + v.cells[k].min + ',' + v.cells[k].max).join(';') + '#' +
         patterns.map(p => [p.id, p.active, p.updated_at, p.factory, p.sheet_size_id].join(',')).join(';') + '#' +
         sheets.map(s => [s.id, s.active, s.price_satang, s.color, s.sheet_size_id].join(',')).join(';') + '#' +
-        sizes.map(s => [s.id, s.active, s.w_mm, s.h_mm].join(',')).join(';');
+        sizes.map(s => [s.id, s.active, s.w_mm, s.h_mm].join(',')).join(';') + '#' + Object.keys(patUses() || {}).sort().join(',');
       let a = 2166136261, b = 5381;
       for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = (Math.imul(b, 33) + c) | 0; }
-      sc = { v, a: patterns, b: sheets, c: sizes, f: ordFactory, s: (a >>> 0).toString(36) + (b >>> 0).toString(36) + t.length };
+      sc = { v, a: patterns, b: sheets, c: sizes, f: ordFactory, o: orders, s: (a >>> 0).toString(36) + (b >>> 0).toString(36) + t.length };
     }
     return sc.s;
   }
@@ -352,7 +352,12 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
   function optLine(o) {
     const un = (o.uncovered || []).length, s = shortOf(o);
     return '<p class="gaamt">' + baht(o.total_satang) + ' ฿</p><p style="margin:2px 0 0;font-size:15px">' + nf(o.sheets_total) + ' แผ่น · ได้กระจก ' + nf(producedOf(o)) + ' ชิ้น' +
-      (un ? ' · <b style="color:var(--bad)">ยังขาดอีก ' + nf(s) + ' ชิ้น (' + un + ' รายการ)</b>' : ' · <b style="color:var(--ok)">ได้ครบทุกขนาดที่ต้องเติม</b>') + '</p>';
+      (un ? ' · <b style="color:var(--bad)">ยังขาดอีก ' + nf(s) + ' ชิ้น (' + un + ' รายการ)</b>' : ' · <b style="color:var(--ok)">ได้ครบทุกขนาดที่ต้องเติม</b>') + '</p>' + ordPatSumHtml(o.lines, prefTxt(o));
+  }
+  /* ทางที่แนะนำไม่ใช่ทางถูกสุด = ต้องบอกว่าแพงกว่าเท่าไหร่ แลกกับอะไร */
+  function prefTxt(o) {
+    const r = ordCalc && ordCalc.res, f = r && r.pref;
+    return f && f.more > 0 && (r.options || [])[0] === o ? 'เลี่ยงแบบที่ร้านไม่เคยตัด ' + f.less + ' แบบ จึงแพงกว่าทางถูกสุด ' + baht(f.more) + ' ฿ (ดูทางถูกสุดได้ที่ 🧮 ทางเลือกอื่น)' : '';
   }
   function shortList(o) {
     const un = (o.uncovered || []).slice().sort((a, b) => b.need - a.need);
@@ -418,7 +423,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     if (!o && np.length && needs.every(n => np.indexOf(n.color) >= 0)) return card('bad', '<h3>⚠️ ยังสั่งไม่ได้ เพราะยังไม่มีราคาแผ่น</h3>' + want + npTxt + '<div class="gaact"><button class="main" data-nolock onclick="nav(\'sheets\')">🪟 ไปใส่ราคาแผ่น</button></div>');
     if (!o) return card('bad', '<h3>⚠️ แบบตัดที่มีอยู่สั่งขนาดที่ขาดไม่ได้</h3>' + want + '<p class="muted" style="margin:4px 0 0">ให้ระบบลองวางแบบตัดใหม่ให้ก่อน แล้วค่อยสั่ง</p>' + npTxt + '<div class="gaact">' + star(true) + '</div>');
     const short = (o.uncovered || []).length > 0;
-    const body = want + optLine(o) + shortList(o) + '<details class="why" style="margin-top:10px"><summary>ดูรายการแผ่น ' + (o.lines || []).length + ' บรรทัด</summary>' + ordLinesTableHtml(o.lines, null) + '</details>';
+    const body = want + optLine(o) + shortList(o) + '<details class="why" style="margin-top:10px"><summary>ดูรายการแผ่น ' + (o.lines || []).length + ' บรรทัด</summary>' + ordLinesTableHtml(o.lines, null, true) + '</details>';
     if (edit) return card('', '<h3>🧮 ใบที่ระบบคิดจากสต็อกตอนนี้</h3>' + body + '<div class="gaact">' + (short ? star(true) : '') + '<button class="' + (short ? 'ghost' : 'main') + '" data-nolock onclick="ordUse(0)">✅ ใช้ทางนี้แทนรายการเดิม</button></div>');
     return card(calm ? 'calm' : '', '<h3>🛒 ใบสั่งที่ระบบแนะนำ</h3>' + (calm ? '<p style="margin:4px 0 0;color:var(--ok)"><b>ยังไม่รีบสั่งเพิ่ม</b> — ' + (bareT ? 'ที่สั่งไว้แล้วพอใช้ถ้าของมาตามนัด' : 'ไม่มีขนาดไหนใกล้หมด') + ' รอรวมสั่งรอบเดียวก็ได้</p>' : '') + body +
       '<div class="gaact">' + (short ? star(true) : '') +
@@ -590,6 +595,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     if ((ordCalc && ordCalc.sig === s) || failSig === s) return;
     recalc();
   }
+  const bestOf = inp => P.prefer(GlassEngine, inp, patUses() || {});      // ทางถูกสุด แต่ราคาใกล้กันเลือกแบบที่ร้านเคยตัดก่อน
   function setCalc(res, s, t0) { ordCalc = { res, sig: s, ms: Date.now() - t0, at: Date.now() }; ordOptions = res.options || []; failSig = ''; calcErr = ''; }
   function recalc() {
     if (ordCalcing) return;
@@ -601,7 +607,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     setTimeout(() => {                              // ให้จอขึ้น "กำลังคิด" ก่อน
       let res = null, e = '';
       const t0 = Date.now(), s = on() ? ordSig() : '';
-      if (s) try { res = GlassEngine.computeOptions(calcIn()); } catch (x) { e = String((x && x.message) || x); }
+      if (s) try { res = bestOf(calcIn()); } catch (x) { e = String((x && x.message) || x); }
       ordCalcing = false;
       if (!s) return paint();
       if (e || !res) { calcErr = e || 'ไม่ได้ผลลัพธ์'; failSig = s; } else setCalc(res, s, t0);
@@ -724,7 +730,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     const o = froz.o, s = settings.glass_supplier || {}, go = canOpen('stock_count.html'), top = moneyTop(o, 3);
     openModal('<h3>🛒 สั่งกระจกใบนี้</h3>' + (msg ? '<div class="warnbar">' + msg + '</div>' : '') +
       '<p style="margin:8px 0 0">🏪 ' + (s.name ? '<b>' + esc(s.name) + '</b>' : '<b style="color:var(--warn)">ยังไม่ได้ใส่ชื่อร้าน</b>') + (ordFactory ? ' · 🏭 ส่งที่ <b>' + esc(factoryName(ordFactory)) + '</b>' : '') + '</p>' + '<div class="gabuy" style="border:0">' + optLine(o) + ownNote(false) + shortList(o) + '</div>' +
-      '<details class="why" style="margin-top:10px"><summary>ดูรายการแผ่น ' + (o.lines || []).length + ' บรรทัด</summary>' + ordLinesTableHtml(o.lines, null) + '</details>' +
+      '<details class="why" style="margin-top:10px"><summary>ดูรายการแผ่น ' + (o.lines || []).length + ' บรรทัด</summary>' + ordLinesTableHtml(o.lines, null, true) + '</details>' +
       (top.length ? '<div class="warnbar" style="margin-top:10px">👀 <b>ก่อนส่ง เดินดูของจริง ' + top.length + ' ขนาดนี้ก่อน</b> (เป็นเงินมากสุดในใบ) ว่ามีเท่าที่ ERP บอกไหม<ul style="margin:4px 0 0;padding-left:18px">' +
         top.map(c => '<li><b>' + esc(nameOf(pieceById(c.pid))) + ' ' + esc(colorName(c.ck)) + '</b> — ระบบคิดว่ามี ' + nf(nowOf(c).stock) + (lostOf(c) ? ' <span class="muted">(ไม่รวมอีก ' + nf(lostOf(c)) + ' ที่อยู่คนละรหัส)</span>' : '') + (go && c.codes.length ? ' · ' + cntLink(c.codes[0].code, 'ไปนับ') : '') + '</li>').join('') + '</ul></div>' : '') +
       '<label style="margin-top:12px" for="gaNote">หมายเหตุของใบ (ไม่บังคับ)</label><input id="gaNote" value="' + esc(ordNote) + '" placeholder="เช่น ขอของก่อนสิ้นเดือน">' +
@@ -733,7 +739,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
       '<p class="muted" style="margin:8px 0 0">กดแล้วยังไม่ได้สั่งร้านทันที — ใบจะไปรอเจ้าของอนุมัติก่อน แล้วค่อยส่งให้ร้านตามเดิม</p>');
     if (msg) { const g = $('gaBuyGo'); if (g) { g.disabled = true; look2 = Date.now() + 1400; setTimeout(() => { if (!buying) g.disabled = false; }, 1500); } }
   }
-  function calcNow() { const s = ordSig(), t0 = Date.now(), res = GlassEngine.computeOptions(calcIn()); setCalc(res, s, t0); return { s, res, o: (res.options || [])[0] }; }
+  function calcNow() { const s = ordSig(), t0 = Date.now(), res = bestOf(calcIn()); setCalc(res, s, t0); return { s, res, o: (res.options || [])[0] }; }
   function noMore(r) { closeModal(); render(); toast((r.res.needs || []).length ? 'ยอดล่าสุดเปลี่ยนไป ใบเดิมใช้ไม่ได้แล้ว — ดูใบใหม่บนจอ' : 'ยังไม่ได้ส่ง — ยอดล่าสุดพอใช้แล้ว ไม่ต้องสั่งเพิ่ม', true); }
   /* กดลิงก์ไปหน้านับแล้วกลับมาที่แท็บนี้: อ่านยอดใหม่ แล้ววาดกล่องที่เปิดค้างอยู่ให้เป็นเลขหลังนับ */
   function goCount() { counting = true; }
@@ -824,7 +830,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     openModal('<h3>✨ หาแบบตัดเพิ่ม ให้ได้ครบทุกขนาด</h3><div id="gaMore"><p style="margin:8px 0 0">⏳ กำลังลองวางแบบตัดใหม่ให้ขนาดที่ยังขาด… (มือถืออาจใช้เวลาหลายวินาที)</p><div class="pbar"><div style="width:100%"></div></div></div>', 'wide');
     setTimeout(() => {
       let r = null, e = '';
-      try { r = P.suggest(GlassEngine, calcIn(), { factory: ordFactory }); } catch (x) { e = String((x && x.message) || x); }
+      try { r = P.suggest(GlassEngine, calcIn(), { factory: ordFactory, calc: bestOf, base: ordCalc && ordCalc.sig === ordSig() ? (ordCalc.res.options || [])[0] : null }); } catch (x) { e = String((x && x.message) || x); }
       const box = $('gaMore'); if (!box) return;
       if (r) sug = r;
       box.innerHTML = e || !r ? '<div class="redbar">⛔ คิดไม่สำเร็จ: ' + esc(e || 'ไม่ได้ผลลัพธ์') + '</div><div class="apbtns"><button class="ghost" data-nolock onclick="closeModal()">ปิด</button></div>' : moreBox(r);
@@ -834,14 +840,15 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
     const a = r.base, b = r.best, N = r.patterns.length, close = '<button class="ghost" data-nolock onclick="closeModal()">ยังไม่เพิ่ม</button>';
     if (!N || !b) return '<p style="margin:8px 0 0">ลองวางแล้วยังไม่เจอแบบที่ดีกว่าที่มีอยู่ — ' + (a ? 'สั่งเท่าที่ได้ก่อน หรือปรับจำนวนแผ่นเองที่ ✏️ ปรับก่อนสั่ง' : 'เช็คว่าใส่ราคาแผ่นของสีที่ขาดครบไหมที่หน้า 🪟 แผ่นและราคา หรือวางแบบตัดเองที่หน้า 🧩 แพทเทิร์น') + '</p><div class="apbtns"><button class="ghost" data-nolock onclick="closeModal()">ปิด</button></div>';
     const per = o => { const s = areaOf(o); return s > 0 ? (o.total_satang / 100 / s).toFixed(2) : '—'; };
-    const row = (t, o) => '<tr><td><b>' + t + '</b></td><td class="r nowrap"><b>' + baht(o.total_satang) + '</b></td><td class="r">' + nf(o.sheets_total) + '</td><td class="r">' + nf(producedOf(o)) + '</td><td class="r">' + (shortOf(o) ? '<b style="color:var(--bad)">' + nf(shortOf(o)) + '</b>' : '<b style="color:var(--ok)">ครบ</b>') + '</td><td class="r">' + per(o) + '</td></tr>';
+    const wst = o => { const w = ordWastePct(o.lines, r.patterns); return w == null ? '—' : numTxt(w) + '%'; };
+    const row = (t, o) => '<tr><td><b>' + t + '</b></td><td class="r nowrap"><b>' + baht(o.total_satang) + '</b></td><td class="r">' + nf(o.sheets_total) + '</td><td class="r">' + nf(producedOf(o)) + '</td><td class="r">' + (shortOf(o) ? '<b style="color:var(--bad)">' + nf(shortOf(o)) + '</b>' : '<b style="color:var(--ok)">ครบ</b>') + '</td><td class="r">' + wst(o) + '</td><td class="r">' + per(o) + '</td></tr>';
     return '<p style="margin:8px 0 0">เพิ่มแบบตัดใหม่ <b>' + N + ' แบบ</b> ' + (shortOf(b) ? 'แล้วจะขาดน้อยลง' : 'แล้วจะได้ครบทุกขนาด') + ' · เพิ่มครั้งเดียว ใบต่อ ๆ ไปใช้ได้ด้วย</p>' +
-      '<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th></th><th class="r">ยอดเงิน (฿)</th><th class="r">แผ่น</th><th class="r">ได้ชิ้น</th><th class="r">ยังขาด</th><th class="r">฿/ตร.ฟุต ที่ได้ใช้</th></tr></thead><tbody>' + (a ? row('แบบที่มีอยู่', a) : '') + row('เพิ่มแบบใหม่', b) + '</tbody></table></div>' +
+      '<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th></th><th class="r">ยอดเงิน (฿)</th><th class="r">แผ่น</th><th class="r">ได้ชิ้น</th><th class="r">ยังขาด</th><th class="r">เศษทิ้ง</th><th class="r">฿/ตร.ฟุต ที่ได้ใช้</th></tr></thead><tbody>' + (a ? row('แบบที่มีอยู่', a) : '') + row('เพิ่มแบบใหม่', b) + '</tbody></table></div>' +
       '<div class="gagrid">' + r.patterns.map(p => {
         const sz = sizeOf(p.sheet_size_id), ls = b.lines.filter(l => l.pattern_id === p.id), cnt = {};
         ls.forEach(l => { cnt[l.color] = (cnt[l.color] || 0) + l.sheets; });
         let svg = ''; try { svg = GlassEngine.renderPatternSVG({ code: p.code, layout: p.layout }, sz, pieces, { colors: settings.glass_colors, counts: cnt, rules: patRules() }); } catch (e) { svg = ''; }
-        return '<div><b>แผ่น ' + esc(sizeLabel(p.sheet_size_id)) + ' นิ้ว</b> <span class="muted">· ใช้แผ่น ' + numTxt(p.used_pct) + '%</span><p class="muted" style="margin:2px 0 6px;font-size:12.5px">สำหรับ ' + esc(ordPieceName(p.for_piece)) + ' · ' + Object.keys(cnt).map(k => esc(colorName(k)) + ' ' + cnt[k]).join(' ') + ' แผ่น</p>' + svg + '</div>';
+        return '<div><b>แผ่น ' + esc(sizeLabel(p.sheet_size_id)) + ' นิ้ว</b> <span class="muted">· เศษทิ้ง ' + numTxt(Math.max(0, Math.round((100 - p.used_pct) * 10) / 10)) + '%</span><p class="muted" style="margin:2px 0 6px;font-size:12.5px">สำหรับ ' + esc(ordPieceName(p.for_piece)) + ' · ' + Object.keys(cnt).map(k => esc(colorName(k)) + ' ' + cnt[k]).join(' ') + ' แผ่น</p>' + svg + '</div>';
       }).join('') + '</div><div id="gaMoreMsg" style="margin-top:10px"></div>' +
       '<div class="apbtns"><button class="okbtn" onclick="GlassAuto.addPatterns()">💾 เพิ่ม ' + N + ' แบบเข้าทะเบียน แล้วคิดใบสั่งใหม่</button>' + close + '</div>' +
       '<p class="muted" style="margin:8px 0 0">ร้านต้องตัดตามแบบนี้ได้ — ดูรูปก่อนกด · แบบที่เพิ่มแล้วปิดใช้ได้ที่หน้า 🧩 แพทเทิร์น</p>';
@@ -982,7 +989,7 @@ input.gatyped{border-color:var(--ac);background:#eff6ff}
         const over = ordOverPct(settings.glass_rules || {}), v = P.build({ pieces, colors: activeColors(), stock: data.stock, demand: data.demand, incoming: plan().inc.cells, policy: r, now: data.at, findSame: GlassEngine.findSamePiece, stretch: m => GlassEngine.capOfMax(m, over) });
         /* ขนาดที่ออเดอร์ใช้หลายรหัส: ของที่นับว่าใช้ได้ขึ้นกับจำนวนที่ควรเก็บด้วย → เอาจากแผนของเกณฑ์ใหม่ ไม่งั้นยอดที่บอกไม่ตรงกับหลังบันทึก */
         const inp = calcIn(), st = inp.stock.map(x => { const k = x.piece_id + '|' + x.color, c = v.cells[k]; return ordTyped[k] || !c ? x : Object.assign({}, x, { onhand: c.have }); });
-        const o = (GlassEngine.computeOptions(Object.assign({}, inp, { stock: st, pieces: P.applyLevels(inp.pieces, v, activeColors()) })).options || [])[0];
+        const o = (bestOf(Object.assign({}, inp, { stock: st, pieces: P.applyLevels(inp.pieces, v, activeColors()) })).options || [])[0];
         const ids = new Set(inp.pieces.map(p => p.id)), cs = Object.keys(v.cells).map(k => v.cells[k]).filter(c => ids.has(c.pid));
         box.innerHTML = '<div class="warnbar" style="background:#eff6ff;color:#1e3a8a;border-left-color:var(--ac)">ถ้าใช้เกณฑ์นี้: ควรเก็บรวม <b>' + nf(sum(cs, c => c.min)) + ' ชิ้น</b> · รอบนี้สั่งราว <b>' + (o ? baht(o.total_satang) + ' ฿' : '0 ฿') + '</b>' + (o && shortOf(o) ? ' (ยังขาด ' + nf(shortOf(o)) + ' ชิ้นถ้าไม่เพิ่มแบบตัด)' : '') + '</div>';
       } catch (x) { box.innerHTML = ''; }
