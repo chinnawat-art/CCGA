@@ -221,10 +221,57 @@
     });
   }
 
+  /* แบบตัดที่ร้านเคยตัดจริง → {pattern_id: กี่ใบ} · นับเฉพาะใบที่ส่งร้านแล้ว/รับของแล้ว ใบละครั้งไม่ว่ากี่สี (ใบร่าง/ยกเลิก = ร้านไม่ได้ตัด) */
+  const CUT_STATES = ['ส่งแล้ว', 'รับของแล้ว'];
+  function usesOf(orders) {
+    const m = {};
+    (orders || []).forEach(o => {
+      if (!o || CUT_STATES.indexOf(o.status) < 0 || !Array.isArray(o.lines)) return;
+      new Set(o.lines.filter(l => l && l.pattern_id && Number(l.sheets) > 0).map(l => String(l.pattern_id))).forEach(id => { m[id] = (m[id] || 0) + 1; });
+    });
+    return m;
+  }
+
+  /* คิดใบสั่ง แล้วเลือกแบบที่ร้านเคยตัดก่อน เมื่อราคาใกล้กัน (เจ้าของสั่ง 16 ธ.ค. 69)
+     เริ่มจากทางถูกสุดของเครื่องจัดผัง → มีแบบที่ร้านไม่เคยตัดอยู่ = หาทางที่เลี่ยงแบบนั้นได้ โดยของที่ขาดต้องไม่มากขึ้น
+     ของที่ล้นต้องไม่มากขึ้น และแพงขึ้นไม่เกิน PREFER.pct % · เลี่ยงไม่ได้ = ใช้ทางถูกสุดเหมือนเดิม
+     ยังไม่มีประวัติเลย = ไม่มีอะไรให้เทียบ ใช้ทางถูกสุด · แต่ละสีคิดแยกกันได้ จึงคิดซ้ำเฉพาะสีที่ใช้แบบนั้น ไม่เกิน PREFER.tries แบบ (มือถือไม่ค้าง)
+     → ผลหน้าตาเดียวกับ computeOptions · res.pref = {more: แพงกว่าถูกสุดกี่สตางค์, less: เลี่ยงแบบใหม่ได้กี่แบบ} เมื่อเปลี่ยนทาง */
+  const PREFER = { pct: 0.5, tries: 3 };
+  function prefer(E, inp, uses) {
+    const r0 = E.computeOptions(inp), b = (r0.options || [])[0];
+    if (!b || !Object.keys(uses || {}).length) return r0;
+    const fresh = op => Array.from(new Set(op.lines.map(l => l.pattern_id))).filter(id => !uses[id]);
+    const ok = op => op.short_total <= b.short_total && op.violations <= b.violations && op.total_satang * 100 <= b.total_satang * (100 + PREFER.pct);
+    const better = (x, y) => (fresh(x).length - fresh(y).length || x.total_satang - y.total_satang || x.excess_mm2 - y.excess_mm2) < 0;
+    const top = list => list.filter(ok).reduce((m, x) => !m || better(x, m) ? x : m, null);
+    const mix = lines => E.applyLines(lines.map(l => ({ pattern_id: l.pattern_id, color: l.color, sheets: l.sheets })), inp);
+    let best = top(r0.options) || b, ban = new Set(), n = 0;
+    const tried = new Set(), sheets = id => best.lines.reduce((s, l) => s + (l.pattern_id === id ? l.sheets : 0), 0);
+    while (n < PREFER.tries) {                      // แบบที่ใช้น้อยแผ่นก่อน — แทนง่ายสุด
+      const id = fresh(best).filter(x => !tried.has(x)).sort((x, y) => sheets(x) - sheets(y) || (x < y ? -1 : 1))[0];
+      if (!id) break;
+      tried.add(id); n++;
+      const t = new Set(ban), cs = new Set(best.lines.filter(l => l.pattern_id === id).map(l => l.color)); t.add(id);
+      const r = E.computeOptions(Object.assign({}, inp, { colors: inp.colors.filter(x => cs.has(x.key)), patterns: inp.patterns.filter(p => !t.has(p.id)) }));
+      const c = top((r.options || []).map(op => mix(best.lines.filter(l => !cs.has(l.color)).concat(op.lines))));
+      if (c && better(c, best)) { best = c; ban = t; }
+    }
+    if (best === b) return r0;
+    /* คิดตัวเลขกับเหตุผลใหม่จากทะเบียนเต็ม (ตอนลองตัดบางแบบออก เหตุที่ขาดจะเพี้ยนเป็น "ไม่มีแบบตัด") แล้วจัดเป็นทางที่ 1 */
+    const full = mix(best.lines), one = {};
+    Object.keys(b).forEach(k => { one[k] = k in full ? full[k] : b[k]; });
+    if (one.total_satang !== best.total_satang || one.short_total !== best.short_total) return r0;
+    const key = op => JSON.stringify(op.lines.map(l => [l.pattern_id, l.color, l.sheets])), k1 = key(one);
+    const options = [one].concat(r0.options.filter(op => key(op) !== k1)).slice(0, Math.max(2, r0.options.length)).map((op, i) => Object.assign({}, op, { rank: i + 1 }));
+    options.forEach(op => { op.reasons = E.explain(op, inp, op.rank === 1 ? undefined : options[0]); op.summary = E.summarize(op, inp, op.rank === 1 ? undefined : options[0]); });
+    return Object.assign({}, r0, { options, optimal_proven: false, pref: { more: one.total_satang - b.total_satang, less: fresh(b).length - fresh(one).length } });
+  }
+
   /* ✨ หาแบบตัดเพิ่ม ให้ชิ้นที่ยังขาดสั่งได้ครบ (ไม่แตะฐานข้อมูล — คืนแบบที่เสนอให้คนดูก่อน)
      วิธี: ชิ้นที่ยังขาด 1 ขนาด + ขนาดที่ยังเติมได้ในสีเดียวกัน (เอาตัวที่รอบนี้ต้องเติมอยู่แล้วก่อน) → ให้เครื่องจัดผังลองทุกขนาดแผ่นที่มีราคา
            เก็บเฉพาะแบบที่ "ตัดจนครบแล้วชิ้นอื่นไม่ล้น" → คิดใบสั่งใหม่ · วนจนครบหรือหาเพิ่มไม่ได้
-     E = GlassEngine · inp = ข้อมูลชุดเดียวกับที่ส่งให้ computeOptions · o = {fillers, rounds, qs, factory}
+     E = GlassEngine · inp = ข้อมูลชุดเดียวกับที่ส่งให้ computeOptions · o = {fillers, rounds, qs, factory, calc: ตัวคิดใบที่หน้าเว็บใช้จริง, base: ทางที่ 1 ที่อยู่บนจอ}
      → {base:ทางที่ 1 เดิม|null, best:ทางที่ 1 เมื่อรวมแบบใหม่|null, res, patterns:[แบบใหม่ที่ใบสั่งใช้จริง], tried} */
   function suggest(E, inp, o) {
     o = Object.assign({ fillers: 7, rounds: 3, qs: [1, 2, 3, 4, 6], factory: '' }, o || {});
@@ -247,7 +294,8 @@
     const sum = list => list.reduce((s, u) => s + (Number(u.need) || 0), 0);
 
     let res = run([]), best = res.options[0] || null, seq = 0;
-    const base = best, added = [];
+    const fin = extra => o.calc(Object.assign({}, inp, { patterns: inp.patterns.concat(extra) }));
+    const base = o.base || (o.calc ? fin([]).options[0] || null : best), added = [];
     for (let round = 0; round < o.rounds; round++) {
       const by = new Map();
       shortOf(best, res).forEach(u => { if (!by.has(u.piece_id)) by.set(u.piece_id, []); by.get(u.piece_id).push(u); });
@@ -301,10 +349,19 @@
       if (!r.options[0]) break;
       keep = less; res = r; best = r.options[0];
     }
+    // หน้าเว็บคิดด้วยตัวที่เลือกแบบที่ร้านเคยตัดก่อน → คิดรอบสุดท้ายด้วยตัวนั้น แบบใหม่ที่เลี่ยงได้ไม่ต้องเพิ่ม
+    for (let g = 0; o.calc && g < 3 && best && keep.length; g++) {
+      const r = fin(keep);
+      if (!r.options[0]) break;
+      res = r; best = r.options[0];
+      const use = new Set(best.lines.map(l => l.pattern_id)), less = keep.filter(p => use.has(p.id));
+      if (less.length === keep.length) break;
+      keep = less;
+    }
     return { base, best, res, patterns: best ? keep : [], tried: added.length };
   }
 
-  const api = { DEFAULTS, LIMITS, WAIT_STATES, policy, groupOfFactory, parseCode, matcher, incomingOf, levelOf, sizeLabelOf, stateOf, build, applyLevels, suggest };
+  const api = { DEFAULTS, LIMITS, WAIT_STATES, policy, groupOfFactory, parseCode, matcher, incomingOf, levelOf, sizeLabelOf, stateOf, build, applyLevels, suggest, usesOf, prefer, PREFER };
   root.GlassPlan = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

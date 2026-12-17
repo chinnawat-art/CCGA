@@ -425,11 +425,11 @@ td.late{color:var(--bad);font-weight:700}
 
 <!-- เครื่องคิดกลาง (ผังตัด · ผลผลิต · ตรวจผัง · วาด SVG · หน่วย) — ใช้ร่วมหน้าเว็บ/worker/เทส · วันรวม alu-erp มีโฟลเดอร์ shared/ ระดับเดียวกัน -->
 <script src="glass-order-engine.js?v=20261216-1"></script>
-<script src="glass-order-plan.js?v=20261216-1"></script>
+<script src="glass-order-plan.js?v=20261216-2"></script>
 
 <!-- เชื่อมยอดกระจกกับ ERP โรงงาน (CCGA) — ดึงยอด/รับของเข้าสต็อก ERP · แอปยังแยกกัน (เจ้าของเลือก 26 ต.ค. 69) -->
 <script src="glass-order-erp.js?v=20261216-2"></script>
-<script src="glass-order-auto.js?v=20261216-2"></script>
+<script src="glass-order-auto.js?v=20261216-3"></script>
 <script>
 'use strict';
 /* ค่าเชื่อมต่อกลางจาก config.js — เครื่องใหม่ไม่ต้องกรอก URL/key · config.js เป็นแหล่งจริง ทับค่าที่เคยจำไว้ใน localStorage */
@@ -1526,7 +1526,8 @@ function patBtnsHtml(p,v,full){
 function patChipsHtml(p,v){
   const sz=sizeOf(p.sheet_size_id),ver=isVerified(p);
   return '<span class="chip c-blue">แผ่น '+esc(sizeLabel(p.sheet_size_id))+' นิ้ว</span>'+
-    '<span class="chip c-gray">ใช้พื้นที่ '+esc(numTxt(GlassEngine.patternUsedPct(p.layout,sz)))+'%</span>'+
+    '<span class="chip c-gray">ใช้พื้นที่ '+esc(numTxt(GlassEngine.patternUsedPct(p.layout,sz)))+'%'+(patWaste(p)==null?'':' · เศษ '+numTxt(patWaste(p))+'%')+'</span>'+
+    (patUseTxt(p.id)?'<span class="chip '+((patHist()||{})[p.id]?'c-gray':'c-warn')+'">'+patUseTxt(p.id)+'</span>':'')+
     /* ผังแบ่งแผ่นมีข้อจำกัดที่คนต้องเห็นบนการ์ด ไม่ใช่ไปเจอตอนกดปุ่มแล้วขึ้น error */
     (GlassEngine.isSplitLayout(p.layout)
       ?'<span class="chip c-blue" title="'+esc('ร้านต้องตัดแบ่งแผ่นก่อนแล้วค่อยซอยแต่ละฝั่ง · รูปส่งไลน์มีเส้นหนาบอกรอยตัดแรกให้ · ข้อจำกัด: รุ่นนี้ยังกด ✏️ แก้ผังในฟอร์มไม่ได้')
@@ -6844,6 +6845,7 @@ function ordCalcHtml(){
   html+='<p class="muted">ใช้เวลาคิด '+(ordCalc.ms/1000).toFixed(1)+' วินาที · คิดเมื่อ '+ordClock(ordCalc.at)+' น. จาก'+(ordAutoOn()?'สต็อกใน ERP และยอดใช้':'ยอดที่กรอกไว้')+'ตอนนั้น · '+
     (opts.length?('เสนอ '+opts.length+' ทาง · '+
       (R.optimal_proven?'<b>ทางที่ 1 พิสูจน์แล้วว่าดีที่สุดตามกติกา</b> ('+(exh?'ระบบไล่ครบทุกทางในรอบนี้':'พิสูจน์ได้ว่าไม่มีทางไหนดีกว่านี้ตามกติกาเรียงลำดับ')+')'
+                       :R.pref?'<b>ทางที่ 1 เลือกแบบที่ร้านเคยตัดก่อน</b> ('+(R.pref.more>0?'แพงกว่าทางถูกสุด '+baht(R.pref.more)+' ฿':'ราคาเท่าทางถูกสุด')+') ทางที่เหลือเรียงจากดีที่สุดที่ระบบหาเจอ'
                        :'<b>เรียงจากดีที่สุดที่ระบบหาเจอ</b> — ระบบไม่ได้ไล่ครบทุกทาง จึงไม่รับประกันว่าถูกที่สุด'))
       :'ยังไม่มีทางเลือกที่ใช้ได้')+'</p>';
   /* ตั้งของไม่ครบจนคำนวณไม่ได้ (engine บอกมาเอง) */
@@ -6878,13 +6880,13 @@ function ordCalcHtml(){
 function ordCompareHtml(opts){
   if(!opts||opts.length<2)return '';
   return '<div class="tblwrap" style="margin-top:10px"><table><thead><tr><th>ทาง</th><th class="r">ราคารวม (฿)</th><th class="r">แผ่น</th>'+
-    '<th class="r">ชิ้นเกิน (ตร.ฟุต)</th><th>ผล</th><th class="hidesm">รายการ</th><th></th></tr></thead><tbody>'+
+    '<th class="r hidesm">เศษ</th><th class="r">ชิ้นเกิน (ตร.ฟุต)</th><th>ผล</th>'+(ordAutoOn()?'':'<th class="hidesm">รายการ</th>')+'<th></th></tr></thead><tbody>'+
     opts.map(function(o,i){
       return '<tr'+(o.rank===1?' style="background:#f8fbff"':'')+'><td class="nowrap"><b>ทางที่ '+esc(String(o.rank))+'</b></td>'+
         '<td class="r nowrap"><b>'+baht(o.total_satang)+'</b></td><td class="r">'+(Number(o.sheets_total)||0)+'</td>'+
-        '<td class="r">'+numTxt(o.excess_sqft)+'</td><td class="nowrap">'+ordOptChips(o,true)+'</td>'+
+        '<td class="r hidesm">'+ordWasteTxt(o)+'</td><td class="r">'+numTxt(o.excess_sqft)+'</td><td'+(ordAutoOn()?'>'+ordOptChips(o,true)+'<div class="muted" style="font-size:12.5px">🧩 '+ordPatCountHtml(o.lines)+'</div>':' class="nowrap">'+ordOptChips(o,true))+'</td>'+
         /* มือถือ: ซ่อนคอลัมน์รายการ (ยาวจนแถวสูงเป็นจอ) — รายการเต็มอยู่ในการ์ดข้างล่างอยู่แล้ว */
-        '<td class="hidesm"><span class="muted" style="font-size:12.5px">'+esc((o.lines||[]).map(l=>String(l.code||l.pattern_id)+' '+colorName(l.color)+' ×'+(Number(l.sheets)||0)).join(' + '))+'</span></td>'+
+        (ordAutoOn()?'':'<td class="hidesm"><span class="muted" style="font-size:12.5px">'+esc((o.lines||[]).map(l=>String(l.code||l.pattern_id)+' '+colorName(l.color)+' ×'+(Number(l.sheets)||0)).join(' + '))+'</span></td>')+
         '<td class="nowrap"><button class="small" data-nolock onclick="ordUse('+i+')">✅ ใช้ทางนี้</button></td></tr>';
     }).join('')+'</tbody></table></div>';
 }
@@ -6951,7 +6953,7 @@ function ordOptCardHtml(o,i){
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
       '<span class="optrank">ทางที่ '+esc(String(o.rank))+'</span>'+ordOptChips(o,false)+
       '<span class="chip c-gray">'+(Number(o.sheets_total)||0)+' แผ่น</span> '+
-      '<span class="chip c-gray">ชิ้นเกิน '+numTxt(o.excess_sqft)+' ตร.ฟุต</span>'+
+      '<span class="chip c-gray">ชิ้นเกิน '+numTxt(o.excess_sqft)+' ตร.ฟุต</span> <span class="chip c-gray">เศษ '+ordWasteTxt(o)+'</span>'+
       '<span style="margin-left:auto;font:700 18px \'Bai Jamjuree\',sans-serif">'+baht(o.total_satang)+' ฿</span>'+
       '<button data-nolock onclick="ordUse('+i+')">✅ ใช้ทางนี้</button></div>'+
     '<ul class="optsum">'+(o.summary||[]).map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul>'+
@@ -6961,8 +6963,55 @@ function ordOptCardHtml(o,i){
       '<ul>'+(o.reasons||[]).map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul></details>'+
     (open&&ls.length>3?'<div style="margin-top:10px"><button data-nolock onclick="ordUse('+i+')">✅ ใช้ทางนี้</button></div>':'')+'</div>';
 }
+/* 🧩 แบบตัดนี้เศษกี่ % · ร้านเคยตัดมาแล้วกี่ใบ (เจ้าของสั่ง 16 ธ.ค. 69)
+   เศษ = พื้นที่แผ่นที่ไม่ได้เป็นชิ้น (100 − ใช้พื้นที่) · นับเฉพาะใบที่ส่งร้านแล้ว/รับของแล้ว
+   patHist = null (ไม่โชว์จำนวนใบ) เมื่อไฟล์ระบบคิดหรือใบเก่าโหลดไม่ขึ้น หรือยังไม่เคยส่งใบไหนเลย — ไม่งั้นทุกแบบจะขึ้นว่า "ไม่เคยตัด" ทั้งที่ไม่รู้ */
+let patUseC={o:null,m:null};
+function patUses(){
+  if(patUseC.o!==orders||!patUseC.m)patUseC={o:orders,m:window.GlassPlan&&GlassPlan.usesOf?GlassPlan.usesOf(orders):null};
+  return patUseC.m;
+}
+function patHist(){const m=orderErr?null:patUses();return m&&Object.keys(m).length?m:null;}
+function patWaste(p){
+  const sz=p&&p.layout?sizeOf(p.sheet_size_id):null,u=sz?GlassEngine.patternUsedPct(p.layout,sz):0;
+  return u>0?Math.max(0,Math.round((100-u)*10)/10):null;
+}
+function patUseTxt(id){const m=patHist();if(!m)return '';const n=m[id]||0;return n?'ร้านเคยตัด '+n+' ใบ':'🆕 ร้านยังไม่เคยตัด';}
+function patInfoHtml(id){
+  const p=patterns.find(x=>x.id===id);if(!p)return '';
+  const w=patWaste(p),u=patUseTxt(id);
+  return [w==null?'':'เศษ '+numTxt(w)+'%',u?(u[0]==='ร'?u:'<b style="color:#8a5a00">'+u+'</b>'):''].filter(Boolean).join(' · ');
+}
+/* เศษรวมทั้งใบ (ถ่วงตามพื้นที่แผ่น) · มีแบบที่หาผังไม่เจอ = null ไม่เดา · extra = แบบที่ระบบเสนอแต่ยังไม่อยู่ในทะเบียน */
+function ordWastePct(lines,extra){
+  let all=0,lost=0;
+  for(const l of (Array.isArray(lines)?lines:[])){
+    const n=Number(l.sheets)||0;if(!n)continue;
+    const p=patterns.find(x=>x.id===l.pattern_id)||(extra||[]).find(x=>x.id===l.pattern_id),sz=p?sizeOf(p.sheet_size_id):null,w=patWaste(p);
+    if(!sz||w==null)return null;
+    const a=n*(Number(sz.w_mm)||0)*(Number(sz.h_mm)||0);all+=a;lost+=a*w/100;
+  }
+  return all>0?Math.round(lost/all*1000)/10:null;
+}
+/* ใบที่ระบบคิดมีราว 20 บรรทัด ใส่รายการเต็มในตารางเทียบแล้วช่องถูกบีบจนแถวสูงทั้งจอ → บอกแค่กี่แบบ กับแบบที่ร้านยังไม่เคยตัด */
+function ordPatCountHtml(lines){
+  const ids=[...new Set((lines||[]).map(l=>l.pattern_id))],m=patHist(),nw=m?ids.filter(i=>!m[i]):[];
+  const code=i=>esc(String((patterns.find(x=>x.id===i)||{}).code||i));
+  return ids.length+' แบบ'+(!m?'':nw.length?' · 🆕 ยังไม่เคยตัด '+nw.slice(0,4).map(code).join(', ')+(nw.length>4?' …':''):' · เคยตัดแล้วทุกแบบ');
+}
+function ordWasteTxt(o){const w=ordWastePct(o&&o.lines);return w==null?'—':numTxt(w)+'%';}
+function ordPatSumHtml(lines,more){
+  const ids=[...new Set((Array.isArray(lines)?lines:[]).filter(l=>(Number(l.sheets)||0)>0).map(l=>l.pattern_id))];
+  if(!ids.length)return '';
+  const w=ordWastePct(lines),m=patHist(),nw=m?ids.filter(i=>!m[i]):[];
+  const code=i=>{const p=patterns.find(x=>x.id===i);return esc(String((p&&p.code)||i));};
+  return '<p class="patsum" style="margin:6px 0 0;font-size:14px">🧩 แบบตัด '+ids.length+' แบบ'+(w==null?'':' · เศษทิ้ง <b>'+numTxt(w)+'%</b>')+
+    (!m?'':nw.length?' · <b style="color:#8a5a00">🆕 ร้านยังไม่เคยตัด '+nw.length+' แบบ</b>: '+nw.slice(0,8).map(code).join(', ')+(nw.length>8?' …':'')
+                    :' · <span style="color:var(--ok)">ร้านเคยตัดแล้วทุกแบบ</span>')+
+    (more?'<br><span class="muted">'+esc(more)+'</span>':'')+'</p>';
+}
 /* ตารางรายการสั่ง (อ่านอย่างเดียว) — ใช้กับการ์ดทางเลือกและใบที่บันทึกแล้ว · ตัวเลขทุกตัวมาจาก engine/ในใบ */
-function ordLinesTableHtml(lines,snap){
+function ordLinesTableHtml(lines,snap,noSum){
   const ls=Array.isArray(lines)?lines:[];
   if(!ls.length)return '<p class="muted" style="margin:8px 0 0">ยังไม่มีรายการ</p>';
   let sheets=0,total=0;
@@ -6970,7 +7019,7 @@ function ordLinesTableHtml(lines,snap){
     const n=Number(l.sheets)||0,amt=Number(l.amount_satang)||0;
     sheets+=n;total+=amt;
     const y=(Array.isArray(l['yield'])?l['yield']:[]).map(v=>esc(ordPieceName(v.piece_id,snap))+' ×'+(n*(Number(v.qty)||0))).join(' · ');
-    const sz=l.sheet_name?'แผ่น '+esc(l.sheet_name)+' นิ้ว':'';
+    const sz=[l.sheet_name?'แผ่น '+esc(l.sheet_name)+' นิ้ว':'',patInfoHtml(l.pattern_id)].filter(Boolean).join(' · ');
     /* จอแคบ (≤ 760 px): ช่องแรกเหลือแค่รหัส · "แผ่น … นิ้ว · ได้ …" ย้ายไปแถว yrow เต็มกว้างใต้แถวหลัก · ฿/แผ่น ซ่อน (.hidesm)
        ไม่งั้นช่องแพทเทิร์นกว้าง 87 px ห่อผลผลิต 5-7 บรรทัด และตารางล้นขวาจนคอลัมน์ "รวม" ถูกตัด (ผลตรวจ TASK 8 ข้อ 5) · จอกว้างหน้าตาเดิม */
     const sub=[sz,y?'ได้ '+y:''].filter(Boolean).join(' · ');
@@ -6986,7 +7035,7 @@ function ordLinesTableHtml(lines,snap){
   return '<div class="tblwrap" style="margin-top:8px"><table>'+
     '<thead><tr><th>แพทเทิร์น</th><th>สี</th><th class="r">แผ่น</th><th class="r hidesm">฿/แผ่น</th><th class="r">รวม (฿)</th></tr></thead><tbody>'+rows+
     '<tr><td colspan="2"><b>รวมทั้งใบ</b></td><td class="r"><b>'+sheets+' แผ่น</b></td><td class="hidesm"></td>'+
-      '<td class="r"><b>'+baht(total)+'</b></td></tr></tbody></table></div>';
+      '<td class="r"><b>'+baht(total)+'</b></td></tr></tbody></table></div>'+(noSum?'':ordPatSumHtml(ls));
 }
 /* ตารางปรับมือ — ⚠️ ต้องวาดจาก **ordLines ของผู้ใช้** ไม่ใช่ผลลัพธ์ของ engine
    เพราะ engine เรียงรายการใหม่ (สี → รหัส) · รวมแพทเทิร์น×สี ที่ซ้ำกัน · และ **ตัดบรรทัดที่ 0 แผ่นทิ้ง**
@@ -7008,6 +7057,7 @@ function ordEditTableHtml(A){
     const yl=al?al['yield']:(reg?GlassEngine.patternYield(reg.layout):(Array.isArray(l['yield'])?l['yield']:[]));
     const y=(Array.isArray(yl)?yl:[]).map(v=>esc(ordPieceName(v.piece_id))+' ×'+(n*(Number(v.qty)||0))).join(' · ');
     return '<tr><td><b>'+esc(code)+'</b>'+(szTxt?' <span class="muted">· แผ่น '+esc(szTxt)+' นิ้ว</span>':'')+
+        (patInfoHtml(l.pattern_id)?' <span class="muted">· '+patInfoHtml(l.pattern_id)+'</span>':'')+
         (y?'<br><span class="muted" style="font-size:12.5px">ได้ '+y+'</span>':'')+'</td>'+
       '<td class="nowrap">'+esc(colorName(l.color))+'</td>'+
       '<td class="r nowrap"><button class="small ghost stepbtn" data-nolock onclick="ordStep('+i+',-1)">−</button> '+
