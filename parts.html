@@ -130,10 +130,10 @@
         .tab.on .cnt { background:#fff; color:#2563eb; }
         .tab .cnt[hidden] { display:none; }
         .pane-off { display:none !important; }
-        /* หน้าต่างกรอก */
-        .modal-bg { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:9000; padding:16px; }
+        /* หน้าต่างกรอก (สูงกว่าปุ่มลอย เมนู/โหมดมืด/ติดตั้ง ที่ 9999-10002 ไม่งั้นบังปุ่มบันทึกบนมือถือ) */
+        .modal-bg { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:10050; padding:16px; }
         .modal-bg.show { display:flex; }
-        .modal { background: var(--surface,#fff); color: var(--text-main,#0f172a); border-radius:16px; padding:16px; width:100%; max-width:440px; max-height:calc(100vh - 32px); overflow:auto; }
+        .modal { background: var(--surface,#fff); color: var(--text-main,#0f172a); border-radius:16px; padding:16px; width:100%; max-width:440px; max-height:calc(100vh - 32px); overflow:auto; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
         .modal h3 { margin:0 0 8px; font-size:1.05rem; }
         .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
         .f > label { font-weight:600; min-width:110px; }
@@ -144,8 +144,31 @@
         .calc { margin-top:10px; padding:8px 10px; border-radius:10px; background: rgba(37,99,235,.07); font-size:.9rem; }
         .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
-                font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
+                font-size:.92rem; z-index:10060; box-shadow:0 12px 30px rgba(0,0,0,.3);
                 max-width:calc(100vw - 32px); text-align:center; }
+        /* 🔄 เปลี่ยนอะไหล่เสียให้ช่าง (เจ้าของสั่ง 17/12/2569) */
+        .dg-card { border-left:5px solid #dc2626; }
+        .dg-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+        .btn-dmg { background:#dc2626; color:#fff; border-color:#dc2626; padding:11px 16px; font-size:.98rem; }
+        .dg-wait { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:8px; padding:9px 11px;
+                   border-radius:11px; background: rgba(220,38,38,.08); }
+        .dg-wait .g { flex:1 1 220px; min-width:0; }
+        .dg-step { margin-top:12px; }
+        .dg-step > .h { font-weight:700; margin-bottom:5px; }
+        .dg-step input[type=text] { width:100%; font-family:inherit; font-size:1rem; padding:9px 11px; border:1px solid var(--border-strong,#cbd5e1);
+                   border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .dg-list { display:flex; flex-direction:column; gap:5px; max-height:210px; overflow:auto; margin-top:6px; }
+        .dg-opt { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; padding:9px 11px; border-radius:10px;
+                  border:1px solid var(--border-strong,#cbd5e1); background: var(--surface,#fff); color: var(--text-main,#0f172a); cursor:pointer; font:500 .92rem 'Kanit',sans-serif; }
+        .dg-opt small { color: var(--muted-strong,#64748b); }
+        .dg-opt.cab { border-style:dashed; }
+        .dg-sel .btn { flex:0 0 auto; width:auto !important; min-width:0 !important; }
+        .dg-sel { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 11px; border-radius:10px; border:2px solid #16a34a; background: rgba(22,163,74,.08); }
+        .dg-qty { display:flex; align-items:center; gap:8px; }
+        .dg-qty .btn { flex:0 0 52px !important; width:52px !important; min-width:0 !important; height:48px; font-size:1.3rem; padding:0; }
+        .dg-qty input { flex:0 0 84px; width:84px !important; text-align:center; font-size:1.25rem !important; font-weight:800; }
+        .dg-err { margin-top:10px; padding:8px 10px; border-radius:10px; background:#fee2e2; color:#b91c1c; font-size:.9rem; }
+        .dg-err:empty { display:none; }
         /* ใบพิมพ์ */
         #printArea { display:none; }
         @media print {
@@ -182,11 +205,14 @@
         <p class="sub">อะไหล่จุดที่ 1 (ล้อ · ยางกันชน · มือจับ · ชิ้นมุ้ง) แยกเป็น 2 ที่:
             <b>คลังหลัก</b> = กล่องใหญ่จากโรงงาน · <b>สต็อกย่อย</b> = ในตู้ QC นับเป็นชิ้น ไว้แจกช่าง
             → ใบที่เริ่มผลิตแล้วจะขึ้นเป็น <b>การ์ดทีละใบงาน</b> (เลขที่ผลิต) QC หยิบตามการ์ด แล้วกด "✅ จ่ายอะไหล่แล้ว" ลงชื่อคนจ่าย + คนรับ
+            · ช่างถือชิ้นเสียมาแลก กด <b>🔄 เปลี่ยนอะไหล่เสียให้ช่าง</b>
             · ยอดรวมในสต็อก = คลังหลัก + สต็อกย่อย (เปิดกล่องเติม = ย้ายของ ยอดรวมไม่เปลี่ยน)</p>
 
         <div id="user-display-area"></div>
 
         <div id="startCard" class="card" style="display:none"></div>
+
+        <div id="dmgCard" class="card dg-card" style="display:none"></div>
 
         <div class="kpis" id="kpis">
             <div class="kpi" data-act="tab" data-tab="wait" style="cursor:pointer"><b id="kOrders">-</b><span>📋 ใบรออะไหล่</span></div>
@@ -257,7 +283,7 @@
     const DEPT_ORDER = ['ประตู', 'หน้าต่าง', 'มุ้ง', 'อื่น ๆ'];
     const DEPT_ICON = { 'ประตู': '🚪', 'หน้าต่าง': '🪟', 'มุ้ง': '🕸️', 'อื่น ๆ': '📦' };
     const KIND_LABEL = { deduct: '🏭 ตัดตอนเริ่มผลิต', 'return': '↩️ คืนจากใบย้อนกลับ', refill: '📦 เปิดกล่องเติม',
-                         count: '🔢 นับ', setting: '⚙️ ตั้งค่า', start: '▶️ เริ่มใช้', stop: '⏸ หยุดใช้' };
+                         damage: '🔄 เปลี่ยนชิ้นเสีย', count: '🔢 นับ', setting: '⚙️ ตั้งค่า', start: '▶️ เริ่มใช้', stop: '⏸ หยุดใช้' };
     const NAME_KEY = 'parts_qc_name';
     const DRAFT_KEY = 'parts_round_draft';      // ของเดิม (จ่ายรวมเป็นรอบ) — ล้างทิ้งตอนเปิดหน้า
     const PICK_KEY = 'parts_picked_ids';        // ติ๊ก "หยิบแล้ว" ในเครื่องนี้
@@ -271,6 +297,7 @@
     let pending = [];        // แถวประวัติสต็อกที่ตัดแล้วยังไม่จ่าย [{ id, item_id, item_name, qty, reason, created_at }]
     let ordersMap = {};      // orderId -> { order_number, production_number, product_code, is_test }
     let rounds = [];
+    let dmgWait = [];        // อะไหล่ที่ฝ่ายผลิตกด ⚠️ วัสดุเสีย ไว้ ยังไม่มีใครจ่ายชิ้นใหม่
     let busy = false, loadSeq = 0, loadTimer = null, lastLoadAt = 0, realtimeOk = false, channel = null;
     let modalOk = null;
     let filterText = '', filterDept = 'all';
@@ -452,7 +479,9 @@
                 if (error) throw error;
                 (data || []).forEach(o => { nextOrders[o.id] = o; });
             }
+            const nextDmg = nextItems.length ? await fetchDmgWait(nextItems.map(x => x.item_id), nextOrders) : [];
             if (seq !== loadSeq) return;   // มีรอบโหลดใหม่กว่าแล้ว
+            if (nextDmg) dmgWait = nextDmg;
             items = nextItems;
             itemMap = Object.fromEntries(items.map(x => [x.item_id, x]));
             pending = nextPending;
@@ -616,6 +645,7 @@
     // ── วาดหน้า ──
     function renderAll() {
         renderStart();
+        renderDamage();
         renderKpis();
         renderOrders();
         renderItems();
@@ -805,6 +835,255 @@
         }).join('');
     }
 
+    // ═══ 🔄 เปลี่ยนอะไหล่เสียให้ช่าง (เจ้าของสั่ง 17/12/2569) ═══
+    //   ช่างถือชิ้นเสียมาหา QC โดยไม่กดแจ้งที่หน้าฝ่ายผลิต → QC ลงให้ที่นี่ครั้งเดียวจบ: หักตู้ QC + ยอดรวม · ลงประวัติ · ไม่ค้าง ไม่กันผลิตสำเร็จ
+    //   ฝ่ายผลิตกดแจ้งไว้เอง (ยอดรวมหักไปแล้ว) → ขึ้นแถวสีแดง กด ✅ จ่ายชิ้นใหม่ = หักตู้ QC อย่างเดียว
+    const DG_STATUS = ['กำลังผลิต', 'ผลิตสำเร็จแล้ว', 'ตรวจเสร็จรอจัดส่ง'];
+    const DG_SHIPPED = 'จัดส่งสำเร็จ';
+    const DG_CAUSES = [['assembly', '🔧 เสียตอนประกอบ'], ['defect', '🏭 ชำรุดมาจากโรงงาน'], ['storage', '📦 เสียในที่เก็บ'], ['other', '✏️ อื่น ๆ']];
+    let dg = null;
+
+    async function fetchDmgWait(ids, known) {
+        const { data, error } = await db.from('damaged_materials')
+            .select('id, order_id, order_number, item_id, item_name, quantity, reason, reported_by, created_at')
+            .eq('status', 'pending').in('item_id', ids).order('created_at', { ascending: true }).limit(200);
+        if (error) return null;      // โหลดไม่ได้ = คงของเดิมไว้ ไม่ให้หน้าหลักพัง
+        const need = [...new Set((data || []).map(d => d.order_id).filter(id => id && !known[id]))];
+        for (let i = 0; i < need.length; i += 100) {
+            const { data: od } = await db.from('stock_orders')
+                .select('id, order_number, production_number, product_code, product_name, quantity, is_test').in('id', need.slice(i, i + 100));
+            (od || []).forEach(o => { known[o.id] = o; });
+        }
+        return data || [];
+    }
+    function renderDamage() {
+        const el = document.getElementById('dmgCard');
+        const act = canDispatch();
+        if (!started || (!act && !dmgWait.length)) { el.style.display = 'none'; return; }
+        el.style.display = '';
+        el.innerHTML = `<div class="dg-top">
+                <div><b>🔄 ช่างถืออะไหล่เสียมาแลก?</b><div class="meta">ลงที่นี่ครั้งเดียว ระบบหักตู้ QC ให้เอง ไม่ต้องไปกดหน้าอื่น</div></div>
+                ${act ? '<button type="button" class="btn btn-dmg" data-act="dmg">🔄 เปลี่ยนอะไหล่เสียให้ช่าง</button>' : ''}
+            </div>`
+            + (dmgWait.length ? `<div style="margin-top:10px; font-weight:700; color:#dc2626;">⚠️ ฝ่ายผลิตแจ้งเสียไว้ รอจ่ายชิ้นใหม่ ${n(dmgWait.length)} รายการ</div>`
+                + dmgWait.map(d => {
+                    const o = ordersMap[d.order_id];
+                    return `<div class="dg-wait"><div class="g"><b>${esc(d.item_name)} ×${n(d.quantity)}</b> · 🏭 <b>${esc((o && o.production_number) || d.order_number || '-')}</b>
+                        <div class="meta">${esc(d.reason || '-')} · แจ้งโดย ${esc(d.reported_by || '-')} · รอมา ${esc(fmtAge(d.created_at))}</div></div>
+                        ${act ? `<button type="button" class="btn btn-ok" data-act="dmg-give" data-id="${esc(d.id)}">✅ จ่ายชิ้นใหม่</button>` : ''}</div>`;
+                }).join('') : '');
+    }
+
+    function dgWords(q) { return String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean); }
+    function dgHit(hay, words) { const h = String(hay || '').toLowerCase(); return words.every(w => h.includes(w)); }
+    function dgErr(msg, id) {
+        document.getElementById('dgErr').textContent = msg || '';
+        const f = id && document.getElementById(id);
+        if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } else if (msg) document.getElementById('dgErr').scrollIntoView({ block: 'center' });
+    }
+    function askDamage() {
+        dg = { key: uuid(), item: null, job: undefined, jobs: null, jobErr: '', cause: null, seq: 0 };
+        openModal('🔄 เปลี่ยนอะไหล่เสียให้ช่าง', `
+            <datalist id="mNames">${recentNames().map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+            <div class="dg-step"><div class="h">1) ชิ้นไหนเสีย *</div><div id="dgItem"></div></div>
+            <div class="dg-step" id="dgJobStep" hidden><div class="h">2) ของใบงานไหน *</div><div id="dgJob"></div></div>
+            <div id="dgRest" hidden>
+                <div class="dg-step"><div class="h">3) เสียกี่ชิ้น *</div>
+                    <div class="dg-qty"><button type="button" class="btn" data-dg="minus" aria-label="ลด">−</button>
+                        <input id="dgQty" type="text" inputmode="numeric" maxlength="4" value="1" aria-label="จำนวนที่เสีย">
+                        <button type="button" class="btn" data-dg="plus" aria-label="เพิ่ม">＋</button> <span class="meta">ชิ้น</span></div></div>
+                <div class="dg-step"><div class="h">4) เสียเพราะอะไร *</div><div id="dgCause" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+                    <input id="dgNote" type="text" maxlength="200" autocomplete="off" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" style="margin-top:7px;"></div>
+                <div class="f"><label for="mName">👤 ชื่อ QC คนจ่าย *</label><input id="mName" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อผู้จ่าย..."></div>
+                <div class="f" id="dgRecvRow"><label for="mRecv">🏭 ชื่อช่างที่มารับ *</label><input id="mRecv" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อช่าง..."></div>
+                <div class="calc" id="dgCalc"></div>
+            </div>
+            <div class="dg-err" id="dgErr" role="alert"></div>`, '🔄 บันทึก + จ่ายชิ้นใหม่', () => runModal(saveDamage));
+        dgDrawItem(); dgDrawCause(); dgDrawRest();
+    }
+    function dgDrawItem() {
+        const el = document.getElementById('dgItem');
+        if (dg.item) {
+            el.innerHTML = `<div class="dg-sel"><div><b>${esc(dg.item.name)}</b><div class="meta">${dg.item.location ? '📍 ' + esc(dg.item.location) + ' · ' : ''}ในตู้ QC ${n(dg.item.qty)} ${esc(dg.item.unit)}</div></div>
+                <button type="button" class="btn" data-dg="re-item">เปลี่ยน</button></div>`;
+            return;
+        }
+        el.innerHTML = '<input id="dgItemQ" type="text" autocomplete="off" placeholder="🔍 พิมพ์ค้น เช่น ล้อ · จับล็อก ขาว"><div class="dg-list" id="dgItemList"></div>';
+        dgItemList();
+        setTimeout(() => { const q = document.getElementById('dgItemQ'); if (q) q.focus(); }, 60);
+    }
+    function dgItemList() {
+        const w = dgWords(document.getElementById('dgItemQ').value);
+        const list = items.filter(it => dgHit(it.name + ' ' + it.code, w));
+        document.getElementById('dgItemList').innerHTML = list.length
+            ? list.map(it => `<button type="button" class="dg-opt" data-dg="item" data-id="${esc(it.item_id)}"><span>${esc(it.name)}${it.code !== it.name ? `<br><small>${esc(it.code)}</small>` : ''}</span><small>ในตู้ ${n(it.qty)}</small></button>`).join('')
+            : '<div class="meta" style="padding:8px;">ไม่เจอในอะไหล่ตู้ QC — เส้นอลู/กระจก ให้แจ้งที่แผนกจัดเตรียมวัสดุ</div>';
+    }
+    // ใบที่เบิกอะไหล่ชิ้นนี้ไปจริง และยังไม่ส่งลูกค้า หรือเพิ่งส่งไม่เกิน 3 วัน
+    async function dgLoadJobs() {
+        const seq = ++dg.seq, item = dg.item;
+        dg.jobs = null; dg.jobErr = '';
+        dgDrawJob();
+        try {
+            const cols = 'id, order_number, production_number, product_code, product_name, tracking_status, is_test';
+            const [lg, od] = await Promise.all([
+                db.from('stock_movement_log').select('id, reason, created_at, dispatched')
+                    .eq('item_id', item.item_id).like('reason', DEDUCT_PREFIX + '%').order('id', { ascending: false }).limit(1000),
+                db.from('stock_orders').select(cols).eq('stock_deducted', true).in('tracking_status', DG_STATUS)
+                    .order('created_at', { ascending: false }).limit(1000)
+            ]);
+            if (lg.error) throw lg.error;
+            if (od.error) throw od.error;
+            const at = {};
+            (lg.data || []).forEach(r => { const id = parseReason(r.reason).id; if (id && /^[0-9a-f-]{36}$/i.test(id) && !at[id]) at[id] = r; });
+            const out = (od.data || []).filter(o => at[o.id]);
+            // งานส่วนใหญ่ผลิตแล้วส่งวันเดียวกัน → ใบที่เพิ่งส่ง ลงย้อนหลังได้ 3 วัน (กติกาเดียวกับฐานข้อมูล)
+            const since = Date.now() - 3 * 86400000, have = new Set(out.map(o => o.id));
+            const late = Object.keys(at).filter(id => !have.has(id) && new Date(at[id].created_at).getTime() >= since);
+            for (let i = 0; i < late.length; i += 100) {
+                const r = await db.from('stock_orders').select(cols).in('id', late.slice(i, i + 100))
+                    .eq('stock_deducted', true).eq('tracking_status', DG_SHIPPED);
+                if (r.error) throw r.error;
+                out.push(...(r.data || []));
+            }
+            if (!dg || dg.seq !== seq) return;
+            const rank = o => o.tracking_status === DG_SHIPPED ? 1 : 0;      // ยังไม่ส่งขึ้นก่อน · ใหม่สุดก่อน
+            dg.jobs = out.map(o => Object.assign({ log: at[o.id] }, o)).sort((a, b) => rank(a) - rank(b) || b.log.id - a.log.id);
+        } catch (err) {
+            if (!dg || dg.seq !== seq) return;
+            dg.jobs = []; dg.jobErr = String(err && err.message || err);
+        }
+        dgDrawJob();
+    }
+    function dgDrawJob() {
+        const el = document.getElementById('dgJob');
+        document.getElementById('dgJobStep').hidden = !dg.item;
+        if (!dg.item) return;
+        if (dg.job === null) {
+            el.innerHTML = '<div class="dg-sel"><div><b>🗄️ เสียอยู่ในตู้ QC</b><div class="meta">ไม่เกี่ยวกับใบงานไหน</div></div><button type="button" class="btn" data-dg="re-job">เปลี่ยน</button></div>';
+            return;
+        }
+        if (dg.job) {
+            const o = dg.job;
+            el.innerHTML = `<div class="dg-sel"><div><b>🏭 ${esc(o.production_number || o.order_number)}</b>${o.is_test ? ' <span class="tag">ทดสอบ</span>' : ''}
+                <div class="meta">${esc(o.order_number)} · ${esc(o.product_code || '')} · ${esc(o.tracking_status)}</div></div><button type="button" class="btn" data-dg="re-job">เปลี่ยน</button></div>`;
+            return;
+        }
+        if (!dg.jobs) { el.innerHTML = '<div class="meta">กำลังหาใบที่เบิกชิ้นนี้ไป…</div>'; return; }
+        el.innerHTML = `<input id="dgJobQ" type="text" autocomplete="off" placeholder="🔍 พิมพ์เลขที่ผลิต เช่น 290/15"><div class="dg-list" id="dgJobList"></div>`;
+        dgJobList();
+    }
+    function dgJobList() {
+        const w = dgWords(document.getElementById('dgJobQ').value);
+        const list = dg.jobs.filter(o => dgHit([o.production_number, o.order_number, o.product_code, o.product_name].join(' '), w));
+        document.getElementById('dgJobList').innerHTML =
+            (w.length ? '' : '<button type="button" class="dg-opt cab" data-dg="cab"><span>🗄️ เสียอยู่ในตู้ QC <small>ไม่เกี่ยวกับใบงาน</small></span></button>')
+            + list.slice(0, 40).map(o => `<button type="button" class="dg-opt" data-dg="job" data-id="${esc(o.id)}"><span><b>🏭 ${esc(o.production_number || '-')}</b> ${o.is_test ? '<span class="tag">ทดสอบ</span>' : ''}
+                <small>${esc(o.product_code || '')}</small><br><small>${esc(o.order_number)} · ${o.tracking_status === DG_SHIPPED ? '🚚 ส่งแล้ว (ลงย้อนหลัง)' : esc(o.tracking_status)}${o.log.dispatched ? '' : ' · ยังไม่ได้จ่ายรอบแรก'}</small></span></button>`).join('')
+            + (dg.jobErr ? `<div class="meta" style="padding:8px; color:#dc2626;">โหลดใบงานไม่ได้: ${esc(dg.jobErr)} — ปิดแล้วกดใหม่</div>`
+                : !list.length ? `<div class="meta" style="padding:8px;">${w.length ? 'ไม่เจอใบนี้ในใบที่เบิก ' + esc(dg.item.name) : 'ยังไม่มีใบที่เบิกชิ้นนี้'} (ดูใบที่ยังไม่ส่ง + ส่งไม่เกิน 3 วัน) · ถ้าลูกค้าได้ของแล้วอะไหล่เสีย ให้เปิดที่หน้า 🛠️ เคลมหลังส่งของ</div>`
+                : list.length > 40 ? `<div class="meta" style="padding:8px;">มีอีก ${n(list.length - 40)} ใบ พิมพ์เลขที่ผลิตเพื่อค้น</div>` : '');
+    }
+    function dgDrawCause() {
+        if (dg.job === null && dg.cause === 'assembly') dg.cause = null;      // เสียในตู้ ไม่ใช่เสียตอนประกอบ
+        document.getElementById('dgCause').innerHTML = DG_CAUSES.filter(([k]) => dg.job !== null || k !== 'assembly')
+            .map(([k, t]) => `<button type="button" class="chip${dg.cause === k ? ' on' : ''}" data-dg="cause" data-k="${k}">${t}</button>`).join('');
+        document.getElementById('dgNote').placeholder = dg.cause === 'other' ? 'พิมพ์รายละเอียด (ต้องพิมพ์)' : 'รายละเอียดเพิ่มเติม (ถ้ามี)';
+    }
+    function dgDrawRest() {
+        const ready = !!dg.item && dg.job !== undefined;
+        document.getElementById('dgRest').hidden = !ready;
+        if (!ready) return;
+        document.getElementById('dgRecvRow').hidden = dg.job === null;
+        document.getElementById('dgRecvRow').style.display = dg.job === null ? 'none' : '';
+        document.getElementById('mOk').textContent = dg.job === null ? '🗄️ บันทึกของเสียในตู้' : '🔄 บันทึก + จ่ายชิ้นใหม่';
+        dgCalc();
+    }
+    function dgCalc() {
+        const q = intOf('dgQty'), it = dg.item;
+        document.getElementById('dgCalc').innerHTML = Number.isInteger(q) && q > 0
+            ? `ตู้ QC ${n(it.qty)} → <b>${n(it.qty - q)}</b> · ยอดรวม ${n(it.total)} → <b>${n(it.total - q)}</b>${it.qty - q < 0 ? '<br>⚠️ ตู้ติดลบ = ยังไม่ได้กด 📦 เปิดกล่องเติม (บันทึกได้ แล้วไปกดเติมทีหลัง)' : ''}`
+            : 'ใส่จำนวนที่เสีย';
+    }
+    function dgClick(b) {
+        const a = b.dataset.dg;
+        dgErr('');
+        if (a === 'item') { dg.item = itemMap[b.dataset.id]; dg.job = undefined; dgDrawItem(); dgLoadJobs(); dgDrawRest(); }
+        if (a === 're-item') { dg.item = null; dg.job = undefined; dg.seq++; dgDrawItem(); dgDrawJob(); dgDrawRest(); }
+        if (a === 'cab' || a === 'job') {
+            dg.job = a === 'cab' ? null : dg.jobs.find(o => o.id === b.dataset.id);
+            const w = dg.job && dmgWait.find(d => d.order_id === dg.job.id && d.item_id === dg.item.item_id);
+            if (w) { askDamageGive(w.id); toast('ใบนี้ฝ่ายผลิตแจ้งเสียไว้แล้ว — จ่ายรายการนั้นได้เลย (ไม่หักซ้ำ)', 6000); return; }
+            dgDrawJob(); dgDrawCause(); dgDrawRest();
+        }
+        if (a === 're-job') { dg.job = undefined; dgDrawJob(); dgDrawCause(); dgDrawRest(); }
+        if (a === 'cause') { dg.cause = b.dataset.k; dgDrawCause(); if (dg.cause === 'other') document.getElementById('dgNote').focus(); }
+        if (a === 'plus' || a === 'minus') {
+            const el = document.getElementById('dgQty'), v = intOf('dgQty');
+            el.value = Math.min(1000, Math.max(1, (Number.isInteger(v) ? v : 0) + (a === 'plus' ? 1 : -1)));
+            dgCalc();
+        }
+    }
+    async function saveDamage() {
+        const it = dg.item, job = dg.job;
+        if (!it) return dgErr('เลือกชิ้นที่เสียก่อน', 'dgItemQ');
+        if (job === undefined) return dgErr('เลือกใบงานก่อน (หรือ "เสียอยู่ในตู้ QC")', 'dgJobQ');
+        const q = intOf('dgQty'), note = document.getElementById('dgNote').value.trim();
+        const name = document.getElementById('mName').value.trim(), recv = job ? document.getElementById('mRecv').value.trim() : '';
+        if (!Number.isInteger(q) || q < 1 || q > 1000) return dgErr('จำนวนต้องเป็นเลขเต็ม 1 ขึ้นไป', 'dgQty');
+        if (!dg.cause) return dgErr('เลือกว่าเสียเพราะอะไร');
+        if (dg.cause === 'other' && note.length < 3) return dgErr('เลือก "อื่น ๆ" ต้องพิมพ์รายละเอียด', 'dgNote');
+        if (!name) return dgErr('ใส่ชื่อ QC คนจ่าย', 'mName');
+        if (job && !recv) return dgErr('ใส่ชื่อช่างที่มารับชิ้นใหม่', 'mRecv');
+        dgErr('');
+        const { data, error } = await db.rpc('rpc_parts_damage', {
+            p_item_id: it.item_id, p_qty: q, p_order_id: job ? job.id : null, p_cause: dg.cause, p_note: note || null,
+            p_dispatcher: name, p_receiver: recv || null, p_client_key: dg.key
+        });
+        if (error) { dgErr(dgMsg(error)); loadSoon(300); return; }
+        if (recv) rememberName(recv);
+        rememberName(name);
+        closeModal();
+        toast(data.duplicate ? '✅ รายการนี้บันทึกไว้แล้ว (ไม่ได้หักซ้ำ)'
+            : job ? `✅ ${it.name} ${n(q)} ชิ้น → ${recv} · 🏭 ${job.production_number || job.order_number} · ตู้ QC เหลือ ${n(data.qty)}`
+                  : `✅ ลงของเสียในตู้แล้ว ${it.name} ${n(q)} ชิ้น · ตู้ QC เหลือ ${n(data.qty)}`, 6000);
+        loadAll();
+    }
+    function dgMsg(error) {
+        const msg = String(error.message || error);
+        if (/could not find the function|schema cache/i.test(msg)) return '❌ ฐานข้อมูลยังไม่อัปเดต — ต้องรัน SQL "QC เปลี่ยนอะไหล่เสีย" ก่อน';
+        if (/failed to fetch|networkerror|load failed/i.test(msg)) return '❌ เน็ตหลุด — กดบันทึกอีกครั้งได้ ระบบไม่หักซ้ำ';
+        return '❌ ' + msg;
+    }
+    // ✅ จ่ายชิ้นใหม่ ให้รายการที่ฝ่ายผลิตแจ้งไว้แล้ว (ยอดรวมหักไปแล้วตอนแจ้ง → หักเฉพาะตู้ QC)
+    function askDamageGive(id) {
+        const d = dmgWait.find(x => x.id === id);
+        if (!d) { toast('รายการนี้จ่ายไปแล้ว'); loadSoon(200); return; }
+        dg = null;
+        const o = ordersMap[d.order_id], it = itemMap[d.item_id];
+        const prod = (o && o.production_number) || d.order_number || '-';
+        openModal('✅ จ่ายอะไหล่ชิ้นใหม่', `
+            <div class="info-box"><div>🏭 เลขที่ผลิต: <b style="font-size:1.2rem">${esc(prod)}</b></div>
+                <div><b>${esc(d.item_name)} ×${n(d.quantity)}</b></div>
+                <div class="meta">${esc(d.reason || '-')} · แจ้งโดย ${esc(d.reported_by || '-')}</div>
+                ${it ? `<div class="meta">ตู้ QC ${n(it.qty)} → ${n(it.qty - d.quantity)} (ยอดรวมหักไปแล้วตอนฝ่ายผลิตแจ้ง ไม่หักซ้ำ)</div>` : ''}</div>
+            <datalist id="mNames">${recentNames().map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+            <div class="f"><label for="mName">👤 ชื่อ QC คนจ่าย *</label><input id="mName" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อผู้จ่าย..."></div>
+            <div class="f"><label for="mRecv">🏭 ชื่อช่างที่มารับ *</label><input id="mRecv" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อช่าง..."></div>
+            <div class="dg-err" id="dgErr" role="alert"></div>`, '✅ จ่ายชิ้นใหม่แล้ว', () => runModal(async () => {
+                const name = document.getElementById('mName').value.trim(), recv = document.getElementById('mRecv').value.trim();
+                if (!name) return dgErr('ใส่ชื่อ QC คนจ่าย', 'mName');
+                if (!recv) return dgErr('ใส่ชื่อช่างที่มารับชิ้นใหม่', 'mRecv');
+                const { data, error } = await db.rpc('rpc_parts_damage_give', { p_damage_id: d.id, p_dispatcher: name, p_receiver: recv });
+                if (error) { dgErr(dgMsg(error)); loadSoon(300); return; }
+                rememberName(recv);
+                rememberName(name);
+                closeModal();
+                toast(`✅ จ่าย ${d.item_name} ${n(d.quantity)} ชิ้น → ${recv} · 🏭 ${prod} · ตู้ QC เหลือ ${n(data.qty)}`, 6000);
+                loadAll();
+            }));
+    }
+
     // ── หน้าต่างกรอก ──
     function openModal(title, body, okText, onOk) {
         document.getElementById('mTitle').textContent = title;
@@ -820,6 +1099,7 @@
     function closeModal() {
         document.getElementById('modalBg').classList.remove('show');
         modalOk = null;
+        dg = null;
     }
     function nameField(label) {
         return `<div class="f"><label for="mName">${label} *</label><input id="mName" type="text" maxlength="60" value="${esc(lsGet(NAME_KEY) || '')}" placeholder="ชื่อเล่น"></div>`;
@@ -1094,6 +1374,7 @@
                 const row = payload.new && payload.new.item_id ? payload.new : payload.old;
                 if (!row || !row.item_id || itemMap[row.item_id]) loadSoon();
             })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'damaged_materials' }, () => loadSoon())
             .subscribe(status => {
                 realtimeOk = status === 'SUBSCRIBED';
                 document.getElementById('rtDot').classList.toggle('off', !realtimeOk);
@@ -1116,7 +1397,20 @@
         document.getElementById('mCancel').addEventListener('click', closeModal);
         document.getElementById('modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg' && !busy) closeModal(); });
         document.getElementById('mOk').addEventListener('click', () => { if (modalOk) modalOk(); });
-        document.getElementById('mBody').addEventListener('keydown', e => { if (e.key === 'Enter' && modalOk) { e.preventDefault(); modalOk(); } });
+        document.getElementById('mBody').addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || !modalOk || e.target.closest('button')) return;      // ปุ่มในหน้าต่าง 🔄 = กดปุ่มนั้นเอง ไม่ใช่บันทึก
+            e.preventDefault();
+            const pick = { dgItemQ: '#dgItemList .dg-opt', dgJobQ: '#dgJobList .dg-opt:not(.cab)' }[e.target.id];   // พิมพ์ค้นแล้วเหลือตัวเดียว Enter = เลือก
+            if (pick) { const l = document.querySelectorAll(pick); if (l.length === 1) l[0].click(); return; }
+            modalOk();
+        });
+        document.getElementById('mBody').addEventListener('click', e => { const b = e.target.closest('[data-dg]'); if (b && dg && !busy) dgClick(b); });
+        document.getElementById('mBody').addEventListener('input', e => {
+            if (!dg) return;
+            if (e.target.id === 'dgItemQ') dgItemList();
+            if (e.target.id === 'dgJobQ') dgJobList();
+            if (e.target.id === 'dgQty') dgCalc();
+        });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && !busy) closeModal(); });
         document.querySelector('.shell').addEventListener('click', e => {
             const b = e.target.closest('[data-act]');
@@ -1124,6 +1418,8 @@
             const act = b.dataset.act;
             if (act === 'start') askStart();
             if (act === 'stop') askStop();
+            if (act === 'dmg') askDamage();
+            if (act === 'dmg-give') askDamageGive(b.dataset.id);
             if (act === 'dispatch') askDispatch(b.dataset.key, b.dataset.dept || null);
             if (act === 'tab') {   // เลื่อนกลับมาที่หัวแท็บ ถ้าเลื่อนลงไปไกลแล้ว
                 showTab(b.dataset.tab);
