@@ -104,6 +104,7 @@
         #bs .big strong { display:block; font-size:21px; } #bs .big small { display:block; font-size:15px; color:var(--b-ink2); }
         #bs .big:active { transform:translateY(1px); }
         #bs .blogo { width:76px; height:44px; object-fit:contain; flex:none; }
+        #bs .cbtn small { display:block; font-size:13px; font-weight:400; color:var(--b-ink2); }
         #bs .binit { width:76px; height:44px; flex:none; display:grid; place-items:center; border-radius:10px; background:var(--b-brand-soft); color:var(--b-brand); font-style:normal; font-size:24px; font-weight:700; }
 
         #bs .wh { display:flex; align-items:center; justify-content:space-between; }
@@ -382,6 +383,19 @@
             .catch(e => { delete brandData[b.id]; throw e; });
         return brandData[b.id];
     }
+    // ชุดตลาด (17/12/2569): โปรไฟล์ทั่วไปที่หลายแบรนด์ทำแบบเดียวกัน ต่างกันที่รหัสกับความหนา · เลือก หมวด → โปรไฟล์ → แบรนด์ → ความหนา
+    // ข้อมูลจาก catalog/market.json ของแอปช่วยช่าง · ชื่อรุ่นที่บันทึก = opt.v (ชื่อเดียวกับที่แอปช่วยช่างใช้) · โหลดไม่ได้ = ซ่อนปุ่ม ทางเดิมใช้ได้ปกติ
+    let marketP = null, marketGroups = null;
+    function loadMarket() {
+        if (!marketP) marketP = getJson('catalog/market.json').then(j => {
+            marketGroups = (j.groups || []).map(g => ({ name: String(g.name || ''), items: (g.items || []).filter(it => it && it.id && (it.brands || []).length) })).filter(g => g.items.length);
+            return marketGroups;
+        }).catch(() => { marketP = null; return []; });
+        return marketP;
+    }
+    const MKT = 'market', STD_THICK = ['0.8', '0.9', '1.0', '1.1', '1.2', '1.3', '1.5', '1.8', '2.0'];
+    const thickLabel = t => /^[\d.]+$/.test(t) ? t + ' มม.' : t;
+    const thickRange = opts => { const ts = [...new Set(opts.map(o => o.t).filter(Boolean))]; return ts.length ? 'หนา ' + (ts.length > 5 ? ts[0] + ' – ' + ts[ts.length - 1] + ' (' + ts.length + ' แบบ)' : ts.join(' · ')) : 'ไม่บอกความหนา'; };
     // สีที่มีรหัสของแบรนด์ (เช่น 512) เก็บรหัสไว้หน้าชื่อ · ยาวเกิน 30 ตัว = ตัดวงเล็บท้ายออก
     function colorValue(c) { const v = clean((/^(\d|E&A)/.test(c.code || '') ? c.code + ' ' : '') + c.name, 80); return v.length > 30 ? clean(v.replace(/\s*\(.*\)\s*$/, ''), 30) : v; }
     const COLORS0 = [['ขาว', '#f7f7f5'], ['ดำ', '#1d1d1f'], ['ชา', '#5b3a21'], ['เทาซาฮาร่า', '#6f6b66'], ['แอชเทคเกรย์', '#8b8f92'], ['ชุบอลูมิเนียม', '#c9ccd0']];
@@ -457,7 +471,10 @@
     function put(html, keepScroll) { pg.innerHTML = html; if (!keepScroll) window.scrollTo(0, 0); loadPics(); }
     function back() {
         const page = pageOf();
-        if (page === 'new' && addF && addF.step > 2 && addF.step < 5) { addF.step--; paintNew(); return; }
+        if (page === 'new' && addF) {
+            const p = prevStep(); if (p != null) { addF.step = p; paintNew(); return; }
+            if (addF.mode === MKT && trail.length <= 1) { go('#/new', true); return; }   // ชุดตลาดขั้นแรก → กลับหน้าเลือกแบรนด์
+        }
         if (page === 'cut' && location.hash === '#/cut/done') { go('#/home'); return; }
         if (trail.length > 1) history.back(); else go(PARENT[page] || '#/home', true);
     }
@@ -574,6 +591,14 @@
     // ========== เพิ่มเส้นเข้าโรงงาน: แบรนด์ → รุ่น → สี → จำนวน (ทีละขั้น แบบแอปช่วยช่าง) ==========
     const OWN = 'own:';
     PAGES['new'] = async ([bid], live) => {
+        if (bid === MKT) {   // ชุดตลาด: หมวด/โปรไฟล์ → แบรนด์ → ความหนา → สี → จำนวน
+            put('<div class="card empty">กำลังโหลดชุดตลาด...</div>');
+            const [bs, gs] = await Promise.all([loadBrands(), loadMarket()]); if (!live()) return;
+            if (!gs.length || !bs.length) { put('<div class="card empty"><p>ตอนนี้โหลดชุดตลาดไม่ได้</p><p class="muted">เลือกตามแบรนด์ หรือพิมพ์รุ่นเองไปก่อนได้</p><a class="cb sec" href="#/new">เลือกตามแบรนด์</a></div>'); return; }
+            addF = { mode: MKT, step: 'mprofile', bs, own: [], brand: null, models: [], colors: [], mk: { groups: gs, group: '', q: '', item: null, entry: null }, thick: null, model: null, color: '', key: newKey('bar-adj'), result: null };
+            paintNew();
+            return;
+        }
         put('<div class="card empty">กำลังโหลดแบรนด์...</div>');
         const bs = await loadBrands(); if (!live()) return;
         const own = [...new Map(items.filter(x => !bs.some(b => nk(b.name) === nk(x.brand))).map(x => [nk(x.brand), x.brand])).values()].sort((a, b) => a.localeCompare(b, 'th'));
@@ -582,7 +607,7 @@
             const n = clean(bid.slice(OWN.length), 40);   // พิมพ์ชื่อตรงกับแบรนด์ในแคตตาล็อก = ใช้แบรนด์นั้นเลย มีรูปให้เลือก
             b = n ? bs.find(x => nk(x.name) === nk(n) || x.id === nk(n)) || { id: OWN + n, name: own.find(o => nk(o) === nk(n)) || n, own: true } : null;
         } else if (bid) b = bs.find(x => x.id === bid) || null;
-        addF = { step: b ? 2 : 1, bs, own, brand: b, models: [], colors: [], line: '', group: '', q: '', limit: 120, model: null, color: '', key: newKey('bar-adj'), result: null };
+        addF = { mode: 'brand', step: b ? 2 : 1, bs, own, brand: b, models: [], colors: [], line: '', group: '', q: '', limit: 120, thick: null, model: null, color: '', key: newKey('bar-adj'), result: null };
         if (b && !b.own) {
             put('<div class="card empty">กำลังโหลดรุ่นของ ' + esc(b.name) + '...</div>');
             try { const d = await loadBrand(b); if (!live()) return; addF.models = d.models; addF.colors = d.colors; } catch (e) { if (!live()) return; addF.offline = true; }
@@ -598,9 +623,63 @@
     const usedColors = () => { const n = new Map(); items.filter(x => nk(x.brand) === nk(addF.brand.name) && x.color).forEach(x => n.set(x.color, (n.get(x.color) || 0) + 1)); return [...n].sort((p, q) => q[1] - p[1]).map(p => p[0]); };
     const colorBtn = c => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(c.v) + '">' + (/^#[0-9a-f]{3,8}$/i.test(c.hex || '') ? '<i style="background:' + c.hex + '"></i>' : '') + '<span>' + esc(c.v) + '</span></button>';
     const lines = () => [...new Set(addF.models.map(m => m.series).filter(Boolean))];
-    function wizHead(n, title, sub) {
-        return '<div class="wh">' + (n === 1 ? '<a class="lnk" href="#/stock">‹ ยกเลิก</a>' : '<button class="lnk" type="button" data-a="newback">‹ ย้อนกลับ</button>') + '<span class="muted">ขั้น ' + n + ' จาก 4</span></div>'
-            + '<div class="wbar"><i style="width:' + n * 25 + '%"></i></div><h2 class="wt">' + esc(title) + '</h2>' + (sub ? '<p class="muted ws">' + esc(sub) + '</p>' : '');
+    function wizHead(n, title, sub) {   // ทางแบรนด์ 4 ขั้น · ทางชุดตลาด 5 ขั้น (โปรไฟล์ แบรนด์ ความหนา สี จำนวน)
+        const mk = addF.mode === MKT, all = mk ? 5 : 4;
+        return '<div class="wh">' + (n === 1 && !mk ? '<a class="lnk" href="#/stock">‹ ยกเลิก</a>' : '<button class="lnk" type="button" data-a="newback">‹ ย้อนกลับ</button>') + '<span class="muted">ขั้น ' + n + ' จาก ' + all + '</span></div>'
+            + '<div class="wbar"><i style="width:' + Math.round(n * 100 / all) + '%"></i></div><h2 class="wt">' + esc(title) + '</h2>' + (sub ? '<p class="muted ws">' + esc(sub) + '</p>' : '');
+    }
+    // ขั้นก่อนหน้าของตัวช่วยเพิ่มเส้น (null = ออกจากตัวช่วย / ย้อนหน้าเว็บ)
+    function prevStep() {
+        const f = addF, s = f.step, mk = f.mode === MKT;
+        if (s === 4) return 3;
+        if (s === 3) return f.thick ? 'thick' : mk ? 'mbrand' : 2;
+        if (s === 'thick') return mk ? 'mbrand' : 2;
+        if (s === 'mbrand') return 'mprofile';
+        return null;
+    }
+    const stepNo = s => addF.mode === MKT ? ({ mprofile: 1, mbrand: 2, thick: 3 })[s] || s + 1 : s === 'thick' ? 2 : s;
+    // ---------- ชุดตลาด ----------
+    function mktCards() {
+        const m = addF.mk, q = m.q.trim();
+        const gs = m.groups.map((g, gi) => ({ g, gi, list: g.items.map((it, ii) => ({ it, ii })).filter(({ it }) => q
+            ? hit([it.name, it.full, g.name].concat(it.brands.flatMap(e => (e.opts || []).map(o => o.c))).join('|'), q)
+            : !m.group || g.name === m.group) })).filter(x => x.list.length);
+        if (!gs.length) return '<p class="muted" style="margin-top:12px">ไม่พบโปรไฟล์ที่ค้นหา · กดย้อนกลับแล้วเลือกตามแบรนด์ หรือพิมพ์รุ่นเองได้</p>';
+        return gs.map(({ g, gi, list }) => '<p class="glabel">' + esc(g.name) + '</p><div class="pgrid">' + list.map(({ it, ii }) => '<button class="pcard" type="button" data-a="mprof" data-g="' + gi + '" data-i="' + ii + '">'
+            + (it.img ? img(APP_SITE + it.img) : '') + '<b>' + esc(it.name) + '</b><small>' + it.brands.length + ' แบรนด์</small></button>').join('') + '</div>').join('');
+    }
+    const mktSum = () => { const f = addF, it = f.mk.item; return '<div class="card psum">' + (it.img ? img(APP_SITE + it.img) : '<span class="th big2">?</span>') + '<div><small class="muted">ชุดตลาด' + (f.brand && f.step === 'thick' ? ' · ' + esc(f.brand.name) : '') + '</small><strong>' + esc(it.full || it.name) + '</strong></div></div>'; };
+    // เลือกแบรนด์แล้ว → โหลดรุ่น/สีของแบรนด์ (ใช้กันลงซ้ำกับเส้นที่เพิ่มทางแบรนด์ + ตารางสี) → ตัวเลือกความหนา
+    async function mktBrand(id) {
+        const f = addF, m = f.mk, b = f.bs.find(x => x.id === id), e = m.item.brands.find(x => x.id === id);
+        if (!b || !e) return;
+        f.brand = b; m.entry = e; f.models = []; f.colors = [];
+        try { const d = await loadBrand(b); f.models = d.models; f.colors = d.colors; } catch (err) {}
+        if (addF !== f || pageOf() !== 'new') return;
+        const opts = e.opts || [], codes = new Set(opts.map(o => o.c)), it = m.item;
+        const mod = (o, t) => ({   // ความหนาตามแคตตาล็อก = opt.v · ความหนาที่ใส่เอง = ชื่อ + (หนา …) แบบแอปช่วยช่าง
+            value: clean(o && o.t === t ? o.v : (o ? o.v : e.base || it.full || it.name) + (t ? ' (หนา ' + t + ')' : ''), 60),
+            code: o ? clean(o.c, 30) : codes.size === 1 ? clean(opts[0].c, 30) : '', was: o && o.was ? clean(o.was, 60) : '',
+            series: (o || opts[0] || {}).s || 'ชุดตลาด', img: APP_SITE + ((o && o.img) || it.img), len: Number((o || opts[0] || {}).len) || 0 });
+        const free = !opts.length || (opts.length === 1 && !opts[0].t);   // แคตตาล็อกไม่บอกความหนา: ให้เลือกค่าที่ใช้กันทั่วไป
+        const list = opts.filter(o => o.t).map(o => ({ label: thickLabel(o.t), small: codes.size > 1 ? 'รหัส ' + o.c : '', model: mod(o, o.t) }));
+        if (free) STD_THICK.forEach(t => list.push({ label: t + ' มม.', small: '', model: mod(opts[0], t) })), list.push({ label: 'ไม่รู้ / ไม่ระบุ', small: '', model: mod(opts[0], '') });
+        else opts.filter(o => !o.t).forEach(o => list.push({ label: 'รหัส ' + o.c, small: 'ไม่บอกความหนา', model: mod(o, '') }));
+        f.thick = { opts: list, sub: free && opts.length ? 'แค็ตตาล็อก ' + b.name + ' ไม่ได้บอกความหนา เลือกตามของจริง' : 'ความหนาของอลูมิเนียม หน่วย มม.',
+            custom: t => { const o = opts.find(x => x.t === t); return mod(o || (opts.length === 1 && !opts[0].t ? opts[0] : null), t); } };
+        f.step = 'thick'; paintNew();
+    }
+    // ทางแบรนด์: ชื่อรุ่นยาวเกิน 60 ตัว เพราะวงเล็บ (หนา a/b/c) ท้ายชื่อ → ให้เลือกความหนาเดียว ชื่อแบบเดียวกับชุดตลาด เช่น S16106 ขวางบนบานเลื่อน (หนา 1.0)
+    // ในฐานมีรุ่นนี้ชื่อถูกตัดอยู่แล้ว = ใช้ชื่อเดิมต่อ (ไม่แยกสต็อกเป็น 2 รายการ) · ตัดแล้วยังเกิน 60 = ใช้แบบเดิม
+    function longThick(m) {
+        const mt = String(m.name || '').match(/\s*\(หนา ([^()]*)\)\s*$/);
+        if (!m.code || !mt || clean(m.code + ' ' + m.name, 999).length <= 60) return null;
+        const ts = [...new Set(mt[1].split('/').map(s => s.trim()).filter(Boolean))], base = clean(m.code + ' ' + m.name.slice(0, mt.index), 999);
+        const val = t => clean(base + ' (หนา ' + t + ')', 999);
+        if (ts.length < 2 || ts.some(t => val(t).length > 60)) return null;
+        if (items.some(x => nk(x.brand) === nk(addF.brand.name) && matchModel(addF.models, x.model) === m && !ts.some(t => nk(x.model) === nk(val(t))))) return null;
+        const mod = t => Object.assign({}, m, { value: clean(val(t), 60), was: '' });
+        return { opts: ts.map(t => ({ label: thickLabel(t), small: '', model: mod(t) })), sub: m.code + ' มีหลายความหนา เลือกความหนาที่จะเพิ่ม', custom: mod };
     }
     const typeRow = (id, ph, act, max) => '<div class="addrow"><input class="input" id="' + id + '" placeholder="' + esc(ph) + '" maxlength="' + max + '" autocomplete="off" data-enter="' + act + '"><button class="cb sec auto" type="button" data-a="' + act + '">ถัดไป</button></div>';
     function modelBox() {
@@ -617,12 +696,31 @@
     }
     function paintNew() {
         const f = addF, b = f.brand;
-        if (f.step === 1) {
+        if (f.step === 'mprofile') {
+            const m = f.mk;
+            put(wizHead(1, 'ชุดตลาด · เลือกโปรไฟล์', 'แตะหน้าตัดที่จะเพิ่ม แล้วค่อยเลือกแบรนด์กับความหนา')
+                + '<input class="input" type="search" id="mQ" placeholder="ค้นหาชื่อ หรือ รหัส เช่น กล่องเรียบ" autocomplete="off" value="' + esc(m.q) + '">'
+                + '<div class="gchips" id="mChips"' + (m.q.trim() ? ' hidden' : '') + '>' + [''].concat(m.groups.map(g => g.name)).map(g => '<button class="gchip" type="button" data-a="mgroup" data-v="' + esc(g) + '" aria-pressed="' + (g === m.group) + '">' + esc(g || 'ทั้งหมด') + '</button>').join('') + '</div>'
+                + '<div id="mCards">' + mktCards() + '</div>');
+        } else if (f.step === 'mbrand') {
+            const list = f.mk.item.brands.map(e => ({ e, b: f.bs.find(x => x.id === e.id) })).filter(x => x.b);
+            put(wizHead(2, 'เลือกแบรนด์', 'เส้นที่จะเพิ่มยี่ห้ออะไร') + mktSum()
+                + '<div class="bigs" style="margin-top:16px">' + list.map(({ e, b: x }) => '<button class="big" type="button" data-a="mbrand" data-id="' + esc(x.id) + '"><img class="blogo" src="' + esc(x.logo) + '" alt="" referrerpolicy="no-referrer"><span><strong>' + esc(x.name) + '</strong><small>' + esc(thickRange(e.opts || [])) + '</small></span></button>').join('') + '</div>'
+                + '<p class="muted">ไม่เจอแบรนด์ที่ใช้? กดย้อนกลับไปเลือกตามแบรนด์ หรือพิมพ์รุ่นเองได้</p>');
+        } else if (f.step === 'thick') {
+            const T = f.thick;
+            put(wizHead(stepNo('thick'), 'หนาเท่าไหร่', T.sub) + (f.mode === MKT ? mktSum() : '<div class="card psum">' + (T.opts[0].model.img ? img(T.opts[0].model.img) : '<span class="th big2">' + initial(b.name) + '</span>') + '<div><small class="muted">' + esc(b.name) + '</small><strong>' + esc(T.opts[0].model.code + ' ' + T.opts[0].model.name) + '</strong></div></div>')
+                + '<div class="cgrid" style="margin-top:16px">' + T.opts.map((o, i) => '<button class="cbtn" type="button" data-a="nthick" data-i="' + i + '"><span>' + esc(o.label) + (o.small ? '<small>' + esc(o.small) + '</small>' : '') + '</span></button>').join('') + '</div>'
+                + '<div class="card" style="margin-top:16px"><p class="label">ความหนาอื่น พิมพ์เอง</p>' + typeRow('nThick', 'เช่น 1.4', 'nthickown', 5) + '<p class="err" id="nThickErr" hidden></p></div>');
+        } else if (f.step === 1) {
             put(wizHead(1, 'เลือกแบรนด์', 'เส้นที่จะเพิ่มยี่ห้ออะไร')
+                + '<div class="bigs" id="nMkt"' + (marketGroups && marketGroups.length ? '' : ' hidden') + '><a class="big main" href="#/new/' + MKT + '">' + ICO.stock + '<span><strong>ชุดตลาด</strong><small>โปรไฟล์ทั่วไปหลายแบรนด์ เช่น กล่องเรียบ ฉาก ตัวยู · เลือกโปรไฟล์ แล้วค่อยเลือกแบรนด์กับความหนา</small></span></a></div>'
                 + (f.bs.length ? '' : '<p class="muted">ตอนนี้โหลดรายการแบรนด์ไม่ได้ พิมพ์ชื่อแบรนด์เองไปก่อนได้</p>')
                 + '<div class="bigs">' + f.bs.map(x => '<a class="big" href="#/new/' + esc(x.id) + '"><img class="blogo" src="' + esc(x.logo) + '" alt="" referrerpolicy="no-referrer"><span><strong>' + esc(x.name) + '</strong>' + brandSub(x) + '</span></a>').join('')
                 + f.own.map(n => '<a class="big" href="#/new/' + encodeURIComponent(OWN + n) + '"><i class="binit">' + initial(n) + '</i><span><strong>' + esc(n) + '</strong><small>แบรนด์ที่พิมพ์เองไว้</small></span></a>').join('') + '</div>'
                 + '<div class="card"><p class="label">แบรนด์อื่น พิมพ์ชื่อเอง</p>' + typeRow('nBrand', 'เช่น Alutop', 'nbrandown', 40) + '<small class="hint">ไม่รู้ยี่ห้อ พิมพ์ว่า "ไม่ระบุ" ได้</small></div>');
+            // ปุ่มชุดตลาด: โหลดตามหลัง ไม่ต้องรอ · โหลดไม่ได้ = ไม่โชว์ปุ่ม
+            if (!marketGroups) loadMarket().then(gs => { const el = $('nMkt'); if (gs.length && el) el.hidden = false; });
             // จำนวนรุ่นใต้ชื่อแบรนด์ (โหลดตามหลัง ไม่ต้องรอ)
             f.bs.forEach(x => loadBrand(x).then(d => { x.sub = num(d.models.length) + ' รุ่น' + (d.models.some(m => m.series) ? ' · ' + [...new Set(d.models.map(m => m.series).filter(Boolean))].map(l => l.replace(/\s*\(.*\)$/, '')).join(' · ') : ''); const el = document.querySelector('[data-bsub="' + x.id + '"]'); if (el) el.textContent = x.sub; }).catch(() => {}));
         } else if (f.step === 2) {
@@ -638,14 +736,14 @@
             // สีที่ใช้อยู่ขึ้นก่อน · สีทั่วไปที่เป็นสีเดียวกัน (ขาว = อบขาว) ไม่โชว์ซ้ำ กันลงแยกเป็น 2 รุ่น
             const used = usedColors().filter(v => !cs.some(c => nk(c.v) === nk(v)) || !f.colors.length).map(v => ({ v, hex: (cs.find(c => nc(c.v) === nc(v)) || {}).hex }));
             if (!f.colors.length) cs = cs.filter(c => !used.some(u => nc(u.v) === nc(c.v)));
-            put(wizHead(3, 'เลือกสี', b.name + ' · ' + f.model.value)
+            put(wizHead(stepNo(3), 'เลือกสี', b.name + ' · ' + f.model.value)
                 + (f.colors.length ? '' : '<p class="muted">ยังไม่มีตารางสีของ ' + esc(b.name) + ' ใช้สีทั่วไปไปก่อน</p>')
                 + (used.length ? '<p class="glabel">สีที่ใช้อยู่</p><div class="cgrid">' + used.map(colorBtn).join('') + '</div>' + (f.colors.length || !cs.length ? '' : '<p class="glabel">สีอื่น</p>') : '')
                 + [...new Set(cs.map(c => c.type))].map(t => (t ? '<p class="glabel">' + esc(t) + '</p>' : '') + '<div class="cgrid">' + cs.filter(c => c.type === t).map(colorBtn).join('') + '</div>').join('')
                 + '<p class="hint">สีบนจอเป็นค่าประมาณ</p><div class="card" style="margin-top:16px"><p class="label">สีอื่น พิมพ์เอง</p>' + typeRow('nColor', 'เช่น ชาเข้ม', 'ncolorown', 30) + '</div>');
         } else if (f.step === 4) {
-            const same = sameItems(), len = same.length ? same[0].length_cm : commonLen();
-            put(wizHead(4, 'มีกี่เส้น', 'นับเฉพาะเส้นเต็ม · เศษลงทีหลังที่ปุ่ม "ลงเศษ"') + newSum()
+            const same = sameItems(), len = same.length ? same[0].length_cm : f.model.len > 0 ? Math.round(f.model.len) / 10 : commonLen();   // ชุดตลาดบางรุ่นบอกความยาวเส้น (มม.)
+            put(wizHead(stepNo(4), 'มีกี่เส้น', 'นับเฉพาะเส้นเต็ม · เศษลงทีหลังที่ปุ่ม "ลงเศษ"') + newSum()
                 + '<div class="card">' + stepper('nQty', 'จำนวนเส้นเต็ม', same.length ? 1 : 0, { min: 0, hint: 'ยังไม่ได้นับ ใส่ 0 ไว้ก่อนได้' })
                 + field('nLen', 'ความยาวเส้นเต็ม', num(len).replace(/,/g, ''), { unit: 'ซม.', mode: 'decimal', max: 6, hint: 'เส้น 6 เมตร = 600 · เส้น 6.4 เมตร = 640' })
                 + '<div id="nNew">' + field('nLoc', 'ที่เก็บ (ไม่บังคับ)', '', { ph: 'เช่น ชั้น B' }) + field('nRp', 'เตือนเมื่อเหลือ', 2, { unit: 'เส้น', mode: 'numeric', max: 4 }) + '</div>'
@@ -655,12 +753,20 @@
         } else {
             const x = f.result;
             put('<div class="donem" aria-hidden="true">✓</div><h2 class="wt" style="text-align:center">เพิ่มเข้าโรงงานแล้ว</h2>' + newSum('<span class="' + (f.qty ? 'plus' : 'muted') + '">' + (f.qty ? '+' + num(f.qty) + ' เส้น · ' : '') + 'มีในโรงงาน ' + num(x.full) + ' เส้น</span>')
-                + '<div class="acts"><a class="cb" href="#/new/' + encodeURIComponent(b.id) + '" data-a="nagain">+ เพิ่มอีกรุ่น · ' + esc(b.name) + '</a><a class="cb sec" href="#/item/' + esc(x.item_id) + '">เสร็จแล้ว ดูรุ่นนี้</a><a class="cb sec" href="#/addpiece/' + esc(x.item_id) + '">ลงเศษของรุ่นนี้</a></div>');
+                + '<div class="acts">' + (f.mode === MKT ? '<a class="cb" href="#/new/' + MKT + '" data-a="nagain">+ เพิ่มอีกรุ่น · ชุดตลาด</a>' : '<a class="cb" href="#/new/' + encodeURIComponent(b.id) + '" data-a="nagain">+ เพิ่มอีกรุ่น · ' + esc(b.name) + '</a>') + '<a class="cb sec" href="#/item/' + esc(x.item_id) + '">เสร็จแล้ว ดูรุ่นนี้</a><a class="cb sec" href="#/addpiece/' + esc(x.item_id) + '">ลงเศษของรุ่นนี้</a></div>');
         }
     }
     const brandSub = x => '<small data-bsub="' + esc(x.id) + '">' + esc(x.sub || 'แตะเพื่อดูรุ่น') + '</small>';
     const newSum = extra => { const f = addF; return '<div class="card psum">' + (f.model.img ? img(f.model.img) : '<span class="th big2">' + initial(f.brand.name) + '</span>') + '<div><small class="muted">' + esc(f.brand.name) + (f.model.series ? ' · ' + esc(f.model.series) : '') + '</small><strong>' + esc(f.model.value) + '</strong><span>สี ' + esc(f.color) + '</span>' + (extra || '') + '</div></div>'; };
-    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && (nk(x.model) === nk(addF.model.value) || (addF.model.code && matchModel(addF.models, x.model) === addF.model)) && nk(x.color) === nk(addF.color)).sort((a, b) => b.active - a.active);
+    // เส้นเดียวกัน = ยี่ห้อ+สีตรง และรุ่นตรง: ชื่อตรง · ชื่อเดิมก่อนแคตตาล็อกเปลี่ยน (was) · หรือจับคู่ด้วยรหัสแล้วได้รุ่นแคตตาล็อกที่ชื่อเดียวกัน (พิมพ์ต่างกันนิดหน่อย)
+    function sameModel(x) {
+        const m = addF.model;
+        if (nk(x.model) === nk(m.value) || (m.was && nk(x.model) === nk(m.was))) return true;
+        if (!m.code) return false;
+        const c = matchModel(addF.models, x.model);
+        return !!c && (c === m || nk(c.value) === nk(m.value));
+    }
+    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && sameModel(x) && nk(x.color) === nk(addF.color)).sort((a, b) => b.active - a.active);
     function commonLen() { const c = {}; items.forEach(x => { c[x.length_cm] = (c[x.length_cm] || 0) + 1; }); const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? Number(t[0]) : 640; }
     function newHint() {
         const ex = sameItems().find(x => Number(x.length_cm) === cm($('nLen').value)), h = $('nHint');
@@ -1134,9 +1240,19 @@
         nline: b => { addF.line = b.dataset.v; addF.group = ''; addF.q = ''; addF.limit = 120; paintNew(); },
         ngroup: b => { addF.group = b.dataset.v; addF.limit = 120; paintNew(); },
         nmore: () => { addF.limit += 120; $('nCards').innerHTML = modelCards(); },
-        nmodel: b => { addF.model = addF.models[Number(b.dataset.i)]; addF.step = 3; paintNew(); },
-        ntyped: b => { addF.model = { value: b.dataset.v }; addF.step = 3; paintNew(); },
-        nmodelown: () => { const v = clean($('nModel').value, 60); if (!v) { $('nModel').focus(); return; } addF.model = matchModel(addF.models, v) || { value: v }; addF.step = 3; paintNew(); },
+        nmodel: b => { const m = addF.models[Number(b.dataset.i)]; addF.thick = longThick(m); addF.model = m; addF.step = addF.thick ? 'thick' : 3; paintNew(); },
+        mgroup: b => { addF.mk.group = b.dataset.v; paintNew(); },
+        mprof: b => { const m = addF.mk; m.item = m.groups[Number(b.dataset.g)].items[Number(b.dataset.i)]; m.entry = null; addF.step = 'mbrand'; paintNew(); },
+        mbrand: b => run(b, () => mktBrand(b.dataset.id)),
+        nthick: b => { addF.model = addF.thick.opts[Number(b.dataset.i)].model; addF.step = 3; paintNew(); },
+        nthickown: () => {   // ความหนาที่ไม่มีในรายการ 0.4–6 มม. เช่น 1.4
+            const i = $('nThick'), e = $('nThickErr'), v = i.value.trim().replace(',', '.'), n = Number(v), bad = !/^\d(\.\d{1,2})?$/.test(v) || n < 0.4 || n > 6;
+            e.textContent = bad ? 'ใส่ความหนา 0.4–6 มม. เช่น 1.4' : ''; e.hidden = !bad;
+            if (bad) { i.focus(); return; }
+            addF.model = addF.thick.custom(n.toFixed(Number.isInteger(n * 10) ? 1 : 2)); addF.step = 3; paintNew();
+        },
+        ntyped: b => { addF.thick = null; addF.model = { value: b.dataset.v }; addF.step = 3; paintNew(); },
+        nmodelown: () => { const v = clean($('nModel').value, 60); if (!v) { $('nModel').focus(); return; } const m = matchModel(addF.models, v); addF.thick = m ? longThick(m) : null; addF.model = m || { value: v }; addF.step = addF.thick ? 'thick' : 3; paintNew(); },
         ncolor: b => { addF.color = b.dataset.v; addF.step = 4; paintNew(); },
         ncolorown: () => { const v = clean($('nColor').value, 30); if (!v) { $('nColor').focus(); return; } addF.color = usedColors().find(u => nc(u) === nc(v)) || v; addF.step = 4; paintNew(); },
         nsave: b => run(b, saveNew), nagain: (b, e) => { e.preventDefault(); go(b.getAttribute('href')); },
@@ -1160,6 +1276,7 @@
             const t = e.target, id = t.id;
             if (id === 'stockQ') { stockQ = t.value; paintStock(); }
             else if (id === 'nQ') { addF.q = t.value; addF.limit = 120; $('nCards').innerHTML = modelCards(); document.querySelectorAll('.lchip').forEach(c => c.setAttribute('aria-pressed', String(!addF.q && c.dataset.v === addF.line))); }
+            else if (id === 'mQ') { addF.mk.q = t.value; $('mCards').innerHTML = mktCards(); $('mChips').hidden = !!t.value.trim(); }
             else if (id === 'cntQ') paintCntList();
             else if (id === 'nLen') newHint();
             else if (id === 'rQty') recvDiff();
