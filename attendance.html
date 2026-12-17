@@ -177,7 +177,7 @@
         place: 'ตั้งจุดลงเวลา', place_del: 'เอาจุดลงเวลาออก', phone_cfg: 'ตั้งค่าการเทียบหน้า', phone_purge: 'ลบรูปเก่าตามกำหนด' };
     // เหตุที่เวลาจากมือถือต้องรอตรวจ
     const WHY = { far: 'อยู่นอกพื้นที่', gps: 'ตำแหน่งไม่ชัด/ไม่ได้เปิด', noplace: 'ยังไม่ได้ตั้งจุดลงเวลา', ref: 'ยังไม่ได้ยืนยันหน้าที่ลงทะเบียน', face: 'หน้าไม่ตรง',
-        noface: 'หาหน้าในรูปไม่เจอ', nomodel: 'มือถือเทียบหน้าไม่ได้', file: 'ไม่ได้ถ่ายสดจากกล้อง', nophoto: 'ไม่มีรูป' };
+        noface: 'หาหน้าในรูปไม่เจอ', nomodel: 'มือถือเทียบหน้าไม่ได้', file: 'ไม่ได้ถ่ายสดจากกล้อง', nophoto: 'ไม่มีรูป', pin: '📍 ลงด้วยหมุดอย่างเดียว (ไม่ได้สแกนหน้า)' };
     let db = null, isCeo = false, tab = 'today', busy = false, seq = 0;
     let day = null, month = null, year = null, filter = 'all';
     let person = 0;   // รายเดือน: คนที่เปิดดูรายวันอยู่ (แก้เวลาเสร็จแล้วกลับมาที่คนเดิม)
@@ -564,8 +564,9 @@
             + '<label>ความเข้มงวด (ค่าต่างหน้าไม่เกิน)<select id="phMax"' + (C.ceo ? '' : ' disabled') + '>'
             + [[0.40, 'เข้มมาก 0.40'], [0.45, 'เข้ม 0.45 (แนะนำ)'], [0.50, 'กลาง 0.50'], [0.55, 'หลวม 0.55']].map(([v, n]) => '<option value="' + v + '"' + (Math.abs(PH.face_max - v) < 0.001 ? ' selected' : '') + '>' + n + '</option>').join('')
             + ([0.40, 0.45, 0.50, 0.55].some(v => Math.abs(PH.face_max - v) < 0.001) ? '' : '<option value="' + PH.face_max + '" selected>' + PH.face_max + '</option>') + '</select></label>'
+            + '<label>ลงด้วยหมุดอย่างเดียว (สแกนหน้าไม่ได้)<select id="phPin"' + (C.ceo ? '' : ' disabled') + '><option value="0"' + (PH.pin_ok ? '' : ' selected') + '>รอ HR ตรวจก่อนนับ (แนะนำ)</option><option value="1"' + (PH.pin_ok ? ' selected' : '') + '>อยู่ในพื้นที่ = นับเลย</option></select></label>'
             + '<label>เก็บรูปตอนลงเวลา (วัน)<input type="number" id="phDays" min="7" max="400" value="' + PH.photo_days + '"' + (C.ceo ? '' : ' disabled') + '></label></div>'
-            + '<p class="small muted">ค่าต่างหน้ายิ่งน้อย = ยิ่งเหมือน · เข้มมาก = คนอื่นสวมรอยยาก แต่ตัวจริงจะติดรอตรวจบ่อยขึ้น · หน้าที่ลงทะเบียนไม่ถูกลบตามวันนี้ (ลบเมื่อพนักงานลาออก)</p>'
+            + '<p class="small muted">"ลงด้วยหมุดอย่างเดียว" = ปุ่มในหน้าลงเวลา สำหรับคนที่สแกนหน้าไม่ได้ (กล้องเสีย/แสงไม่พอ/ไม่ยินยอมให้ใช้หน้า) — ถ้าเลือก "นับเลย" จะไม่มีรูปให้ตรวจ คนที่ถือมือถือของเพื่อนมาลงแทนกันได้ · ค่าต่างหน้ายิ่งน้อย = ยิ่งเหมือน · เข้มมาก = คนอื่นสวมรอยยาก แต่ตัวจริงจะติดรอตรวจบ่อยขึ้น · หน้าที่ลงทะเบียนไม่ถูกลบตามวันนี้ (ลบเมื่อพนักงานลาออก)</p>'
             + (C.ceo ? '<button class="btn main" data-act="phcfg">บันทึก</button>' : '') + '</div>';
         return h;
     }
@@ -694,7 +695,7 @@
             if (!confirm('เอาจุด "' + p.name + '" ออก?' + (PH.places.length === 1 ? '\nไม่เหลือจุดลงเวลา — ทุกคนที่ลงเวลาจะรอตรวจ' : ''))) return;
             return act(() => rpc('rpc_att_place_save', { p_id: id, p_name: null, p_lat: null, p_lng: null, p_radius: null, p_remove: true }), 'เอาออกแล้ว');
         }
-        if (a === 'phcfg') return act(() => rpc('rpc_att_phone_cfg', { p: { phone_face_max: +$('phMax').value, phone_photo_days: +$('phDays').value } }), '✅ บันทึกแล้ว');
+        if (a === 'phcfg') return act(() => rpc('rpc_att_phone_cfg', { p: { phone_face_max: +$('phMax').value, phone_photo_days: +$('phDays').value, phone_pin_ok: $('phPin').value === '1' } }), '✅ บันทึกแล้ว');
         if (a === 'holadd') { if (!$('holD').value || !$('holN').value.trim()) return toast('เลือกวันที่และใส่ชื่อวันหยุดก่อน'); return act(() => rpc('rpc_att_holiday', { p_day: $('holD').value, p_name: $('holN').value.trim() }), '✅ เพิ่มวันหยุดแล้ว'); }
         if (a === 'holdel') { if (!confirm('เอาวันหยุด ' + dLong(b.dataset.d) + ' ออก? วันนั้นจะกลับเป็นวันทำงาน')) return; return act(() => rpc('rpc_att_holiday', { p_day: b.dataset.d, p_name: null, p_remove: true }), 'เอาออกแล้ว'); }
     }
