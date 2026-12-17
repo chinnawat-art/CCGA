@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <meta name="theme-color" content="#b45309">
+    <title>📍 ลงเวลา | CGA</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="config.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Kanit', sans-serif; background: #fff7ed; color: #1c1917; -webkit-text-size-adjust: 100%; }
+        [hidden] { display: none !important; }
+        .wrap { max-width: 480px; margin: 0 auto; padding: 14px 14px 40px; }
+        h1 { font-size: 1.3rem; margin: 2px 0 0; }
+        .sub { color: #78716c; font-size: .9rem; margin: 2px 0 10px; }
+        .clock { font-size: 2.6rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; line-height: 1.1; margin: 4px 0 2px; }
+        .card { background: #fff; border: 1px solid #fed7aa; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+        .line { display: flex; gap: 10px; align-items: flex-start; font-size: 1rem; line-height: 1.45; }
+        .line .ic { font-size: 1.35rem; line-height: 1.2; }
+        .ok { color: #15803d; } .warn { color: #b45309; } .bad { color: #b91c1c; } .mut { color: #78716c; }
+        .small { font-size: .84rem; }
+        .btn { display: block; width: 100%; border: 0; border-radius: 14px; padding: 15px 12px; font: 600 1.15rem 'Kanit', sans-serif; cursor: pointer;
+               background: #b45309; color: #fff; margin-top: 10px; }
+        .btn.green { background: #15803d; }
+        .btn.light { background: #fff; color: #1c1917; border: 1px solid #d6d3d1; font-weight: 500; font-size: 1rem; padding: 11px; }
+        .btn:disabled { opacity: .5; }
+        .cam { position: relative; width: 100%; aspect-ratio: 3 / 4; background: #1c1917; border-radius: 16px; overflow: hidden; }
+        .cam video, .cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .cam video { transform: scaleX(-1); }
+        .cam .oval { position: absolute; left: 18%; right: 18%; top: 12%; bottom: 18%; border: 3px dashed rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
+        .cam .msg { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #fff; text-shadow: 0 1px 3px #000; font-size: .95rem; padding: 0 10px; }
+        .today { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+        .today span { border: 1px solid #d6d3d1; border-radius: 99px; padding: 1px 10px; font-size: .88rem; font-variant-numeric: tabular-nums; background: #fff; }
+        .big { text-align: center; padding: 18px 10px; }
+        .big .ic { font-size: 3.4rem; }
+        .big b { display: block; font-size: 1.6rem; margin: 4px 0; }
+        .err { background: #fef2f2; border-color: #fecaca; }
+        a { color: #b45309; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h1 id="who">📍 ลงเวลา</h1>
+    <div class="sub" id="sub">กำลังเปิด...</div>
+
+    <div id="main" hidden>
+        <div class="clock" id="now">--:--</div>
+        <div class="sub" style="text-align:center" id="left"></div>
+
+        <div class="card">
+            <div class="line"><span class="ic" id="gpsIc">⏳</span><span id="gpsTx">กำลังหาตำแหน่ง... (ถ้ามือถือถาม ให้กด "อนุญาต")</span></div>
+            <button class="btn light" id="gpsRetry" hidden>🔄 หาตำแหน่งใหม่</button>
+        </div>
+        <div class="card" id="firstBox" hidden>
+            <div class="line"><span class="ic">🆕</span><span>ครั้งแรก: รูปนี้จะเป็น <b>หน้าที่ลงทะเบียน</b> ไว้เทียบทุกครั้ง ถ่ายหน้าตรง ที่สว่าง ไม่ใส่หมวก/แมส · HR ยืนยันแล้วเวลาจึงนับ</span></div>
+        </div>
+
+        <div class="cam" id="cam">
+            <video id="video" playsinline muted autoplay></video>
+            <img id="shot" alt="รูปที่ถ่าย" hidden>
+            <div class="oval" id="oval"></div>
+            <div class="msg" id="camMsg">กำลังเปิดกล้อง...</div>
+        </div>
+        <div class="sub small" id="modelTx" style="margin-top:6px">กำลังเตรียมตัวเทียบหน้า...</div>
+
+        <button class="btn" id="snap" disabled>📸 ถ่ายหน้า</button>
+        <div id="after" hidden>
+            <button class="btn green" id="send">✅ ส่งลงเวลา</button>
+            <button class="btn light" id="again">↩️ ถ่ายใหม่</button>
+        </div>
+        <div id="noCam" hidden>
+            <div class="card err small" id="noCamTx"></div>
+            <label class="btn" style="text-align:center">📷 เปิดกล้องถ่ายรูป<input type="file" accept="image/*" capture="user" id="file" hidden></label>
+            <a class="btn light" id="ext" style="text-align:center;text-decoration:none">🌐 เปิดหน้านี้ใน Chrome / Safari แทน</a>
+        </div>
+        <div class="card small mut" style="margin-top:12px">
+            ระบบเก็บตำแหน่งเฉพาะตอนกดลงเวลา (ไม่ติดตามตลอด) · รูปเก็บ 60 วันแล้วลบเอง · เห็นได้เฉพาะ HR และเจ้าของ
+            <div class="today" id="today"></div>
+        </div>
+    </div>
+
+    <div id="done" hidden></div>
+    <div id="fail" class="card err" hidden></div>
+</div>
+
+<script src="clock.js?v=20261217-1"></script>
+</body>
+</html>

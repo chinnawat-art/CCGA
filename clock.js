@@ -1,0 +1,235 @@
+// 📍 หน้าลงเวลาด้วยมือถือ (เปิดจากปุ่มในบอทไลน์) — ปักหมุด GPS + ถ่ายหน้าสด + มือถือเทียบหน้าเป็นตัวเลข 128 ตัว
+// ไม่ต้องล็อกอิน: ใช้รหัสในลิงก์ (?t=) ที่บอทให้ อายุ 10 นาที ใช้ได้ครั้งเดียว · ฐานข้อมูลเป็นคนตัดสินว่านับเลย/รอ HR ตรวจ
+// รูปไม่เก็บในมือถือ · กล้องปิดทันทีหลังถ่าย · ตำแหน่งขอเฉพาะตอนเปิดหน้านี้
+(() => {
+    const FACE = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/';
+    const qs = new URLSearchParams(location.search);
+    const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    const API = (local && qs.get('api')) || ((window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.URL) || '') + '/functions/v1/line-bot/clock';
+    const TOKEN = (qs.get('t') || '').toLowerCase();
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const WHY = {
+        far: 'อยู่นอกพื้นที่โรงงาน', gps: 'ตำแหน่งไม่ชัด / ไม่ได้เปิดตำแหน่ง', noplace: 'ยังไม่ได้ตั้งจุดลงเวลา', ref: 'หน้าที่ลงทะเบียนยังรอ HR ยืนยัน',
+        face: 'ระบบไม่แน่ใจว่าเป็นหน้าคุณ', noface: 'หาหน้าในรูปไม่เจอ', nomodel: 'มือถือเทียบหน้าไม่ได้', file: 'ไม่ได้ถ่ายสดจากกล้อง', nophoto: 'ส่งรูปไม่สำเร็จ'
+    };
+
+    let me = null, stream = null, best = null, watchId = null, gpsDenied = false;
+    let shot = null;          // { b64, descr, mode }
+    let models = null;        // Promise ของตัวเทียบหน้า
+    let fails = 0, busy = false, offset = 0;
+
+    function fail(msg) {
+        stopCam(); stopGps();
+        $('main').hidden = true; $('done').hidden = true;
+        $('fail').hidden = false;
+        $('fail').innerHTML = '<div class="line"><span class="ic">⚠️</span><span>' + esc(msg) + '</span></div>'
+            + '<p class="small mut" style="margin:10px 0 0">กลับไปที่แชทบอท พิมพ์ <b>ลงเวลา</b> เพื่อขอลิงก์ใหม่ · ถ้ายังไม่ได้ ให้บอก HR</p>';
+        $('sub').textContent = '';
+    }
+    async function call(body) {
+        const res = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ t: TOKEN }, body)) });
+        let j = null;
+        try { j = await res.json(); } catch (e) { /* ข้าม */ }
+        if (!j) throw new Error('ติดต่อระบบไม่ได้ (' + res.status + ') เช็คอินเทอร์เน็ตแล้วลองใหม่');
+        return j;
+    }
+
+    // ───── นาฬิกา (ใช้เวลาเซิร์ฟเวอร์) ─────
+    function tick() {
+        const d = new Date(Date.now() + offset);
+        $('now').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        if (me && me.expires) {
+            const s = Math.max(0, Math.round((new Date(me.expires) - Date.now()) / 1000));
+            $('left').textContent = s ? 'ลิงก์นี้ใช้ได้อีก ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' นาที' : 'ลิงก์หมดอายุแล้ว';
+        }
+    }
+
+    // ───── ตำแหน่ง ─────
+    const distM = (a, b, c, d) => {
+        const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+        return Math.round(2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h))));
+    };
+    const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' กม.' : m + ' ม.';
+    function showGps() {
+        if (!best) return;
+        const P = (me.places || []).map(p => ({ p, d: distM(p.lat, p.lng, best.lat, best.lng) })).sort((x, y) => x.d - y.d)[0];
+        let ic = '✅', tx;
+        if (!P) { ic = '⚠️'; tx = 'ยังไม่ได้ตั้งจุดลงเวลา — ลงได้ แต่ต้องรอ HR ตรวจ'; }
+        else if (P.d > P.p.radius + Math.min(best.acc, 50)) { ic = '⚠️'; tx = 'อยู่ห่าง ' + esc(P.p.name) + ' ' + km(P.d) + ' — ลงได้ แต่ต้องรอ HR ตรวจ'; }
+        else if (best.acc > 200) { ic = '⚠️'; tx = 'ตำแหน่งยังไม่ชัด (คลาดได้ ' + km(Math.round(best.acc)) + ') ลองออกไปที่โล่งสักครู่'; }
+        else tx = 'อยู่ที่ ' + esc(P.p.name) + ' (ห่าง ' + km(P.d) + ')';
+        $('gpsIc').textContent = ic; $('gpsTx').innerHTML = tx;
+    }
+    function startGps() {
+        gpsDenied = false; $('gpsRetry').hidden = true;
+        if (!navigator.geolocation) { $('gpsIc').textContent = '⚠️'; $('gpsTx').textContent = 'มือถือนี้หาตำแหน่งไม่ได้ — ลงได้ แต่ต้องรอ HR ตรวจ'; return; }
+        stopGps();
+        const started = Date.now();
+        watchId = navigator.geolocation.watchPosition(p => {
+            const c = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 9999) };
+            if (!best || c.acc <= best.acc || Date.now() - best.at > 30000) best = Object.assign(c, { at: Date.now() });
+            showGps();
+            if (best.acc <= 25 || Date.now() - started > 60000) stopGps();
+        }, e => {
+            if (e.code === 1) {
+                gpsDenied = true; $('gpsIc').textContent = '❌'; $('gpsRetry').hidden = false;
+                $('gpsTx').innerHTML = 'ไม่ได้อนุญาตตำแหน่ง — เปิด "ตำแหน่ง/Location" ในมือถือ แล้วอนุญาตให้ไลน์ (หรือเบราว์เซอร์) ใช้ตำแหน่ง แล้วกด "หาตำแหน่งใหม่"<br><span class="small">ถ้าส่งโดยไม่มีตำแหน่ง ต้องรอ HR ตรวจ</span>';
+            } else if (!best) {
+                $('gpsIc').textContent = '⚠️'; $('gpsRetry').hidden = false; $('gpsTx').textContent = 'ยังหาตำแหน่งไม่ได้ — ลองออกไปที่โล่ง แล้วกด "หาตำแหน่งใหม่"';
+            }
+        }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+    }
+    function stopGps() { if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
+
+    // ───── ตัวเทียบหน้า (โหลดครั้งแรก ~8 MB แล้วมือถือจำไว้) ─────
+    function loadModels() {
+        if (models) return models;
+        models = new Promise((ok, no) => {
+            const s = document.createElement('script');
+            s.src = FACE + 'dist/face-api.js';
+            s.onload = async () => {
+                try {
+                    const M = FACE + 'model/';
+                    await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(M), faceapi.nets.faceLandmark68Net.loadFromUri(M), faceapi.nets.faceRecognitionNet.loadFromUri(M)]);
+                    ok(faceapi);
+                } catch (e) { no(e); }
+            };
+            s.onerror = () => no(new Error('โหลดตัวเทียบหน้าไม่ได้'));
+            document.head.appendChild(s);
+        });
+        models.then(() => { $('modelTx').textContent = '✅ ตัวเทียบหน้าพร้อม'; },
+                    () => { $('modelTx').textContent = '⚠️ มือถือนี้โหลดตัวเทียบหน้าไม่ได้ — ยังลงเวลาได้ แต่ต้องรอ HR ดูรูป'; });
+        return models;
+    }
+    const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('ช้าเกินไป')), ms))]);
+    // หาหน้าที่ใหญ่สุดในรูป → ตัวเลข 128 ตัว (null = หาหน้าไม่เจอ)
+    async function faceOf(canvas) {
+        const api = await withTimeout(loadModels(), 60000);
+        const all = await withTimeout(api.detectAllFaces(canvas, new api.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 })).withFaceLandmarks().withFaceDescriptors(), 30000);
+        if (!all.length) return null;
+        all.sort((a, b) => b.detection.box.area - a.detection.box.area);
+        return Array.from(all[0].descriptor, v => Math.round(v * 1e5) / 1e5);
+    }
+
+    // ───── กล้อง ─────
+    async function startCam() {
+        $('noCam').hidden = true;
+        try {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nocam');
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 960 } }, audio: false });
+            $('video').srcObject = stream; await $('video').play().catch(() => {});
+            $('camMsg').textContent = 'ให้หน้าอยู่ในวงรี แล้วกดถ่าย'; $('snap').disabled = false;
+        } catch (e) {
+            $('cam').hidden = true; $('snap').hidden = true; $('noCam').hidden = false;
+            $('noCamTx').innerHTML = (e && e.name === 'NotAllowedError' ? 'ไม่ได้อนุญาตกล้อง' : 'เปิดกล้องในหน้านี้ไม่ได้')
+                + ' — กด <b>🌐 เปิดใน Chrome / Safari</b> (แนะนำ) หรือกด <b>📷 เปิดกล้องถ่ายรูป</b> (แบบนี้ต้องรอ HR ตรวจ)';
+        }
+    }
+    function stopCam() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
+    function toCanvas(src, w, h, max) {
+        const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+        return c;
+    }
+    // วาดรูปลงกระดาษก่อน แล้วค่อยปิดกล้อง (ปิดก่อน = ได้รูปดำ)
+    async function process(src, w, h, mode) {
+        $('snap').disabled = true; $('camMsg').textContent = 'กำลังเทียบหน้า...';
+        const big = toCanvas(src, w, h, 640), small = toCanvas(src, w, h, 480);
+        stopCam();
+        const b64 = small.toDataURL('image/jpeg', 0.75).split(',')[1];
+        $('shot').src = small.toDataURL('image/jpeg', 0.75); $('shot').hidden = false; $('video').hidden = true; $('oval').hidden = true;
+        let descr = null, m = mode;
+        try { descr = await faceOf(big); if (!descr) m = mode === 'file' ? 'file' : 'noface'; }
+        catch (e) { m = mode === 'file' ? 'file' : 'nomodel'; }
+        shot = { b64, descr, mode: m };
+        if (!descr && m === 'noface') {
+            fails++;
+            $('camMsg').textContent = '';
+            $('after').hidden = false; $('snap').hidden = true;
+            $('send').textContent = fails >= 2 ? '📨 ส่งให้ HR ตรวจแทน' : '✅ ส่งลงเวลา';
+            $('send').hidden = fails < 2;
+            $('modelTx').innerHTML = '<span class="bad">❌ หาหน้าในรูปไม่เจอ — ถ่ายใหม่ หน้าตรง ที่สว่าง ไม่ย้อนแสง</span>';
+            return;
+        }
+        $('camMsg').textContent = descr ? 'เจอหน้าแล้ว ✅' : '';
+        if (!descr) $('modelTx').innerHTML = '<span class="warn">⚠️ เทียบหน้าในมือถือนี้ไม่ได้ — ส่งได้ แต่ต้องรอ HR ดูรูป</span>';
+        $('after').hidden = false; $('snap').hidden = true; $('send').hidden = false; $('send').textContent = '✅ ส่งลงเวลา';
+    }
+    async function snap() {
+        const v = $('video');
+        if (!v.videoWidth) return;
+        await process(v, v.videoWidth, v.videoHeight, 'live');
+    }
+    function again() {
+        shot = null; $('after').hidden = true; $('snap').hidden = false; $('shot').hidden = true; $('video').hidden = false; $('oval').hidden = false;
+        $('modelTx').textContent = ''; loadModels().then(() => { $('modelTx').textContent = '✅ ตัวเทียบหน้าพร้อม'; }, () => {});
+        if ($('noCam').hidden) startCam(); else $('cam').hidden = true;
+    }
+    function fromFile(f) {
+        if (!f) return;
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(img.src); $('cam').hidden = false; process(img, img.naturalWidth, img.naturalHeight, 'file'); };
+        img.onerror = () => alert('เปิดรูปไม่ได้ ลองถ่ายใหม่');
+        img.src = URL.createObjectURL(f);
+    }
+
+    // ───── ส่ง ─────
+    function device() {
+        try { let d = localStorage.getItem('ccga_clock_dev'); if (!d) { d = Math.random().toString(36).slice(2, 12); localStorage.setItem('ccga_clock_dev', d); } return d; }
+        catch (e) { return null; }
+    }
+    async function send() {
+        if (busy || !shot) return;
+        if (!best && !gpsDenied && !confirm('ยังหาตำแหน่งไม่เจอ — ส่งเลยไหม? (ถ้าส่งตอนนี้ต้องรอ HR ตรวจ)\nกด "ยกเลิก" เพื่อรออีกสักครู่')) return;
+        busy = true; $('send').disabled = true; $('send').textContent = 'กำลังส่ง...';
+        try {
+            const r = await call({ action: 'punch', lat: best ? best.lat : null, lng: best ? best.lng : null, acc: best ? best.acc : null,
+                                   descr: shot.descr, mode: shot.mode, photo: shot.b64, device: device() });
+            if (r.error) return fail(r.error);
+            stopGps(); stopCam();
+            $('main').hidden = true; $('done').hidden = false;
+            const why = (r.why || []).map(w => '• ' + (WHY[w] || w)).join('<br>');
+            $('done').innerHTML = r.status === 'ok'
+                ? '<div class="card big"><div class="ic">✅</div><b class="ok">ลงเวลา ' + esc(r.time) + ' แล้ว</b><div>' + esc(me.name) + (r.place ? ' · ' + esc(r.place) : '') + '</div></div>'
+                : '<div class="card big"><div class="ic">⏳</div><b class="warn">บันทึก ' + esc(r.time) + ' แล้ว — รอ HR ตรวจ</b><div class="small" style="text-align:left;margin-top:8px">' + why + '</div>'
+                  + (r.first ? '<p class="small" style="text-align:left">🆕 รูปนี้เป็นหน้าที่ลงทะเบียนของคุณ เมื่อ HR กดยืนยัน เวลานี้จะนับให้เอง</p>' : '<p class="small mut">HR ดูรูปแล้วกดนับให้ ไม่ต้องทำอะไรเพิ่ม</p>') + '</div>';
+            $('done').innerHTML += '<p class="sub" style="text-align:center">ปิดหน้านี้ได้เลย · ลงเวลาครั้งต่อไป พิมพ์ <b>ลงเวลา</b> กับบอทใหม่</p>';
+            $('sub').textContent = '';
+        } catch (e) {
+            $('send').disabled = false; $('send').textContent = '🔄 ลองส่งอีกครั้ง';
+            alert('❌ ' + e.message);
+        } finally { busy = false; }
+    }
+
+    // ───── เริ่ม ─────
+    async function start() {
+        if (!/^[0-9a-f]{64}$/.test(TOKEN)) return fail('เปิดหน้านี้จากปุ่มในบอทไลน์เท่านั้น');
+        if (!API || API.startsWith('/')) return fail('ตั้งค่าระบบไม่ครบ');
+        // เอารหัสออกจากแถบที่อยู่ กันแคปหน้าจอแล้วคนอื่นเอาไปใช้ (ยังจำไว้ในหน้านี้)
+        try { history.replaceState(null, '', location.pathname); } catch (e) { /* ข้าม */ }
+        const extUrl = location.origin + location.pathname + '?t=' + TOKEN + '&openExternalBrowser=1';
+        $('ext').href = extUrl;
+        let r;
+        try { r = await call({ action: 'begin' }); } catch (e) { return fail(e.message); }
+        if (r.error) return fail(r.error);
+        me = r;
+        if (r.now) { const [h, m] = r.now.split(':').map(Number), d = new Date(); d.setHours(h, m, d.getSeconds(), 0); offset = d - Date.now(); if (Math.abs(offset) > 12 * 3600e3) offset = 0; }
+        $('who').textContent = '📍 ลงเวลา — ' + r.name;
+        $('sub').textContent = 'เวลาที่บันทึกใช้นาฬิกาของระบบ ไม่ใช่นาฬิกามือถือ';
+        $('firstBox').hidden = r.ref !== 'none';
+        $('today').innerHTML = (r.today || []).length ? 'วันนี้ลงแล้ว: ' + r.today.map(x => '<span>' + esc(x.t) + (x.status === 'wait' ? ' ⏳' : x.status === 'no' ? ' ✖' : '') + '</span>').join('') : '';
+        $('main').hidden = false;
+        tick(); setInterval(tick, 1000);
+        startGps(); startCam(); loadModels();
+    }
+
+    $('snap').addEventListener('click', snap);
+    $('again').addEventListener('click', again);
+    $('send').addEventListener('click', send);
+    $('gpsRetry').addEventListener('click', startGps);
+    $('file').addEventListener('change', e => fromFile(e.target.files && e.target.files[0]));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && stream && !shot) { stopCam(); $('snap').disabled = true; $('camMsg').textContent = 'กล้องปิดแล้ว — กดถ่ายใหม่'; $('snap').hidden = true; $('after').hidden = false; $('send').hidden = true; } });
+    start();
+})();
