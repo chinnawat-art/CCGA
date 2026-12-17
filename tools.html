@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ทะเบียนเครื่องมือช่าง | Tools</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261217-tools1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        .shell [hidden], .modal [hidden] { display:none !important; }
+        body { margin:0; font-family:'Kanit',sans-serif; background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:1000px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0; }
+        h3 { font-size:.98rem; margin:0 0 8px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 12px; line-height:1.55; }
+        #user-display-area { margin-bottom:12px; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:9px; margin-bottom:12px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:10px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.3rem; line-height:1.25; color: var(--text-main,#0f5e7a); }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .btn { padding:8px 12px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer; min-height:38px;
+               font:600 .86rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background:#0f5e7a; color:#fff; border-color:#0f5e7a; }
+        .btn-ok { background:#16a34a; color:#fff; border-color:#16a34a; }
+        .btn-x { color:#dc2626; border-color:#fecaca; }
+        .btn-warn { color:#b45309; border-color:#fcd34d; }
+        .small { min-height:32px; padding:4px 9px; font-size:.8rem; }
+        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+        .tab { padding:8px 13px; border-radius:11px; border:1px solid var(--border-strong,#cbd5e1); background: var(--surface,#fff); min-height:40px;
+               cursor:pointer; font:600 .88rem 'Kanit',sans-serif; color: var(--text-main,#0f172a); }
+        .tab.active { background:#0f5e7a; color:#fff; border-color:#0f5e7a; }
+        .tab i { font-style:normal; background:#dc2626; color:#fff; border-radius:99px; padding:0 7px; font-size:.74rem; margin-left:4px; }
+        .view { display:none; } .view.active { display:block; }
+        .who { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; font-size:.88rem; }
+        .shell input[type=text], .shell input[type=search], .shell select, .modal input, .modal select, .modal textarea {
+               font-family:inherit; font-size:.95rem; padding:8px 10px; border:1px solid var(--border-strong,#cbd5e1);
+               border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:0; }
+        .modal textarea { width:100%; min-height:64px; resize:vertical; }
+        .who input { width:200px; }
+        .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+        .bar input[type=search] { flex:1 1 220px; }
+        .row { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:9px; background: var(--surface,#fff); }
+        .row.off { opacity:.62; }
+        .r-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+        .r-top > div:first-child { min-width:0; }
+        .r-name { font-weight:700; overflow-wrap:anywhere; }
+        .code { font-size:.8rem; color: var(--muted-strong,#64748b); font-family:ui-monospace,monospace; font-weight:600; }
+        .price { text-align:right; white-space:nowrap; font-weight:700; }
+        .price small { display:block; font-weight:400; font-size:.74rem; color: var(--muted-strong,#64748b); }
+        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.76rem; font-weight:600; margin:3px 4px 0 0; background:#e2e8f0; color:#334155; }
+        .t-red { background:#fee2e2; color:#b91c1c; } .t-ok { background:#dcfce7; color:#15803d; }
+        .t-warn { background:#fef3c7; color:#92400e; } .t-blue { background:#e0f2fe; color:#075985; } .t-gray { background:#e2e8f0; color:#475569; }
+        .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:9px; }
+        .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
+        .notice { border:2px solid #d97706; background:rgba(217,119,6,.07); border-radius:14px; padding:12px 14px; margin-bottom:12px; font-size:.9rem; line-height:1.6; }
+        .info { border:1px solid #bae6fd; background:rgba(14,165,233,.07); border-radius:12px; padding:10px 12px; font-size:.86rem; line-height:1.6; margin:8px 0; }
+        .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+        .f > label { font-weight:600; min-width:112px; font-size:.9rem; }
+        .f > input, .f > select { flex:1 1 180px; }
+        .f > input.num { flex:0 0 120px; width:120px; text-align:right; }
+        .two { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+        .pick { display:flex; gap:10px; align-items:center; cursor:pointer; padding:7px 4px; border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .pick input[type=checkbox] { width:20px; height:20px; flex:none; }
+        .pick > div { flex:1; min-width:0; }
+        .picklist { max-height:300px; overflow:auto; border:1px solid var(--border-strong,#e2e8f0); border-radius:10px; padding:0 8px; margin-top:8px; }
+        .money { display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:6px; margin-top:8px; }
+        .money div { background: var(--bg-body,#f8fafc); border-radius:9px; padding:6px 8px; text-align:center; font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .money b { display:block; font-size:1rem; color: var(--text-main,#0f172a); }
+        .staff-chips { display:flex; flex-wrap:wrap; gap:6px; }
+        .chip { border:1px dashed var(--border-strong,#cbd5e1); border-radius:99px; padding:4px 11px; font-size:.82rem; cursor:pointer; background:transparent; font-family:inherit; color: var(--text-main,#0f172a); }
+        table.t { width:100%; border-collapse:collapse; font-size:.86rem; }
+        table.t th, table.t td { padding:7px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; vertical-align:top; }
+        table.t th { font-size:.78rem; color: var(--muted-strong,#64748b); font-weight:600; }
+        .modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:flex-start; justify-content:center; z-index:950; overflow:auto; padding:18px 10px; }
+        .modal.show { display:flex; }
+        .modal-box { background: linear-gradient(var(--surface,#fff), var(--surface,#fff)), var(--bg-body,#fff); border-radius:16px; width:100%; max-width:640px; padding:16px; position:relative; }
+        .modal-x { position:absolute; right:6px; top:4px; border:0; background:transparent; font-size:1.3rem; cursor:pointer; color: var(--muted-strong,#64748b); width:42px; height:42px; }
+        .modal h3 { padding-right:40px; font-size:1.05rem; }
+        .m-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; flex-wrap:wrap; }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:calc(100vw - 32px); text-align:center; }
+        .bad { color:#dc2626; } .warn { color:#b45309; } .good { color:#15803d; }
+        #printArea { display:none; }
+        @media print {
+            body > *:not(#printArea) { display:none !important; }
+            #printArea { display:block; font-family:'Kanit',sans-serif; color:#000; font-size:15px; line-height:1.7; }
+            #printArea h2 { font-size:20px; text-align:center; margin:0 0 4px; }
+            #printArea .c { text-align:center; }
+            #printArea table { width:100%; border-collapse:collapse; font-size:14px; margin:10px 0; }
+            #printArea th, #printArea td { border:1px solid #000; padding:5px 7px; text-align:left; }
+            #printArea .sign { display:flex; justify-content:space-around; margin-top:46px; gap:20px; text-align:center; }
+            #printArea .sign div { flex:1; }
+            #printArea .page { page-break-after:always; }
+            #printArea .page:last-child { page-break-after:auto; }
+        }
+        @media (max-width: 560px) {
+            .f > label { min-width:0; width:100%; }
+            .who input { width:100%; }
+            .two { grid-template-columns:1fr; }
+        }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="stock_management.html" class="back">← ไปหน้าจัดการสต็อก</a>
+        <h1>🔧 ทะเบียนเครื่องมือช่าง</h1>
+        <p class="sub">เครื่องมือในโรงงานรายตัว · ใครถือตัวไหน · ชำรุดเอามาเปลี่ยนไม่เสียเงิน · ทำหายชดใช้ตามราคาซื้อ (หักเงินเดือนงวดละไม่เกิน 10% หลังช่างเซ็นยินยอม)</p>
+
+        <div id="user-display-area"></div>
+        <div class="notice" id="topNote" hidden></div>
+
+        <div class="kpis">
+            <div class="kpi"><b id="kAll">-</b><span>เครื่องมือที่ใช้ได้ (ตัว)</span></div>
+            <div class="kpi"><b id="kVal">-</b><span>มูลค่ารวม (ราคาซื้อ)</span></div>
+            <div class="kpi"><b id="kOut">-</b><span>อยู่กับช่าง</span></div>
+            <div class="kpi"><b id="kStore">-</b><span>อยู่คลัง</span></div>
+            <div class="kpi"><b id="kBroken">-</b><span>ชำรุด / ส่งซ่อม</span></div>
+            <div class="kpi"><b id="kOwe">-</b><span>ค่าเสียหายค้างเก็บ</span></div>
+        </div>
+
+        <div class="who"><label for="whoName">👤 ชื่อคนทำรายการ</label> <input id="whoName" type="text" maxlength="60" placeholder="ชื่อเล่น เช่น เมย์">
+            <span class="meta">จำไว้ในเครื่องนี้ · ลงในประวัติทุกครั้ง</span></div>
+
+        <div class="tabs" id="tabs">
+            <button class="tab active" data-view="tools" type="button">🔧 เครื่องมือ</button>
+            <button class="tab" data-view="people" type="button">👷 ตามคน</button>
+            <button class="tab" data-view="charges" type="button">💸 ค่าเสียหาย<i id="bCharges" hidden></i></button>
+            <button class="tab" data-view="fix" type="button">🛠️ ชำรุด / ส่งซ่อม<i id="bFix" hidden></i></button>
+            <button class="tab" data-view="log" type="button">🕘 ประวัติ</button>
+        </div>
+
+        <div class="view active" id="v-tools">
+            <div class="card">
+                <div class="card-head"><h2>🔧 เครื่องมือทั้งหมด</h2><button class="btn btn-main" data-act="add" type="button">➕ ลงทะเบียนเครื่องมือ</button></div>
+                <div class="bar">
+                    <input id="q" type="search" placeholder="ค้นรหัส ชื่อ ยี่ห้อ เลขเครื่อง หรือชื่อช่าง" aria-label="ค้นหาเครื่องมือ">
+                    <select id="fStatus" aria-label="สถานะ">
+                        <option value="live">ที่ใช้ได้ทั้งหมด</option>
+                        <option value="store">อยู่คลัง</option>
+                        <option value="out">อยู่กับช่าง</option>
+                        <option value="broken">ชำรุด</option>
+                        <option value="repair">ส่งซ่อม</option>
+                        <option value="lost">หาย</option>
+                        <option value="retired">ตัดทิ้งแล้ว</option>
+                        <option value="all">ทุกสถานะ</option>
+                    </select>
+                    <select id="fCat" aria-label="หมวด"><option value="">ทุกหมวด</option></select>
+                </div>
+                <div class="meta" id="toolsSum" style="margin-bottom:8px;"></div>
+                <div id="tools"><div class="empty">กำลังโหลด...</div></div>
+            </div>
+        </div>
+
+        <div class="view" id="v-people">
+            <div class="card">
+                <div class="card-head"><h2>👷 เครื่องมือที่อยู่กับช่าง</h2><button class="btn btn-main" data-act="give" type="button">👷 เบิกให้ช่าง</button></div>
+                <div id="people"></div>
+            </div>
+            <div class="card"><h3>ช่างที่ยังไม่มีเครื่องมือ</h3><div class="meta" style="margin-bottom:8px;">กดชื่อเพื่อเบิกให้</div><div id="nobody" class="staff-chips"></div></div>
+        </div>
+
+        <div class="view" id="v-charges">
+            <div class="card">
+                <div class="card-head"><h2>💸 ค่าเสียหายเครื่องมือหาย</h2>
+                    <label class="meta" style="cursor:pointer;"><input type="checkbox" id="showClosed"> แสดงที่เก็บครบ/ยกเลิกแล้ว</label></div>
+                <div class="info">ขั้นตอน: แจ้งหาย → 🖨️ พิมพ์ใบยินยอมให้ช่างเซ็น → กด ✍️ ช่างเซ็นแล้ว → หน้า 💵 เงินเดือนหักให้เองงวดละไม่เกิน 10% ของเงินงวดนั้น จนครบ
+                    · ช่างจ่ายเงินสดเองก็ได้ (💵 รับเงินสด) · เจอของทีหลัง กด 🔎 เจอแล้ว ในแท็บเครื่องมือ — ระบบยกเลิกและคืนเงินที่หักไปแล้วในงวดถัดไป</div>
+                <div id="charges"></div>
+            </div>
+        </div>
+
+        <div class="view" id="v-fix">
+            <div class="card">
+                <h2 style="margin-bottom:8px;">🛠️ ชำรุด / ส่งซ่อม</h2>
+                <div class="meta" style="margin-bottom:8px;">ของที่ช่างเอามาเปลี่ยน และของที่เจอว่าเสียในคลัง · ส่งซ่อม → ซ่อมเสร็จกลับเข้าคลัง · ไม่คุ้มซ่อม = ตัดทิ้ง (ไม่นับมูลค่าแล้ว)</div>
+                <div id="fix"></div>
+            </div>
+        </div>
+
+        <div class="view" id="v-log">
+            <div class="card">
+                <h2 style="margin-bottom:8px;">🕘 ประวัติล่าสุด</h2>
+                <div class="meta" style="margin-bottom:8px;">300 รายการล่าสุด · ดูประวัติทั้งหมดของแต่ละตัวได้ที่ปุ่ม 🕘 ในแท็บเครื่องมือ</div>
+                <div id="log" style="overflow-x:auto;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="modal"><div class="modal-box" role="dialog" aria-modal="true"><button class="modal-x" type="button" data-act="close" aria-label="ปิด">✕</button><div id="mBody"></div></div></div>
+    <div id="printArea"></div>
+
+<script>
+(function () {
+    'use strict';
+    // เมย์ขอ · เจ้าของเคาะ 17/12/2569: เมย์กดให้ที่คลัง · มูลค่า = ราคาซื้อเต็ม · หาย = ชดใช้ หักในหน้า 💵 เงินเดือน (งวดละ ≤10% หลังเซ็นยินยอม)
+    // ทุกอย่างผ่านฟังก์ชัน rpc_tool_* (ตารางอ่าน/เขียนตรงไม่ได้) · ไฟล์ฐานข้อมูล tool-registry-20261217.sql
+    let db = null, B = null, busy = false;
+    const $ = id => document.getElementById(id);
+    const ST = {
+        store: ['อยู่คลัง', 't-ok'], out: ['อยู่กับช่าง', 't-blue'], broken: ['ชำรุด', 't-warn'], repair: ['ส่งซ่อม', 't-warn'],
+        lost: ['หาย', 't-red'], retired: ['ตัดทิ้งแล้ว', 't-gray']
+    };
+    const LIVE = ['store', 'out', 'broken', 'repair'];
+    const VALUE = ['store', 'out', 'repair'];          // นับมูลค่า (ชำรุดรอดู/หาย/ตัดทิ้ง ไม่นับ)
+    const ACT = {
+        add: '➕ ลงทะเบียน', edit: '✏️ แก้ข้อมูล', give: '👷 เบิกให้', return: '↩️ คืนคลัง', swap_in: '🔁 เอาของชำรุดมาเปลี่ยน', swap_out: '🔁 รับตัวใหม่',
+        broken: '⚠️ ชำรุด', repair: '🚚 ส่งซ่อม', fixed: '✅ ใช้ได้แล้ว/ซ่อมเสร็จ', lost: '❗ แจ้งหาย', found: '🔎 เจอแล้ว', retire: '🗑️ ตัดทิ้ง',
+        consent: '✍️ ใบยินยอม', cash: '💵 รับเงินสด', charge_amount: '✏️ แก้ยอดค่าเสียหาย', charge_cancel: '✖️ ยกเลิกค่าเสียหาย'
+    };
+    const SLOT = { pr1: 'จัดเตรียม 1 · ตัดอลู', pr2: 'จัดเตรียม 2 · ตัดกระจก', pr3: 'จัดเตรียม 3', nt: 'ช่างมุ้ง', dr: 'ช่างประตู', wn: 'ช่างหน้าต่าง',
+        qc: 'QC', pk: 'แพ็กของ', i1: 'ฝึกงาน', i2: 'ฝึกงาน', pm: 'ผจก.ฝ่ายผลิต', stk: 'ผจก.ฝ่ายสต๊อก', ceo: 'CEO', mkt: 'การตลาด', cfo: 'CFO', acc: 'บัญชี', sa1: 'ฝ่ายขาย', sa2: 'ฝ่ายขาย' };
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function num(n) { return Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+    function baht(n) { return '฿' + Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
+    function baht2(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function toast(m, ms) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), ms || 3800); }
+    function dt(v) { return v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'; }
+    function day(v) { return v ? new Date(String(v).length <= 10 ? v + 'T00:00:00' : v).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : ''; }
+    function longDay(v) { return new Date(v || Date.now()).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }); }
+    function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
+    async function rpc(fn, args) { const { data, error } = await db.rpc(fn, args || {}); if (error) throw new Error(errMsg(error)); return data; }
+    const val = id => ($(id) ? $(id).value : '').trim();
+    const tool = id => B.tools.find(t => t.id === Number(id));
+    const staff = id => B.staff.find(s => s.id === Number(id));
+    const sName = id => { const s = staff(id); return s ? s.name : '-'; };
+    const sJob = id => { const s = staff(id); return s ? (SLOT[s.slot] || '') : ''; };
+    const openCharge = tid => B.charges.find(c => c.tool_id === tid && c.status === 'open');
+    function who() {
+        const v = val('whoName');
+        if (v.length < 2) {
+            toast('ใส่ชื่อคนทำรายการก่อน (2 ตัวอักษรขึ้นไป) แล้วกดบันทึกใหม่', 4500);
+            const n = (window.prompt('ชื่อคนทำรายการ (ชื่อเล่น)') || '').trim();
+            if (n.length < 2) return null;
+            $('whoName').value = n;
+            return who();
+        }
+        try { localStorage.setItem('ccga_tools_name', v); } catch (e) { /* โหมดส่วนตัว */ }
+        return v;
+    }
+    function toolLine(t) {
+        const extra = [t.brand, t.model].filter(Boolean).join(' ');
+        return '<span class="code">' + esc(t.code) + '</span> <b>' + esc(t.name) + '</b>' + (extra ? ' <span class="meta">' + esc(extra) + '</span>' : '');
+    }
+
+    // ---------- โหลด + วาด ----------
+    async function load() {
+        try { B = await rpc('rpc_tool_boot'); }
+        catch (e) {
+            const m = /could not find|does not exist|schema cache|PGRST202/i.test(errMsg(e)) ? 'ฐานข้อมูลยังไม่มีระบบเครื่องมือช่าง (ต้องรัน SQL tool-registry ก่อน)' : errMsg(e);
+            $('tools').innerHTML = '<div class="empty bad">❌ โหลดไม่สำเร็จ: ' + esc(m) + '</div>';
+            return false;
+        }
+        draw();
+        return true;
+    }
+    function draw() {
+        const T = B.tools;
+        const cnt = s => T.filter(t => t.status === s).length;
+        const live = T.filter(t => LIVE.includes(t.status));
+        $('kAll').textContent = num(live.length);
+        $('kVal').textContent = baht(T.filter(t => VALUE.includes(t.status)).reduce((s, t) => s + Number(t.price || 0), 0));
+        $('kOut').textContent = num(cnt('out'));
+        $('kStore').textContent = num(cnt('store'));
+        $('kBroken').textContent = num(cnt('broken') + cnt('repair'));
+        const owe = B.charges.filter(c => c.status === 'open').reduce((s, c) => s + Number(c.left || 0), 0);
+        $('kOwe').textContent = baht(owe); $('kOwe').style.color = owe ? '#b45309' : '';
+        const waitSign = B.charges.filter(c => c.status === 'open' && !c.consent_at).length;
+        badge('bCharges', waitSign);
+        badge('bFix', cnt('broken'));
+        const noPrice = live.filter(t => !(Number(t.price) > 0)).length;
+        $('topNote').hidden = !(waitSign || noPrice);
+        $('topNote').innerHTML = [waitSign ? '✍️ มีค่าเสียหาย <b>' + waitSign + '</b> รายการที่ช่างยังไม่เซ็นใบยินยอม — ระบบยังไม่หักเงินเดือนให้ (ดูแท็บ 💸)' : '',
+            noPrice ? '💰 มีเครื่องมือ <b>' + noPrice + '</b> ตัวที่ยังไม่ใส่ราคาซื้อ — ไม่นับมูลค่า และถ้าหายจะคิดค่าเสียหายไม่ได้ (กด ✏️ แก้ ใส่ราคา)' : ''].filter(Boolean).join('<br>');
+        const cats = [...new Set(T.map(t => t.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
+        const cur = $('fCat').value;
+        $('fCat').innerHTML = '<option value="">ทุกหมวด</option>' + cats.map(c => '<option' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+        drawTools(); drawPeople(); drawCharges(); drawFix(); drawLog();
+    }
+    function badge(id, n) { $(id).hidden = !n; $(id).textContent = n; }
+
+    function rowActs(t) {
+        const b = (act, label, cls) => '<button class="btn small ' + (cls || '') + '" data-act="' + act + '" data-id="' + t.id + '" type="button">' + label + '</button>';
+        const a = [];
+        if (t.status === 'store') a.push(b('give', '👷 เบิกให้ช่าง', 'btn-main'), b('broken', '⚠️ เสียในคลัง', 'btn-warn'), b('lost', '❗ หายในคลัง', 'btn-x'));
+        if (t.status === 'out') a.push(b('swap', '🔁 ชำรุดมาเปลี่ยน', 'btn-warn'), b('lost', '❗ แจ้งหาย', 'btn-x'), b('return', '↩️ คืนคลัง'));
+        if (t.status === 'broken') a.push(b('repair', '🚚 ส่งซ่อม'), b('fixed', '✅ ใช้ได้แล้ว', 'btn-ok'), b('retire', '🗑️ ตัดทิ้ง', 'btn-x'));
+        if (t.status === 'repair') a.push(b('fixed', '✅ ซ่อมเสร็จ', 'btn-ok'), b('retire', '🗑️ ตัดทิ้ง', 'btn-x'));
+        if (t.status === 'lost') a.push(b('found', '🔎 เจอแล้ว', 'btn-ok'));
+        if (t.status !== 'retired') a.push(b('edit', '✏️ แก้'));
+        a.push(b('history', '🕘 ประวัติ'));
+        return '<div class="acts">' + a.join('') + '</div>';
+    }
+    function toolRow(t, opt) {
+        const s = ST[t.status] || [t.status, ''];
+        const ch = t.status === 'lost' ? openCharge(t.id) : null;
+        const where = t.status === 'out' ? '👷 <b>' + esc(sName(t.holder)) + '</b> <span class="meta">' + esc(sJob(t.holder)) + '</span> · ตั้งแต่ ' + day(t.since)
+                    : t.status === 'store' ? '' : 'ตั้งแต่ ' + day(t.since);
+        return '<div class="row' + (['lost', 'retired'].includes(t.status) ? ' off' : '') + '"><div class="r-top"><div>'
+            + '<div class="r-name">' + toolLine(t) + '</div>'
+            + '<div class="meta"><span class="tag ' + s[1] + '">' + s[0] + '</span>' + (t.cat ? '<span class="tag">' + esc(t.cat) + '</span>' : '') + (where ? ' ' + where : '')
+            + (t.serial ? ' · เลขเครื่อง ' + esc(t.serial) : '') + '</div>'
+            + (ch ? '<div class="meta warn">💸 ค่าเสียหาย ' + esc(ch.staff) + ' ' + baht(ch.amount) + ' · ' + chargeState(ch)[0] + '</div>' : '')
+            + (t.note ? '<div class="meta">📝 ' + esc(t.note) + '</div>' : '')
+            + '</div><div class="price">' + (Number(t.price) > 0 ? baht(t.price) : '<span class="warn">ยังไม่มีราคา</span>') + '<small>' + (t.bought_on ? 'ซื้อ ' + day(t.bought_on) : '') + '</small></div></div>'
+            + (opt && opt.noActs ? '' : rowActs(t)) + '</div>';
+    }
+    function drawTools() {
+        const q = val('q').toLowerCase(), f = $('fStatus').value, c = $('fCat').value;
+        const list = B.tools.filter(t => (f === 'all' || (f === 'live' ? LIVE.includes(t.status) : t.status === f)) && (!c || t.cat === c)
+            && (!q || [t.code, t.name, t.brand, t.model, t.serial, t.cat, t.holder ? sName(t.holder) : ''].join(' ').toLowerCase().includes(q)))
+            .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th') || a.id - b.id);
+        $('toolsSum').textContent = list.length ? 'แสดง ' + num(list.length) + ' ตัว · ราคาซื้อรวม ' + baht(list.reduce((s, t) => s + Number(t.price || 0), 0)) : '';
+        $('tools').innerHTML = list.length ? list.map(t => toolRow(t)).join('')
+            : '<div class="empty">' + (B.tools.length ? 'ไม่พบเครื่องมือตามที่ค้น' : 'ยังไม่มีเครื่องมือในทะเบียน — กด ➕ ลงทะเบียนเครื่องมือ') + '</div>';
+    }
+    function drawPeople() {
+        const by = {};
+        B.tools.filter(t => t.status === 'out').forEach(t => (by[t.holder] = by[t.holder] || []).push(t));
+        const ids = Object.keys(by).map(Number).sort((a, b) => B.staff.findIndex(s => s.id === a) - B.staff.findIndex(s => s.id === b));
+        $('people').innerHTML = ids.length ? ids.map(id => {
+            const L = by[id], open = B.charges.filter(c => c.staff_id === id && c.status === 'open');
+            return '<div class="row"><div class="r-top"><div><div class="r-name">👷 ' + esc(sName(id)) + ' <span class="meta">' + esc(sJob(id)) + '</span></div>'
+                + '<div class="meta">' + L.length + ' ตัว · ราคาซื้อรวม ' + baht(L.reduce((s, t) => s + Number(t.price || 0), 0))
+                + (open.length ? ' · <span class="warn">ค่าเสียหายค้าง ' + baht(open.reduce((s, c) => s + Number(c.left || 0), 0)) + '</span>' : '') + '</div></div>'
+                + '<div class="acts" style="margin:0;"><button class="btn small btn-main" data-act="give" data-staff="' + id + '" type="button">➕ เบิกเพิ่ม</button>'
+                + '<button class="btn small" data-act="print-receipt" data-staff="' + id + '" type="button">🖨️ ใบรับเครื่องมือ</button></div></div>'
+                + L.sort((a, b) => a.id - b.id).map(t => '<div style="border-top:1px solid var(--border-strong,#e2e8f0); margin-top:8px; padding-top:6px;">'
+                    + '<div class="r-top"><div>' + toolLine(t) + '<div class="meta">รับไปเมื่อ ' + day(t.since) + '</div></div><div class="price">' + (Number(t.price) > 0 ? baht(t.price) : '-') + '</div></div>'
+                    + '<div class="acts" style="margin-top:5px;"><button class="btn small btn-warn" data-act="swap" data-id="' + t.id + '" type="button">🔁 ชำรุดมาเปลี่ยน</button>'
+                    + '<button class="btn small btn-x" data-act="lost" data-id="' + t.id + '" type="button">❗ แจ้งหาย</button>'
+                    + '<button class="btn small" data-act="return" data-id="' + t.id + '" type="button">↩️ คืนคลัง</button></div></div>').join('')
+                + '</div>';
+        }).join('') : '<div class="empty">ยังไม่มีเครื่องมืออยู่กับช่าง</div>';
+        const none = B.staff.filter(s => s.active && !by[s.id] && s.slot !== 'ceo');
+        $('nobody').innerHTML = none.length ? none.map(s => '<button class="chip" data-act="give" data-staff="' + s.id + '" type="button">' + esc(s.name) + ' <span class="meta">' + esc(SLOT[s.slot] || '') + '</span></button>').join('')
+            : '<span class="meta">ทุกคนมีเครื่องมือแล้ว</span>';
+    }
+    function chargeState(c) {
+        if (c.status === 'cancel') {
+            const back = Number(c.refund || 0) - Number(c.back_wait || 0);
+            return ['⚪ ยกเลิกแล้ว' + (back > 0 ? ' · รอคืนเงินในงวดถัดไป ' + baht(back) : Number(c.back_wait) > 0 ? ' · คืนเงินในงวดที่ยังไม่จ่าย ' + baht(c.back_wait) : ''), 't-gray'];
+        }
+        if (!(Number(c.left) > 0)) return Number(c.cut_wait) > 0 ? ['🟢 ครบแล้ว (รอจ่ายงวดเงินเดือน)', 't-ok'] : ['✅ เก็บครบแล้ว', 't-ok'];
+        if (!c.consent_at) return ['🟡 รอช่างเซ็นใบยินยอม (ยังไม่หัก)', 't-warn'];
+        if (!c.on_payroll) return ['🟠 ช่างคนนี้ไม่มีในหน้าเงินเดือน — เก็บเงินสดแทน', 't-warn'];
+        return ['🟢 กำลังหักเงินเดือน', 't-blue'];
+    }
+    function drawCharges() {
+        const all = $('showClosed').checked;
+        const list = B.charges.filter(c => all || (c.status === 'open' && (Number(c.left) > 0 || Number(c.cut_wait) > 0)) || (c.status === 'cancel' && Number(c.refund) > 0));
+        $('charges').innerHTML = list.length ? list.map(c => {
+            const s = chargeState(c), open = c.status === 'open';
+            const btn = (act, label, cls) => '<button class="btn small ' + (cls || '') + '" data-act="' + act + '" data-charge="' + c.id + '" type="button">' + label + '</button>';
+            const a = [];
+            if (open) {
+                a.push(btn('print-consent', '🖨️ ใบยินยอม'));
+                a.push(c.consent_at ? btn('consent-off', '↩️ เอาติ๊กเซ็นออก') : btn('consent-on', '✍️ ช่างเซ็นแล้ว', 'btn-ok'));
+                if (Number(c.left) > 0) a.push(btn('cash', '💵 รับเงินสด'));
+                if (B.ceo) a.push(btn('ceo-amount', '✏️ แก้ยอด (CEO)'), btn('ceo-cancel', '✖️ ยกเลิก (CEO)', 'btn-x'));
+            }
+            return '<div class="row' + (open ? '' : ' off') + '"><div class="r-top"><div><div class="r-name">👷 ' + esc(c.staff) + ' — <span class="code">' + esc(c.code) + '</span> ' + esc(c.name) + '</div>'
+                + '<div class="meta"><span class="tag ' + s[1] + '">' + s[0] + '</span> แจ้งหาย ' + day(c.created_at) + ' โดย ' + esc(c.created_by)
+                + (c.consent_at ? ' · เซ็นแล้ว ' + day(c.consent_at) : '') + '</div>'
+                + (Number(c.amount) < Number(c.price) ? '<div class="meta">ราคาซื้อ ' + baht(c.price) + ' · คิดเหลือ ' + baht(c.amount) + ' เพราะ ' + esc(c.reason) + '</div>' : '')
+                + (c.status === 'cancel' ? '<div class="meta">ยกเลิก ' + day(c.cancel_at) + ' โดย ' + esc(c.cancel_by) + ' · ' + esc(c.cancel_reason || '') + (Number(c.cash) > 0 ? ' · <b class="warn">รับเงินสดไว้ ' + baht(c.cash) + ' — คืนช่างเอง</b>' : '') + '</div>' : '')
+                + '</div><div class="price">' + baht(c.amount) + '<small>ค่าเสียหาย</small></div></div>'
+                + '<div class="money"><div><b>' + baht(c.cash) + '</b>เงินสด</div><div><b>' + baht(c.cut_done) + '</b>หักเงินเดือนแล้ว</div><div><b>' + baht(c.cut_wait) + '</b>รอหัก (งวดยังไม่จ่าย)</div>'
+                + (open ? '<div><b class="' + (Number(c.left) > 0 ? 'warn' : 'good') + '">' + baht(c.left) + '</b>ยังต้องเก็บ</div>' : '<div><b>' + baht(c.back_done) + '</b>คืนแล้ว</div>') + '</div>'
+                + (a.length ? '<div class="acts">' + a.join('') + '</div>' : '') + '</div>';
+        }).join('') : '<div class="empty">ไม่มีค่าเสียหายค้าง</div>';
+    }
+    function drawFix() {
+        const list = B.tools.filter(t => t.status === 'broken' || t.status === 'repair').sort((a, b) => (a.status === 'broken' ? 0 : 1) - (b.status === 'broken' ? 0 : 1) || a.id - b.id);
+        $('fix').innerHTML = list.length ? list.map(t => {
+            const last = B.moves.find(m => m.tool_id === t.id && ['swap_in', 'broken', 'repair'].includes(m.act));
+            return toolRow(t).replace('</div></div><div class="price">', (last && last.note ? '<div class="meta">อาการ: ' + esc(last.note) + (last.staff_id ? ' · จาก ' + esc(sName(last.staff_id)) : '') + '</div>' : '') + '</div></div><div class="price">');
+        }).join('') : '<div class="empty">ไม่มีของชำรุดค้าง</div>';
+    }
+    function moveText(m) {
+        const d = m.data || {};
+        const x = [];
+        if (m.act === 'edit') Object.keys(d).forEach(k => x.push(({ name: 'ชื่อ', cat: 'หมวด', brand: 'ยี่ห้อ', model: 'รุ่น', serial: 'เลขเครื่อง', price: 'ราคา', bought_on: 'วันที่ซื้อ', shop: 'ร้าน', note: 'หมายเหตุ' }[k] || k)
+            + ' ' + (d[k][0] == null ? '-' : d[k][0]) + ' → ' + (d[k][1] == null ? '-' : d[k][1])));
+        if (m.act === 'lost' && d.amount) x.push('ค่าเสียหาย ' + baht(d.amount) + (d.reason ? ' (' + d.reason + ')' : ''));
+        if (m.act === 'lost' && d.where === 'store') x.push('หายในคลัง');
+        if ((m.act === 'swap_in' || m.act === 'lost') && d.new) x.push('ให้ตัวใหม่ ' + d.new);
+        if (m.act === 'cash') x.push(baht(d.amt));
+        if (m.act === 'consent') x.push(d.on ? 'ช่างเซ็นแล้ว' : 'เอาติ๊กเซ็นออก');
+        if (m.act === 'charge_amount') x.push(baht(d.from) + ' → ' + baht(d.to));
+        if (m.act === 'found') x.push(d.back === 'holder' ? 'คืนให้คนเดิม' : 'เข้าคลัง');
+        return x.join(' · ');
+    }
+    function drawLog() {
+        const L = B.moves;
+        $('log').innerHTML = L.length ? '<table class="t"><thead><tr><th>เมื่อไหร่</th><th>เครื่องมือ</th><th>ทำอะไร</th><th>ช่าง</th><th>รายละเอียด</th><th>คนทำ</th></tr></thead><tbody>'
+            + L.map(m => { const t = tool(m.tool_id) || {};
+                return '<tr><td style="white-space:nowrap;">' + dt(m.at) + '</td><td><span class="code">' + esc(t.code) + '</span> ' + esc(t.name) + '</td><td>' + esc(ACT[m.act] || m.act) + '</td><td>'
+                    + (m.staff_id ? esc(sName(m.staff_id)) : '') + '</td><td>' + esc([moveText(m), m.note].filter(Boolean).join(' · ')) + '</td><td>' + esc(m.by_name) + '</td></tr>'; }).join('')
+            + '</tbody></table>' : '<div class="empty">ยังไม่มีประวัติ</div>';
+    }
+
+    // ---------- หน้าต่าง ----------
+    function openModal(html) { $('mBody').innerHTML = html; $('modal').classList.add('show'); const f = $('mBody').querySelector('input:not([type=checkbox]):not([type=radio]), select, textarea'); if (f) setTimeout(() => f.focus(), 30); }
+    function closeModal() { $('modal').classList.remove('show'); $('mBody').innerHTML = ''; }
+    const foot = (act, label, extra, cls) => '<div class="m-foot"><button class="btn" data-act="close" type="button">ยกเลิก</button><button class="btn ' + (cls || 'btn-main') + '" data-act="' + act + '"' + (extra || '') + ' type="button">' + label + '</button></div>';
+    const staffSel = (id, pick, label) => '<div class="f"><label for="' + id + '">' + (label || 'ช่าง') + '</label><select id="' + id + '"><option value="">— เลือกช่าง —</option>'
+        + B.staff.filter(s => s.active && s.slot !== 'ceo').map(s => '<option value="' + s.id + '"' + (Number(pick) === s.id ? ' selected' : '') + '>' + esc(s.name) + ' · ' + esc(SLOT[s.slot] || '') + '</option>').join('') + '</select></div>';
+    function storeSel(id, like, noneLabel) {
+        const L = B.tools.filter(t => t.status === 'store').sort((a, b) => ((b.name === like) - (a.name === like)) || a.name.localeCompare(b.name, 'th') || a.id - b.id);
+        const first = L.find(t => t.name === like);
+        return '<div class="f"><label for="' + id + '">ตัวใหม่จากคลัง</label><select id="' + id + '"><option value="">' + esc(noneLabel) + '</option>'
+            + L.map(t => '<option value="' + t.id + '"' + (first && first.id === t.id ? ' selected' : '') + '>' + esc(t.code + ' ' + t.name + (t.brand ? ' · ' + t.brand : '') + (Number(t.price) > 0 ? ' · ' + baht(t.price) : '')) + '</option>').join('') + '</select></div>'
+            + (L.length ? '' : '<div class="meta warn">ในคลังไม่มีเครื่องมือว่าง — ลงทะเบียนตัวใหม่ก่อน หรือบันทึกไปก่อนแล้วค่อยเบิกให้ทีหลัง</div>');
+    }
+    function toolForm(t) {
+        t = t || {};
+        const names = [...new Set(B.tools.map(x => x.name))], cats = [...new Set(B.tools.map(x => x.cat).filter(Boolean))], brands = [...new Set(B.tools.map(x => x.brand).filter(Boolean))];
+        const dl = (id, L) => '<datalist id="' + id + '">' + L.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
+        return dl('dlName', names) + dl('dlCat', cats.concat(['เครื่องมือไฟฟ้า', 'เครื่องมือช่าง', 'เครื่องมือวัด', 'อุปกรณ์ความปลอดภัย'].filter(x => !cats.includes(x)))) + dl('dlBrand', brands)
+            + '<div class="f"><label for="tName">ชื่อเครื่องมือ *</label><input id="tName" list="dlName" maxlength="80" value="' + esc(t.name) + '" placeholder="เช่น สว่านไร้สาย / เครื่องยิงรีเวท"></div>'
+            + '<div class="two"><div class="f"><label for="tCat">หมวด</label><input id="tCat" list="dlCat" maxlength="40" value="' + esc(t.cat) + '"></div>'
+            + '<div class="f"><label for="tBrand">ยี่ห้อ</label><input id="tBrand" list="dlBrand" maxlength="60" value="' + esc(t.brand) + '"></div>'
+            + '<div class="f"><label for="tModel">รุ่น</label><input id="tModel" maxlength="60" value="' + esc(t.model) + '"></div>'
+            + '<div class="f"><label for="tSerial">เลขเครื่อง</label><input id="tSerial" maxlength="60" value="' + esc(t.serial) + '" placeholder="ถ้ามี"></div>'
+            + '<div class="f"><label for="tPrice">ราคาซื้อ (บาท)</label><input id="tPrice" class="num" type="number" min="0" step="0.01" inputmode="decimal" placeholder="ใส่เพื่อนับมูลค่า" value="' + (t.price != null ? Number(t.price) : '') + '"></div>'
+            + '<div class="f"><label for="tDate">วันที่ซื้อ</label><input id="tDate" type="date" value="' + esc(t.bought_on || '') + '"></div></div>'
+            + '<div class="f"><label for="tShop">ร้านที่ซื้อ</label><input id="tShop" maxlength="80" value="' + esc(t.shop) + '"></div>'
+            + '<div class="f"><label for="tNote">หมายเหตุ</label><input id="tNote" maxlength="300" value="' + esc(t.note) + '"></div>';
+    }
+    const toolData = () => ({ name: val('tName'), cat: val('tCat'), brand: val('tBrand'), model: val('tModel'), serial: val('tSerial'), price: val('tPrice'), bought_on: val('tDate'), shop: val('tShop'), note: val('tNote') });
+
+    async function run(btn, fn, okMsg, after) {
+        if (busy) return;
+        const w = who(); if (!w) return;
+        busy = true; if (btn) btn.disabled = true;
+        try {
+            const r = await fn(w);
+            closeModal();
+            await load();
+            toast(typeof okMsg === 'function' ? okMsg(r) : okMsg, 5000);
+            if (after) after(r);
+        } catch (e) { toast('❌ ' + errMsg(e), 6500); }
+        finally { busy = false; if (btn) btn.disabled = false; }
+    }
+
+    async function act(b) {
+        const a = b.dataset.act, id = Number(b.dataset.id) || null, t = id ? tool(id) : null;
+        const c = b.dataset.charge ? B.charges.find(x => x.id === Number(b.dataset.charge)) : null;
+        switch (a) {
+            case 'close': return closeModal();
+            // --- ลงทะเบียน / แก้ ---
+            case 'add':
+                return openModal('<h3>➕ ลงทะเบียนเครื่องมือ</h3>' + toolForm({})
+                    + '<div class="f"><label for="tQty">จำนวน (ตัว)</label><input id="tQty" class="num" type="number" min="1" max="50" value="1"><span class="meta">ของเหมือนกันหลายตัว ลงทีเดียวได้ (ได้รหัสแยกตัวละรหัส)</span></div>'
+                    + staffSel('tTo', null, 'เบิกให้ช่างเลย') + '<div class="meta">ไม่เลือกช่าง = เข้าคลังก่อน</div>' + foot('add-save', '💾 ลงทะเบียน'));
+            case 'add-save':
+                return run(b, w => rpc('rpc_tool_add', { p: toolData(), p_qty: parseInt(val('tQty'), 10) || 1, p_to: Number(val('tTo')) || null, p_who: w }),
+                    r => '✅ ลงทะเบียนแล้ว ' + (r.codes || []).join(', ') + ' — เขียนรหัสติดที่ตัวเครื่องมือด้วย');
+            case 'edit':
+                return openModal('<h3>✏️ แก้ข้อมูล ' + esc(t.code) + '</h3>' + toolForm(t)
+                    + (t.status === 'lost' && openCharge(t.id) ? '<div class="info">แก้ราคาตอนนี้ ไม่เปลี่ยนค่าเสียหายที่เปิดไปแล้ว (CEO แก้ยอดได้ที่แท็บ 💸)</div>' : '')
+                    + foot('edit-save', '💾 บันทึก', ' data-id="' + t.id + '"'));
+            case 'edit-save':
+                return run(b, w => rpc('rpc_tool_edit', { p_id: id, p: toolData(), p_who: w }), r => r && r.changed ? '✅ บันทึกแล้ว' : 'ไม่มีอะไรเปลี่ยน');
+            // --- เบิก / คืน ---
+            case 'give': {
+                const pre = Number(b.dataset.staff) || null;
+                const L = B.tools.filter(x => x.status === 'store').sort((x, y) => x.name.localeCompare(y.name, 'th') || x.id - y.id);
+                return openModal('<h3>👷 เบิกเครื่องมือให้ช่าง</h3>' + staffSel('gStaff', pre)
+                    + '<div class="f"><label for="gQ">เลือกเครื่องมือ</label><input id="gQ" type="search" placeholder="ค้นในคลัง"></div>'
+                    + '<div class="picklist" id="gList">' + (L.length ? L.map(x => '<label class="pick" data-s="' + esc((x.code + ' ' + x.name + ' ' + (x.brand || '') + ' ' + (x.serial || '')).toLowerCase()) + '"><input type="checkbox" value="' + x.id + '"' + (t && t.id === x.id ? ' checked' : '') + '><div>' + toolLine(x) + '</div><span class="meta">' + (Number(x.price) > 0 ? baht(x.price) : '') + '</span></label>').join('') : '<div class="empty">ในคลังไม่มีเครื่องมือว่าง — กด ➕ ลงทะเบียนก่อน</div>') + '</div>'
+                    + '<div class="f"><label for="gNote">หมายเหตุ</label><input id="gNote" maxlength="300"></div>'
+                    + '<label class="meta" style="display:block; margin-top:8px; cursor:pointer;"><input type="checkbox" id="gPrint" checked> เบิกแล้วพิมพ์ใบรับเครื่องมือให้ช่างเซ็น</label>'
+                    + foot('give-save', '👷 เบิกให้'));
+            }
+            case 'give-save': {
+                const ids = [...$('gList').querySelectorAll('input:checked')].map(x => Number(x.value)), sid = Number(val('gStaff'));
+                if (!sid) return toast('เลือกช่างก่อน');
+                if (!ids.length) return toast('ติ๊กเครื่องมือที่จะเบิกก่อน');
+                const pr = $('gPrint').checked;
+                return run(b, w => rpc('rpc_tool_give', { p_ids: ids, p_staff: sid, p_note: val('gNote') || null, p_who: w }), r => '✅ เบิกให้ ' + sName(sid) + ' แล้ว ' + r.n + ' ตัว',
+                    () => { if (pr) printReceipt(sid); });
+            }
+            case 'return':
+                return openModal('<h3>↩️ คืนเข้าคลัง</h3><div>' + toolLine(t) + '<br>จาก 👷 <b>' + esc(sName(t.holder)) + '</b> — ของยังใช้ได้ปกติ (ถ้าเสีย ใช้ปุ่ม 🔁 ชำรุดมาเปลี่ยน)</div>'
+                    + '<div class="f"><label for="rNote">หมายเหตุ</label><input id="rNote" maxlength="300" placeholder="เช่น ลาออก / ย้ายแผนก"></div>' + foot('return-save', '↩️ คืนคลัง', ' data-id="' + t.id + '"'));
+            case 'return-save':
+                return run(b, w => rpc('rpc_tool_return', { p_ids: [id], p_note: val('rNote') || null, p_who: w }), '✅ คืนเข้าคลังแล้ว');
+            // --- ชำรุดมาเปลี่ยน ---
+            case 'swap':
+                return openModal('<h3>🔁 ชำรุดมาเปลี่ยน (ไม่เสียเงิน)</h3><div>' + toolLine(t) + '<br>ของ 👷 <b>' + esc(sName(t.holder)) + '</b> → ไปกอง 🛠️ ชำรุด</div>'
+                    + '<div class="f"><label for="sNote">อาการชำรุด *</label><input id="sNote" maxlength="300" placeholder="เช่น มอเตอร์ไหม้ / ปากคีมบิ่น"></div>'
+                    + storeSel('sNew', t.name, '— ยังไม่มีตัวใหม่ให้ —')
+                    + '<label class="meta" style="display:block; margin-top:8px; cursor:pointer;"><input type="checkbox" id="sPrint" checked> เปลี่ยนแล้วพิมพ์ใบรับเครื่องมือใหม่ให้ช่างเซ็น</label>'
+                    + foot('swap-save', '🔁 บันทึกเปลี่ยน', ' data-id="' + t.id + '"', 'btn-warn'));
+            case 'swap-save': {
+                const holder = t.holder, pr = $('sPrint').checked, nw = Number(val('sNew')) || null;
+                return run(b, w => rpc('rpc_tool_swap', { p_old: id, p_new: nw, p_note: val('sNote'), p_who: w }),
+                    r => '✅ ' + r.old + ' เข้ากองชำรุดแล้ว' + (r.new ? ' · ให้ ' + r.new + ' แทน' : ' · ยังไม่ได้ให้ตัวใหม่'), () => { if (pr && nw) printReceipt(holder); });
+            }
+            // --- หาย / เจอ ---
+            case 'lost': {
+                if (t.status === 'store') return openModal('<h3>❗ หายในคลัง</h3><div>' + toolLine(t) + '<br>ไม่มีคนถือ → ไม่มีค่าเสียหาย · ไม่นับมูลค่าแล้ว</div>'
+                    + '<div class="f"><label for="lNote">เกิดอะไรขึ้น *</label><input id="lNote" maxlength="300" placeholder="เช่น นับคลังแล้วไม่เจอ"></div>' + foot('lost-save', '❗ แจ้งหาย', ' data-id="' + t.id + '"', 'btn-x'));
+                const p = Number(t.price || 0);
+                if (!(p > 0)) return openModal('<h3>❗ แจ้งหาย</h3><div class="notice">' + esc(t.code) + ' ยังไม่มีราคาซื้อ — กด ✏️ แก้ ใส่ราคาก่อน ระบบถึงจะคิดค่าเสียหายได้</div><div class="m-foot"><button class="btn btn-main" data-act="edit" data-id="' + t.id + '" type="button">✏️ ใส่ราคา</button></div>');
+                return openModal('<h3>❗ แจ้งหาย</h3><div>' + toolLine(t) + '<br>อยู่กับ 👷 <b>' + esc(sName(t.holder)) + '</b> · ราคาซื้อ <b>' + baht(p) + '</b>' + (t.bought_on ? ' (ซื้อ ' + day(t.bought_on) + ')' : '') + '</div>'
+                    + '<div class="f"><label for="lAmt">ค่าเสียหาย (บาท)</label><input id="lAmt" class="num" type="number" min="0.01" max="' + p + '" step="0.01" value="' + p + '"></div>'
+                    + '<div class="f" id="lWhyRow" hidden><label for="lWhy">เหตุผลที่คิดน้อยกว่าราคาซื้อ *</label><input id="lWhy" maxlength="300" placeholder="เช่น ใช้มา 3 ปีแล้ว"></div>'
+                    + '<div class="f"><label for="lNote">หมายเหตุ</label><input id="lNote" maxlength="300" placeholder="เช่น ลืมไว้ที่หน้างาน"></div>'
+                    + storeSel('lNew', t.name, '— ยังไม่ให้ตัวใหม่ —')
+                    + '<div class="info">หลังบันทึก: 🖨️ พิมพ์ใบยินยอมให้ช่างเซ็น แล้วกด ✍️ ช่างเซ็นแล้ว ที่แท็บ 💸 — หน้าเงินเดือนถึงจะเริ่มหัก (งวดละไม่เกิน 10% ของเงินงวดนั้น)<br>เจอของทีหลัง กด 🔎 เจอแล้ว ระบบยกเลิกและคืนเงินที่หักไปให้เอง</div>'
+                    + '<label class="meta" style="display:block; margin-top:8px; cursor:pointer;"><input type="checkbox" id="lPrint" checked> บันทึกแล้วพิมพ์ใบยินยอมเลย</label>'
+                    + foot('lost-save', '❗ แจ้งหาย', ' data-id="' + t.id + '"', 'btn-x'));
+            }
+            case 'lost-save': {
+                if (t.status === 'store') return run(b, w => rpc('rpc_tool_lost', { p_id: id, p_amount: null, p_reason: null, p_new: null, p_note: val('lNote'), p_who: w }), '✅ บันทึกว่าหายแล้ว');
+                const amt = Number(val('lAmt')), pr = $('lPrint').checked;
+                return run(b, w => rpc('rpc_tool_lost', { p_id: id, p_amount: amt, p_reason: val('lWhy') || null, p_new: Number(val('lNew')) || null, p_note: val('lNote') || null, p_who: w }),
+                    r => '✅ แจ้งหายแล้ว · ค่าเสียหาย ' + baht(r.amount) + ' — ให้ช่างเซ็นใบยินยอมก่อน ระบบถึงจะหักเงินเดือน', r => { show('charges'); if (pr && r.charge) printConsent(r.charge); });
+            }
+            case 'found': {
+                const ch = openCharge(t.id), wasOut = ch && staff(ch.staff_id) && staff(ch.staff_id).active;
+                return openModal('<h3>🔎 เจอแล้ว</h3><div>' + toolLine(t) + '</div>'
+                    + (ch ? '<div class="info">ค่าเสียหายของ 👷 <b>' + esc(ch.staff) + '</b> ' + baht(ch.amount) + ' จะถูกยกเลิก'
+                        + (Number(ch.cut_done) > 0 ? '<br>หักเงินเดือนไปแล้ว ' + baht(ch.cut_done) + ' → ระบบคืนให้ในงวดถัดไปเอง' : '')
+                        + (Number(ch.cut_wait) > 0 ? '<br>งวดที่ยังไม่จ่ายจะไม่หักต่อ (HR กด "ดึงเวลาล่าสุดมาคิดใหม่")' : '')
+                        + (Number(ch.cash) > 0 ? '<br><b class="warn">รับเงินสดไว้ ' + baht(ch.cash) + ' — ต้องคืนช่างเอง</b>' : '') + '</div>' : '')
+                    + '<div class="f"><label>เอาไปไว้ที่</label><select id="fBack"><option value="store">เข้าคลัง</option>' + (wasOut ? '<option value="holder">คืนให้ ' + esc(ch.staff) + ' ใช้ต่อ</option>' : '') + '</select></div>'
+                    + '<div class="f"><label for="fNote">หมายเหตุ</label><input id="fNote" maxlength="300" placeholder="เช่น เจอในรถส่งของ"></div>' + foot('found-save', '🔎 บันทึกเจอแล้ว', ' data-id="' + t.id + '"', 'btn-ok'));
+            }
+            case 'found-save':
+                return run(b, w => rpc('rpc_tool_found', { p_id: id, p_back_to_holder: val('fBack') === 'holder', p_note: val('fNote') || null, p_who: w }),
+                    r => '✅ บันทึกเจอแล้ว' + (r.charge ? ' · ยกเลิกค่าเสียหายแล้ว' : '') + (Number(r.refund) > 0 ? ' · คืนเงิน ' + baht(r.refund) + ' ในงวดเงินเดือนถัดไป' : '') + (Number(r.cash) > 0 ? ' · อย่าลืมคืนเงินสด ' + baht(r.cash) : ''));
+            // --- ชำรุด / ซ่อม / ตัดทิ้ง ---
+            case 'broken': case 'repair': case 'fixed': case 'retire': {
+                const M = { broken: ['⚠️ เจอว่าเสียในคลัง', 'อาการชำรุด *', 'btn-warn'], repair: ['🚚 ส่งซ่อม', 'ส่งร้านไหน / หมายเหตุ', 'btn-main'],
+                    fixed: [t.status === 'repair' ? '✅ ซ่อมเสร็จ กลับเข้าคลัง' : '✅ ใช้ได้แล้ว กลับเข้าคลัง', 'หมายเหตุ', 'btn-ok'], retire: ['🗑️ ตัดทิ้ง (ไม่นับมูลค่าแล้ว)', 'เหตุผลที่ตัดทิ้ง *', 'btn-x'] }[a];
+                return openModal('<h3>' + M[0] + '</h3><div>' + toolLine(t) + '</div><div class="f"><label for="xNote">' + M[1] + '</label><input id="xNote" maxlength="300"></div>'
+                    + foot('status-save', M[0].split(' ')[0] + ' บันทึก', ' data-id="' + t.id + '" data-to="' + ({ broken: 'broken', repair: 'repair', fixed: 'store', retire: 'retired' }[a]) + '"', M[2]));
+            }
+            case 'status-save':
+                return run(b, w => rpc('rpc_tool_status', { p_id: id, p_to: b.dataset.to, p_note: val('xNote') || null, p_who: w }), '✅ บันทึกแล้ว');
+            case 'history': {
+                openModal('<h3>🕘 ประวัติ ' + esc(t.code) + ' ' + esc(t.name) + '</h3><div id="hBody" class="empty">กำลังโหลด...</div>');
+                try {
+                    const H = await rpc('rpc_tool_history', { p_id: id });
+                    $('hBody').className = '';
+                    $('hBody').innerHTML = H.length ? '<table class="t"><tbody>' + H.map(m => '<tr><td style="white-space:nowrap;">' + dt(m.at) + '</td><td><b>' + esc(ACT[m.act] || m.act) + '</b>'
+                        + (m.staff_id ? ' · ' + esc(sName(m.staff_id)) : '') + '<div class="meta">' + esc([moveText(m), m.note].filter(Boolean).join(' · ')) + '</div></td><td class="meta">' + esc(m.by_name) + '</td></tr>').join('') + '</tbody></table>' : 'ไม่มีประวัติ';
+                } catch (e) { $('hBody').textContent = '❌ ' + errMsg(e); }
+                return;
+            }
+            // --- ค่าเสียหาย ---
+            case 'print-consent': return printConsent(c.id);
+            case 'print-receipt': return printReceipt(Number(b.dataset.staff));
+            case 'consent-on':
+                return openModal('<h3>✍️ ช่างเซ็นใบยินยอมแล้ว</h3><div>👷 <b>' + esc(c.staff) + '</b> · ' + esc(c.code) + ' ' + esc(c.name) + ' · ค่าเสียหาย <b>' + baht(c.left) + '</b></div>'
+                    + (c.on_payroll ? '<div class="info">ตั้งแต่งวดเงินเดือนถัดไป (หรืองวดร่างที่ HR กดคิดใหม่) ระบบหักให้เองงวดละไม่เกิน 10% ของเงินงวดนั้น จนครบ</div>'
+                        : '<div class="notice">ช่างคนนี้ยังไม่มีค่าจ้างในหน้า 💵 เงินเดือน — ระบบหักให้ไม่ได้ ใช้ 💵 รับเงินสดแทน หรือให้ CFO ตั้งค่าจ้างก่อน</div>')
+                    + '<div class="meta">เก็บใบที่เซ็นแล้วไว้ที่แฟ้มบุคคลของช่าง</div>' + foot('consent-save', '✍️ ยืนยันว่าเซ็นแล้ว', ' data-charge="' + c.id + '" data-on="1"', 'btn-ok'));
+            case 'consent-off':
+                return openModal('<h3>↩️ เอาติ๊กเซ็นออก</h3><div>ระบบจะหยุดหักเงินเดือนรายการนี้ (ทำได้เฉพาะตอนที่ยังไม่มีงวดไหนหัก)</div>' + foot('consent-save', '↩️ เอาออก', ' data-charge="' + c.id + '" data-on="0"', 'btn-x'));
+            case 'consent-save':
+                return run(b, w => rpc('rpc_tool_charge_consent', { p_id: c.id, p_on: b.dataset.on === '1', p_who: w }), b.dataset.on === '1' ? '✅ บันทึกว่าเซ็นแล้ว — หน้าเงินเดือนจะหักให้' : '✅ เอาติ๊กออกแล้ว');
+            case 'cash':
+                return openModal('<h3>💵 รับเงินสด</h3><div>👷 <b>' + esc(c.staff) + '</b> · ' + esc(c.code) + ' ' + esc(c.name) + '<br>ยังต้องเก็บ <b>' + baht(c.left) + '</b></div>'
+                    + '<div class="f"><label for="cAmt">รับมา (บาท)</label><input id="cAmt" class="num" type="number" min="0.01" max="' + Number(c.left) + '" step="0.01" value="' + Number(c.left) + '"></div>'
+                    + '<div class="f"><label for="cNote">หมายเหตุ</label><input id="cNote" maxlength="300" placeholder="เช่น รับเงินสด ใบเสร็จเลขที่..."></div>' + foot('cash-save', '💵 บันทึกรับเงิน', ' data-charge="' + c.id + '"', 'btn-ok'));
+            case 'cash-save':
+                return run(b, w => rpc('rpc_tool_charge_cash', { p_id: c.id, p_amt: Number(val('cAmt')), p_note: val('cNote') || null, p_who: w }), r => '✅ บันทึกรับเงินสดแล้ว (รวม ' + baht(r.cash) + ')');
+            case 'ceo-amount':
+                return openModal('<h3>✏️ แก้ยอดค่าเสียหาย (CEO)</h3><div>👷 <b>' + esc(c.staff) + '</b> · ' + esc(c.code) + ' ' + esc(c.name) + ' · ราคาซื้อ ' + baht(c.price) + '</div>'
+                    + '<div class="f"><label for="eAmt">ค่าเสียหายใหม่ (บาท)</label><input id="eAmt" class="num" type="number" min="0.01" max="' + Number(c.price) + '" step="0.01" value="' + Number(c.amount) + '"></div>'
+                    + '<div class="f"><label for="eWhy">เหตุผล *</label><input id="eWhy" maxlength="300"></div>' + foot('ceo-save', '💾 บันทึก', ' data-charge="' + c.id + '" data-mode="amount"'));
+            case 'ceo-cancel':
+                return openModal('<h3>✖️ ยกเลิกค่าเสียหาย (CEO)</h3><div>👷 <b>' + esc(c.staff) + '</b> · ' + esc(c.code) + ' ' + esc(c.name) + ' · ' + baht(c.amount) + '</div>'
+                    + '<div class="info">ส่วนที่หักเงินเดือนไปแล้ว ระบบคืนให้ในงวดถัดไปเอง' + (Number(c.cash) > 0 ? ' · <b class="warn">เงินสด ' + baht(c.cash) + ' ต้องคืนเอง</b>' : '') + ' · ของยังอยู่ในสถานะหาย (ถ้าเจอของ ใช้ 🔎 เจอแล้ว แทน)</div>'
+                    + '<div class="f"><label for="eWhy">เหตุผล *</label><input id="eWhy" maxlength="300"></div>' + foot('ceo-save', '✖️ ยกเลิกค่าเสียหาย', ' data-charge="' + c.id + '" data-mode="cancel"', 'btn-x'));
+            case 'ceo-save':
+                return run(b, w => rpc('rpc_tool_charge_ceo', { p_id: c.id, p_act: b.dataset.mode, p_amount: b.dataset.mode === 'amount' ? Number(val('eAmt')) : null, p_reason: val('eWhy'), p_who: w }), '✅ บันทึกแล้ว');
+        }
+    }
+
+    // ---------- พิมพ์ ----------
+    function printNow(html) { $('printArea').innerHTML = html; setTimeout(() => window.print(), 60); }
+    function printReceipt(sid) {
+        const L = B.tools.filter(t => t.status === 'out' && t.holder === sid).sort((a, b) => a.id - b.id);
+        if (!L.length) return toast('ช่างคนนี้ไม่มีเครื่องมืออยู่');
+        printNow('<div class="page"><h2>ใบรับเครื่องมือช่าง</h2><div class="c">วันที่ ' + longDay() + '</div>'
+            + '<p>ชื่อผู้รับ <b>' + esc(sName(sid)) + '</b> &nbsp; ตำแหน่ง ' + esc(sJob(sid)) + '</p>'
+            + '<table><thead><tr><th>#</th><th>รหัส</th><th>เครื่องมือ</th><th>ยี่ห้อ / รุ่น</th><th>เลขเครื่อง</th><th>รับเมื่อ</th><th style="text-align:right;">ราคา (บาท)</th></tr></thead><tbody>'
+            + L.map((t, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(t.code) + '</td><td>' + esc(t.name) + '</td><td>' + esc([t.brand, t.model].filter(Boolean).join(' ')) + '</td><td>' + esc(t.serial || '') + '</td><td>' + day(t.since) + '</td><td style="text-align:right;">' + baht2(t.price) + '</td></tr>').join('')
+            + '<tr><td colspan="6" style="text-align:right;"><b>รวม ' + L.length + ' รายการ</b></td><td style="text-align:right;"><b>' + baht2(L.reduce((s, t) => s + Number(t.price || 0), 0)) + '</b></td></tr></tbody></table>'
+            + '<p>ข้าพเจ้าได้รับเครื่องมือตามรายการข้างต้นครบถ้วนในสภาพใช้งานได้ จะใช้เพื่องานของบริษัทและดูแลรักษาเป็นอย่างดี '
+            + 'หากชำรุดจะนำมาเปลี่ยนที่คลัง และหากทำสูญหายจะแจ้งคลังทันที โดยรับทราบว่าบริษัทอาจเรียกให้ชดใช้ค่าเสียหายตามราคาที่ระบุ</p>'
+            + '<div class="sign"><div>ลงชื่อ ..................................<br>(' + esc(sName(sid)) + ')<br>ผู้รับเครื่องมือ</div><div>ลงชื่อ ..................................<br>(..................................)<br>ผู้จ่าย (คลัง)</div></div></div>');
+    }
+    function printConsent(cid) {
+        const c = B.charges.find(x => x.id === Number(cid));
+        if (!c) return toast('ไม่พบรายการ');
+        const t = tool(c.tool_id) || {};
+        printNow('<div class="page"><h2>หนังสือยินยอมให้หักค่าจ้างเพื่อชดใช้ค่าเสียหาย</h2><div class="c">(เครื่องมือของบริษัทสูญหาย)</div>'
+            + '<p style="text-align:right;">วันที่ ' + longDay() + '</p>'
+            + '<p>ข้าพเจ้า <b>' + esc(c.staff) + '</b> ตำแหน่ง ' + esc(sJob(c.staff_id)) + ' ได้รับมอบเครื่องมือของบริษัทไว้ใช้ในงาน ตามรายการดังนี้</p>'
+            + '<table><tbody><tr><th style="width:32%;">รหัส / เครื่องมือ</th><td>' + esc(c.code) + ' ' + esc(c.name) + '</td></tr>'
+            + '<tr><th>ยี่ห้อ / รุ่น / เลขเครื่อง</th><td>' + esc([t.brand, t.model, t.serial].filter(Boolean).join(' / ') || '-') + '</td></tr>'
+            + '<tr><th>ราคาซื้อ</th><td>' + baht2(c.price) + ' บาท' + (t.bought_on ? ' (ซื้อเมื่อ ' + day(t.bought_on) + ')' : '') + '</td></tr>'
+            + '<tr><th>วันที่แจ้งสูญหาย</th><td>' + day(c.created_at) + '</td></tr>'
+            + '<tr><th>จำนวนเงินที่ชดใช้</th><td><b>' + baht2(c.amount) + ' บาท</b>' + (Number(c.amount) < Number(c.price) ? ' (' + esc(c.reason) + ')' : '') + '</td></tr></tbody></table>'
+            + '<p>ข้าพเจ้ารับว่าเครื่องมือดังกล่าวสูญหายระหว่างอยู่ในความรับผิดชอบของข้าพเจ้า และยินยอมด้วยความสมัครใจให้บริษัทหักค่าจ้างของข้าพเจ้า '
+            + 'เพื่อชดใช้ค่าเสียหายเป็นจำนวน <b>' + baht2(c.amount) + ' บาท</b> โดยหักแต่ละงวดไม่เกินร้อยละสิบของเงินที่ข้าพเจ้ามีสิทธิได้รับในงวดนั้น จนกว่าจะครบจำนวน '
+            + '(หรือชำระเป็นเงินสดแทนได้)</p>'
+            + '<p>หากพบเครื่องมือดังกล่าวในภายหลัง บริษัทจะยกเลิกการหักส่วนที่เหลือ และคืนเงินส่วนที่หักไปแล้วให้ข้าพเจ้าในงวดค่าจ้างถัดไป</p>'
+            + '<div class="sign"><div>ลงชื่อ ..................................<br>(' + esc(c.staff) + ')<br>ลูกจ้าง ผู้ให้ความยินยอม</div><div>ลงชื่อ ..................................<br>(..................................)<br>ผู้รับเรื่อง</div></div>'
+            + '<div class="sign"><div>ลงชื่อ ..................................<br>(..................................)<br>พยาน</div><div>ลงชื่อ ..................................<br>(..................................)<br>พยาน</div></div></div>');
+    }
+
+    function show(v) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+        document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
+    }
+
+    window.addEventListener('auth-ready', async () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('tools').innerHTML = '<div class="empty bad">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        if (!await load()) return;
+        let saved = ''; try { saved = localStorage.getItem('ccga_tools_name') || ''; } catch (e) { /* โหมดส่วนตัว */ }
+        $('whoName').value = saved || (B.who && !/@/.test(B.who) ? B.who : '');
+        document.addEventListener('click', e => {
+            if (e.target === $('modal')) return closeModal();
+            const b = e.target.closest('[data-act]');
+            if (b && !b.disabled) act(b);
+        });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+        document.addEventListener('input', e => {
+            if (e.target.id === 'gQ') { const q = e.target.value.trim().toLowerCase(); $('gList').querySelectorAll('.pick').forEach(p => { p.hidden = q && !p.dataset.s.includes(q); }); }
+            if (e.target.id === 'lAmt') { const t = Number(e.target.max), v = Number(e.target.value); $('lWhyRow').hidden = !(v > 0 && v < t); }
+        });
+        $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) show(t.dataset.view); });
+        $('q').addEventListener('input', drawTools);
+        $('fStatus').addEventListener('change', drawTools);
+        $('fCat').addEventListener('change', drawTools);
+        $('showClosed').addEventListener('change', drawCharges);
+        const want = (location.hash || '').slice(1);
+        if (['people', 'charges', 'fix', 'log'].includes(want)) show(want);
+    });
+})();
+</script>
+</body>
+</html>
