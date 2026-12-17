@@ -11,7 +11,7 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const WHY = {
         far: 'อยู่นอกพื้นที่โรงงาน', gps: 'ตำแหน่งไม่ชัด / ไม่ได้เปิดตำแหน่ง', noplace: 'ยังไม่ได้ตั้งจุดลงเวลา', ref: 'หน้าที่ลงทะเบียนยังรอ HR ยืนยัน',
-        face: 'ระบบไม่แน่ใจว่าเป็นหน้าคุณ', noface: 'หาหน้าในรูปไม่เจอ', nomodel: 'มือถือเทียบหน้าไม่ได้', file: 'ไม่ได้ถ่ายสดจากกล้อง', nophoto: 'ส่งรูปไม่สำเร็จ'
+        face: 'ระบบไม่แน่ใจว่าเป็นหน้าคุณ', noface: 'หาหน้าในรูปไม่เจอ', nomodel: 'มือถือเทียบหน้าไม่ได้', file: 'ไม่ได้ถ่ายสดจากกล้อง', nophoto: 'ส่งรูปไม่สำเร็จ', pin: 'ลงด้วยหมุดอย่างเดียว (ไม่ได้สแกนหน้า)'
     };
 
     let me = null, stream = null, best = null, watchId = null, gpsDenied = false;
@@ -123,7 +123,7 @@
         } catch (e) {
             $('cam').hidden = true; $('snap').hidden = true; $('noCam').hidden = false;
             $('noCamTx').innerHTML = (e && e.name === 'NotAllowedError' ? 'ไม่ได้อนุญาตกล้อง' : 'เปิดกล้องในหน้านี้ไม่ได้')
-                + ' — กด <b>🌐 เปิดใน Chrome / Safari</b> (แนะนำ) หรือกด <b>📷 เปิดกล้องถ่ายรูป</b> (แบบนี้ต้องรอ HR ตรวจ)';
+                + ' — กด <b>🌐 เปิดใน Chrome / Safari</b> (แนะนำ) หรือกด <b>📷 เปิดกล้องถ่ายรูป</b> (แบบนี้ต้องรอ HR ตรวจ) หรือกด <b>📍 ลงเวลาด้วยหมุดอย่างเดียว</b> ด้านล่าง';
         }
     }
     function stopCam() { if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
@@ -150,7 +150,7 @@
             $('after').hidden = false; $('snap').hidden = true;
             $('send').textContent = fails >= 2 ? '📨 ส่งให้ HR ตรวจแทน' : '✅ ส่งลงเวลา';
             $('send').hidden = fails < 2;
-            $('modelTx').innerHTML = '<span class="bad">❌ หาหน้าในรูปไม่เจอ — ถ่ายใหม่ หน้าตรง ที่สว่าง ไม่ย้อนแสง</span>';
+            $('modelTx').innerHTML = '<span class="bad">❌ หาหน้าในรูปไม่เจอ — ถ่ายใหม่ หน้าตรง ที่สว่าง ไม่ย้อนแสง</span><br>สแกนไม่ได้จริง ๆ กด <b>📍 ลงเวลาด้วยหมุดอย่างเดียว</b> ด้านล่าง';
             return;
         }
         $('camMsg').textContent = descr ? 'เจอหน้าแล้ว ✅' : '';
@@ -180,25 +180,35 @@
         try { let d = localStorage.getItem('ccga_clock_dev'); if (!d) { d = Math.random().toString(36).slice(2, 12); localStorage.setItem('ccga_clock_dev', d); } return d; }
         catch (e) { return null; }
     }
-    async function send() {
+    function send() {
         if (busy || !shot) return;
         if (!best && !gpsDenied && !confirm('ยังหาตำแหน่งไม่เจอ — ส่งเลยไหม? (ถ้าส่งตอนนี้ต้องรอ HR ตรวจ)\nกด "ยกเลิก" เพื่อรออีกสักครู่')) return;
-        busy = true; $('send').disabled = true; $('send').textContent = 'กำลังส่ง...';
+        return submit({ descr: shot.descr, mode: shot.mode, photo: shot.b64 }, $('send'));
+    }
+    // สแกนหน้าไม่ได้ → ลงด้วยหมุดอย่างเดียว (ต้องมีตำแหน่ง · ไม่ส่งรูป/หน้า)
+    function pinOnly() {
+        if (busy) return;
+        if (!best) return alert('ยังไม่ได้ตำแหน่ง — เปิด "ตำแหน่ง/Location" ในมือถือ แล้วกด "หาตำแหน่งใหม่" ด้านบน รอจนขึ้น ✅ แล้วค่อยกดอีกครั้ง\nถ้ายังไม่ได้ ให้บอก HR');
+        if (!confirm(me.pin_ok ? 'ลงเวลาด้วยหมุดอย่างเดียว (ไม่สแกนหน้า)?\nอยู่ในพื้นที่โรงงาน = นับเลย' : 'ลงเวลาด้วยหมุดอย่างเดียว (ไม่สแกนหน้า)?\nเวลานี้ต้องรอ HR ตรวจก่อนนับ')) return;
+        return submit({ descr: null, mode: 'pin', photo: null }, $('pin'));
+    }
+    async function submit(x, btn) {
+        const label = btn.textContent;
+        busy = true; btn.disabled = true; btn.textContent = 'กำลังส่ง...';
         try {
-            const r = await call({ action: 'punch', lat: best ? best.lat : null, lng: best ? best.lng : null, acc: best ? best.acc : null,
-                                   descr: shot.descr, mode: shot.mode, photo: shot.b64, device: device() });
+            const r = await call(Object.assign({ action: 'punch', lat: best ? best.lat : null, lng: best ? best.lng : null, acc: best ? best.acc : null, device: device() }, x));
             if (r.error) return fail(r.error);
             stopGps(); stopCam();
             $('main').hidden = true; $('done').hidden = false;
             const why = (r.why || []).map(w => '• ' + (WHY[w] || w)).join('<br>');
             $('done').innerHTML = r.status === 'ok'
-                ? '<div class="card big"><div class="ic">✅</div><b class="ok">ลงเวลา ' + esc(r.time) + ' แล้ว</b><div>' + esc(me.name) + (r.place ? ' · ' + esc(r.place) : '') + '</div></div>'
+                ? '<div class="card big"><div class="ic">✅</div><b class="ok">ลงเวลา ' + esc(r.time) + ' แล้ว</b><div>' + esc(me.name) + (r.place ? ' · ' + esc(r.place) : '') + '</div>' + ((r.why || []).includes('pin') ? '<div class="small mut">📍 ลงด้วยหมุด</div>' : '') + '</div>'
                 : '<div class="card big"><div class="ic">⏳</div><b class="warn">บันทึก ' + esc(r.time) + ' แล้ว — รอ HR ตรวจ</b><div class="small" style="text-align:left;margin-top:8px">' + why + '</div>'
-                  + (r.first ? '<p class="small" style="text-align:left">🆕 รูปนี้เป็นหน้าที่ลงทะเบียนของคุณ เมื่อ HR กดยืนยัน เวลานี้จะนับให้เอง</p>' : '<p class="small mut">HR ดูรูปแล้วกดนับให้ ไม่ต้องทำอะไรเพิ่ม</p>') + '</div>';
+                  + (r.first ? '<p class="small" style="text-align:left">🆕 รูปนี้เป็นหน้าที่ลงทะเบียนของคุณ เมื่อ HR กดยืนยัน เวลานี้จะนับให้เอง</p>' : '<p class="small mut">HR ' + ((r.why || []).includes('pin') ? 'ตรวจ' : 'ดูรูป') + 'แล้วกดนับให้ ไม่ต้องทำอะไรเพิ่ม</p>') + '</div>';
             $('done').innerHTML += '<p class="sub" style="text-align:center">ปิดหน้านี้ได้เลย · ลงเวลาครั้งต่อไป พิมพ์ <b>ลงเวลา</b> กับบอทใหม่</p>';
             $('sub').textContent = '';
         } catch (e) {
-            $('send').disabled = false; $('send').textContent = '🔄 ลองส่งอีกครั้ง';
+            btn.disabled = false; btn.textContent = btn.id === 'send' ? '🔄 ลองส่งอีกครั้ง' : label;
             alert('❌ ' + e.message);
         } finally { busy = false; }
     }
@@ -219,6 +229,7 @@
         $('who').textContent = '📍 ลงเวลา — ' + r.name;
         $('sub').textContent = 'เวลาที่บันทึกใช้นาฬิกาของระบบ ไม่ใช่นาฬิกามือถือ';
         $('firstBox').hidden = r.ref !== 'none';
+        $('pinTx').textContent = r.pin_ok ? 'ใช้เมื่อสแกนหน้าไม่ได้ · อยู่ในพื้นที่โรงงาน = นับเลย' : 'ใช้เมื่อสแกนหน้าไม่ได้ · เวลาจะรอ HR ตรวจก่อนนับ';
         $('today').innerHTML = (r.today || []).length ? 'วันนี้ลงแล้ว: ' + r.today.map(x => '<span>' + esc(x.t) + (x.status === 'wait' ? ' ⏳' : x.status === 'no' ? ' ✖' : '') + '</span>').join('') : '';
         $('main').hidden = false;
         tick(); setInterval(tick, 1000);
@@ -228,6 +239,7 @@
     $('snap').addEventListener('click', snap);
     $('again').addEventListener('click', again);
     $('send').addEventListener('click', send);
+    $('pin').addEventListener('click', pinOnly);
     $('gpsRetry').addEventListener('click', startGps);
     $('file').addEventListener('change', e => fromFile(e.target.files && e.target.files[0]));
     document.addEventListener('visibilitychange', () => { if (document.hidden && stream && !shot) { stopCam(); $('snap').disabled = true; $('camMsg').textContent = 'กล้องปิดแล้ว — กดถ่ายใหม่'; $('snap').hidden = true; $('after').hidden = false; $('send').hidden = true; } });
