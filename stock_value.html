@@ -95,6 +95,25 @@
         .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:.74rem; border:1px solid var(--border-strong,#cbd5e1);
                 color: var(--muted-strong,#64748b); white-space:nowrap; }
         .pill.warn { border-color:#f59e0b; }
+        .btn.ed { padding:2px 8px; font-size:.76rem; margin-left:4px; white-space:nowrap; }
+        details.sepc { margin-top:4px; }
+        details.sepc summary { cursor:pointer; color: var(--sv-accent); font-size:.8rem; }
+        label.cpl { display:flex; align-items:center; gap:8px; margin-top:4px; }
+        label.cpl span { min-width:80px; }
+        label.cpl input { min-width:0; width:110px; flex:0 0 auto; padding:5px 8px; }
+        .ipt { display:flex; gap:6px; flex-wrap:nowrap; align-items:center; }
+        @media (max-width: 640px) {   /* ใส่ทุนบนมือถือ: ไม่ต้องเลื่อนข้าง */
+            table.bgrp thead { display:none; }
+            table.bgrp, table.bgrp tbody, table.bgrp tr, table.bgrp td { display:block; width:100%; }
+            table.bgrp tr { border-bottom:1px solid var(--sv-grid); padding:6px 0; }
+            table.bgrp td { border:none; padding:3px 2px; }
+            table.bgrp .ipt input { flex:1 1 auto !important; }
+            .ipt.stk { flex-direction:column; align-items:flex-start; }
+            .ipt.stk input { width:96px !important; }
+            .ipt.stk .btn { padding:6px 10px; min-width:0; width:auto; }
+            table.noptbl th:nth-child(3), table.noptbl td:nth-child(3) { display:none; }
+            table.noptbl a.fix { white-space:normal; }
+        }
         input.search { padding:8px 12px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); font:inherit;
                        background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:220px; flex:1; }
         .notes { font-size:.84rem; line-height:1.7; color: var(--muted-strong,#64748b); margin:0; padding-left:18px; }
@@ -129,6 +148,8 @@
     const AREAS = {
         alu:    { icon: '📏', name: 'อลูมิเนียม (ชิ้นตัดแล้ว)', unit: 'ท่อน', group: 'mat' },
         bars:   { icon: '🧱', name: 'เส้นเต็มที่โมดูลาร่า (ยังไม่ตัด)', unit: 'เส้น', group: 'mat' },
+        barstk: { icon: '🧱', name: 'สต็อกเส้นที่ CGA (เส้นเต็ม + เศษ)', unit: 'เส้น', group: 'mat' },
+        consum: { icon: '🧵', name: 'ยาง/สักหลาด',              unit: 'ม้วน', group: 'mat' },
         glass:  { icon: '🪟', name: 'กระจกตัดแล้ว',            unit: 'แผ่น', group: 'mat' },
         big:    { icon: '📐', name: 'กระจกแผ่นใหญ่ 96×72',     unit: 'แผ่น', group: 'mat' },
         offcut: { icon: '🧩', name: 'แผ่นเศษกระจก',            unit: 'แผ่น', group: 'mat' },
@@ -165,6 +186,14 @@
         return x.toLocaleDateString('th-TH', withYear ? { day: 'numeric', month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' });
     }
     function todayBkk() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
+    // จำนวนในกอง · สต็อกเส้นนับเส้นเต็มกับเศษ (ท่อน) แยกกัน
+    function areaQty(r) {
+        if (r.key !== 'barstk') return num(r.qty) + ' ' + AREAS[r.key].unit;
+        const bs = (data.items || []).filter(x => x.a === 'barstk' && !x.w);
+        const full = bs.filter(x => x.t !== 'piece').reduce((s, x) => s + Number(x.q || 0), 0);
+        const pcs = bs.filter(x => x.t === 'piece').reduce((s, x) => s + Number(x.q || 0), 0);
+        return num(full) + ' เส้น' + (pcs ? ' + เศษ ' + num(pcs) + ' ท่อน' : '');
+    }
     function areaOf(k) { return (data.areas || []).find(a => a.key === k) || { key: k, baht: 0, qty: 0, n: 0, noprice_qty: 0, noprice_n: 0, partial_qty: 0 }; }
     function sumGroup(areas, g) { return (areas || []).filter(a => AREAS[a.key] && AREAS[a.key].group === g).reduce((s, a) => s + Number(a.baht || 0), 0); }
     // 🤝 ของร้านชินวัฒน์ (ไม่นับ) · ไม่มี = ฐานข้อมูลยังไม่ได้รัน stock-value-no-site2-20261214.sql
@@ -226,7 +255,7 @@
             + (prev ? deltaLine(cur, prev, 'เทียบสิ้นวัน ' + thDate(prev.d)) : '<div class="muted">เริ่มจดยอดวันนี้ — พรุ่งนี้เริ่มเทียบกับเมื่อวานได้</div>')
             + (lm ? deltaLine(cur, lm, 'เทียบสิ้นเดือน ' + thDate(lm.d, true)) : '')
             + '</div></div>'
-            + '<div class="tile"><span>วัสดุ (อลู · เส้นเต็ม · กระจก · อะไหล่)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
+            + '<div class="tile"><span>วัสดุ (อลู · เส้น · กระจก · อะไหล่ · ยาง)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '<div class="tile"><span>สินค้าสำเร็จ + บาน</span><b>' + baht(fg) + '</b><span>' + pct(fg, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '</div>';
 
@@ -240,10 +269,13 @@
         rows.forEach(r => {
             const m = AREAS[r.key];
             const notes = [];
-            if (r.noprice_qty > 0) notes.push('<span class="warn">ไม่มีราคา ' + num(r.noprice_qty) + ' ' + m.unit + '</span>');
+            const qtyTxt = areaQty(r);
+            if (r.key === 'barstk') {
+                if (r.noprice_n > 0) notes.push('<span class="warn">ไม่มีราคา ' + num(r.noprice_n) + ' รายการ</span>');
+            } else if (r.noprice_qty > 0) notes.push('<span class="warn">ไม่มีราคา ' + num(r.noprice_qty) + ' ' + m.unit + '</span>');
             if (r.partial_qty > 0) notes.push('<span class="warn">ราคาไม่ครบ ' + num(r.partial_qty) + ' ' + m.unit + '</span>');
             h += '<button type="button" class="meter' + (r.key === area ? ' on' : '') + '" data-area="' + r.key + '">'
-                + '<div class="nm">' + m.icon + ' ' + esc(m.name) + '<small>' + num(r.qty) + ' ' + m.unit + (notes.length ? ' · ' + notes.join(' · ') : '') + '</small></div>'
+                + '<div class="nm">' + m.icon + ' ' + esc(m.name) + '<small>' + qtyTxt + (notes.length ? ' · ' + notes.join(' · ') : '') + '</small></div>'
                 + '<div class="track"><div class="fill" style="width:' + (r.baht > 0 ? Math.max(0.6, r.baht / maxB * 100) : 0).toFixed(2) + '%"></div></div>'
                 + '<div class="fig">' + baht(r.baht) + '<small>' + pct(r.baht, total).toFixed(1) + '%</small></div>'
                 + '</button>';
@@ -268,11 +300,12 @@
             + '<li>อลูมิเนียม = ความยาวท่อน (ม.) × บาท/ม. ของเส้นนั้น — ราคาเดียวกับกล่อง 💰 หน้าตัดอลูส่วนเกิน</li>'
             + '<li>เส้นเต็มที่โมดูลาร่า = จำนวนเส้น × ความยาวเส้น (ม.) × บาท/ม. — ยอดเส้นจากแท็บ 🧱 หน้าสั่งตัดอลู · กดเริ่มตัดแล้วยอดเส้นลดทันที ระหว่างรอของจึงไม่ถูกนับ (นับอีกทีเป็นท่อนตอนรับของ) · เส้นที่ยังไม่มีราคาใส่ได้ในกล่อง ⚠️ ยังไม่มีราคา</li>'
             + '<li>กระจก = กว้าง × สูง (ตร.ฟุต) × ทุนต่อ ตร.ฟุต ของสีนั้น — ทุนกระจกในหน้าขาย</li>'
-            + '<li>อะไหล่ / วัสดุอื่น = จำนวน × ทุนรายรหัส (หน้าขาย 💵 ต้นทุน) · อะไหล่ 32 ตัวใส่จากไฟล์ต้นทุนวัตถุดิบ 11/12/2569</li>'
+            + '<li>อะไหล่ / ยาง/สักหลาด / วัสดุอื่น = จำนวน × ทุนรายรหัส (หน้าขาย 💵 ต้นทุน — หรือใส่ในหน้านี้ได้เลย ที่กล่อง ⚠️ ยังไม่มีราคา / ปุ่ม ✏️ ในตาราง) · อะไหล่ 32 ตัวใส่จากไฟล์ต้นทุนวัตถุดิบ 11/12/2569</li>'
+            + '<li>สต็อกเส้นที่ CGA (หน้า 🧱 สต็อกเส้น) = เส้นเต็ม × ทุนต่อเส้น + เศษที่ยังอยู่ในโรงงาน × ทุนต่อเมตร · ใส่ทุนเป็นบาท/ม. ระบบคูณความยาวเส้นให้เอง · เศษที่ใช้/ทิ้งไปแล้วไม่นับ</li>'
             + '<li>สินค้าสำเร็จ (สต็อกสำรอง) = วัสดุตามสูตร BOM ต่อชุด · บานในสต๊อกบาน = วัสดุของบานนั้นตามสูตรบาน</li>'
             + '<li>🤝 ของร้านชินวัฒน์ ไม่นับในยอด CGA (โชว์แยกไว้ในการ์ดเส้นประ): ร้านผลิตบานกระทุ้ง ANWD · บานเปิด CMWD · บานฟิก FXWD ด้วยวัสดุของร้าน แล้วขายส่งให้ CGA เต็มราคาบาน — '
             + 'ของร้าน = วัสดุที่อยู่ในสูตรของ 3 รุ่นนี้อย่างเดียว (วัสดุจุดที่ 2: อลูยูเนี่ยน · กระจก GLS- · อะไหล่ HW-) + บาน 3 รุ่นนี้ในสต็อกสำรอง/สต๊อกบาน + เส้นเต็มยูเนี่ยน · วัสดุที่ใช้ร่วมกับบานเลื่อนนับเป็นของ CGA</li>'
-            + '<li>ไม่รวมค่าแรง และของที่ไม่อยู่ในสูตร (ผ้ามุ้ง ยาง สกรู ซิลิโคน กล่อง) · ราคาไม่รวม VAT</li>'
+            + '<li>ไม่รวมค่าแรง และของที่ไม่ได้ลงสต็อก (ผ้ามุ้ง สกรู ซิลิโคน กล่อง) · ยาง/สักหลาดนับเฉพาะที่ยังอยู่ในคลัง — เบิกให้แผนกแล้วไม่นับ · ราคาไม่รวม VAT</li>'
             + '<li>แก้ราคาแล้ว ยอดตอนนี้เปลี่ยนทันที · ยอดที่จดไปแล้วของวันก่อน ๆ ไม่เปลี่ยน</li>'
             + '</ul></div>';
 
@@ -284,6 +317,8 @@
             document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }));
         box.querySelectorAll('[data-savebpm]').forEach(b => b.addEventListener('click', () => savePrice(b)));
+        box.querySelectorAll('[data-savecost]').forEach(b => b.addEventListener('click', () => saveCostBox(b)));
+        box.querySelectorAll('[data-savegrp]').forEach(b => b.addEventListener('click', () => saveBarGroup(b)));
         box.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => {
             range = Number(b.dataset.range);
             box.querySelectorAll('[data-range]').forEach(x => x.classList.toggle('on', Number(x.dataset.range) === range));
@@ -427,7 +462,49 @@
 
     function itemName(x) {
         if (x.a === 'panels') return (PANEL_LABEL[x.t] || x.t || '') + ' · ' + (x.n || x.c);
+        if (x.t === 'piece') return (x.n || x.c) + ' — เศษ';
         return x.n || x.c;
+    }
+    function unitOf(x) { return x.t === 'piece' ? 'ท่อน' : (AREAS[x.a] || { unit: '' }).unit; }
+    // ทุนต่อเมตรของเส้น (อ่านจากที่มาราคา "… · 80 บ./ม.") · เส้นเต็มคิดจากทุนต่อเส้นได้ตรง
+    function barPerM(x) {
+        if (x.t !== 'piece' && x.u != null && Number(x.L) > 0) return Math.round(Number(x.u) / Number(x.L) * 100 * 100) / 100;
+        const m = /([0-9][0-9,.]*) บ\.\/ม\./.exec(String(x.b || ''));
+        return m ? Number(m[1].replace(/,/g, '')) : null;
+    }
+    function r2(n) { return Math.round(Number(n) * 100) / 100; }
+    function costTxt(v) { return r2(v).toFixed(2); }
+    // บันทึกทุนรายรหัส (ตัวบันทึกเดียวกับหน้าขาย 💵 ต้นทุน · เฉพาะ CEO) · cost = ทุนต่อหน่วย (เส้น = ต่อเส้นเต็ม) · null = ลบทุน
+    async function saveItemCost(itemId, cost) {
+        const p = { kind: 'stock', item_id: itemId, cost: cost == null ? null : costTxt(cost), backfill: true };
+        const { error } = await db.rpc('rpc_cost_save', { p });
+        if (error) throw error;
+    }
+    function parseMoney(txt) {
+        const s = String(txt || '').trim().replace(/,/g, '');
+        if (!/^[0-9]{1,7}(\.[0-9]{1,2})?$/.test(s) || !(Number(s) > 0)) return null;
+        return Number(s);
+    }
+    // ✏️ ในตาราง: ใส่/แก้ทุนทีละรายการ (เส้น = บาท/ม. เฉพาะสีนี้)
+    async function editCost(btn) {
+        const x = (data.items || []).find(it => it.i === btn.dataset.editcost && (btn.dataset.t || '') === (it.t || '') && it.a === btn.dataset.a);
+        if (!x) return;
+        const isBar = Number(x.L) > 0;
+        const cur = isBar ? barPerM(x) : (x.u == null ? null : Number(x.u));
+        const label = isBar ? 'ทุนต่อเมตร (บาท/ม. ไม่รวม VAT) — เฉพาะสีนี้\nเส้นยาว ' + num(Number(x.L) / 100) + ' ม. ระบบคูณเป็นทุนต่อเส้นให้เอง'
+            : 'ทุนต่อ ' + unitOf(x) + ' (บาท ไม่รวม VAT)';
+        const v = prompt(label + '\n\n' + (x.n || x.c) + '\n\nเว้นว่าง = ลบทุน', cur == null ? '' : String(cur));
+        if (v == null) return;
+        let cost = null;
+        if (String(v).trim() !== '') {
+            const n = parseMoney(v);
+            if (n == null) { alert('ใส่ทุนเป็นตัวเลขมากกว่า 0 (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); return; }
+            cost = isBar ? r2(n * Number(x.L) / 100) : n;
+        } else if (cur == null) return;
+        else if (!confirm('ลบทุนของ ' + (x.n || x.c) + ' ?\nมูลค่ารายการนี้จะเป็น 0 และหน้าขายจะไม่มีทุนรายการนี้')) return;
+        btn.disabled = true;
+        try { await saveItemCost(x.i, cost); await load(); }
+        catch (e) { alert('บันทึกไม่สำเร็จ: ' + (e.message || e)); btn.disabled = false; }
     }
     function renderDetail() {
         const el = document.getElementById('detail');
@@ -442,7 +519,7 @@
         const LIMIT = 200, shown = showAll ? list : list.slice(0, LIMIT);
         const fg = m.group === 'fg';
         let h = '<div class="row" style="justify-content:space-between;margin-bottom:10px;"><h2 style="margin:0">' + m.icon + ' ' + esc(m.name)
-            + '<span class="meta">' + baht(a.baht) + (isChw ? ' · ไม่นับในยอด CGA' : ' · ' + num(a.qty) + ' ' + m.unit) + ' · ' + a.n + ' รายการ</span></h2>'
+            + '<span class="meta">' + baht(a.baht) + (isChw ? ' · ไม่นับในยอด CGA' : ' · ' + areaQty(a)) + ' · ' + a.n + ' รายการ</span></h2>'
             + '<button type="button" class="btn" id="btnCsv">⬇️ ดาวน์โหลดทุกกอง (CSV)</button></div>'
             + '<div class="row" style="margin-bottom:8px;"><input class="search" id="q" placeholder="🔎 ค้นรหัส / ชื่อ" value="' + esc(search) + '"></div>';
         if (!list.length) {
@@ -455,10 +532,12 @@
                 const miss = (isChw ? xa.group === 'fg' : fg) && x.m > 0 ? ' <span class="pill warn">ไม่มีราคา ' + x.m + ' รายการในสูตร</span>' : '';
                 h += '<tr class="' + (nop ? 'nop' : '') + '"><td>' + esc(itemName(x)) + (x.n && x.n !== x.c ? '<div class="code">' + esc(x.c) + '</div>' : '') + '</td>'
                     + (isChw ? '<td class="small">' + xa.icon + ' ' + esc(xa.name) + '</td>' : '')
-                    + '<td class="n">' + num(x.q) + (isChw ? ' ' + esc(xa.unit) : '') + '</td>'
+                    + '<td class="n">' + num(x.q) + (isChw || x.t === 'piece' ? ' ' + esc(unitOf(x)) : '') + '</td>'
                     + '<td class="n">' + (nop ? '-' : baht2(x.u)) + '</td>'
                     + '<td class="n"><b>' + (nop ? '-' : baht(x.v)) + '</b></td>'
-                    + '<td class="small">' + (nop ? '<span class="pill warn">' + esc(x.b) + '</span>' : esc(x.b)) + miss + '</td></tr>';
+                    + '<td class="small">' + (nop ? '<span class="pill warn">' + esc(x.b) + '</span>' : esc(x.b)) + miss
+                    + (x.i && !x.w ? ' <button type="button" class="btn ed" data-editcost="' + esc(x.i) + '" data-a="' + esc(x.a) + '" data-t="' + esc(x.t || '') + '">✏️ ' + (nop ? 'ใส่ทุน' : 'แก้ทุน') + '</button>' : '')
+                    + '</td></tr>';
             });
             h += '</tbody></table></div>';
             if (list.length > shown.length) h += '<div style="text-align:center;margin-top:10px;"><button type="button" class="btn" id="btnAll">แสดงทั้งหมด ' + list.length + ' รายการ</button></div>';
@@ -468,22 +547,27 @@
         qi.addEventListener('input', () => { search = qi.value; showAll = false; const pos = qi.selectionStart; renderDetail(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); });
         const ba = el.querySelector('#btnAll'); if (ba) ba.addEventListener('click', () => { showAll = true; renderDetail(); });
         el.querySelector('#btnCsv').addEventListener('click', downloadCsv);
+        el.querySelectorAll('[data-editcost]').forEach(b => b.addEventListener('click', () => editCost(b)));
     }
 
     function missingCard() {
-        const nopMat = (data.items || []).filter(x => x.u == null && !x.w && AREAS[x.a] && AREAS[x.a].group === 'mat');
+        const nopAll = (data.items || []).filter(x => x.u == null && !x.w && AREAS[x.a] && AREAS[x.a].group === 'mat');
+        const nopBar = nopAll.filter(x => x.a === 'barstk' && x.i && Number(x.L) > 0);
+        const nopMat = nopAll.filter(x => !nopBar.includes(x));
         const miss = data.missing || [];
-        if (!nopMat.length && !miss.length) return '<div class="card"><h2>✅ ทุกอย่างมีราคาครบ</h2></div>';
+        if (!nopAll.length && !miss.length) return '<div class="card"><h2>✅ ทุกอย่างมีราคาครบ</h2></div>';
         const where = x => x.a === 'alu' || x.a === 'bars' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
             : x.a === 'glass' || x.a === 'big' || x.a === 'offcut' ? FIX.glass : FIX.code;
-        let h = '<div class="card"><h2>⚠️ ยังไม่มีราคา <span class="muted small">— มูลค่าจริงสูงกว่าที่เห็น</span></h2>';
+        let h = '<div class="card"><h2>⚠️ ยังไม่มีราคา <span class="muted small">— มูลค่าจริงสูงกว่าที่เห็น · ทุนไม่รวม VAT</span></h2>';
+        if (nopBar.length) h += barGroupBox(nopBar);
         if (nopMat.length) {
-            h += '<div class="muted small" style="margin-bottom:6px;">วัสดุในสต็อกที่ยังไม่มีราคา (ไม่ถูกนับ)</div><div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th>สาเหตุ</th><th>ใส่ราคาที่</th></tr></thead><tbody>';
-            nopMat.sort((a, b) => b.q - a.q).slice(0, 60).forEach(x => {
-                h += '<tr><td>' + esc(x.n || x.c) + '<div class="code">' + esc(x.c) + '</div></td><td class="n">' + num(x.q) + ' ' + AREAS[x.a].unit
-                    + '</td><td class="small">' + esc(x.b) + '</td><td class="small">' + (x.a === 'bars' ? priceBox(x) : where(x)) + '</td></tr>';
+            h += '<div class="muted small" style="margin:' + (nopBar.length ? '14px' : '0') + ' 0 6px;">วัสดุในสต็อกที่ยังไม่มีราคา (ไม่ถูกนับ)</div><div class="tblWrap"><table class="t noptbl"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th>สาเหตุ</th><th>ใส่ราคา</th></tr></thead><tbody>';
+            nopMat.sort((a, b) => (b.i ? 1 : 0) - (a.i ? 1 : 0) || b.q - a.q).slice(0, 60).forEach(x => {   // ที่ใส่ทุนในหน้านี้ได้ขึ้นก่อน
+                h += '<tr><td>' + esc(x.n || x.c) + '<div class="code">' + esc(x.c) + '</div></td><td class="n">' + num(x.q) + ' ' + unitOf(x)
+                    + '</td><td class="small">' + esc(x.b) + '</td><td class="small">' + (x.a === 'bars' ? priceBox(x) : x.i ? costBox(x) : where(x)) + '</td></tr>';
             });
             h += '</tbody></table></div>';
+            if (nopMat.some(x => x.i)) h += '<div class="muted small" style="margin-top:6px;">ใส่ทุนต่อหน่วย (ม้วน / ชิ้น / ตัว) แล้วกด 💾 — เป็นทุนรายรหัสตัวเดียวกับหน้าขาย 💵 ต้นทุน (ห้ามขายต่ำกว่าทุน)</div>';
             if (nopMat.some(x => x.a === 'bars')) h += '<div class="muted small" style="margin-top:6px;">🧱 เส้นเต็มใส่ราคาต่อเมตร (ไม่รวม VAT) ในตารางนี้ได้เลย — บางเส้นไม่ได้ใช้ตัดชิ้นในสต็อก จึงไม่ขึ้นในหน้าตัดอลูส่วนเกิน</div>';
             if (nopMat.length > 60) h += '<div class="muted small" style="margin-top:6px;">…และอีก ' + (nopMat.length - 60) + ' รายการ (ดูได้ในตารางแต่ละกอง)</div>';
         }
@@ -500,7 +584,7 @@
 
     // เส้นเต็มที่ยังไม่มีราคา: ใส่ บาท/ม. ตรงนี้ (ตารางราคาเดียวกับหน้าตัดอลูส่วนเกิน · บันทึกผ่าน rpc เฉพาะ CEO)
     function priceBox(x) {
-        return '<span class="row" style="gap:6px;flex-wrap:nowrap;"><input class="search bpm" type="number" inputmode="decimal" min="0" max="10000" step="0.01"'
+        return '<span class="ipt stk"><input class="search bpm" type="number" inputmode="decimal" min="0" max="10000" step="0.01"'
             + ' placeholder="บาท/ม." aria-label="ราคาต่อเมตร ' + esc(x.c) + '" data-code="' + esc(x.c) + '" data-name="' + esc(x.n || '') + '"'
             + ' style="min-width:0;width:100px;flex:0 0 auto;padding:6px 8px;">'
             + '<button type="button" class="btn" data-savebpm="' + esc(x.c) + '">💾 บันทึก</button></span>';
@@ -521,12 +605,90 @@
         }
     }
 
+    // วัสดุที่ใส่ทุนรายรหัสได้ (ยาง/สักหลาด · วัสดุอื่น · อะไหล่): ใส่ บาท/หน่วย ตรงนี้
+    function costBox(x) {
+        return '<span class="ipt stk"><input class="search cst" type="text" inputmode="decimal"'
+            + ' placeholder="บาท/' + esc(unitOf(x)) + '" aria-label="ทุนต่อหน่วย ' + esc(x.c) + '"'
+            + ' style="min-width:0;width:100px;flex:0 0 auto;padding:6px 8px;">'
+            + '<button type="button" class="btn" data-savecost="' + esc(x.i) + '" data-name="' + esc(x.n || x.c) + '" data-unit="' + esc(unitOf(x)) + '">💾 บันทึก</button></span>';
+    }
+    async function saveCostBox(btn) {
+        const inp = btn.parentElement.querySelector('.cst');
+        const v = parseMoney(inp.value);
+        if (v == null) { alert('ใส่ทุนเป็นตัวเลขมากกว่า 0 (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); inp.focus(); return; }
+        if (!confirm('บันทึกทุน ' + btn.dataset.name + '\n= ' + v.toLocaleString('th-TH', { maximumFractionDigits: 2 }) + ' บาท/' + btn.dataset.unit
+            + ' (ไม่รวม VAT) ?\n\nเป็นทุนตัวเดียวกับหน้าขาย 💵 ต้นทุน · แก้ทีหลังได้ด้วยปุ่ม ✏️')) return;
+        btn.disabled = true;
+        try { await saveItemCost(btn.dataset.savecost, v); await load(); }
+        catch (e) { alert('บันทึกไม่สำเร็จ: ' + (e.message || e)); btn.disabled = false; }
+    }
+
+    // 🧱 สต็อกเส้นที่ยังไม่มีทุน: ใส่ บาท/ม. ทีละรุ่น (ใช้กับทุกสี) · สีราคาไม่เท่ากัน = แยกใส่ตามสี
+    let barGroups = [];
+    function barGroupBox(rows) {
+        const byI = {};
+        rows.forEach(x => {
+            const it = byI[x.i] || (byI[x.i] = { i: x.i, g: x.g || x.c, k: x.k || '', L: Number(x.L), name: x.n || x.c, full: 0, pcs: 0 });
+            if (x.t === 'piece') it.pcs += Number(x.q || 0); else it.full += Number(x.q || 0);
+        });
+        const byG = {};
+        Object.values(byI).forEach(it => { (byG[it.g] || (byG[it.g] = [])).push(it); });
+        barGroups = Object.keys(byG).map(g => ({ g, items: byG[g].sort((a, b) => a.k < b.k ? -1 : 1) }))
+            .sort((a, b) => b.items.reduce((s, x) => s + x.full, 0) - a.items.reduce((s, x) => s + x.full, 0) || (a.g < b.g ? -1 : 1));
+        const nItems = Object.keys(byI).length;
+        let h = '<div class="muted small" style="margin-bottom:6px;">🧱 <b>สต็อกเส้นที่ CGA</b> ยังไม่มีทุน ' + barGroups.length + ' รุ่น (' + nItems + ' รายการ)'
+            + ' — ใส่ <b>ทุนต่อเมตร</b> ทีละรุ่น ใช้กับทุกสีของรุ่นนั้น · ระบบคูณความยาวเส้นเป็นทุนต่อเส้นให้เอง · สีราคาไม่เท่ากัน กด "แยกราคาตามสี"</div>'
+            + '<div class="tblWrap"><table class="t bgrp"><thead><tr><th>รุ่น</th><th>สี / จำนวน</th><th>ทุน บาท/ม.</th></tr></thead><tbody>';
+        barGroups.forEach((G, gi) => {
+            const lens = [...new Set(G.items.map(x => x.L))].map(l => num(l / 100) + ' ม.').join(' / ');
+            h += '<tr><td>' + esc(G.g) + '<div class="code">เส้นยาว ' + esc(lens) + '</div></td><td class="small">'
+                + G.items.map(x => esc(x.k || '-') + ' ' + num(x.full) + ' เส้น' + (x.pcs ? ' + เศษ ' + num(x.pcs) + ' ท่อน' : '')).join(' · ')
+                + (G.items.length > 1 ? '<details class="sepc"><summary>แยกราคาตามสี</summary>'
+                    + G.items.map(x => '<label class="cpl"><span>' + esc(x.k || '-') + '</span><input class="search cpm" type="text" inputmode="decimal" placeholder="ใช้ราคารุ่น" data-i="' + esc(x.i) + '"></label>').join('')
+                    + '</details>' : '')
+                + '</td><td><span class="ipt"><input class="search gpm" type="text" inputmode="decimal" placeholder="บาท/ม."'
+                + ' aria-label="ทุนต่อเมตร ' + esc(G.g) + '" style="min-width:0;width:92px;flex:0 0 auto;padding:6px 8px;">'
+                + '<button type="button" class="btn" data-savegrp="' + gi + '">💾 บันทึก</button></span></td></tr>';
+        });
+        return h + '</tbody></table></div>';
+    }
+    async function saveBarGroup(btn) {
+        const G = barGroups[Number(btn.dataset.savegrp)], tr = btn.closest('tr');
+        if (!G || !tr) return;
+        const gTxt = tr.querySelector('.gpm').value.trim();
+        const todo = [];
+        for (const x of G.items) {
+            const own = tr.querySelector('.cpm[data-i="' + x.i + '"]');
+            const txt = own && own.value.trim() !== '' ? own.value.trim() : gTxt;
+            if (txt === '') continue;
+            const v = parseMoney(txt);
+            if (v == null) { alert('ทุนสี ' + (x.k || '-') + ' ไม่ถูกต้อง — ใส่บาท/ม. เป็นตัวเลขมากกว่า 0 (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); return; }
+            todo.push({ x, perM: v, cost: r2(v * x.L / 100) });
+        }
+        if (!todo.length) { alert('ใส่ทุนต่อเมตรก่อน'); tr.querySelector('.gpm').focus(); return; }
+        const skip = G.items.length - todo.length;
+        if (!confirm('บันทึกทุนรุ่น ' + G.g + ' (ไม่รวม VAT)\n\n'
+            + todo.map(t => '• ' + (t.x.k || '-') + ' ' + t.perM.toLocaleString('th-TH', { maximumFractionDigits: 2 }) + ' บ./ม. × ' + num(t.x.L / 100) + ' ม. = '
+                + t.cost.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' บาท/เส้น').join('\n')
+            + (skip ? '\n\n(' + skip + ' สีไม่ได้ใส่ราคา ข้ามไว้ก่อน)' : '')
+            + '\n\nเป็นทุนตัวเดียวกับหน้าขาย 💵 ต้นทุน · แก้ทีหลังได้ด้วยปุ่ม ✏️ ในตารางกอง 🧱')) return;
+        btn.disabled = true;
+        let done = 0;
+        try {
+            for (const t of todo) { await saveItemCost(t.x.i, t.cost); done++; }
+            await load();
+        } catch (e) {
+            alert('บันทึกได้ ' + done + ' จาก ' + todo.length + ' สี แล้วติดปัญหา: ' + (e.message || e));
+            await load();
+        }
+    }
+
     function downloadCsv() {
         const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
         const lines = [['เจ้าของ', 'กอง', 'รหัส', 'ชื่อ', 'ชนิดบาน', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
         [...(data.items || [])].sort((p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0)).forEach(x => {
             const m = AREAS[x.a] || { name: x.a, unit: '' };
-            lines.push([x.w ? 'ร้านชินวัฒน์ (ไม่นับ)' : 'CGA', m.name, x.c, x.n || '', PANEL_LABEL[x.t] || x.t || '', x.q, m.unit, x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
+            lines.push([x.w ? 'ร้านชินวัฒน์ (ไม่นับ)' : 'CGA', m.name, x.c, x.n || '', x.t === 'piece' ? 'เศษเส้น' : PANEL_LABEL[x.t] || x.t || '', x.q, unitOf(x), x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
         });
         lines.push(['รวมของ CGA', '', '', '', '', '', '', '', Number(data.total).toFixed(2), ''].map(cell).join(','));
         if (data.chw) lines.push(['ของร้านชินวัฒน์ (ไม่นับ)', '', '', '', '', '', '', '', Number(data.chw.total).toFixed(2), ''].map(cell).join(','));
