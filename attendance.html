@@ -127,6 +127,17 @@
         .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:calc(100vw - 32px); text-align:center; white-space:pre-line; }
         .log { font-size:.84rem; line-height:1.65; max-height:320px; overflow:auto; }
+        /* 📍 เวลาจากมือถือ */
+        .ph { width:96px; height:128px; object-fit:cover; border-radius:10px; border:1px solid var(--line); background: var(--acc-soft); display:block; cursor:zoom-in; }
+        .ph.sm { width:54px; height:72px; border-radius:8px; }
+        .phw { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-start; border:1px solid rgba(217,119,6,.6); background: rgba(217,119,6,.07); border-radius:12px; padding:10px; margin-bottom:8px; }
+        .phw .d { flex:1 1 200px; min-width:0; line-height:1.5; font-size:.9rem; }
+        .phw .pair { display:flex; gap:6px; } .phw .pair small { display:block; text-align:center; font-size:.7rem; color: var(--muted-strong,#64748b); }
+        .fc { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:8px 0; border-bottom:1px solid var(--line); }
+        .fc:last-child { border-bottom:0; } .fc .nm { flex:1 1 150px; min-width:0; }
+        .fc .refs { display:flex; gap:5px; }
+        .pill.btnp { background:none; cursor:pointer; font-family:inherit; }
+        .bigph { width:100%; max-height:70vh; object-fit:contain; border-radius:12px; background:#000; }
         @media (max-width:640px) {
             .slots { grid-template-columns:repeat(2,1fr); }
             .toast { bottom:auto; top:14px; width:calc(100vw - 28px); }
@@ -139,7 +150,7 @@
     <div class="shell">
         <a href="index.html" class="back" id="backLink">← กลับหน้าหลัก</a>
         <h1>⏱ เวลาทำงาน</h1>
-        <p class="sub">เข้า-ออกจากเครื่องสแกน · สาย · ลา · โอที — หน้านี้สรุปเวลาอย่างเดียว ไม่มีตัวเลขเงิน</p>
+        <p class="sub">เข้า-ออกจากมือถือพนักงาน (ปักหมุดที่โรงงาน + สแกนหน้า) · สาย · ลา · โอที — หน้านี้สรุปเวลาอย่างเดียว ไม่มีตัวเลขเงิน</p>
         <div id="user-display-area"></div>
         <div class="tabs" id="tabs">
             <button class="tab on" data-tab="today">วันนี้</button>
@@ -161,11 +172,16 @@
     const PART = { full: 'เต็มวัน', am: 'ครึ่งเช้า', pm: 'ครึ่งบ่าย' };
     const ACT = { leave_cert: 'ได้ใบรับรองแพทย์', leave_cert_off: 'เอาใบรับรองแพทย์ออก', fix: 'แก้เวลา', fix_undo: 'ยกเลิกการแก้เวลา', ot: 'ติ๊กโอที', out_back: 'ปิดรายการออกข้างนอก', leave_new: 'ใส่/ขอวันลา', leave_ok: 'อนุมัติวันลา', leave_no: 'ไม่อนุมัติ',
         leave_cancel: 'ยกเลิกวันลา', config: 'แก้ตั้งค่า', holiday: 'ตั้งวันหยุด', holiday_del: 'เอาวันหยุดออก', staff: 'แก้ข้อมูลพนักงาน', device_removed: 'ยืนยันลบจากเครื่องสแกน', purge: 'ลบข้อมูลเก่าตามกำหนด',
-        line_ask: 'ขอผูกไลน์', line_ok: 'ยืนยันไลน์', line_unlink: 'ยกเลิกผูกไลน์', line_clock: 'ลงเวลาทางไลน์ เปิด/ปิด', line_clock_set: 'ยืนยันเวลาจากไลน์' };
+        line_ask: 'ขอผูกไลน์', line_ok: 'ยืนยันไลน์', line_unlink: 'ยกเลิกผูกไลน์', line_clock: 'ลงเวลาทางไลน์ เปิด/ปิด', line_clock_set: 'ยืนยันเวลาจากไลน์',
+        phone_ok: 'นับเวลาจากมือถือ', phone_no: 'ไม่นับเวลาจากมือถือ', face_ok: 'ยืนยันหน้าที่ลงทะเบียน', face_no: 'ไม่รับหน้าที่ลงทะเบียน', face_reset: 'ให้ลงหน้าใหม่',
+        place: 'ตั้งจุดลงเวลา', place_del: 'เอาจุดลงเวลาออก', phone_cfg: 'ตั้งค่าการเทียบหน้า', phone_purge: 'ลบรูปเก่าตามกำหนด' };
+    // เหตุที่เวลาจากมือถือต้องรอตรวจ
+    const WHY = { far: 'อยู่นอกพื้นที่', gps: 'ตำแหน่งไม่ชัด/ไม่ได้เปิด', noplace: 'ยังไม่ได้ตั้งจุดลงเวลา', ref: 'ยังไม่ได้ยืนยันหน้าที่ลงทะเบียน', face: 'หน้าไม่ตรง',
+        noface: 'หาหน้าในรูปไม่เจอ', nomodel: 'มือถือเทียบหน้าไม่ได้', file: 'ไม่ได้ถ่ายสดจากกล้อง', nophoto: 'ไม่มีรูป' };
     let db = null, isCeo = false, tab = 'today', busy = false, seq = 0;
     let day = null, month = null, year = null, filter = 'all';
     let person = 0;   // รายเดือน: คนที่เปิดดูรายวันอยู่ (แก้เวลาเสร็จแล้วกลับมาที่คนเดิม)
-    let T = null, M = null, L = null, C = null, LI = null;
+    let T = null, M = null, L = null, C = null, LI = null, PH = null;
     // ทำอะไรได้บ้าง: clock = แก้เวลา/โอที/ตั้งค่า (⏱) · approve = อนุมัติวันลา (✅) · add = ใส่วันลาแทนพนักงาน (📝) · ฐานข้อมูลกันซ้ำอีกชั้นอยู่แล้ว
     let ME = { ceo: false, clock: false, approve: false, add: false };
     function lockView(root) {
@@ -206,12 +222,15 @@
         const my = ++seq, t = tab;
         if (!silent) $('box').innerHTML = '<div class="card empty">กำลังโหลด...</div>';
         try {
-            if (t === 'today') { const r = await rpc('rpc_att_today', day ? { p_day: day } : {}); if (my !== seq) return; T = r; day = r.day; badges(r.wait, r.line_wait); drawToday(); }
+            if (t === 'today') {
+                const [r, ph] = await Promise.all([rpc('rpc_att_today', day ? { p_day: day } : {}), rpc('rpc_att_phone', day ? { p_day: day } : {}).catch(() => null)]);
+                if (my !== seq) return; T = r; PH = ph; day = r.day; badges(r.wait, r.line_wait); drawToday();
+            }
             if (t === 'month') { const r = await rpc('rpc_att_month', month ? { p_month: month } : {}); if (my !== seq) return; M = r; month = r.from; drawMonth(); }
             if (t === 'leave') { const r = await rpc('rpc_att_leaves', year ? { p_year: year } : {}); if (my !== seq) return; L = r; year = r.year; badges(r.list.filter(x => x.status === 'wait').length); drawLeave(); }
             if (t === 'config') {
-                const [r, li] = await Promise.all([rpc('rpc_att_config'), rpc('rpc_att_line_info').catch(() => null)]);
-                if (my !== seq) return; C = r; LI = li; badges(null, r.staff.filter(s => s.line_state === 'pending').length); drawConfig();
+                const [r, li, ph] = await Promise.all([rpc('rpc_att_config'), rpc('rpc_att_line_info').catch(() => null), rpc('rpc_att_phone').catch(() => null)]);
+                if (my !== seq) return; C = r; LI = li; PH = ph; badges(null, r.staff.filter(s => s.line_state === 'pending').length); drawConfig();
             }
         } catch (e) {
             if (my !== seq) return;
@@ -228,7 +247,7 @@
     function pills(x, outs) {
         const p = (c, t) => '<span class="pill ' + c + '">' + t + '</span>';
         let h = '';
-        const base = { off: ['p-mut', 'วันหยุด'], leave: ['p-vio', 'ลา'], future: ['p-mut', '-'], none: ['p-mut', 'ยังไม่เริ่มใช้เครื่อง'], soon: ['p-mut', 'ยังไม่ถึงเวลา'],
+        const base = { off: ['p-mut', 'วันหยุด'], leave: ['p-vio', 'ลา'], future: ['p-mut', '-'], none: ['p-mut', 'ยังไม่เริ่มนับ'], soon: ['p-mut', 'ยังไม่ถึงเวลา'],
             notyet: ['p-bad', 'ยังไม่มา'], absent: ['p-bad', 'ขาด'], holwork: ['p-vio', 'มาทำวันหยุด'] }[x.kind];
         if (x.kind === 'leave') h += p('p-vio', esc((x.leaves.filter(l => l.status === 'ok' && !['late', 'early'].includes(l.kind)).map(l => KIND[l.kind])[0]) || 'ลา'));
         else if (base) h += p(base[0], base[1]);
@@ -236,9 +255,9 @@
         if (x.lunch_early >= 5) h += p('p-warn', 'ออกพักก่อน ' + hm(x.lunch_early));
         if (x.lunch_late) h += p('p-warn', 'พักเกิน ' + hm(x.lunch_late));
         if (x.early) h += has(x, 'early_ok') ? p('p-mut', 'กลับก่อน ' + hm(x.early) + ' (ขอไว้)') : p('p-warn', 'กลับก่อน ' + hm(x.early));
-        if (has(x, 'no_in')) h += p('p-warn', 'ไม่ได้สแกนเข้า');
-        if (has(x, 'no_lunch')) h += p('p-mut', 'ไม่ได้สแกนเที่ยง');
-        if (has(x, 'no_out')) h += p('p-warn', 'ไม่ได้สแกนออก');
+        if (has(x, 'no_in')) h += p('p-warn', 'ไม่ได้ลงเวลาเข้า');
+        if (has(x, 'no_lunch')) h += p('p-mut', 'ไม่ได้ลงเวลาเที่ยง');
+        if (has(x, 'no_out')) h += p('p-warn', 'ไม่ได้ลงเวลาออก');
         if (x.ot) h += p('p-ok', 'โอที ' + hm(x.ot));
         else if (has(x, 'ot_untick')) h += p('p-warn', 'อยู่เกินเวลา ' + hm(x.over) + ' (ยังไม่ติ๊กโอที)');
         (x.leaves || []).forEach(l => {
@@ -266,31 +285,82 @@
             leave: X.filter(p => p.x.kind === 'leave' || p.x.am || p.x.pm), forgot: X.filter(p => has(p.x, 'no_out') || has(p.x, 'no_in')),
             out: X.filter(p => p.outs.some(o => !o.back)), ot: X.filter(p => p.x.tick) };
         if (!G[filter]) filter = 'all';
-        const K = [['all', 'ทั้งหมด'], ['came', 'มาแล้ว'], ['late', 'สาย'], ['miss', isToday ? 'ยังไม่มา' : 'ขาด'], ['leave', 'ลา'], ['forgot', 'ลืมสแกน'], ['out', 'ออกข้างนอก'], ['ot', 'ติ๊กโอที']];
+        const K = [['all', 'ทั้งหมด'], ['came', 'มาแล้ว'], ['late', 'สาย'], ['miss', isToday ? 'ยังไม่มา' : 'ขาด'], ['leave', 'ลา'], ['forgot', 'ลืมลงเวลา'], ['out', 'ออกข้างนอก'], ['ot', 'ติ๊กโอที']];
         let h = '<div class="nav"><button class="btn" data-act="day" data-n="-1" aria-label="วันก่อนหน้า">◀</button><span class="ttl">' + dLong(r.day) + (isToday ? ' · ' + r.now : '') + '</span>'
             + '<button class="btn" data-act="day" data-n="1" aria-label="วันถัดไป">▶</button><input type="date" id="pickDay" value="' + r.day + '" aria-label="เลือกวันที่">'
             + (isToday ? '' : '<button class="btn" data-act="day" data-n="0">วันนี้</button>') + '</div>';
         if (!r.workday) h += '<div class="note">วันนี้เป็นวันหยุด' + (r.holiday ? ': ' + esc(r.holiday) : '') + '</div>';
         if (isToday) {
-            if (!r.device) h += '<div class="note warn">ยังไม่ได้ต่อเครื่องสแกน — ระหว่างนี้ใส่วันลา และลงเวลาด้วยมือได้ (กดที่ช่องเวลา)</div>';
-            else if (!st.live_from) h += '<div class="note warn">เครื่องต่อแล้ว แต่ยังไม่ได้ตั้ง "วันเริ่มใช้เครื่องสแกน" ในแท็บตั้งค่า ระบบจึงยังไม่นับใครขาด</div>';
-            else if (r.workday && r.device.last_seen && Date.now() - new Date(r.device.last_seen) > 20 * 60000) h += '<div class="note warn">⚠️ เครื่องสแกนเงียบไปตั้งแต่ ' + when(r.device.last_seen) + ' — เช็คไฟและ Wi-Fi ที่เครื่อง เวลาที่สแกนช่วงนี้จะตามมาเองเมื่อต่อได้</div>';
+            if (PH && !PH.places.length) h += '<div class="note warn">ยังไม่ได้ตั้ง <b>จุดลงเวลา</b> — พนักงานลงเวลาได้ แต่ทุกรายการจะรอตรวจ' + (ME.clock ? ' <button class="btn sm" data-act="go" data-tab="config">ไปตั้ง</button>' : '') + '</div>';
+            if (!st.live_from) h += '<div class="note warn">ยังไม่ได้ตั้ง "วันเริ่มลงเวลาจริง" ในแท็บตั้งค่า ระบบจึงยังไม่นับใครขาด</div>';
+            if (PH && PH.see && PH.face_wait) h += '<div class="note warn">มีหน้าที่ลงทะเบียนรอยืนยัน ' + PH.face_wait + ' คน (เวลาของคนนั้นจะนับเมื่อยืนยัน) <button class="btn sm" data-act="go" data-tab="config">ไปยืนยัน</button></div>';
             if (r.wait) h += '<div class="note warn">มีคำขอลารอ ' + r.wait + ' รายการ <button class="btn sm" data-act="go" data-tab="leave">ไปดู</button></div>';
             if (r.line_wait) h += '<div class="note warn needClock">มีพนักงานรอยืนยันไลน์ ' + r.line_wait + ' คน <button class="btn sm" data-act="go" data-tab="config">ไปยืนยัน</button></div>';
-            if (r.prev && r.prev.names.length) h += '<div class="note warn">' + dShort(r.prev.day) + ' ลืมสแกนออก: <b>' + r.prev.names.map(esc).join(', ') + '</b> <button class="btn sm" data-act="goday" data-d="' + r.prev.day + '">ไปแก้</button></div>';
+            if (r.prev && r.prev.names.length) h += '<div class="note warn">' + dShort(r.prev.day) + ' ลืมลงเวลาออก: <b>' + r.prev.names.map(esc).join(', ') + '</b> <button class="btn sm" data-act="goday" data-d="' + r.prev.day + '">ไปแก้</button></div>';
         }
+        h += phoneWaitHtml();
         if (r.clock_wait && r.clock_wait.length) h += '<div class="note warn"><b>เวลาจากไลน์รอยืนยัน</b> (ยืนยันเฉพาะคนที่เห็นตัวจริงที่โรงงาน)'
             + r.clock_wait.map(c => '<label class="row" style="margin-top:6px"><input type="checkbox" class="lc" value="' + c.id + '" checked> ' + esc(c.name) + ' · ' + dShort(c.day) + ' ' + c.t + '</label>').join('')
             + '<div class="row" style="margin-top:8px"><button class="btn green sm" data-act="lcok" data-ok="1">✅ ยืนยันที่ติ๊ก</button><button class="btn red sm" data-act="lcok" data-ok="0">ไม่นับที่ติ๊ก</button></div></div>';
         h += '<div class="kpis">' + K.map(([k, n]) => '<button class="kpi' + (filter === k ? ' on' : '') + '" data-act="filter" data-k="' + k + '"><b>' + G[k].length + '</b><span>' + n + '</span></button>').join('') + '</div>';
         h += '<div class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">' + K.find(x => x[0] === filter)[1] + ' ' + G[filter].length + ' คน</h2>'
             + '<button class="btn sm" data-act="otdef">ติ๊กโอทีคนประจำ</button>'
-            + (isToday ? '<button class="btn sm' + (r.line_clock ? ' main' : '') + '" data-act="lineclock">' + (r.line_clock ? '📱 เปิดลงเวลาทางไลน์อยู่ (กดปิด)' : '📱 เครื่องสแกนเสีย?') + '</button>' : '') + '</div>'
+            + (isToday && r.line_clock ? '<button class="btn sm main" data-act="lineclock">📱 เปิดลงเวลาทางไลน์อยู่ (กดปิด)</button>' : '') + '</div>'
             + (G[filter].length ? G[filter].map(p => '<div class="pp"><div class="nm">' + esc(p.name) + '</div><div class="times" style="grid-template-columns:repeat(' + slotsOf(st).length + ',1fr)">' + timesHtml(p.x, p.id, r.day, st) + '</div>'
-                + '<div class="pills">' + pills(p.x, p.outs) + '</div><label class="otbox"><input type="checkbox" data-ot="' + p.id + '"' + (p.x.tick ? ' checked' : '') + '> อยู่โอที</label></div>').join('')
+                + '<div class="pills">' + pills(p.x, p.outs) + phonePill(p.id) + '</div><label class="otbox"><input type="checkbox" data-ot="' + p.id + '"' + (p.x.tick ? ' checked' : '') + '> อยู่โอที</label></div>').join('')
               : '<div class="empty">ไม่มีใครในกลุ่มนี้</div>')
             + '<p class="small muted" style="margin:10px 0 0">' + (ME.clock ? 'กดที่ช่องเวลาเพื่อแก้ (ต้องใส่เหตุผล ระบบจดชื่อคนแก้ทุกครั้ง)' : 'ดูได้อย่างเดียว') + ' · ✏️ เส้นประ = เวลาที่แก้มือ · โอทีนับหลัง ' + st.t_out.slice(0, 5) + ' เฉพาะคนที่ติ๊ก</p></div>';
-        $('box').innerHTML = h; lockView($('box'));
+        $('box').innerHTML = h; lockView($('box')); fillPhotos($('box'));
+    }
+
+    // ───────── 📍 เวลาจากมือถือ ─────────
+    // รูปอยู่ในที่เก็บแบบส่วนตัว → ขอลิงก์ชั่วคราวทีละหลายรูป (จำไว้ 10 นาที)
+    const photoCache = {};
+    const phImg = (path, cls, alt) => path ? '<img class="ph' + (cls ? ' ' + cls : '') + '" data-ph="' + esc(path) + '" alt="' + esc(alt || 'รูปตอนลงเวลา') + '" data-act="bigph">' : '<div class="ph' + (cls ? ' ' + cls : '') + '" style="display:flex;align-items:center;justify-content:center;font-size:.72rem;text-align:center;cursor:default">ไม่มีรูป</div>';
+    async function fillPhotos(root) {
+        const imgs = [...root.querySelectorAll('img[data-ph]')]; if (!imgs.length) return;
+        const now = Date.now(), need = [...new Set(imgs.map(i => i.dataset.ph).filter(p => !(photoCache[p] && photoCache[p].exp > now)))];
+        if (need.length) {
+            try {
+                const { data, error } = await db.storage.from('att-photo').createSignedUrls(need, 900);
+                if (error) throw error;
+                (data || []).forEach(x => { if (x.signedUrl) photoCache[x.path] = { url: x.signedUrl, exp: now + 600000 }; });
+            } catch (e) { console.warn('รูป', e); }
+        }
+        imgs.forEach(i => { const c = photoCache[i.dataset.ph]; if (c) i.src = c.url; else { i.alt = 'รูปหมดอายุ/ถูกลบแล้ว'; } });
+    }
+    const whyText = w => (w || []).map(x => WHY[x] || x).join(' · ');
+    const distText = m => m == null ? '' : m >= 1000 ? (m / 1000).toFixed(1) + ' กม.' : m + ' ม.';
+    function phoneWaitHtml() {
+        if (!PH || !PH.see || !PH.wait.length) return '';
+        return '<div class="card" style="border-color:rgba(217,119,6,.6)"><h2>📍 เวลาจากมือถือ รอตรวจ ' + PH.wait.length + ' รายการ</h2>'
+            + '<p class="small muted" style="margin-top:0">ดูรูปเทียบกับหน้าที่ลงทะเบียน · กด ✅ นับ ถ้าใช่ตัวจริงและอยู่ที่โรงงาน · "จำหน้านี้" ช่วยให้ครั้งหน้าระบบจำได้เอง (เช่น ใส่แว่น เปลี่ยนทรงผม)</p>'
+            + PH.wait.map(w => '<div class="phw"><div class="pair"><div>' + phImg(w.photo, '', 'รูปตอนลงเวลา') + '<small>ตอนลงเวลา</small></div>'
+                + (w.ref ? '<div>' + phImg(w.ref, '', 'หน้าที่ลงทะเบียน') + '<small>หน้าที่ลงทะเบียน</small></div>' : '') + '</div>'
+                + '<div class="d"><b>' + esc(w.name) + '</b> · ' + dShort(w.day) + ' <b>' + w.t + '</b><br><span class="p-warn">' + esc(whyText(w.why)) + '</span>'
+                + '<br><span class="small muted">' + (w.place ? esc(w.place) + ' ' : '') + (w.dist != null ? 'ห่าง ' + distText(w.dist) : 'ไม่มีพิกัด') + (w.acc != null ? ' (คลาดได้ ' + distText(w.acc) + ')' : '') + (w.face != null ? ' · ค่าต่างหน้า ' + w.face + ' (เกณฑ์ ' + PH.face_max + ')' : '') + '</span>'
+                + '<div class="row" style="margin-top:6px">' + (firstFace(w) ? '<button class="btn green sm" data-act="face" data-do="ok" data-id="' + w.staff + '">✅ ใช่ตัวจริง (ลงทะเบียนหน้า + นับ)</button>' : '')
+                + '<button class="btn green sm" data-act="phok" data-id="' + w.id + '">✅ นับ' + (firstFace(w) ? 'ครั้งนี้' : '') + '</button>'
+                + (w.learn && w.ref && w.why.includes('face') ? '<button class="btn green sm" data-act="phok" data-learn="1" data-id="' + w.id + '">✅ นับ + จำหน้านี้</button>' : '')
+                + '<button class="btn red sm" data-act="phno" data-id="' + w.id + '">❌ ไม่นับ</button></div></div></div>').join('') + '</div>';
+    }
+    // รูปนี้คือหน้าที่รอลงทะเบียนของคนนั้นเอง → ยืนยันหน้าได้จากตรงนี้เลย
+    const firstFace = w => { const x = PH.faces.find(f => f.id === w.staff), r = x && x.refs.find(q => q.state === 'wait'); return !!(r && r.photo && r.photo === w.photo); };
+    function phonePill(id) {
+        const L = PH ? PH.day.filter(x => x.staff === id) : [];
+        if (!L.length) return '';
+        const w = L.filter(x => x.status === 'wait').length;
+        return '<button class="pill btnp ' + (w ? 'p-warn' : 'p-mut') + '" data-act="phday" data-id="' + id + '">📍 มือถือ ' + L.length + (w ? ' · รอตรวจ ' + w : '') + '</button>';
+    }
+    function phoneDayDialog(id) {
+        const p = T && T.rows.find(x => x.id === id), L = PH ? PH.day.filter(x => x.staff === id) : [];
+        openModal('<div class="row"><h3 class="grow">📍 ' + esc(p ? p.name : '') + ' · ' + dShort(T.day) + '</h3><button class="btn" data-act="close">ปิด</button></div>'
+            + L.map(x => '<div class="fc">' + (PH.see ? phImg(x.photo, 'sm') : '') + '<div class="nm"><b>' + x.t + '</b> · '
+                + ({ ok: '<span class="p-ok">นับแล้ว</span>', wait: '<span class="p-warn">รอตรวจ</span>', no: '<span class="p-bad">ไม่นับ</span>' }[x.status])
+                + (x.why.length ? '<br><span class="small muted">' + esc(whyText(x.why)) + '</span>' : '')
+                + '<br><span class="small muted">' + (x.place ? esc(x.place) + ' ' : '') + (x.dist != null ? 'ห่าง ' + distText(x.dist) : 'ไม่มีพิกัด') + (x.face != null ? ' · ค่าต่างหน้า ' + x.face : '') + (x.by ? ' · ตรวจโดย ' + who(x.by) : '') + '</span></div></div>').join('')
+            + '<p class="small muted" style="margin:10px 0 0">' + (PH.see ? 'กดรูปเพื่อดูใหญ่ · ' : '') + 'รูปเก็บ ' + PH.photo_days + ' วันแล้วลบเอง</p>');
+        fillPhotos($('mbox'));
     }
 
     function findX(id, d) {
@@ -305,13 +375,13 @@
         const fx = x.fixed || {};
         openModal('<h3>แก้เวลา: ' + esc(f.name) + '</h3><div class="muted small">' + dLong(d) + '</div>'
             + '<div class="slots" style="' + (f.st && f.st.punches === 2 ? 'grid-template-columns:1fr 1fr' : '') + '">' + slotsOf(f.st).map(k => '<label class="' + (k === slot ? 'on' : '') + '"><input type="radio" name="slot" value="' + k + '"' + (k === slot ? ' checked' : '') + '>' + SLOT[k] + '<b>' + (x[SLOT_KEY[k]] || '–') + '</b></label>').join('') + '</div>'
-            + '<div class="small muted">เวลาที่เครื่องบันทึกวันนี้: ' + (x.scans.length ? x.scans.map(esc).join(' · ') : 'ไม่มี') + '</div>'
+            + '<div class="small muted">เวลาที่ลงไว้วันนี้ (ที่นับแล้ว): ' + (x.scans.length ? x.scans.map(esc).join(' · ') : 'ไม่มี') + '</div>'
             + '<div id="fxNow"></div>'
             + '<div class="row" style="margin-top:12px"><label>เวลาที่ถูกต้อง <input type="time" id="fxT"></label><label class="row" style="gap:6px"><input type="checkbox" id="fxNone"> ไม่นับช่องนี้ (ให้ว่าง)</label></div>'
-            + '<div style="margin-top:12px"><label for="fxR">เหตุผล *</label><div class="chips">' + ['ลืมสแกน หัวหน้ายืนยัน', 'เครื่องสแกนไม่ติด', 'ออกไปทำงานข้างนอก', 'สแกนผิดช่วงเวลา'].map(r => '<button class="chip" data-act="reason">' + r + '</button>').join('') + '</div>'
+            + '<div style="margin-top:12px"><label for="fxR">เหตุผล *</label><div class="chips">' + ['ลืมลงเวลา หัวหน้ายืนยัน', 'มือถือเสีย/ไม่มีเน็ต', 'ออกไปทำงานข้างนอก', 'ลงผิดช่วงเวลา'].map(r => '<button class="chip" data-act="reason">' + r + '</button>').join('') + '</div>'
             + '<input id="fxR" maxlength="200" style="width:100%" placeholder="พิมพ์เหตุผล"></div>'
             + '<div class="row" style="margin-top:14px"><button class="btn main grow" data-act="fixsave" data-id="' + id + '" data-d="' + d + '">บันทึก</button><button class="btn" data-act="close">ปิด</button></div>'
-            + '<div class="small muted" style="margin-top:8px">เวลาจากเครื่องไม่ถูกลบ กดยกเลิกการแก้ได้ทุกเมื่อ</div>');
+            + '<div class="small muted" style="margin-top:8px">เวลาที่พนักงานลงไว้ไม่ถูกลบ กดยกเลิกการแก้ได้ทุกเมื่อ</div>');
         const sync = () => {
             const k = document.querySelector('input[name=slot]:checked').value, cur = fx[k];
             document.querySelectorAll('.slots label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
@@ -344,8 +414,8 @@
         const d0 = P(M.from), z = (n, t) => n ? (t || num(n)) : '<span class="z">–</span>';
         let h = '<div class="nav"><button class="btn" data-act="mon" data-n="-1" aria-label="เดือนก่อนหน้า">◀</button><span class="ttl">' + MONL[d0.getMonth()] + ' ' + (d0.getFullYear() + 543) + '</span><button class="btn" data-act="mon" data-n="1" aria-label="เดือนถัดไป">▶</button>'
             + '<span class="grow"></span><button class="btn green" data-act="excel">⬇️ ส่งออก Excel</button></div>';
-        if (!M.live_from) h += '<div class="note warn">ยังไม่ได้ตั้งวันเริ่มใช้เครื่องสแกน — คอลัมน์ "ขาด" จะยังเป็นศูนย์ทุกคน</div>';
-        h += '<div class="card"><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th class="n">มาทำงาน (วัน)</th><th class="n">ขาด (วัน)</th><th class="n">สาย</th><th class="n">พักเกิน</th><th class="n">กลับก่อน</th><th class="n">ลาป่วย</th><th class="n">ลากิจ</th><th class="n">พักร้อน</th><th class="n">โอที</th><th class="n">โอทีวันหยุด</th><th class="n">ลืมสแกน</th></tr></thead><tbody>'
+        if (!M.live_from) h += '<div class="note warn">ยังไม่ได้ตั้งวันเริ่มลงเวลาจริง — คอลัมน์ "ขาด" จะยังเป็นศูนย์ทุกคน</div>';
+        h += '<div class="card"><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th class="n">มาทำงาน (วัน)</th><th class="n">ขาด (วัน)</th><th class="n">สาย</th><th class="n">พักเกิน</th><th class="n">กลับก่อน</th><th class="n">ลาป่วย</th><th class="n">ลากิจ</th><th class="n">พักร้อน</th><th class="n">โอที</th><th class="n">โอทีวันหยุด</th><th class="n">ลืมลงเวลา</th></tr></thead><tbody>'
             + M.rows.map(p => { const s = sumOf(p.days); return '<tr class="click" data-act="person" data-id="' + p.id + '"><td><b>' + esc(p.name) + '</b></td><td class="n">' + z(s.work) + (s.hol ? ' <small class="muted">+หยุด ' + s.hol + '</small>' : '') + '</td><td class="n ' + (s.absent ? 'over' : '') + '">' + z(s.absent)
                 + '</td><td class="n">' + z(s.late, s.late + ' ครั้ง · ' + hm(s.lateM)) + '</td><td class="n">' + z(s.lunchM, hm(s.lunchM)) + '</td><td class="n">' + z(s.earlyM, hm(s.earlyM)) + '</td><td class="n">' + z(s.sick) + '</td><td class="n">' + z(s.personal) + '</td><td class="n">' + z(s.annual)
                 + '</td><td class="n">' + z(s.ot, hm(s.ot)) + '</td><td class="n">' + z(s.otHol, hm(s.otHol)) + '</td><td class="n">' + z(s.forgot) + (s.untick ? ' <small class="p-warn">อยู่เกินเวลาไม่ติ๊ก ' + s.untick + '</small>' : '') + '</td></tr>'; }).join('')
@@ -365,7 +435,7 @@
         try {
             await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
             const d0 = P(M.from), ttl = MONL[d0.getMonth()] + ' ' + (d0.getFullYear() + 543), r2 = n => Math.round(n * 100) / 100;
-            const a = [['สรุปเวลาทำงาน ' + ttl], ['ชื่อ', 'มาทำงาน (วัน)', 'มาทำวันหยุด (วัน)', 'ขาด (วัน)', 'สาย (ครั้ง)', 'สาย (นาที)', 'สายแบบขอไว้ (นาที)', 'พักเกิน (นาที)', 'กลับก่อน (นาที)', 'ลาป่วย (วัน)', 'ลากิจ (วัน)', 'พักร้อน (วัน)', 'ลาอื่น (วัน)', 'โอทีวันทำงาน (ชม.)', 'โอทีวันหยุด (ชม.)', 'ลืมสแกนเข้า/ออก (วัน)', 'อยู่เกินเวลาแต่ไม่ติ๊กโอที (วัน)']];
+            const a = [['สรุปเวลาทำงาน ' + ttl], ['ชื่อ', 'มาทำงาน (วัน)', 'มาทำวันหยุด (วัน)', 'ขาด (วัน)', 'สาย (ครั้ง)', 'สาย (นาที)', 'สายแบบขอไว้ (นาที)', 'พักเกิน (นาที)', 'กลับก่อน (นาที)', 'ลาป่วย (วัน)', 'ลากิจ (วัน)', 'พักร้อน (วัน)', 'ลาอื่น (วัน)', 'โอทีวันทำงาน (ชม.)', 'โอทีวันหยุด (ชม.)', 'ลืมลงเวลาเข้า/ออก (วัน)', 'อยู่เกินเวลาแต่ไม่ติ๊กโอที (วัน)']];
             M.rows.forEach(p => { const s = sumOf(p.days); a.push([p.name, s.work, s.hol, s.absent, s.late, s.lateM, s.lateOkM, s.lunchM, s.earlyM, s.sick, s.personal, s.annual, s.other, r2(s.ot / 60), r2(s.otHol / 60), s.forgot, s.untick]); });
             const b = [['ชื่อ', 'วันที่', 'วัน', 'มาถึง', 'ออกพัก', 'กลับจากพัก', 'กลับบ้าน', 'สถานะ', 'สาย (นาที)', 'พักเกิน (นาที)', 'กลับก่อน (นาที)', 'โอที (นาที)', 'วันลา/คำขอ', 'แก้เวลา (ใคร: เหตุผล)']];
             const KN = { work: 'มาทำงาน', holwork: 'มาทำวันหยุด', leave: 'ลา', absent: 'ขาด', off: 'วันหยุด', notyet: 'ยังไม่มา' };
@@ -429,28 +499,91 @@
         let h = '';
         if (pend.length) h += '<div class="card" style="border-color:rgba(217,119,6,.6)"><h2>รอยืนยันไลน์ ' + pend.length + ' คน</h2><p class="small muted" style="margin-top:0">เช็คกับเจ้าตัวก่อนกด เพราะใครก็พิมพ์ชื่อนี้มาได้</p>' + pend.map(x => '<div class="lv wait"><div class="d"><b>' + esc(x.name) + '</b> — ชื่อในไลน์: ' + esc(x.line_name || 'ไม่ทราบ') + '<br><span class="small muted">ส่งมา ' + when(x.line_at) + (x.approver ? ' · คนอนุมัติวันลา (CEO ยืนยันเท่านั้น)' : '') + '</span></div>'
             + '<button class="btn green sm" data-act="line" data-do="ok" data-id="' + x.id + '"' + (x.approver && !C.ceo ? ' disabled' : '') + '>✅ ใช่คนนี้</button><button class="btn red sm" data-act="line" data-do="unlink" data-id="' + x.id + '">❌ ไม่ใช่</button></div>').join('') + '</div>';
-        if (C.left_in_device.length) h += '<div class="note warn"><b>คนที่ออกแล้วแต่ยังมีชื่อในเครื่องสแกน</b> — ต้องลบใบหน้า/ลายนิ้วมือที่เครื่องภายใน 7 วันตามใบยินยอม' + C.left_in_device.map(x => '<div class="row" style="margin-top:6px">• ' + esc(x.name) + ' <button class="btn sm" data-act="devdel" data-id="' + x.id + '">ลบที่เครื่องแล้ว</button></div>').join('') + '</div>';
+        h += phoneConfigTop();
+        if (C.devices.length && C.left_in_device.length) h += '<div class="note warn"><b>คนที่ออกแล้วแต่ยังมีชื่อในเครื่องสแกน</b> — ต้องลบใบหน้า/ลายนิ้วมือที่เครื่องภายใน 7 วันตามใบยินยอม' + C.left_in_device.map(x => '<div class="row" style="margin-top:6px">• ' + esc(x.name) + ' <button class="btn sm" data-act="devdel" data-id="' + x.id + '">ลบที่เครื่องแล้ว</button></div>').join('') + '</div>';
         h += '<div class="card"><h2>เวลาทำงาน' + (C.ceo ? '' : ' <span class="small muted">(CEO แก้ได้คนเดียว)</span>') + '</h2><div class="form" id="cfg">'
             + [['t_in', 'เข้างาน'], ['t_lunch_out', 'เริ่มพัก'], ['t_lunch_in', 'หมดพัก'], ['t_out', 'เลิกงาน']].map(([k, n]) => '<label>' + n + '<input type="time" data-c="' + k + '" value="' + t5(s[k]) + '"' + dis + '></label>').join('')
-            + '<label>สแกนวันละ<select data-c="punches"' + dis + '><option value="4"' + (s.punches === 4 ? ' selected' : '') + '>4 ครั้ง (รวมพักเที่ยง)</option><option value="2"' + (s.punches === 2 ? ' selected' : '') + '>2 ครั้ง (มาถึง / กลับ)</option></select></label>'
-            + '<label>วันเริ่มใช้เครื่องสแกน<input type="date" data-c="live_from" value="' + (s.live_from || '') + '"' + dis + '></label>'
+            + '<label>ลงเวลาวันละ<select data-c="punches"' + dis + '><option value="4"' + (s.punches === 4 ? ' selected' : '') + '>4 ครั้ง (รวมพักเที่ยง)</option><option value="2"' + (s.punches === 2 ? ' selected' : '') + '>2 ครั้ง (มาถึง / กลับ)</option></select></label>'
+            + '<label>วันเริ่มลงเวลาจริง<input type="date" data-c="live_from" value="' + (s.live_from || '') + '"' + dis + '></label>'
             + [['q_sick', 'ลาป่วยได้ค่าจ้าง (วัน/ปี)'], ['q_personal', 'ลากิจ (วัน/ปี)'], ['q_annual', 'พักร้อน (วัน/ปี)']].map(([k, n]) => '<label>' + n + '<input type="number" min="0" max="365" step="0.5" data-c="' + k + '" value="' + (+s[k]) + '"' + dis + '></label>').join('')
             + '</div><div style="margin-top:10px" class="small">วันทำงาน<div class="days">' + [1, 2, 3, 4, 5, 6, 7].map(i => '<label><input type="checkbox" class="wd" value="' + i + '"' + (s.work_days.includes(i) ? ' checked' : '') + dis + '>' + DOWL[i % 7] + '</label>').join('') + '</div></div>'
             + '<label class="row small" style="margin-top:10px"><input type="checkbox" data-c="purge_hold"' + (s.purge_hold ? ' checked' : '') + dis + '> พักการลบข้อมูลเก่าไว้ก่อน (ใช้เมื่อมีเรื่องโต้แย้งเรื่องค่าจ้าง)</label>'
-            + '<p class="small muted">ระบบลบเวลาเข้า-ออกและวันลาที่เก่ากว่า 2 ปีให้เองตามใบยินยอม · ก่อนวันเริ่มใช้เครื่องสแกน ระบบไม่นับใครขาด</p>'
+            + '<p class="small muted">ระบบลบเวลาเข้า-ออกและวันลาที่เก่ากว่า 2 ปีให้เองตามใบยินยอม · ก่อนวันเริ่มลงเวลาจริง ระบบไม่นับใครขาด</p>'
             + (C.ceo ? '<button class="btn main" data-act="cfgsave">บันทึกตั้งค่า</button>' : '') + '</div>';
         h += '<div class="card"><h2>วันหยุดบริษัท</h2>' + (C.holidays.length ? C.holidays.map(x => '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="grow">' + dLong(x.day) + ' — <b>' + esc(x.name) + '</b></span><button class="btn red sm" data-act="holdel" data-d="' + x.day + '">เอาออก</button></div>').join('') : '<div class="muted small">ยังไม่ได้ใส่วันหยุด — วันหยุดนักขัตฤกษ์ต้องใส่เอง ไม่งั้นระบบจะนับว่าขาด</div>')
             + '<div class="row" style="margin-top:10px"><input type="date" id="holD" aria-label="วันที่หยุด"><input id="holN" maxlength="80" placeholder="ชื่อวันหยุด เช่น วันปีใหม่" class="grow"><button class="btn main" data-act="holadd">เพิ่ม</button></div></div>';
-        h += '<div class="card"><h2>พนักงาน ' + C.staff.length + ' คน</h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th>เลขในเครื่อง</th><th>ต้องลงเวลา</th><th>วันเริ่มงาน</th><th>ลากิจ</th><th>พักร้อน</th><th>รับคำขอลาทางไลน์</th><th>ไลน์</th></tr></thead><tbody>'
-            + C.staff.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td>' + x.id + (x.in_device ? ' ✅' : '') + '</td><td><input type="checkbox" data-s="need_clock" data-id="' + x.id + '"' + (x.need_clock ? ' checked' : '') + dis + ' aria-label="ต้องลงเวลา"></td><td><input type="date" data-s="start_date" data-id="' + x.id + '" value="' + (x.start_date || '') + '" aria-label="วันเริ่มงาน"></td>'
+        h += '<div class="card"><h2>พนักงาน ' + C.staff.length + ' คน</h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th>' + (C.devices.length ? '<th>เลขในเครื่อง</th>' : '') + '<th>ต้องลงเวลา</th><th>วันเริ่มงาน</th><th>ลากิจ</th><th>พักร้อน</th><th>รับคำขอลาทางไลน์</th><th>ไลน์</th></tr></thead><tbody>'
+            + C.staff.map(x => '<tr><td><b>' + esc(x.name) + '</b></td>' + (C.devices.length ? '<td>' + x.id + (x.in_device ? ' ✅' : '') + '</td>' : '') + '<td><input type="checkbox" data-s="need_clock" data-id="' + x.id + '"' + (x.need_clock ? ' checked' : '') + dis + ' aria-label="ต้องลงเวลา"></td><td><input type="date" data-s="start_date" data-id="' + x.id + '" value="' + (x.start_date || '') + '" aria-label="วันเริ่มงาน"></td>'
                 + ['q_personal', 'q_annual'].map(k => '<td><input type="number" min="0" max="365" step="0.5" style="width:78px" data-s="' + k + '" data-id="' + x.id + '" value="' + (x[k] == null ? '' : +x[k]) + '" placeholder="' + (+s[k]) + '" aria-label="สิทธิ"></td>').join('')
                 + '<td><input type="checkbox" data-s="approver" data-id="' + x.id + '"' + (x.approver ? ' checked' : '') + dis + ' aria-label="รับคำขอลาทางไลน์"></td><td style="white-space:nowrap">' + (x.line_state === 'ok' ? '<span class="pill p-ok">ผูกแล้ว</span> <button class="btn sm" data-act="line" data-do="unlink" data-id="' + x.id + '">ยกเลิก</button>' : x.line_state === 'pending' ? '<span class="pill p-warn">รอยืนยัน</span>' : '<span class="z">ยังไม่ผูก</span>') + '</td></tr>').join('')
-            + '</tbody></table></div><p class="small muted" style="margin:8px 0 0">ช่องสิทธิว่าง = ใช้ค่ากลาง · คนที่ติ๊ก "รับคำขอลาทางไลน์" กดอนุมัติในไลน์ได้ ส่วนการอนุมัติในหน้าเว็บนี้ใช้สิทธิ์ ✅ อนุมัติวันลา ในหน้าจัดการสมาชิก · เพิ่ม/ลบ/เปลี่ยนชื่อพนักงาน ทำที่หน้า 📺 จอโรงงานสด · "เลขในเครื่อง" คือ PIN ที่ต้องใส่ตอนลงทะเบียนคนในเครื่องสแกน</p></div>';
+            + '</tbody></table></div><p class="small muted" style="margin:8px 0 0">ช่องสิทธิว่าง = ใช้ค่ากลาง · คนที่ติ๊ก "รับคำขอลาทางไลน์" กดอนุมัติในไลน์ได้ ส่วนการอนุมัติในหน้าเว็บนี้ใช้สิทธิ์ ✅ อนุมัติวันลา ในหน้าจัดการสมาชิก · เพิ่ม/ลบ/เปลี่ยนชื่อพนักงาน ทำที่หน้า 📺 จอโรงงานสด' + (C.devices.length ? ' · "เลขในเครื่อง" คือ PIN ที่ต้องใส่ตอนลงทะเบียนคนในเครื่องสแกน' : '') + '</p></div>';
+        h += phoneConfigCards();
         h += '<div class="card"><h2>บอทไลน์กลุ่ม HR</h2>' + (LI ? (LI.groups.length ? '<p style="margin:0 0 6px">✅ ผูกกลุ่มแล้ว: ' + LI.groups.map(g => esc(g.name || 'กลุ่ม HR')).join(', ') + '</p>' : '<p style="margin:0 0 6px" class="p-warn">ยังไม่ได้ผูกกลุ่ม — เชิญบอทเข้ากลุ่ม แล้วให้เจ้าของพิมพ์ <b>ผูกกลุ่ม HR</b></p>')
-                + '<p class="small muted" style="margin:0">พนักงานผูกไลน์แล้ว ' + C.staff.filter(x => x.line_state === 'ok').length + ' / ' + C.staff.length + ' คน · คนอนุมัติที่รับแจ้งทางไลน์ ' + LI.approvers + ' คน' + (LI.approvers ? '' : ' (ยังไม่มี → คำขอลาจะเห็นในหน้านี้อย่างเดียว)') + '<br>พนักงานเพิ่มบอทเป็นเพื่อน แล้วพิมพ์ <b>ชื่อ</b> ตามด้วยชื่อในตารางข้างบน</p>' : '<p class="small muted" style="margin:0">ยังไม่ได้เปิดใช้บอท HR</p>') + '</div>';
-        h += '<div class="card"><h2>เครื่องสแกน</h2>' + (C.devices.length ? C.devices.map(d => '<div>' + (d.active ? '🟢' : '⚪') + ' <b>' + esc(d.name || d.sn) + '</b> <span class="small muted">' + esc(d.sn) + ' · ติดต่อล่าสุด ' + when(d.last_seen) + (d.active ? '' : ' · ยังไม่เปิดใช้') + '</span></div>').join('') : '<div class="muted small">ยังไม่มีเครื่องต่อเข้ามา</div>') + '</div>';
+                + '<p class="small muted" style="margin:0">พนักงานผูกไลน์แล้ว ' + C.staff.filter(x => x.line_state === 'ok').length + ' / ' + C.staff.length + ' คน · คนอนุมัติที่รับแจ้งทางไลน์ ' + LI.approvers + ' คน' + (LI.approvers ? '' : ' (ยังไม่มี → คำขอลาจะเห็นในหน้านี้อย่างเดียว)') + '<br>พนักงานเพิ่มบอทเป็นเพื่อน แล้วพิมพ์ <b>ชื่อ</b> ตามด้วยชื่อในตารางข้างบน · ลงเวลา: พิมพ์ <b>ลงเวลา</b> กับบอท (หรือกด 📍 ในเมนู "ลา") จะได้ลิงก์เปิดหน้าลงเวลา</p>' : '<p class="small muted" style="margin:0">ยังไม่ได้เปิดใช้บอท HR</p>') + '</div>';
+        if (C.devices.length) h += '<div class="card"><h2>เครื่องสแกน</h2>' + (C.devices.length ? C.devices.map(d => '<div>' + (d.active ? '🟢' : '⚪') + ' <b>' + esc(d.name || d.sn) + '</b> <span class="small muted">' + esc(d.sn) + ' · ติดต่อล่าสุด ' + when(d.last_seen) + (d.active ? '' : ' · ยังไม่เปิดใช้') + '</span></div>').join('') : '<div class="muted small">ยังไม่มีเครื่องต่อเข้ามา</div>') + '</div>';
         h += '<div class="card"><h2>ประวัติการแก้ล่าสุด</h2><div class="log">' + (C.log.length ? C.log.map(g => '<div>' + when(g.at) + ' · <b>' + who(g.by) + '</b> ' + esc(ACT[g.act] || g.act) + (g.name ? ' — ' + esc(g.name) : '') + (logText(g) ? ' <span class="muted">' + logText(g) + '</span>' : '') + '</div>').join('') : '<span class="muted">ยังไม่มี</span>') + '</div></div>';
-        $('box').innerHTML = h;
+        $('box').innerHTML = h; fillPhotos($('box'));
+    }
+
+    // ───────── 📍 ตั้งค่าลงเวลาด้วยมือถือ ─────────
+    // หน้าที่ลงทะเบียนรอยืนยัน (ขึ้นบนสุด)
+    function phoneConfigTop() {
+        if (!PH || !PH.see) return '';
+        const W = PH.faces.filter(x => x.refs.some(r => r.state === 'wait'));
+        if (!W.length) return '';
+        return '<div class="card" style="border-color:rgba(217,119,6,.6)"><h2>หน้าที่ลงทะเบียน รอยืนยัน ' + W.length + ' คน</h2>'
+            + '<p class="small muted" style="margin-top:0">รูปแรกที่พนักงานถ่ายตอนลงเวลาครั้งแรก — ดูว่าใช่ตัวจริงไหม (หน้าตรง ชัด) ยืนยันแล้วระบบใช้เทียบทุกครั้ง และเวลาที่รอไว้จะนับให้เอง</p>'
+            + W.map(x => { const r = x.refs.find(q => q.state === 'wait'), ok = x.refs.find(q => q.state === 'ok');
+                return '<div class="phw"><div class="pair"><div>' + phImg(r.photo, '', 'หน้าที่ส่งมา') + '<small>ส่งมา ' + when(r.at) + '</small></div>'
+                    + (ok ? '<div>' + phImg(ok.photo, '', 'หน้าเดิม') + '<small>หน้าเดิม</small></div>' : '') + '</div>'
+                    + '<div class="d"><b>' + esc(x.name) + '</b><div class="row" style="margin-top:8px"><button class="btn green sm" data-act="face" data-do="ok" data-id="' + x.id + '">✅ ใช่คนนี้</button>'
+                    + '<button class="btn red sm" data-act="face" data-do="no" data-id="' + x.id + '">❌ ไม่ใช่ / ไม่ชัด</button></div></div></div>'; }).join('') + '</div>';
+    }
+    const mapUrl = p => 'https://www.google.com/maps?q=' + (+p.lat).toFixed(6) + ',' + (+p.lng).toFixed(6);
+    function phoneConfigCards() {
+        if (!PH) return '<div class="card"><h2>📍 ลงเวลาด้วยมือถือ</h2><p class="small muted" style="margin:0">ยังไม่ได้เปิดใช้ (ต้องรันไฟล์ SQL ลงเวลาด้วยมือถือก่อน)</p></div>';
+        let h = '<div class="card"><h2>📍 จุดลงเวลา</h2>'
+            + (PH.places.length ? PH.places.map(p => '<div class="fc"><div class="nm"><b>' + esc(p.name) + '</b> · รัศมี ' + p.radius + ' ม.<br><span class="small muted">'
+                + (+p.lat).toFixed(5) + ', ' + (+p.lng).toFixed(5) + ' · ตั้งโดย ' + who(p.by) + ' ' + when(p.at) + '</span></div>'
+                + '<a class="btn sm" href="' + mapUrl(p) + '" target="_blank" rel="noopener">🗺️ ดูแผนที่</a>'
+                + '<button class="btn sm" data-act="plcedit" data-id="' + p.id + '">✏️ แก้</button><button class="btn red sm" data-act="plcdel" data-id="' + p.id + '">เอาออก</button></div>').join('')
+              : '<div class="note warn" style="margin:0 0 8px">ยังไม่มีจุดลงเวลา — ตอนนี้ทุกคนที่ลงเวลาจะรอตรวจ</div>')
+            + '<button class="btn main" data-act="plcedit" style="margin-top:8px">➕ เพิ่มจุดลงเวลา</button>'
+            + '<p class="small muted" style="margin:8px 0 0">วิธีง่ายสุด: ไปยืนกลางโรงงาน เปิดหน้านี้ในมือถือ กด ➕ แล้วกด "ใช้ตำแหน่งที่ยืนอยู่" · รัศมีแนะนำ 100–200 ม. (GPS ในอาคารคลาดได้ 20–50 ม.)</p></div>';
+        if (PH.see) {
+            const reg = PH.faces.filter(x => x.refs.some(r => r.state === 'ok')).length;
+            h += '<div class="card"><h2>🙂 หน้าที่ลงทะเบียน <span class="small muted">' + reg + ' / ' + PH.faces.length + ' คน</span></h2>'
+                + '<p class="small muted" style="margin-top:0">พนักงานลงทะเบียนเองตอนลงเวลาครั้งแรก · กด "นับ + จำหน้านี้" ในรายการรอตรวจ เพื่อเพิ่มหน้า (เก็บได้ 5 รูป/คน) · "ให้ลงหน้าใหม่" = ลบหน้าทั้งหมดของคนนั้น ครั้งหน้าเขาลงทะเบียนใหม่</p>'
+                + PH.faces.map(x => { const ok = x.refs.filter(r => r.state === 'ok'), w = x.refs.some(r => r.state === 'wait');
+                    return '<div class="fc"><div class="refs">' + (ok.length ? ok.map(r => phImg(r.photo, 'sm', 'หน้าของ ' + x.name)).join('') : phImg(null, 'sm')) + '</div>'
+                        + '<div class="nm"><b>' + esc(x.name) + '</b><br><span class="small">' + (ok.length ? '<span class="p-ok">ลงทะเบียนแล้ว ' + ok.length + ' รูป</span>' : w ? '<span class="p-warn">รอยืนยัน</span>' : '<span class="muted">ยังไม่ลงทะเบียน</span>')
+                        + (x.line === 'ok' ? '' : ' · <span class="muted">ยังไม่ผูกไลน์</span>') + '</span></div>'
+                        + (x.refs.length ? '<button class="btn sm" data-act="face" data-do="reset" data-id="' + x.id + '">ให้ลงหน้าใหม่</button>' : '') + '</div>'; }).join('') + '</div>';
+        }
+        h += '<div class="card"><h2>⚙️ การเทียบหน้า' + (C.ceo ? '' : ' <span class="small muted">(CEO แก้ได้คนเดียว)</span>') + '</h2><div class="form">'
+            + '<label>ความเข้มงวด (ค่าต่างหน้าไม่เกิน)<select id="phMax"' + (C.ceo ? '' : ' disabled') + '>'
+            + [[0.40, 'เข้มมาก 0.40'], [0.45, 'เข้ม 0.45 (แนะนำ)'], [0.50, 'กลาง 0.50'], [0.55, 'หลวม 0.55']].map(([v, n]) => '<option value="' + v + '"' + (Math.abs(PH.face_max - v) < 0.001 ? ' selected' : '') + '>' + n + '</option>').join('')
+            + ([0.40, 0.45, 0.50, 0.55].some(v => Math.abs(PH.face_max - v) < 0.001) ? '' : '<option value="' + PH.face_max + '" selected>' + PH.face_max + '</option>') + '</select></label>'
+            + '<label>เก็บรูปตอนลงเวลา (วัน)<input type="number" id="phDays" min="7" max="400" value="' + PH.photo_days + '"' + (C.ceo ? '' : ' disabled') + '></label></div>'
+            + '<p class="small muted">ค่าต่างหน้ายิ่งน้อย = ยิ่งเหมือน · เข้มมาก = คนอื่นสวมรอยยาก แต่ตัวจริงจะติดรอตรวจบ่อยขึ้น · หน้าที่ลงทะเบียนไม่ถูกลบตามวันนี้ (ลบเมื่อพนักงานลาออก)</p>'
+            + (C.ceo ? '<button class="btn main" data-act="phcfg">บันทึก</button>' : '') + '</div>';
+        return h;
+    }
+    // อ่านพิกัดจากข้อความ: "13.7563, 100.5018" หรือลิงก์ Google Maps (@lat,lng / q=lat,lng / !3dlat!4dlng)
+    function parseLatLng(t) {
+        t = String(t || '').trim();
+        const m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t) || /[@=](-?\d{1,2}\.\d+),\s*(-?\d{2,3}\.\d+)/.exec(t) || /^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{2,3}(?:\.\d+)?)$/.exec(t);
+        return m ? { lat: +m[1], lng: +m[2] } : null;
+    }
+    function placeDialog(id) {
+        const p = id ? PH.places.find(x => x.id === id) : null;
+        openModal('<h3>' + (p ? '✏️ แก้จุดลงเวลา' : '➕ เพิ่มจุดลงเวลา') + '</h3><div class="form" style="grid-template-columns:1fr">'
+            + '<label>ชื่อจุด<input id="plN" maxlength="60" value="' + esc(p ? p.name : (PH.places.length ? '' : 'โรงงาน CGA')) + '" placeholder="เช่น โรงงาน CGA"></label>'
+            + '<label>พิกัด (วางจาก Google Maps ได้ทั้งตัวเลขหรือลิงก์)<input id="plLL" value="' + (p ? (+p.lat).toFixed(6) + ', ' + (+p.lng).toFixed(6) : '') + '" placeholder="13.756300, 100.501800" inputmode="decimal"></label>'
+            + '<button class="btn" data-act="plchere">📍 ใช้ตำแหน่งที่ยืนอยู่ตอนนี้</button><div class="small muted" id="plHere"></div>'
+            + '<label>รัศมี (เมตร)<input id="plR" type="number" min="30" max="2000" step="10" value="' + (p ? p.radius : 150) + '"></label></div>'
+            + '<p class="small muted">ใน Google Maps: กดค้างที่ตำแหน่งโรงงาน → ตัวเลขพิกัดขึ้นด้านบน → กดคัดลอก แล้ววางในช่องพิกัด</p>'
+            + '<div class="row" style="margin-top:12px"><button class="btn main grow" data-act="plcsave" data-id="' + (p ? p.id : '') + '">บันทึก</button><button class="btn" data-act="close">ยกเลิก</button></div>');
     }
 
     // ───────── ปุ่มทั้งหมด ─────────
@@ -523,6 +656,45 @@
             p.work_days = [...document.querySelectorAll('.wd:checked')].map(i => +i.value);
             return act(() => rpc('rpc_att_config_save', { p }), '✅ บันทึกตั้งค่าแล้ว');
         }
+        if (a === 'phok' || a === 'phno') {
+            const w = PH.wait.find(x => x.id === id), learn = !!b.dataset.learn;
+            if (a === 'phno' && !confirm('ไม่นับเวลา ' + (w ? w.t + ' ของ ' + w.name : 'นี้') + '?\n(ถ้าเขามาทำงานจริง แก้เวลาเองได้ที่ช่องเวลา)')) return;
+            return act(() => rpc('rpc_att_phone_set', { p_ids: [id], p_ok: a === 'phok', p_learn: learn }), a === 'phno' ? 'ไม่นับแล้ว' : learn ? '✅ นับแล้ว + จำหน้านี้' : '✅ นับแล้ว');
+        }
+        if (a === 'phday') return phoneDayDialog(id);
+        if (a === 'bigph') { if (!b.src) return; return openModal('<img class="bigph" src="' + esc(b.src) + '" alt="' + esc(b.alt) + '"><div class="row" style="margin-top:10px"><span class="grow small muted">' + esc(b.alt) + '</span><button class="btn" data-act="close">ปิด</button></div>', true); }
+        if (a === 'face') {
+            const x = PH.faces.find(q => q.id === id), d = b.dataset.do;
+            if (d === 'reset' && !confirm('ลบหน้าที่ลงทะเบียนทั้งหมดของ ' + x.name + '?\nครั้งหน้าที่เขาลงเวลา รูปนั้นจะเป็นหน้าใหม่ (รอคุณยืนยันอีกครั้ง)')) return;
+            if (d === 'no' && !confirm('ไม่รับรูปนี้เป็นหน้าของ ' + x.name + '?\nครั้งหน้าที่เขาลงเวลา รูปนั้นจะเป็นหน้าใหม่ให้ยืนยัน')) return;
+            let n = 0;
+            const ok = await act(async () => { const r = await rpc('rpc_att_face_set', { p_staff: id, p_act: d }); n = r && r.counted || 0; return r; });
+            if (ok) toast(d === 'ok' ? '✅ ยืนยันหน้าแล้ว' + (n ? ' · นับเวลาที่รอไว้ให้ ' + n + ' รายการ' : '') : d === 'no' ? 'ไม่รับแล้ว' : 'ลบแล้ว ให้เขาลงเวลาใหม่เพื่อลงทะเบียน', 4000);
+            return;
+        }
+        if (a === 'plcedit') return placeDialog(id || 0);
+        if (a === 'plchere') {
+            if (!navigator.geolocation) return toast('เครื่องนี้หาตำแหน่งไม่ได้');
+            $('plHere').textContent = 'กำลังหาตำแหน่ง... (ถ้าถาม ให้กดอนุญาต)';
+            return navigator.geolocation.getCurrentPosition(p => {
+                if (!$('plLL')) return;
+                $('plLL').value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6);
+                $('plHere').innerHTML = (p.coords.accuracy > 100 ? '<span class="p-warn">⚠️ ' : '✅ ') + 'ได้ตำแหน่งแล้ว คลาดได้ประมาณ ' + Math.round(p.coords.accuracy) + ' ม.' + (p.coords.accuracy > 100 ? ' — ยังไม่แม่น ลองออกไปที่โล่งแล้วกดใหม่ (คอมพิวเตอร์ตั้งโต๊ะมักคลาดมาก ใช้มือถือดีกว่า)</span>' : '');
+            }, e => { if ($('plHere')) $('plHere').textContent = e.code === 1 ? '❌ ไม่ได้อนุญาตตำแหน่ง' : '❌ หาตำแหน่งไม่ได้ ลองใหม่'; }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+        }
+        if (a === 'plcsave') {
+            const ll = parseLatLng($('plLL').value);
+            if (!ll) return toast('อ่านพิกัดไม่ออก — วางเป็นตัวเลข เช่น 13.7563, 100.5018 หรือกด "ใช้ตำแหน่งที่ยืนอยู่"', 4500);
+            const ok = await act(() => rpc('rpc_att_place_save', { p_id: +b.dataset.id || null, p_name: $('plN').value.trim(), p_lat: ll.lat, p_lng: ll.lng, p_radius: +$('plR').value || 0 }), '✅ บันทึกจุดลงเวลาแล้ว');
+            if (ok) closeModal();
+            return;
+        }
+        if (a === 'plcdel') {
+            const p = PH.places.find(x => x.id === id);
+            if (!confirm('เอาจุด "' + p.name + '" ออก?' + (PH.places.length === 1 ? '\nไม่เหลือจุดลงเวลา — ทุกคนที่ลงเวลาจะรอตรวจ' : ''))) return;
+            return act(() => rpc('rpc_att_place_save', { p_id: id, p_name: null, p_lat: null, p_lng: null, p_radius: null, p_remove: true }), 'เอาออกแล้ว');
+        }
+        if (a === 'phcfg') return act(() => rpc('rpc_att_phone_cfg', { p: { phone_face_max: +$('phMax').value, phone_photo_days: +$('phDays').value } }), '✅ บันทึกแล้ว');
         if (a === 'holadd') { if (!$('holD').value || !$('holN').value.trim()) return toast('เลือกวันที่และใส่ชื่อวันหยุดก่อน'); return act(() => rpc('rpc_att_holiday', { p_day: $('holD').value, p_name: $('holN').value.trim() }), '✅ เพิ่มวันหยุดแล้ว'); }
         if (a === 'holdel') { if (!confirm('เอาวันหยุด ' + dLong(b.dataset.d) + ' ออก? วันนั้นจะกลับเป็นวันทำงาน')) return; return act(() => rpc('rpc_att_holiday', { p_day: b.dataset.d, p_name: null, p_remove: true }), 'เอาออกแล้ว'); }
     }
