@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ต้นทุน + บิลซื้อ | Costs</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261216-glass1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a);
+               --cc-accent:#2563eb; --cc-soft:rgba(37,99,235,.12); --cc-up:#b91c1c; --cc-down:#15803d; --cc-warn:#b45309; }
+        body.dark-theme, .dark-theme body { --cc-accent:#60a5fa; --cc-soft:rgba(96,165,250,.18); --cc-up:#f87171; --cc-down:#4ade80; --cc-warn:#fbbf24; }
+        .shell { max-width:1040px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 10px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.55; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .muted { color: var(--muted-strong,#64748b); }
+        .small { font-size:.82rem; }
+        .empty { padding:22px 10px; text-align:center; color: var(--muted-strong,#64748b); }
+        .btn { padding:8px 14px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); cursor:pointer;
+               font:500 .88rem 'Kanit',sans-serif; background: var(--surface,#fff); color: var(--text-main,#0f172a);
+               min-width:0; min-height:38px; gap:6px; display:inline-flex; align-items:center; justify-content:center; }
+        .btn:hover { border-color: var(--cc-accent); }
+        .btn.on, .btn.pri { background: var(--cc-accent); border-color: var(--cc-accent); color:#fff; }
+        .btn:disabled { opacity:.45; cursor:not-allowed; }
+        .btn.sm { padding:4px 10px; font-size:.8rem; }
+        .btn.sm { min-height:32px; }
+        /* theme.css ตั้ง .btn กว้างขั้นต่ำ 120px — หน้านี้ไม่เอา · เปิดหน้าต่างแล้วซ่อนปุ่มลอย ไม่ให้บังแถบปุ่มล่าง */
+        body:has(.modal:not([hidden])) #permission-page-navigation, body:has(.modal:not([hidden])) .theme-toggle-button { visibility:hidden; }
+        @media (max-width: 520px) { .foot .btn { flex:1 1 auto; } .foot > span { display:none; } }
+        .lnk { background:none; border:none; color: var(--cc-accent); cursor:pointer; font:inherit; padding:0; text-decoration:underline; }
+        .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+        .grow { flex:1 1 200px; min-width:0; }
+        .inp { padding:8px 10px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); font:400 16px 'Kanit',sans-serif;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); width:100%; min-width:0; }
+        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+        label.f { display:flex; flex-direction:column; gap:4px; font-size:.84rem; color: var(--muted-strong,#64748b); }
+        .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        @media (max-width: 640px) { .grid2 { grid-template-columns:1fr; } }
+        .seg { display:flex; gap:4px; flex-wrap:wrap; }
+        .seg .btn { flex:1 1 auto; padding:7px 8px; font-size:.84rem; }
+        .warn { color: var(--cc-warn); }
+        .up { color: var(--cc-up); font-weight:600; }
+        .down { color: var(--cc-down); font-weight:600; }
+        .num { font-variant-numeric: tabular-nums; }
+
+        .item { display:flex; gap:10px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .item:last-child { border-bottom:none; }
+        .item .nm { flex:1; min-width:0; }
+        .item .nm b { font-weight:500; display:block; overflow-wrap:anywhere; }
+        .item .nm small { display:block; color: var(--muted-strong,#64748b); font-size:.78rem; line-height:1.55; overflow-wrap:anywhere; }
+        .item .vl { text-align:right; font-weight:600; white-space:nowrap; }
+        .item .vl small { display:block; font-weight:400; font-size:.76rem; color: var(--muted-strong,#64748b); white-space:normal; }
+        .item.click { cursor:pointer; border-radius:8px; }
+        .item.click:hover { background: var(--cc-soft); }
+        .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:.74rem; font-weight:500; background: var(--cc-soft); color: var(--cc-accent); margin-left:4px; }
+        .badge.red { background: rgba(185,28,28,.12); color: var(--cc-up); }
+        .badge.gray { background: rgba(100,116,139,.15); color: var(--muted-strong,#64748b); }
+        .btn.on .badge.red { background: rgba(255,255,255,.25); color:#fff; }
+
+        /* หน้าต่างซ้อน (ต้องสูงกว่าเมนูปักซ้าย 900) */
+        .modal { position:fixed; inset:0; background: rgba(15,23,42,.55); z-index:1000; display:flex; align-items:flex-start;
+                 justify-content:center; overflow:auto; padding:20px 10px; -webkit-overflow-scrolling:touch; }
+        .modal[hidden] { display:none; }
+        .sheet { background: var(--bg-body,#f1f5f9); border-radius:16px; width:100%; max-width:860px; padding:14px; }
+        .mh { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+        .mh h2 { flex:1; margin:0; overflow-wrap:anywhere; }
+        .x { background:none; border:none; font-size:1.4rem; cursor:pointer; color:inherit; padding:2px 8px; }
+        @media (max-width: 640px) { .modal { padding:0; } .sheet { border-radius:0; min-height:100%; padding:12px 10px; } }
+
+        .ln { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:10px; margin-bottom:8px; }
+        .lh { display:flex; gap:8px; align-items:center; }
+        .lh .t { flex:1; min-width:0; font-weight:500; overflow-wrap:anywhere; }
+        .lf { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:8px; }
+        .lf label { font-size:.78rem; color: var(--muted-strong,#64748b); display:flex; flex-direction:column; gap:3px; }
+        @media (max-width: 520px) { .lf { grid-template-columns:1fr 1fr; } .lf .amt { grid-column:1 / -1; } }
+        .est { font-size:.84rem; margin:6px 0 4px; line-height:1.6; }
+        .pr { display:flex; flex-direction:column; gap:3px; margin-top:6px; max-height:280px; overflow:auto; }
+        .pr button { text-align:left; background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:8px;
+                     padding:6px 9px; cursor:pointer; font:inherit; font-size:.9rem; color:inherit; }
+        .pr button:hover { border-color: var(--cc-accent); background: var(--cc-soft); }
+        .pr button small { color: var(--muted-strong,#64748b); margin-left:6px; }
+        .tot { display:grid; grid-template-columns:1fr auto; gap:3px 14px; font-size:.9rem; margin:12px 0; }
+        .tot b { text-align:right; }
+        .tot .big { font-size:1.05rem; font-weight:600; }
+        .pics { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+        .pic { position:relative; width:84px; height:84px; border-radius:10px; overflow:hidden; border:1px solid var(--border-strong,#e2e8f0);
+               background: var(--surface,#fff); display:flex; align-items:center; justify-content:center; font-size:1.8rem; cursor:pointer; }
+        .pic img { width:100%; height:100%; object-fit:cover; }
+        .pic .rm { position:absolute; top:3px; right:3px; background: rgba(15,23,42,.72); color:#fff; border:none; border-radius:999px;
+                   width:24px; height:24px; cursor:pointer; font-size:.8rem; line-height:1; }
+        .dry { border:2px solid var(--cc-accent); }
+        .foot { display:flex; gap:8px; flex-wrap:wrap; align-items:center; position:sticky; bottom:0; background: var(--bg-body,#f1f5f9);
+                padding:10px 0 6px; z-index:2; }
+        .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 16px;
+                 border-radius:12px; z-index:1100; display:none; max-width:90vw; font-size:.9rem; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+        .sub2 { padding:4px 0 6px 12px; border-left:3px solid var(--cc-accent); margin:0 0 8px 6px; }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="executive_dashboard.html" class="back">← กลับแดชบอร์ดผู้บริหาร</a>
+        <h1>🧮 ต้นทุน + บิลซื้อ</h1>
+        <p class="sub">ใส่บิลซื้อ → ระบบตั้งทุนวัสดุตามราคาบิลล่าสุดให้เอง (ไม่แตะยอดสต็อก) · ทุนทั้งหมดไม่รวม VAT · ใช้ทุนชุดเดียวกับหน้ามูลค่าสต็อก / หน้าขาย / ตัดอลูส่วนเกิน · เห็นเฉพาะ CEO</p>
+
+        <div id="user-display-area"></div>
+        <div class="tabs" id="tabs"></div>
+        <div id="box"><div class="card empty">กำลังโหลด...</div></div>
+    </div>
+    <div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+    <div id="toast" class="toast"></div>
+    <input type="file" id="picIn" accept="image/*,application/pdf" multiple hidden>
+
+<script>
+    const BK = 'cost-bills', PIC_MAX = 10, DK = 'cost_bill_draft_v1';
+    const KIND = { alu: '📏 เส้นอลู', glass: '🪟 กระจก', stock: '🔧 วัสดุ', other: '📝 อื่น ๆ' };
+    const VATM = [['incl', 'รวม VAT แล้ว'], ['excl', 'ยังไม่รวม VAT (+7% ท้ายบิล)'], ['none', 'ร้านไม่มี VAT']];
+    const CAT = { aluminum: 'อลู', glass: 'กระจก', tools: 'อะไหล่', general: 'ทั่วไป', bar: 'เส้นเต็ม' };
+    const TABS = [['bills', '🧾 บิลซื้อ'], ['costs', '📋 ต้นทุนทั้งหมด'], ['sku', '🏷️ ต้นทุนต่อชุด'], ['hist', '📜 ประวัติ']];
+    const CNOTE = {
+        alu: 'ทุนต่อเมตรของชิ้นที่ใช้จริง (รวมเผื่อเศษตัดแล้ว) · ชิ้นอลูในสต็อกคิดทุน = ยาวชิ้น × บาท/ม. ของเส้นที่ตัด',
+        glass: 'ทุนกระจกต่อ ตร.ฟุต (ไม่รวม VAT) · กระจกชิ้นในสต็อกคิดทุน = กว้าง × ยาว × บาท/ตร.ฟุต · "ราคาซื้อ" = ราคาในหน้าสั่งกระจก ไว้เทียบ',
+        items: 'ทุนต่อหน่วยสต็อก (ไม่รวม VAT) · เส้นเต็มที่ CGA = บาทต่อเส้น · ใส่แล้วใบขายที่ยังไม่มีทุน จะได้ทุนนี้ด้วย'
+    };
+    let db = null, C = null, IDX = [], tab = 'bills', bills = null, billQ = '', BILL = null, BURL = {}, F = null, ED = null, busy = false;
+    let cTab = 'alu', cQ = '', cMiss = false, cBom = false;
+    let skuQ = '', skuRes = null, skuOpen = null, skuDet = {}, hist = null, histQ = '', histLoading = false;
+    let picCtx = null, LASTPICK = {};
+
+    const $ = id => document.getElementById(id);
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '').trim()); return isFinite(n) ? n : 0; };
+    const has = v => String(v ?? '').trim() !== '';
+    const r2 = n => Math.round((Number(n) || 0) * 100 + 1e-7) / 100;
+    const f2 = n => (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fq = n => (Number(n) || 0).toLocaleString('th-TH', { maximumFractionDigits: 3 });
+    const tp = n => String(Math.round(n * 10000) / 10000);
+    const signBaht = n => (Number(n) > 0 ? '+' : Number(n) < 0 ? '−' : '') + '฿' + f2(Math.abs(Number(n) || 0));
+    const pctHtml = (now, old) => {
+        if (old == null || !(Number(old) > 0) || now == null) return '';
+        const d = (Number(now) - Number(old)) / Number(old) * 100;
+        return ' <span class="' + (d > 0.05 ? 'up' : d < -0.05 ? 'down' : '') + '">' + (d > 0 ? '+' : '') + d.toFixed(1) + '%</span>';
+    };
+    const todayBkk = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    function thDate(d) {
+        if (!d) return '';
+        return new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+    }
+    function thTime(t) {
+        if (!t) return '';
+        return new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+    const who = e => String(e || '').split('@')[0];
+    const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)));
+    // เน็ตค้างกลางทาง: ไม่รอเกินเวลา หน้าจอจะได้ไม่ล็อกค้าง
+    const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error(msg || 'เน็ตช้าหรือหลุด ลองใหม่อีกครั้ง'), { slow: true })), ms))]);
+    async function call(fn, args) {
+        const { data, error } = await within(db.rpc(fn, args || {}), 45000);
+        if (error) throw error;
+        return data;
+    }
+    function errText(e) {
+        const m = (e && (e.message || e.error_description || e.msg)) || String(e);
+        if ((e && e.code === 'PGRST202') || /Could not find the function/i.test(m)) return 'ยังไม่ได้เปิดใช้ — ต้องรันไฟล์ฐานข้อมูล cost-bills-20261218.sql ก่อน';
+        return m;
+    }
+    function toast(t, ms) { const m = $('toast'); clearTimeout(toast.t); m.textContent = t; m.style.display = 'block'; toast.t = setTimeout(() => { m.style.display = 'none'; }, ms || 2800); }
+    function hold(t) { const m = $('toast'); clearTimeout(toast.t); m.textContent = t; m.style.display = 'block'; }
+    function unhold() { $('toast').style.display = 'none'; }
+    async function run(msg, fn) {
+        if (busy) return;
+        busy = true; hold('⏳ ' + msg);
+        try { return await fn(); }
+        catch (e) { unhold(); alert('❌ ' + errText(e)); }
+        finally { busy = false; if ($('toast').textContent.startsWith('⏳')) unhold(); }
+    }
+    function openModal(html) { $('sheet').innerHTML = html; $('modal').hidden = false; document.body.style.overflow = 'hidden'; }
+    function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; document.body.style.overflow = ''; BILL = null; ED = null; }
+
+    // ---------- โหลด ----------
+    async function loadCenter() { C = await call('rpc_cost_center'); buildIndex(); }
+    function buildIndex() {
+        IDX = [];
+        (C.alu || []).forEach(a => IDX.push({ k: 'alu', key: a.code, name: a.code + ' ' + (a.name || '') + (a.color ? ' ' + a.color : ''), unit: 'เส้น', cost: a.cost, a }));
+        (C.glass || []).forEach(g => IDX.push({ k: 'glass', key: g.color, name: 'กระจก' + g.color, unit: 'ตร.ฟุต', cost: g.cost, g }));
+        (C.items || []).forEach(i => IDX.push({ k: 'stock', key: i.id, name: i.name, code: i.code, unit: i.unit || 'หน่วย', cost: i.cost, i }));
+        IDX.forEach(x => { x.s = (x.name + ' ' + (x.code || '') + ' ' + (x.k === 'glass' ? 'กระจก ' + x.key : '')).toLowerCase(); });
+    }
+    const idxOf = (k, key) => IDX.find(x => x.k === k && String(x.key) === String(key));
+    function findIdx(q) {
+        const w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+        if (!w.length) return [];
+        return IDX.filter(x => w.every(t => x.s.includes(t))).slice(0, 40);
+    }
+    async function start() {
+        try { await loadCenter(); }
+        catch (e) { $('box').innerHTML = '<div class="card empty">❌ ' + esc(errText(e)) + '</div>'; return; }
+        renderTabs(); render(); loadBills();
+    }
+    async function reloadAll() {
+        try { await loadCenter(); } catch (e) { /* ใช้ข้อมูลเดิมไปก่อน */ }
+        bills = null; hist = null; skuDet = {}; render(); loadBills();
+    }
+    function renderTabs() { $('tabs').innerHTML = TABS.map(([k, t]) => '<button class="btn' + (tab === k ? ' on' : '') + '" onclick="go(\'' + k + '\')">' + t + '</button>').join(''); }
+    function go(k) { tab = k; renderTabs(); render(); }
+    function render() {
+        if (!C) return;
+        const b = $('box');
+        b.innerHTML = tab === 'bills' ? billsHtml() : tab === 'costs' ? costsHtml() : tab === 'sku' ? skuHtml() : histHtml();
+    }
+
+    // ---------- 🧾 รายการบิล ----------
+    async function loadBills() {
+        try { bills = await call('rpc_cost_bills', { p_q: billQ || null }); } catch (e) { bills = { err: errText(e) }; }
+        if (tab === 'bills') render();
+    }
+    function searchBills() { billQ = ($('bq').value || '').trim(); bills = null; render(); loadBills(); }
+    function billsHtml() {
+        const d = getDraft();
+        let h = '<div class="card"><div class="row"><button class="btn pri" onclick="newBill()">➕ ลงบิลซื้อใหม่</button>'
+            + (d ? '<button class="btn" onclick="resumeDraft()">📝 ทำบิลค้างต่อ' + (d.supplier ? ' (' + esc(d.supplier) + ')' : '') + '</button>' : '')
+            + '<input id="bq" class="inp grow" placeholder="ค้นร้าน / เลขที่บิล / ชื่อวัสดุในบิล" value="' + esc(billQ) + '" onkeydown="if(event.key===\'Enter\')searchBills()">'
+            + '<button class="btn" onclick="searchBills()">🔍 ค้น</button></div>'
+            + '<p class="small muted" style="margin:8px 0 0">ลงบิล = ตั้งทุนวัสดุตามราคาในบิล (ไม่รวม VAT · หักส่วนลดท้ายบิลแล้ว) · <b>ไม่แตะยอดสต็อก</b> (รับของเข้ายังทำที่หน้าเดิม) · ถ้ามีบิลที่วันที่ใหม่กว่าตั้งทุนไว้แล้ว ระบบจะไม่ทับ</p></div>';
+        if (!bills) return h + '<div class="card empty">กำลังโหลดบิล...</div>';
+        if (bills.err) return h + '<div class="card empty">❌ ' + esc(bills.err) + '</div>';
+        if (!bills.length) return h + '<div class="card empty">' + (billQ ? 'ไม่พบบิลที่ค้น' : 'ยังไม่มีบิล — กด ➕ ลงบิลซื้อใหม่') + '</div>';
+        return h + '<div class="card">' + bills.map(b => '<div class="item click" onclick="openBill(' + b.id + ')"><div class="nm"><b>'
+            + esc(b.supplier) + ' · เลขที่ ' + esc(b.bill_no) + (b.status === 'cancelled' ? '<span class="badge red">ยกเลิกแล้ว</span>' : '')
+            + '</b><small>' + thDate(b.bill_date) + ' · ' + b.lines + ' รายการ · ตั้งทุน ' + b.applied + (b.photos ? ' · 📷 ' + b.photos : '')
+            + ' · ลงโดย ' + esc(who(b.created_by)) + '</small></div><div class="vl num">฿' + f2(b.total) + '<small>ก่อน VAT ฿' + f2(b.net) + '</small></div></div>').join('') + '</div>';
+    }
+
+    // ---------- 🧾 ฟอร์มลงบิล ----------
+    const newLine = () => ({ kind: null, key: null, label: '', unit: '', q: '', qty: '', price: '', amount: '', amtHand: false, apply: true, bar_m: '', waste: '', gmode: 'sheet', gw: '96', gh: '72' });
+    const freshForm = () => ({ supplier: '', bill_no: '', bill_date: todayBkk(), vat_mode: 'incl', discount: '', note: '', photos: [], lines: [newLine()], dry: null, dryKey: null });
+    function getDraft() { try { return JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) { return null; } }
+    function saveDraft() { if (!F) return; try { localStorage.setItem(DK, JSON.stringify(Object.assign({}, F, { dry: null, dryKey: null }))); } catch (e) { /* เต็ม */ } }
+    function clearDraft() { try { localStorage.removeItem(DK); } catch (e) { /* */ } }
+    const dropFile = path => within(db.storage.from(BK).remove([path]), 10000).catch(() => {});
+    function newBill() {
+        const d = getDraft();
+        if (d && !confirm('มีบิลที่ลงค้างไว้' + (d.supplier ? ' (' + d.supplier + (d.bill_no ? ' เลขที่ ' + d.bill_no : '') + ')' : '')
+            + '\n\nกด OK = ทิ้งบิลค้าง แล้วเริ่มบิลใหม่\nกด Cancel = ไม่ทิ้ง (ทำต่อได้ที่ปุ่ม 📝 ทำบิลค้างต่อ)')) return;
+        if (d) (d.photos || []).forEach(p => dropFile(p.path));
+        clearDraft(); F = freshForm(); saveDraft(); openModal(''); renderForm();
+    }
+    function resumeDraft() {
+        const d = getDraft(); if (!d) return newBill();
+        F = Object.assign(freshForm(), d, { dry: null, dryKey: null });
+        if (!F.lines || !F.lines.length) F.lines = [newLine()];
+        openModal(''); renderForm();
+    }
+    function closeForm() { saveDraft(); F = null; closeModal(); if (tab === 'bills') render(); }
+    function dropForm() {
+        if (!confirm('ทิ้งบิลนี้? (รายการที่พิมพ์และรูปที่แนบจะหายหมด)')) return;
+        const ph = F.photos.slice(); F = null; clearDraft(); closeModal(); ph.forEach(p => dropFile(p.path));
+        if (tab === 'bills') render();
+    }
+    function renderForm() { const m = $('modal'), st = m.scrollTop; $('sheet').innerHTML = formHtml(); m.scrollTop = st; }
+    function touch(calc) {
+        if (!F) return;
+        if (F.dry) { F.dry = null; F.dryKey = null; const b = $('dryBox'); if (b) b.innerHTML = ''; }
+        const ok = $('okBtn'); if (ok) ok.disabled = true;
+        if (calc) refreshCalc();
+        clearTimeout(touch.t); touch.t = setTimeout(saveDraft, 400);
+    }
+    function refreshCalc() {
+        const t = totals(), e = $('tot'); if (e) e.innerHTML = totHtml(t);
+        F.lines.forEach((L, i) => { const x = $('est-' + i); if (x) x.innerHTML = estHtml(L, t); });
+    }
+    function totals() {
+        const gross = F.lines.reduce((s, L) => s + (L.kind ? num(L.amount) : 0), 0), disc = num(F.discount);
+        const fac = gross > 0 ? (gross - disc) / gross : 1, div = F.vat_mode === 'incl' ? 1.07 : 1;
+        let net, vat, total;
+        if (F.vat_mode === 'incl') { total = gross - disc; net = r2(total / 1.07); vat = total - net; }
+        else if (F.vat_mode === 'excl') { net = gross - disc; vat = r2(net * 0.07); total = net + vat; }
+        else { net = gross - disc; vat = 0; total = net; }
+        return { gross, disc, fac, div, net, vat, total };
+    }
+    function totHtml(t) {
+        return '<span>รวมเงินทุกรายการ</span><b>฿' + f2(t.gross) + '</b>'
+            + (t.disc ? '<span>ส่วนลดท้ายบิล</span><b>−฿' + f2(t.disc) + '</b>' : '')
+            + '<span>ก่อน VAT</span><b>฿' + f2(t.net) + '</b><span>VAT 7%</span><b>฿' + f2(t.vat) + '</b>'
+            + '<span class="big">รวมทั้งสิ้น <small class="muted" style="font-weight:400">(ต้องตรงกับยอดท้ายบิลจริง)</small></span><b class="big">฿' + f2(t.total) + '</b>'
+            + (t.disc > t.gross ? '<span class="warn">⚠️ ส่วนลดมากกว่ายอดรวม</span><b></b>' : '');
+    }
+    const cu = L => L.kind === 'alu' ? 'ม.' : L.kind === 'glass' ? 'ตร.ฟุต' : (L.unit || 'หน่วย');
+    function lineQty(L) {
+        if (L.kind === 'glass' && L.gmode === 'sheet') {
+            const s = num(L.qty), w = num(L.gw), h = num(L.gh);
+            return s > 0 && w > 0 && h > 0 ? Math.round(s * w * h / 144 * 1000) / 1000 : 0;
+        }
+        return num(L.qty);
+    }
+    function lineEst(L, t) {
+        if (!L.kind || L.kind === 'other' || !has(L.amount)) return null;
+        let den = lineQty(L);
+        if (L.kind === 'alu') den = den * num(L.bar_m) * (1 - num(L.waste) / 100);
+        return den > 0 ? num(L.amount) * t.fac / t.div / den : null;
+    }
+    const qtyLabel = L => L.kind === 'alu' ? 'จำนวน (เส้น)' : L.kind === 'glass' ? (L.gmode === 'sheet' ? 'จำนวน (แผ่น)' : 'จำนวน (ตร.ฟุต)') : 'จำนวน (' + (L.unit || 'หน่วย') + ')';
+    const priceLabel = L => L.kind === 'alu' ? 'ราคา/เส้น' : L.kind === 'glass' ? (L.gmode === 'sheet' ? 'ราคา/แผ่น' : 'ราคา/ตร.ฟุต') : 'ราคา/' + (L.unit || 'หน่วย');
+    function formHtml() {
+        const t = totals();
+        return '<div class="mh"><h2>🧾 ลงบิลซื้อ</h2><button class="x" title="ปิด (เก็บร่างไว้ทำต่อ)" onclick="closeForm()">✕</button></div>'
+            + '<div class="card"><div class="grid2">'
+            + '<label class="f">ร้านที่ซื้อ<input class="inp" list="supList" maxlength="80" value="' + esc(F.supplier) + '" oninput="F.supplier=this.value;touch()"></label>'
+            + '<label class="f">เลขที่บิล / ใบกำกับ<input class="inp" maxlength="40" value="' + esc(F.bill_no) + '" oninput="F.bill_no=this.value;touch()"></label>'
+            + '<label class="f">วันที่ในบิล<input class="inp" type="date" max="' + todayBkk() + '" value="' + esc(F.bill_date) + '" oninput="F.bill_date=this.value;touch()"></label>'
+            + '<div class="f" style="display:flex;flex-direction:column;gap:4px;font-size:.84rem;color:var(--muted-strong,#64748b)">ราคาในบิล<div class="seg">'
+            + VATM.map(([k, x]) => '<button type="button" class="btn' + (F.vat_mode === k ? ' on' : '') + '" onclick="setVat(\'' + k + '\')">' + x + '</button>').join('') + '</div></div>'
+            + '</div><datalist id="supList">' + (C.suppliers || []).map(s => '<option value="' + esc(s) + '">').join('') + '</datalist></div>'
+            + '<h2 style="margin:14px 2px 8px">รายการในบิล</h2>'
+            + '<div id="lines">' + F.lines.map((L, i) => lineHtml(L, i, t)).join('') + '</div>'
+            + '<button class="btn" onclick="addLine()">➕ เพิ่มรายการ</button>'
+            + '<div class="card" style="margin-top:12px"><div class="grid2">'
+            + '<label class="f">ส่วนลดท้ายบิล (บาท)<input class="inp" inputmode="decimal" placeholder="0" value="' + esc(F.discount) + '" oninput="F.discount=this.value;touch(1)"></label>'
+            + '<label class="f">หมายเหตุ<input class="inp" maxlength="300" value="' + esc(F.note) + '" oninput="F.note=this.value;touch()"></label></div>'
+            + '<div class="tot num" id="tot">' + totHtml(t) + '</div>'
+            + '<div class="small muted">📷 รูปบิล (ไม่บังคับ · ไม่เกิน ' + PIC_MAX + ' รูป · ใช้ได้ทั้งรูปและ PDF)</div><div class="pics">'
+            + F.photos.map((p, j) => '<div class="pic">' + (p.thumb ? '<img src="' + esc(p.thumb) + '" alt="">' : '📄') + '<button class="rm" title="เอาออก" onclick="rmFormPic(' + j + ')">✕</button></div>').join('')
+            + (F.photos.length < PIC_MAX ? '<div class="pic" title="แนบรูปบิล" onclick="pickPics(\'form\')">📷</div>' : '') + '</div></div>'
+            + '<div id="dryBox">' + (F.dry ? dryHtml(F.dry) : '') + '</div>'
+            + '<div class="foot"><button class="btn" onclick="dropForm()">🗑 ทิ้งบิลนี้</button><span style="flex:1"></span>'
+            + '<button class="btn" onclick="closeForm()">เก็บไว้ทำต่อ</button><button class="btn" onclick="checkBill()">🔍 ตรวจก่อนบันทึก</button>'
+            + '<button class="btn pri" id="okBtn" ' + (F.dry ? '' : 'disabled') + ' onclick="saveBill()">✅ ยืนยันบันทึก</button></div>';
+    }
+    function lineHtml(L, i, t) {
+        const del = '<button class="btn sm" title="ลบบรรทัด" onclick="delLine(' + i + ')">🗑</button>';
+        if (!L.kind) return '<div class="ln"><div class="lh"><b>' + (i + 1) + '.</b><input class="inp grow" id="ps-' + i + '" placeholder="พิมพ์ชื่อวัสดุ / รหัส / เส้น P010 / กระจกใส" value="'
+            + esc(L.q) + '" oninput="pickSearch(' + i + ', this.value)">' + del + '</div><div class="pr" id="pr-' + i + '">' + pickHtml(i, L.q) + '</div></div>';
+        const x = L.kind === 'other' ? null : idxOf(L.kind, L.key);
+        let h = '<div class="ln"><div class="lh"><b>' + (i + 1) + '.</b><div class="t">' + KIND[L.kind] + ' · ' + esc(L.label)
+            + (x && x.code ? ' <small class="muted">' + esc(x.code) + '</small>' : '') + '</div><button class="btn sm" onclick="unpick(' + i + ')">เปลี่ยน</button>' + del + '</div>';
+        if (L.kind === 'other') h += '<div class="lf"><label>ชื่อรายการ<input class="inp" maxlength="200" value="' + esc(L.label) + '" oninput="F.lines[' + i + '].label=this.value;touch()"></label>'
+            + '<label>หน่วย<input class="inp" maxlength="20" value="' + esc(L.unit) + '" oninput="F.lines[' + i + '].unit=this.value;touch()"></label></div>';
+        if (L.kind === 'glass') h += '<div class="lf"><label>หน่วยในบิล<select class="inp" onchange="setGmode(' + i + ', this.value)"><option value="sheet"' + (L.gmode === 'sheet' ? ' selected' : '')
+            + '>เป็นแผ่น</option><option value="sqft"' + (L.gmode === 'sqft' ? ' selected' : '') + '>เป็น ตร.ฟุต</option></select></label>'
+            + (L.gmode === 'sheet' ? '<label>แผ่นกว้าง (นิ้ว)<input class="inp" inputmode="decimal" value="' + esc(L.gw) + '" oninput="setF(' + i + ',\'gw\',this.value)"></label>'
+            + '<label>แผ่นยาว (นิ้ว)<input class="inp" inputmode="decimal" value="' + esc(L.gh) + '" oninput="setF(' + i + ',\'gh\',this.value)"></label>' : '') + '</div>';
+        if (L.kind === 'alu') h += '<div class="lf"><label>ยาวเส้นตามบิล (ม.)<input class="inp" inputmode="decimal" value="' + esc(L.bar_m) + '" oninput="setF(' + i + ',\'bar_m\',this.value)"></label>'
+            + '<label>เผื่อเศษตัด (%)<input class="inp" inputmode="decimal" placeholder="ไม่เผื่อใส่ 0" value="' + esc(L.waste) + '" oninput="setF(' + i + ',\'waste\',this.value)"></label></div>';
+        h += '<div class="lf"><label>' + qtyLabel(L) + '<input class="inp" inputmode="decimal" id="q-' + i + '" value="' + esc(L.qty) + '" oninput="setF(' + i + ',\'qty\',this.value)"></label>'
+            + '<label>' + priceLabel(L) + '<input class="inp" inputmode="decimal" id="p-' + i + '" value="' + esc(L.price) + '" oninput="setF(' + i + ',\'price\',this.value)"></label>'
+            + '<label class="amt">จำนวนเงินตามบิล (บาท)<input class="inp" inputmode="decimal" id="a-' + i + '" value="' + esc(L.amount) + '" oninput="setF(' + i + ',\'amount\',this.value)"></label></div>';
+        h += '<div class="est" id="est-' + i + '">' + estHtml(L, t) + '</div>';
+        if (L.kind !== 'other') h += '<label class="small"><input type="checkbox"' + (L.apply ? ' checked' : '') + ' onchange="F.lines[' + i + '].apply=this.checked;touch(1)"> ตั้งทุนใหม่ตามบิลนี้</label>';
+        return h + '</div>';
+    }
+    function estHtml(L, t) {
+        if (L.kind === 'other') return '<span class="muted">จดไว้ในบิลอย่างเดียว ไม่ตั้งทุน</span>';
+        let s = '';
+        if (L.kind === 'glass' && L.gmode === 'sheet') { const q = lineQty(L); if (q > 0) s += '<span class="muted">= ' + fq(q) + ' ตร.ฟุต</span> · '; }
+        if (L.kind === 'stock') s += '<span class="muted">จำนวนเป็นหน่วยสต็อก (' + esc(L.unit || 'หน่วย') + ')</span> · ';
+        const e = lineEst(L, t);
+        if (e == null) return s + '<span class="muted">' + (L.kind === 'alu' && !has(L.waste) ? 'ใส่เผื่อเศษตัด (ไม่เผื่อใส่ 0) แล้ว' : '') + 'ใส่จำนวนและเงิน แล้วระบบคิดทุนให้</span>';
+        const x = idxOf(L.kind, L.key), old = x && x.cost != null ? Number(x.cost) : null;
+        s += 'ทุนใหม่ ≈ <b class="num">฿' + f2(e) + '</b>/' + esc(cu(L));
+        if (L.kind === 'alu' && num(L.waste) > 0) {
+            const raw = num(L.amount) * t.fac / t.div / (lineQty(L) * num(L.bar_m));
+            if (raw > 0) s += ' <span class="muted">(ก่อนเผื่อเศษ ฿' + f2(raw) + '/ม.)</span>';
+        }
+        if (old != null) {
+            s += ' · เดิม ฿' + f2(old) + pctHtml(e, old);
+            if (old > 0 && Math.abs(e - old) / old >= 0.3) s += ' <span class="warn">⚠️ ต่างจากทุนเดิมมาก — ตรวจจำนวน/หน่วยอีกที</span>';
+        } else s += ' · <span class="muted">ยังไม่เคยมีทุน</span>';
+        if (!L.apply) s += ' · <span class="muted">(เลือกไม่ตั้งทุน)</span>';
+        return s;
+    }
+    function setF(i, k, v) {
+        const L = F.lines[i]; L[k] = v;
+        const q = num(L.qty);   // ราคา × จำนวนตามบิล (กระจกเป็นแผ่น = ราคาต่อแผ่น)
+        if (k === 'price') {
+            L.amtHand = false;
+            if (has(L.qty) && has(L.price)) { L.amount = r2(q * num(L.price)).toFixed(2); const a = $('a-' + i); if (a) a.value = L.amount; }
+        } else if (k === 'qty') {
+            if (!L.amtHand && has(L.price)) { L.amount = r2(q * num(L.price)).toFixed(2); const a = $('a-' + i); if (a) a.value = L.amount; }
+            else if (L.amtHand && has(L.amount) && q > 0) { L.price = tp(num(L.amount) / q); const p = $('p-' + i); if (p) p.value = L.price; }
+        } else if (k === 'amount') {
+            L.amtHand = has(v);
+            if (q > 0 && has(v)) { L.price = tp(num(v) / q); const p = $('p-' + i); if (p) p.value = L.price; }
+        }
+        touch(1);
+    }
+    function pickSearch(i, v) {
+        F.lines[i].q = v; const b = $('pr-' + i); if (b) b.innerHTML = pickHtml(i, v);
+        clearTimeout(touch.t); touch.t = setTimeout(saveDraft, 400);
+    }
+    function pickHtml(i, q) {
+        q = String(q || '').trim();
+        if (!q) return '<span class="small muted">พิมพ์ชื่อหรือรหัส เช่น ล้อ · P010 · ขวางบน ดำ · กระจกเขียว · สกรู</span>';
+        const res = findIdx(q); LASTPICK[i] = res;
+        return res.map((x, j) => '<button onclick="pick(' + i + ',' + j + ')">' + KIND[x.k] + ' · ' + esc(x.name) + '<small>' + (x.code ? esc(x.code) + ' · ' : '')
+                + (x.cost != null ? 'ทุน ฿' + f2(x.cost) + '/' + esc(x.k === 'alu' ? 'ม.' : x.unit) : 'ยังไม่มีทุน') + '</small></button>').join('')
+            + (res.length ? '' : '<span class="small muted">ไม่พบวัสดุที่ตรง — ลองคำอื่น หรือใช้เป็นรายการอื่น</span>')
+            + '<button onclick="pickOther(' + i + ')">📝 ใช้เป็นรายการอื่น: "' + esc(q) + '" <small>เช่น ค่าขนส่ง · จดไว้ในบิล ไม่ตั้งทุน</small></button>';
+    }
+    function pick(i, j) {
+        const x = (LASTPICK[i] || [])[j]; if (!x) return;
+        const L = F.lines[i];
+        Object.assign(L, { kind: x.k, key: x.key, label: x.name, unit: x.unit, apply: true });
+        if (x.k === 'alu') {
+            L.bar_m = String(x.a.bar_m != null ? Number(x.a.bar_m) : x.a.bar_mm ? x.a.bar_mm / 1000 : 6.4);
+            L.waste = x.a.waste_pct != null ? String(Number(x.a.waste_pct)) : '';
+        }
+        touch(); renderForm(); const q = $('q-' + i); if (q) q.focus();
+    }
+    function pickOther(i) {
+        const L = F.lines[i];
+        Object.assign(L, { kind: 'other', key: null, label: String(L.q || '').trim().slice(0, 200), unit: '', apply: false });
+        touch(); renderForm();
+    }
+    function unpick(i) { const L = F.lines[i]; Object.assign(L, { kind: null, key: null, q: L.label }); touch(); renderForm(); const s = $('ps-' + i); if (s) s.focus(); }
+    function addLine() { F.lines.push(newLine()); touch(); renderForm(); const s = $('ps-' + (F.lines.length - 1)); if (s) s.focus(); }
+    function delLine(i) {
+        const L = F.lines[i];
+        if ((L.kind || has(L.amount)) && !confirm('ลบบรรทัดที่ ' + (i + 1) + '?')) return;
+        F.lines.splice(i, 1); if (!F.lines.length) F.lines.push(newLine());
+        touch(); renderForm();
+    }
+    function setVat(k) { F.vat_mode = k; touch(); renderForm(); }
+    function setGmode(i, v) { F.lines[i].gmode = v; touch(); renderForm(); }
+    function rmFormPic(j) { const p = F.photos[j]; if (!p || !confirm('เอารูปนี้ออก?')) return; F.photos.splice(j, 1); dropFile(p.path); touch(); renderForm(); }
+
+    function compactLines() { F.lines = F.lines.filter(L => L.kind || has(L.q) || has(L.amount)); if (!F.lines.length) F.lines.push(newLine()); }
+    function validate() {
+        if (!F.supplier.trim()) return 'ใส่ชื่อร้านที่ซื้อ';
+        if (!F.bill_no.trim()) return 'ใส่เลขที่บิล';
+        if (!F.bill_date) return 'ใส่วันที่ในบิล';
+        if (F.bill_date > todayBkk()) return 'วันที่บิลเลยวันนี้';
+        if (has(F.discount) && !/^[0-9]+(\.[0-9]{1,2})?$/.test(String(F.discount).replace(/,/g, '').trim())) return 'ส่วนลดท้ายบิลต้องเป็นตัวเลข';
+        const t = totals(); if (t.disc > t.gross) return 'ส่วนลดท้ายบิลมากกว่ายอดรวม';
+        if (!F.lines.some(L => L.kind)) return 'ยังไม่มีรายการในบิล';
+        for (let i = 0; i < F.lines.length; i++) {
+            const L = F.lines[i], n = 'บรรทัด ' + (i + 1) + ': ';
+            if (!L.kind) return n + 'เลือกวัสดุจากรายการก่อน (หรือลบบรรทัดนี้)';
+            if (L.kind === 'other' && !L.label.trim()) return n + 'ใส่ชื่อรายการ';
+            if (!(lineQty(L) > 0)) return n + 'ใส่จำนวน' + (L.kind === 'glass' && L.gmode === 'sheet' ? ' และขนาดแผ่น' : '');
+            if (!has(L.amount) || num(L.amount) < 0) return n + 'ใส่จำนวนเงินตามบิล';
+            if (L.kind === 'alu') {
+                if (!(num(L.bar_m) >= 1 && num(L.bar_m) <= 15)) return n + 'ยาวเส้นต้องอยู่ระหว่าง 1–15 ม.';
+                if (!has(L.waste) || num(L.waste) < 0 || num(L.waste) > 40) return n + 'ใส่เผื่อเศษตัด 0–40 % (ไม่เผื่อใส่ 0)';
+            }
+        }
+        return null;
+    }
+    function payload(dry) {
+        return {
+            supplier: F.supplier.trim(), bill_no: F.bill_no.trim(), bill_date: F.bill_date, vat_mode: F.vat_mode,
+            discount: num(F.discount).toFixed(2), note: F.note.trim(), photos: F.photos.map(p => p.path), dry: !!dry,
+            lines: F.lines.map(L => {
+                const o = { kind: L.kind, qty: String(Math.round(lineQty(L) * 1000) / 1000), amount: num(L.amount).toFixed(2) };
+                if (L.kind === 'stock') o.item_id = L.key;
+                else if (L.kind === 'glass') o.color = L.key;
+                else if (L.kind === 'alu') { o.profile_code = L.key; o.bar_m = String(Math.round(num(L.bar_m) * 1000) / 1000); o.waste_pct = String(Math.round(num(L.waste) * 100) / 100); }
+                else { o.label = L.label.trim(); o.unit = (L.unit || '').trim(); }
+                if (L.kind !== 'other') o.apply = !!L.apply;
+                return o;
+            })
+        };
+    }
+    async function checkBill() {
+        compactLines();
+        const err = validate();
+        if (err) { renderForm(); alert('⚠️ ' + err); return; }
+        await run('กำลังตรวจบิล...', async () => {
+            const r = await call('rpc_cost_bill_save', { p: payload(true) });
+            if (!F) return;
+            F.dry = r; F.dryKey = JSON.stringify(payload(false)); renderForm(); unhold();
+            const b = $('dryBox'); if (b) b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }
+    async function saveBill() {
+        if (!F || !F.dry) return;
+        if (JSON.stringify(payload(false)) !== F.dryKey) { alert('มีการแก้ไขหลังตรวจ — กด 🔍 ตรวจก่อนบันทึก อีกครั้ง'); touch(); return; }
+        await run('กำลังบันทึกบิล...', async () => {
+            const r = await call('rpc_cost_bill_save', { p: payload(false) });
+            F = null; clearDraft(); closeModal();
+            toast('✅ บันทึกบิลแล้ว · ตั้งทุนใหม่ ' + (r.lines || []).filter(l => l.applied).length + ' รายการ');
+            await reloadAll();
+            if (r.bill_id) await showBill(r.bill_id);
+        });
+    }
+    function lineRow(l) {
+        const u = l.kind === 'alu' ? 'ม.' : l.kind === 'glass' ? 'ตร.ฟุต' : (l.unit || 'หน่วย');
+        const qu = l.kind === 'alu' ? 'เส้น' : u;
+        let right;
+        if (l.applied) right = '฿' + f2(l.new_cost) + '<small>/' + esc(u) + ' · ' + (l.old_cost != null ? 'เดิม ฿' + f2(l.old_cost) + pctHtml(l.new_cost, l.old_cost) : 'เดิมไม่มีทุน') + '</small>'
+            + (l.reverted ? '<small><span class="badge gray">คืนทุนเดิมแล้ว</span></small>' : '');
+        else right = '<span class="muted small" style="font-weight:400">ไม่ตั้งทุน</span>';
+        return '<div class="item"><div class="nm"><b>' + l.n + '. ' + KIND[l.kind] + ' · ' + esc(l.label) + '</b><small>' + fq(l.qty) + ' ' + esc(qu) + ' · ฿' + f2(l.amount)
+            + (l.kind === 'alu' && l.bar_m != null ? ' · เส้นยาว ' + Number(l.bar_m) + ' ม. เผื่อเศษ ' + Number(l.waste_pct) + '%' : '')
+            + (l.unit_cost != null ? ' · ทุนบรรทัดนี้ ฿' + f2(l.unit_cost) + '/' + esc(u) : '')
+            + (l.skip_reason ? ' · <span class="warn">' + esc(l.skip_reason) + '</span>' : '') + '</small></div><div class="vl num">' + right + '</div></div>';
+    }
+    function dryHtml(r) {
+        const im = r.impact || {};
+        let h = '<div class="card dry"><h2>🔍 ผลตรวจ (ยังไม่บันทึก)</h2>'
+            + '<div class="small" style="margin-bottom:6px">ยอดตามระบบ: ก่อน VAT ฿' + f2(r.net) + ' · VAT ฿' + f2(r.vat) + ' · <b>รวมทั้งสิ้น ฿' + f2(r.total) + '</b> — ตรงกับท้ายบิลจริงไหม?</div>'
+            + (r.lines || []).map(lineRow).join('') + '<div style="margin-top:10px;line-height:1.7">';
+        h += im.codes ? '<div>📦 ทุนวัสดุในสต็อกเปลี่ยน <b>' + im.codes + '</b> รหัส · มูลค่าสต็อก ' + signBaht(im.stock_delta) + '</div>'
+            : '<div class="muted">ไม่มีทุนวัสดุในสต็อกที่เปลี่ยน</div>';
+        if (im.skus) {
+            h += '<div>🏷️ ต้นทุนบานต่อชุดเปลี่ยน <b>' + im.skus + '</b> รุ่น · เฉลี่ย ' + signBaht(im.sku_avg) + '/ชุด (ตั้งแต่ ' + signBaht(im.sku_min) + ' ถึง ' + signBaht(im.sku_max) + ')</div>';
+            h += (im.top || []).map(s => '<div class="small">• ' + esc(s.code) + ' ' + esc(s.name || '') + ' — ฿' + f2(s.old) + ' → <b>฿' + f2(s.new) + '</b>'
+                + (s.miss ? ' <span class="warn">(ยังขาดทุน ' + s.miss + ' ชิ้น)</span>' : '') + '</div>').join('');
+        }
+        return h + '</div><p class="small muted" style="margin:10px 0 0">ถ้าถูกแล้ว กด ✅ ยืนยันบันทึก ด้านล่าง</p></div>';
+    }
+
+    // ---------- 🧾 เปิดบิลที่บันทึกแล้ว ----------
+    function openBill(id) { return run('กำลังเปิดบิล...', () => showBill(id)); }
+    async function showBill(id) { BILL = await call('rpc_cost_bill_get', { p_id: id }); openModal(billHtml()); loadBillPics(); }
+    function billHtml() {
+        const b = BILL, act = b.status === 'active', ps = b.photos || [];
+        const vm = (VATM.find(v => v[0] === b.vat_mode) || [])[1] || '';
+        let h = '<div class="mh"><h2>🧾 ' + esc(b.supplier) + ' · เลขที่ ' + esc(b.bill_no) + '</h2><button class="x" onclick="closeModal()">✕</button></div>';
+        if (!act) h += '<div class="card" style="border-color:var(--cc-up)"><b class="up">ยกเลิกแล้ว</b> <span class="small muted">' + thTime(b.cancelled_at) + ' โดย ' + esc(who(b.cancelled_by))
+            + (b.cancel_note ? ' · ' + esc(b.cancel_note) : '') + '</span></div>';
+        h += '<div class="card"><div class="small muted">วันที่ในบิล ' + thDate(b.bill_date) + ' · ราคา' + esc(vm) + ' · ลงโดย ' + esc(who(b.created_by)) + ' ' + thTime(b.created_at) + '</div>'
+            + (b.lines || []).map(lineRow).join('')
+            + '<div class="tot num"><span>รวมเงินทุกรายการ</span><b>฿' + f2(b.gross) + '</b>' + (Number(b.discount) ? '<span>ส่วนลดท้ายบิล</span><b>−฿' + f2(b.discount) + '</b>' : '')
+            + '<span>ก่อน VAT</span><b>฿' + f2(b.net) + '</b><span>VAT</span><b>฿' + f2(b.vat) + '</b><span class="big">รวมทั้งสิ้น</span><b class="big">฿' + f2(b.total) + '</b></div>'
+            + (b.note ? '<div class="small">📝 ' + esc(b.note) + '</div>' : '') + '</div>';
+        h += '<div class="card"><div class="small muted">📷 รูปบิล</div><div class="pics" id="bpics">'
+            + ps.map((p, j) => '<div class="pic" id="bp-' + j + '" onclick="viewPic(' + j + ')">' + picInner(p, null, act, j) + '</div>').join('')
+            + (act && ps.length < PIC_MAX ? '<div class="pic" title="แนบรูปบิล" onclick="pickPics(' + b.id + ')">📷</div>' : '') + '</div>'
+            + (!ps.length && !act ? '<div class="small muted">ไม่มีรูป</div>' : '') + '</div>';
+        if (act) h += '<div class="foot"><button class="btn" onclick="cancelBill()">🚫 ยกเลิกบิลนี้</button><span style="flex:1"></span><button class="btn" onclick="closeModal()">ปิด</button></div>';
+        return h;
+    }
+    const isPdf = p => /\.pdf$/.test(p);
+    function picInner(p, url, act, j) {
+        return (isPdf(p) ? '📄' : url ? '<img src="' + esc(url) + '" alt="">' : '⏳')
+            + (act ? '<button class="rm" title="เอารูปออก" onclick="event.stopPropagation();rmBillPic(' + j + ')">✕</button>' : '');
+    }
+    async function loadBillPics() {
+        const b = BILL, ps = (b && b.photos) || []; if (!ps.length) return;
+        try {
+            const { data, error } = await within(db.storage.from(BK).createSignedUrls(ps, 3600), 30000);
+            if (error) throw error;
+            (data || []).forEach(d => {
+                const j = ps.indexOf(d.path); if (j < 0 || !d.signedUrl) return;
+                BURL[d.path] = d.signedUrl;
+                const el = $('bp-' + j); if (el && BILL === b) el.innerHTML = picInner(d.path, d.signedUrl, b.status === 'active', j);
+            });
+        } catch (e) { const g = $('bpics'); if (g && BILL === b) g.insertAdjacentHTML('afterend', '<div class="small warn">เปิดรูปไม่ได้: ' + esc(errText(e)) + '</div>'); }
+    }
+    function viewPic(j) { const p = BILL && BILL.photos[j], u = p && BURL[p]; if (u) window.open(u, '_blank'); else toast('รูปยังโหลดไม่เสร็จ ลองอีกครั้ง'); }
+    async function rmBillPic(j) {
+        const b = BILL, p = b.photos[j]; if (!p || !confirm('เอารูปนี้ออกจากบิล? (ลบไฟล์ทิ้ง)')) return;
+        await run('กำลังเอารูปออก...', async () => {
+            await call('rpc_cost_bill_photos', { p_id: b.id, p_paths: b.photos.filter((_, k) => k !== j) });
+            await dropFile(p); await showBill(b.id);
+        });
+    }
+    async function cancelBill() {
+        const b = BILL;
+        const why = prompt('เหตุผลที่ยกเลิกบิล ' + b.supplier + ' เลขที่ ' + b.bill_no + '\n(เช่น ลงผิด · ร้านออกบิลใหม่)', '');
+        if (why === null) return;
+        if (!confirm('ยืนยันยกเลิกบิลนี้?\n• ทุนที่บิลนี้ตั้งไว้ จะกลับเป็นทุนก่อนลงบิล\n• รายการที่มีคนแก้ทุนต่อจากบิลนี้แล้ว จะไม่ย้อน\n• บิลยังเก็บไว้ดูได้ และลงเลขที่เดิมใหม่ได้')) return;
+        await run('กำลังยกเลิกบิล...', async () => {
+            const r = await call('rpc_cost_bill_cancel', { p_id: b.id, p_note: why.trim().slice(0, 200) || null });
+            unhold();
+            alert('ยกเลิกบิลแล้ว · คืนทุนเดิม ' + r.reverted + ' รายการ'
+                + ((r.kept || []).length ? '\n\nไม่ได้ย้อน:\n' + r.kept.map(k => '• ' + k.label + ' — ' + k.reason).join('\n') : ''));
+            await reloadAll(); await showBill(b.id);
+        });
+    }
+
+    // ---------- 📷 รูปบิล ----------
+    function pickPics(ctx) { if (busy) return; picCtx = ctx; $('picIn').value = ''; $('picIn').click(); }
+    function openImg(file) {
+        return new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+            i.onerror = () => { URL.revokeObjectURL(u); no(new Error('เปิดไฟล์นี้เป็นรูปไม่ได้ (ใช้รูป JPG/PNG หรือ PDF)')); }; i.src = u; });
+    }
+    function drawTo(img, max) {
+        const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c;
+    }
+    async function readPic(file) {   // ย่อรูปก่อนส่ง (ประหยัดเน็ต/ที่เก็บ) + รูปจิ๋วไว้โชว์ในฟอร์ม
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+            if (file.size > 10485760) throw new Error('ไฟล์ PDF ใหญ่เกิน 10 MB');
+            return { blob: file, ext: 'pdf', type: 'application/pdf', thumb: null };
+        }
+        const img = await openImg(file), blob = await new Promise(r => drawTo(img, 2200).toBlob(r, 'image/jpeg', .82));
+        if (!blob) throw new Error('ย่อรูปไม่สำเร็จ');
+        return { blob, ext: 'jpg', type: 'image/jpeg', thumb: drawTo(img, 240).toDataURL('image/jpeg', .6) };
+    }
+    async function upPics(files) {
+        const ctx = picCtx; if (!files.length || busy) return;
+        const cur = ctx === 'form' ? (F ? F.photos.map(p => p.path) : []) : ((BILL && BILL.photos) || []).slice();
+        const got = [], note = [];
+        busy = true;
+        try {
+            for (let i = 0; i < files.length; i++) {
+                const name = files[i].name || 'รูปที่ ' + (i + 1);
+                hold('⏳ กำลังส่งรูป ' + (i + 1) + '/' + files.length + ' ...');
+                try {
+                    if (cur.length + got.length >= PIC_MAX) throw new Error('แนบได้ไม่เกิน ' + PIC_MAX + ' รูปต่อบิล');
+                    const d = await readPic(files[i]), path = todayBkk().slice(0, 7).replace('-', '') + '/' + uuid() + '.' + d.ext;
+                    const { error } = await within(db.storage.from(BK).upload(path, d.blob, { contentType: d.type, upsert: false }), 90000, 'เน็ตช้าหรือหลุด รูปยังไม่ขึ้น');
+                    if (error) throw error;
+                    got.push({ path, thumb: d.thumb });
+                } catch (e) { note.push('• ' + name + ' — ' + errText(e)); if (e.slow || !navigator.onLine) break; }
+            }
+            if (ctx === 'form') {
+                if (F) { F.photos.push(...got); touch(); renderForm(); saveDraft(); }
+                else got.forEach(g => dropFile(g.path));
+            } else if (got.length) {
+                if (BILL && BILL.id === ctx) {
+                    try { await call('rpc_cost_bill_photos', { p_id: ctx, p_paths: cur.concat(got.map(g => g.path)) }); }
+                    catch (e) { got.forEach(g => dropFile(g.path)); note.push('• บันทึกรูปเข้าบิลไม่สำเร็จ: ' + errText(e)); got.length = 0; }
+                    await showBill(ctx).catch(() => {});
+                } else got.forEach(g => dropFile(g.path));
+            }
+        } finally { busy = false; unhold(); }
+        if (got.length && !note.length) toast('📷 แนบรูปแล้ว ' + got.length + ' รูป');
+        if (note.length) alert((got.length ? 'แนบแล้ว ' + got.length + ' รูป\n' : '') + note.join('\n'));
+    }
+
+    // ---------- 📋 ต้นทุนทั้งหมด ----------
+    function costsHtml() {
+        const A = C.alu || [], G = C.glass || [], I = C.items || [];
+        const seg = [['alu', '📏 เส้นอลู (บาท/ม.)', A.filter(a => a.cost == null).length],
+                     ['glass', '🪟 กระจก (บาท/ตร.ฟุต)', G.filter(g => g.cost == null).length],
+                     ['items', '🔧 วัสดุ/อะไหล่ (บาท/หน่วย)', I.filter(i => i.cost == null).length]];
+        return '<div class="card"><div class="seg">' + seg.map(([k, t, m]) => '<button class="btn' + (cTab === k ? ' on' : '') + '" onclick="cTab=\'' + k + '\';cQ=\'\';render()">' + t
+                + (m ? ' <span class="badge red">ไม่มีทุน ' + m + '</span>' : '') + '</button>').join('') + '</div>'
+            + '<div class="row" style="margin-top:10px"><input class="inp grow" placeholder="ค้นชื่อ / รหัส" value="' + esc(cQ) + '" oninput="cQ=this.value;$(\'clist\').innerHTML=costList()">'
+            + '<label class="small"><input type="checkbox"' + (cMiss ? ' checked' : '') + ' onchange="cMiss=this.checked;$(\'clist\').innerHTML=costList()"> เฉพาะที่ยังไม่มีทุน</label>'
+            + (cTab === 'items' ? '<label class="small"><input type="checkbox"' + (cBom ? ' checked' : '') + ' onchange="cBom=this.checked;$(\'clist\').innerHTML=costList()"> เฉพาะที่อยู่ในสูตรบาน</label>' : '')
+            + '</div><p class="small muted" style="margin:8px 0 0">' + CNOTE[cTab] + ' · กดที่รายการเพื่อแก้ทุน/ดูประวัติ</p></div>'
+            + '<div class="card" id="clist">' + costList() + '</div>';
+    }
+    function costList() {
+        const w = cQ.trim().toLowerCase().split(/\s+/).filter(Boolean), m = s => w.every(t => String(s).toLowerCase().includes(t));
+        let rows;
+        if (cTab === 'alu') rows = (C.alu || []).filter(a => (!cMiss || a.cost == null) && m(a.code + ' ' + (a.name || '') + ' ' + (a.color || '')))
+            .map(a => costRow('alu', a.code, a.code + ' ' + (a.name || '') + (a.color ? ' · ' + a.color : ''),
+                [a.bar_mm ? 'เส้นโรงงาน ' + a.bar_mm / 1000 + ' ม.' : '', a.waste_pct != null ? 'เผื่อเศษ ' + Number(a.waste_pct) + '%' : 'ยังไม่ใส่เผื่อเศษ',
+                 a.bar_m != null ? 'ยาวตามบิล ' + Number(a.bar_m) + ' ม.' : ''], a.cost, 'ม.', a));
+        else if (cTab === 'glass') rows = (C.glass || []).filter(g => (!cMiss || g.cost == null) && m('กระจก' + g.color))
+            .map(g => costRow('glass', g.color, 'กระจก' + g.color,
+                [g.ref_min != null ? 'ราคาซื้อในหน้าสั่งกระจก ฿' + f2(g.ref_min) + (Number(g.ref_max) !== Number(g.ref_min) ? '–' + f2(g.ref_max) : '') + '/ตร.ฟุต' : ''], g.cost, 'ตร.ฟุต', g));
+        else rows = (C.items || []).filter(i => (!cMiss || i.cost == null) && (!cBom || i.bom) && m(i.name + ' ' + (i.code || '')))
+            .map(i => costRow('stock', i.id, i.name,
+                [i.code, CAT[i.cat] || i.cat, 'คงเหลือ ' + fq(i.qty) + ' ' + (i.unit || ''), i.bom ? 'อยู่ในสูตรบาน' : '',
+                 i.bar && i.cost != null && i.bar_cm ? '≈ ฿' + f2(i.cost / (i.bar_cm / 100)) + '/ม.' : ''], i.cost, i.unit || 'หน่วย', i));
+        if (!rows.length) return '<div class="empty">ไม่พบรายการ</div>';
+        return rows.slice(0, 300).join('') + (rows.length > 300 ? '<div class="empty small">แสดง 300 จาก ' + rows.length + ' รายการ — พิมพ์ค้นเพื่อหาเพิ่ม</div>' : '');
+    }
+    function costRow(kind, key, name, bits, cost, unit, o) {
+        const lb = o.last_bill ? '🧾 ' + esc(o.last_bill.supplier) + ' ' + esc(o.last_bill.bill_no) + ' (' + thDate(o.last_bill.bill_date) + ')' : '';
+        const upd = o.updated_at ? 'แก้ล่าสุด ' + thDate(o.updated_at) + (o.updated_by ? ' · ' + esc(who(o.updated_by)) : '') : '';
+        return '<div class="item click" data-k="' + kind + '" data-v="' + esc(key) + '" onclick="editCost(this.dataset.k, this.dataset.v)"><div class="nm"><b>' + esc(name) + '</b><small>'
+            + [...bits.filter(Boolean).map(esc), upd, lb].filter(Boolean).join(' · ') + '</small></div><div class="vl num">'
+            + (cost != null ? '฿' + f2(cost) + '<small>/' + esc(unit) + '</small>' : '<span class="warn">ยังไม่มีทุน</span>') + '</div></div>';
+    }
+    function findCost(kind, key) {
+        if (kind === 'alu') return (C.alu || []).find(a => a.code === key);
+        if (kind === 'glass') return (C.glass || []).find(g => g.color === key);
+        return (C.items || []).find(i => i.id === key);
+    }
+    function editCost(kind, key) {
+        if (busy || !findCost(kind, key)) return;
+        ED = { kind, key, hist: null }; openModal(editHtml()); loadEditHist();
+        const c = $('ec'); if (c) c.focus();
+    }
+    function editHtml() {
+        const o = findCost(ED.kind, ED.key), k = ED.kind;
+        const name = k === 'alu' ? o.code + ' ' + (o.name || '') : k === 'glass' ? 'กระจก' + o.color : o.name;
+        const unit = k === 'alu' ? 'ม.' : k === 'glass' ? 'ตร.ฟุต' : (o.unit || 'หน่วย');
+        let h = '<div class="mh"><h2>✏️ ' + esc(name) + '</h2><button class="x" onclick="closeModal()">✕</button></div><div class="card">'
+            + '<label class="f">ทุน (บาท/' + esc(unit) + ' · ไม่รวม VAT)<input class="inp" id="ec" inputmode="decimal" value="' + (o.cost != null ? Number(o.cost) : '') + '"></label>';
+        if (k === 'alu') h += '<div class="grid2" style="margin-top:8px"><label class="f">เผื่อเศษตัด (%)<input class="inp" id="ew" inputmode="decimal" value="' + (o.waste_pct != null ? Number(o.waste_pct) : '') + '"></label>'
+            + '<label class="f">ยาวเส้นตามบิล (ม.)<input class="inp" id="eb" inputmode="decimal" placeholder="' + (o.bar_mm ? o.bar_mm / 1000 : '') + '" value="' + (o.bar_m != null ? Number(o.bar_m) : '') + '"></label></div>'
+            + '<p class="small muted">เผื่อเศษ/ยาวเส้น ใช้เป็นค่าตั้งต้นตอนลงบิลครั้งหน้า · แก้แล้วราคาไม่เปลี่ยนเอง</p>';
+        if (k === 'stock' && o.bar && o.bar_cm) h += '<p class="small muted">เส้นยาว ' + o.bar_cm / 100 + ' ม. — ใส่ทุนเป็นบาทต่อเส้น</p>';
+        h += '<label class="f" style="margin-top:8px">หมายเหตุ (ไม่บังคับ)<input class="inp" id="en" maxlength="120" placeholder="เช่น ตกลงราคาใหม่กับร้าน…"></label>'
+            + '<p class="small muted">' + (k === 'alu' ? 'ลบราคาเส้นในหน้านี้ไม่ได้' : 'เว้นว่าง = ลบทุนออก') + ' · ทุกครั้งที่เปลี่ยน ระบบจดประวัติไว้</p>'
+            + '<div class="foot"><span style="flex:1"></span><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" onclick="saveEdit()">💾 บันทึก</button></div></div>'
+            + '<div class="card"><h2>📜 ประวัติทุน</h2><div id="ehist">' + histRows(ED.hist) + '</div></div>';
+        return h;
+    }
+    async function loadEditHist() {
+        const e = ED;
+        try { e.hist = await call('rpc_cost_history', { p_kind: e.kind, p_key: e.key, p_limit: 50 }); } catch (x) { e.hist = { err: errText(x) }; }
+        if (ED === e && $('ehist')) $('ehist').innerHTML = histRows(e.hist);
+    }
+    async function saveEdit() {
+        const e = ED, o = findCost(e.kind, e.key);
+        const c = $('ec').value.replace(/,/g, '').trim(), note = $('en').value.trim();
+        if (c && !/^[0-9]{1,8}(\.[0-9]{1,2})?$/.test(c)) return alert('ทุนต้องเป็นตัวเลข ทศนิยมไม่เกิน 2 ตำแหน่ง');
+        const done = async () => { closeModal(); toast('💾 บันทึกทุนแล้ว'); await reloadAll(); };
+        if (e.kind === 'alu') {
+            const w = $('ew').value.trim(), b = $('eb').value.trim();
+            if (!c) return alert('ใส่ราคาต่อเมตร');
+            if (w && !(/^[0-9]{1,2}(\.[0-9]{1,2})?$/.test(w) && num(w) <= 40)) return alert('เผื่อเศษตัดต้องเป็น 0–40 %');
+            if (b && !(/^[0-9]{1,2}(\.[0-9]{1,3})?$/.test(b) && num(b) >= 1 && num(b) <= 15)) return alert('ยาวเส้นต้องอยู่ระหว่าง 1–15 ม.');
+            await run('กำลังบันทึก...', async () => { await call('rpc_cost_alu_save', { p: { profile_code: e.key, baht_per_m: c, waste_pct: w, bar_m: b, note } }); await done(); });
+        } else {
+            if (!c && o.cost == null) return closeModal();
+            if (!c && !confirm('ลบทุนของรายการนี้ออก?')) return;
+            const p = e.kind === 'glass' ? { kind: 'glass', color: e.key, cost: c, note, backfill: true } : { kind: 'stock', item_id: e.key, cost: c, note, backfill: true };
+            await run('กำลังบันทึก...', async () => { await call('rpc_cost_save', { p }); await done(); });
+        }
+    }
+
+    // ---------- 📜 ประวัติ ----------
+    function histRows(r) {
+        if (!r) return '<div class="empty small">กำลังโหลด...</div>';
+        if (r.err) return '<div class="empty small">❌ ' + esc(r.err) + '</div>';
+        if (!r.length) return '<div class="empty small">ยังไม่มีประวัติ</div>';
+        return r.map(h => {
+            const unit = h.kind === 'alu' ? 'ม.' : (h.unit || '');
+            const src = h.note && /^ยกเลิกบิล/.test(h.note) ? '🚫 ' + esc(h.note)
+                : h.bill_id ? '<button class="lnk" onclick="openBill(' + Number(h.bill_id) + ')">🧾 ' + esc(h.supplier) + ' ' + esc(h.bill_no) + '</button>'
+                : h.note ? esc(h.note) : 'แก้เอง';
+            return '<div class="item"><div class="nm"><b>' + esc(h.label) + '</b><small>' + thTime(h.changed_at) + ' · ' + esc(who(h.who)) + ' · ' + src + '</small></div>'
+                + '<div class="vl num">' + (h.new_cost != null ? '฿' + f2(h.new_cost) + (unit ? '<small>/' + esc(unit) + '</small>' : '') : '<span class="muted">ลบทุน</span>')
+                + '<small>' + (h.old_cost != null ? 'จาก ฿' + f2(h.old_cost) : 'เดิมไม่มี') + pctHtml(h.new_cost, h.old_cost) + '</small></div></div>';
+        }).join('');
+    }
+    async function loadHist() {
+        if (histLoading) return;
+        histLoading = true;
+        try { hist = await call('rpc_cost_history', { p_kind: null, p_key: null, p_limit: 300 }); } catch (e) { hist = { err: errText(e) }; }
+        histLoading = false;
+        if (tab === 'hist') render();
+    }
+    function filterHist() {
+        if (!hist || hist.err) return hist;
+        const q = histQ.trim().toLowerCase();
+        return hist.filter(h => !q || [h.label, h.code, h.supplier, h.bill_no, h.note].join(' ').toLowerCase().includes(q));
+    }
+    function histHtml() {
+        if (!hist) { loadHist(); return '<div class="card empty">กำลังโหลดประวัติ...</div>'; }
+        return '<div class="card"><input class="inp" placeholder="ค้นชื่อวัสดุ / ร้าน / เลขที่บิล" value="' + esc(histQ) + '" oninput="histQ=this.value;$(\'hlist\').innerHTML=histRows(filterHist())">'
+            + '<p class="small muted" style="margin:8px 0 0">การเปลี่ยนทุนล่าสุด 300 ครั้ง (ทั้งจากบิล และแก้เองจากทุกหน้า)</p></div>'
+            + '<div class="card" id="hlist">' + histRows(filterHist()) + '</div>';
+    }
+
+    // ---------- 🏷️ ต้นทุนต่อชุด ----------
+    function skuHtml() {
+        const h = '<div class="card"><div class="row"><input class="inp grow" id="skq" placeholder="รหัสหรือชื่อสินค้า เช่น SLWD2P หรือ บานเลื่อน 150" value="' + esc(skuQ)
+            + '" onkeydown="if(event.key===\'Enter\')searchSku()"><button class="btn pri" onclick="searchSku()">🔍 ค้นหา</button></div>'
+            + '<p class="small muted" style="margin:8px 0 0">ต้นทุนวัสดุต่อ 1 ชุด = วัสดุในสูตร BOM × ทุนต่อหน่วย (อลู = ยาวชิ้น × บาท/ม. · กระจก = ขนาด × บาท/ตร.ฟุต) · ไม่รวมค่าแรง ค่าโสหุ้ย และของที่ไม่อยู่ในสูตร · ได้ทีละไม่เกิน 40 รุ่น</p></div>';
+        if (skuRes == null) return h;
+        if (skuRes.err) return h + '<div class="card empty">❌ ' + esc(skuRes.err) + '</div>';
+        if (!skuRes.length) return h + '<div class="card empty">ไม่พบสินค้าที่ค้น</div>';
+        return h + '<div class="card">' + skuRes.map((s, i) => '<div class="item click" onclick="skuToggle(' + i + ')"><div class="nm"><b>' + esc(s.code) + '</b><small>' + esc(s.name || '')
+                + ' · ' + s.ncomp + ' ชิ้นในสูตร' + (s.alu != null ? ' · อลู ฿' + f2(s.alu) : '') + (s.glass != null ? ' · กระจก ฿' + f2(s.glass) : '') + (s.other != null ? ' · อื่น ฿' + f2(s.other) : '')
+                + '</small></div><div class="vl num">' + (s.ncomp ? (s.total != null ? '฿' + f2(s.total) : '—') : '<span class="muted small" style="font-weight:400">ไม่มีสูตร</span>')
+                + (s.nmiss ? '<small class="warn">ขาดทุน ' + s.nmiss + ' ชิ้น (ยอดยังไม่ครบ)</small>' : '') + '</div></div>'
+                + (skuOpen === i ? '<div id="skd">' + skuDetHtml(skuDet[s.code]) + '</div>' : '')).join('') + '</div>';
+    }
+    async function searchSku() {
+        skuQ = ($('skq').value || '').trim();
+        if (skuQ.length < 2) return alert('พิมพ์อย่างน้อย 2 ตัวอักษร');
+        await run('กำลังคิดต้นทุน...', async () => {
+            try { skuRes = await call('rpc_cost_sku', { p_q: skuQ }); } catch (e) { skuRes = { err: errText(e) }; }
+            skuOpen = null; render();
+        });
+    }
+    async function skuToggle(i) {
+        if (skuOpen === i) { skuOpen = null; return render(); }
+        skuOpen = i; const s = skuRes[i]; render();
+        if (!skuDet[s.code]) {
+            try { skuDet[s.code] = await call('rpc_cost_sku_detail', { p_code: s.code }); } catch (e) { skuDet[s.code] = { err: errText(e) }; }
+            if (skuOpen === i && $('skd')) $('skd').innerHTML = skuDetHtml(skuDet[s.code]);
+        }
+    }
+    function skuDetHtml(d) {
+        if (!d) return '<div class="empty small">กำลังโหลด...</div>';
+        if (d.err) return '<div class="empty small">❌ ' + esc(d.err) + '</div>';
+        if (!(d.parts || []).length) return '<div class="empty small">สินค้านี้ยังไม่มีสูตร BOM</div>';
+        return '<div class="sub2">' + d.parts.map(p => {
+            const it = p.cost == null ? (C.items || []).find(x => x.code === p.code) : null;
+            return '<div class="item"><div class="nm"><b>' + esc(p.name) + '</b><small>' + esc(p.code) + ' · ' + fq(p.qty) + ' × ' + (p.unit_cost != null ? '฿' + f2(p.unit_cost) : '?') + ' · ' + esc(p.basis) + '</small></div>'
+                + '<div class="vl num">' + (p.cost != null ? '฿' + f2(p.cost) : it ? '<button class="btn sm" data-v="' + esc(it.id) + '" onclick="event.stopPropagation();editCost(\'stock\', this.dataset.v)">✏️ ใส่ทุน</button>'
+                : '<span class="warn small" style="font-weight:400">ยังไม่มีทุน</span>') + '</div></div>';
+        }).join('') + '</div>';
+    }
+
+    $('picIn').addEventListener('change', e => upPics([...(e.target.files || [])]));
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('box').innerHTML = '<div class="card empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        if (window.auth.role !== 'Ceo') { $('box').innerHTML = '<div class="card empty">🔒 หน้านี้ใช้ได้เฉพาะ CEO</div>'; return; }
+        start();
+    });
+</script>
+</body>
+</html>
