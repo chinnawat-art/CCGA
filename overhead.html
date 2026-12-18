@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>รายจ่ายประจำโรงงาน | Overhead</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261219-ovh1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        .shell [hidden], .modal [hidden] { display:none !important; }
+        body { margin:0; font-family:'Kanit',sans-serif; background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:1000px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 12px; line-height:1.55; }
+        #user-display-area { margin-bottom:12px; }
+        .mbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+        .mbar .mname { font-size:1.15rem; font-weight:700; min-width:150px; text-align:center; }
+        .mbar input[type=month] { font-family:inherit; font-size:.9rem; padding:6px 8px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:9px; margin-bottom:12px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:10px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.3rem; line-height:1.25; color: var(--text-main,#0f5e7a); }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); line-height:1.4; display:block; }
+        .kpi.hl { border:2px solid #0f5e7a; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .card-head b.big { font-size:1.15rem; }
+        .btn { padding:8px 12px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer; min-height:38px;
+               font:600 .86rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); white-space:nowrap; }
+        .btn:disabled { opacity:.45; cursor:not-allowed; }
+        .btn-main { background:#0f5e7a; color:#fff; border-color:#0f5e7a; }
+        .btn-ok { background:#16a34a; color:#fff; border-color:#16a34a; }
+        .btn-x { color:#dc2626; border-color:#fecaca; }
+        .btn-warn { color:#b45309; border-color:#fcd34d; }
+        .small { min-height:32px; padding:4px 9px; font-size:.8rem; }
+        .meta { font-size:.82rem; color: var(--muted-strong,#64748b); line-height:1.55; }
+        .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+        .tab { padding:8px 13px; border-radius:11px; border:1px solid var(--border-strong,#cbd5e1); background: var(--surface,#fff); min-height:40px;
+               cursor:pointer; font:600 .88rem 'Kanit',sans-serif; color: var(--text-main,#0f172a); }
+        .tab.active { background:#0f5e7a; color:#fff; border-color:#0f5e7a; }
+        .tab i { font-style:normal; background:#dc2626; color:#fff; border-radius:99px; padding:0 7px; font-size:.74rem; margin-left:4px; }
+        .view { display:none; } .view.active { display:block; }
+        .row { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-bottom:9px; background: var(--surface,#fff); }
+        .row.miss { border:2px solid #fca5a5; }
+        .row.off { opacity:.6; }
+        .r-top { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+        .r-top > div:first-child { min-width:0; }
+        .r-name { font-weight:700; overflow-wrap:anywhere; }
+        .price { text-align:right; white-space:nowrap; font-weight:700; font-size:1.02rem; }
+        .price small { display:block; font-weight:400; font-size:.74rem; color: var(--muted-strong,#64748b); }
+        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.76rem; font-weight:600; margin:3px 4px 0 0; background:#e2e8f0; color:#334155; }
+        .t-red { background:#fee2e2; color:#b91c1c; } .t-ok { background:#dcfce7; color:#15803d; }
+        .t-warn { background:#fef3c7; color:#92400e; } .t-blue { background:#e0f2fe; color:#075985; } .t-gray { background:#e2e8f0; color:#475569; }
+        .acts { display:flex; gap:6px; flex-wrap:wrap; margin-top:9px; }
+        .empty { text-align:center; padding:22px 12px; color: var(--muted-strong,#64748b); }
+        .notice { border:2px solid #d97706; background:rgba(217,119,6,.07); border-radius:14px; padding:12px 14px; margin-bottom:12px; font-size:.9rem; line-height:1.6; }
+        .lock { border:2px solid #16a34a; background:rgba(22,163,74,.07); border-radius:14px; padding:10px 14px; margin-bottom:12px; font-size:.9rem; line-height:1.6; }
+        .info { border:1px solid #bae6fd; background:rgba(14,165,233,.07); border-radius:12px; padding:10px 12px; font-size:.86rem; line-height:1.6; margin:8px 0; }
+        .money { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:6px; }
+        .money div { background: var(--bg-body,#f8fafc); border-radius:9px; padding:7px 8px; text-align:center; font-size:.78rem; color: var(--muted-strong,#64748b); line-height:1.4; }
+        .money b { display:block; font-size:1.02rem; color: var(--text-main,#0f172a); }
+        .sum { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; font-size:.95rem; padding:8px 2px 0; border-top:1px dashed var(--border-strong,#cbd5e1); margin-top:4px; }
+        .f { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+        .f > label { font-weight:600; min-width:118px; font-size:.9rem; }
+        .f > input, .f > select { flex:1 1 180px; }
+        .f > input.num { flex:0 0 150px; width:150px; text-align:right; }
+        .modal input, .modal select, .modal textarea {
+               font-family:inherit; font-size:.95rem; padding:8px 10px; border:1px solid var(--border-strong,#cbd5e1);
+               border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:0; }
+        .modal textarea { width:100%; min-height:60px; resize:vertical; }
+        .choice { display:flex; gap:8px; align-items:flex-start; padding:7px 9px; border:1px solid var(--border-strong,#e2e8f0); border-radius:10px; margin-top:6px; cursor:pointer; font-size:.9rem; line-height:1.45; }
+        .choice input { width:18px; height:18px; flex:none; margin-top:2px; }
+        .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+        .chip { border:1px dashed var(--border-strong,#cbd5e1); border-radius:99px; padding:4px 11px; font-size:.82rem; cursor:pointer; background:transparent; font-family:inherit; color: var(--text-main,#0f172a); }
+        .pics { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+        .pic { width:84px; height:84px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; display:flex; align-items:center; justify-content:center;
+               font-size:1.6rem; position:relative; overflow:hidden; cursor:pointer; background: var(--bg-body,#f8fafc); }
+        .pic img { width:100%; height:100%; object-fit:cover; }
+        .pic .rm { position:absolute; right:2px; top:2px; width:26px; height:26px; border-radius:99px; border:0; background:rgba(15,23,42,.7); color:#fff; cursor:pointer; font-size:.8rem; }
+        table.t { width:100%; border-collapse:collapse; font-size:.86rem; }
+        table.t th, table.t td { padding:7px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; vertical-align:top; }
+        table.t th { font-size:.78rem; color: var(--muted-strong,#64748b); font-weight:600; }
+        table.t td.n, table.t th.n { text-align:right; white-space:nowrap; }
+        table.t tr.go { cursor:pointer; } table.t tr.go:hover td { background:rgba(14,165,233,.06); }
+        table.t tr.cur td { background:rgba(15,94,122,.08); font-weight:600; }
+        .scroll { overflow-x:auto; }
+        .modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:flex-start; justify-content:center; z-index:950; overflow:auto; padding:18px 10px; }
+        .modal.show { display:flex; }
+        .modal-box { background: linear-gradient(var(--surface,#fff), var(--surface,#fff)), var(--bg-body,#fff); border-radius:16px; width:100%; max-width:640px; padding:16px; position:relative; }
+        .modal-x { position:absolute; right:6px; top:4px; border:0; background:transparent; font-size:1.3rem; cursor:pointer; color: var(--muted-strong,#64748b); width:42px; height:42px; }
+        .modal h3 { padding-right:40px; font-size:1.05rem; margin:0 0 6px; }
+        .m-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; flex-wrap:wrap; }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:calc(100vw - 32px); text-align:center; }
+        .bad { color:#dc2626; } .warn { color:#b45309; } .good { color:#15803d; }
+        @media (max-width: 560px) {
+            .f > label { min-width:0; width:100%; }
+            .f > input.num { flex:1 1 100%; width:100%; }
+            .mbar .mname { min-width:0; flex:1; }
+        }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="index.html" class="back">← หน้าแรก</a>
+        <h1>🏭 รายจ่ายประจำโรงงาน</h1>
+        <p class="sub">ลงรายจ่ายที่ต้องจ่ายทุกเดือน (ค่าเช่า ค่าไฟ ค่าแรง ฯลฯ) → ระบบหารด้วยจำนวนชุดที่ผลิตเสร็จในเดือนนั้น ได้ <b>ค่าใช้จ่ายโรงงานต่อชุด</b> ไว้บวกกับค่าวัตถุดิบเป็นต้นทุนจริง
+            · หารเท่ากันทุกชุด · ไม่นับงานจุดที่ 2 (บานกระทุ้ง/บานเปิด/ช่องแสง ที่ซื้อจากร้านชินวัฒน์)</p>
+
+        <div id="user-display-area"></div>
+
+        <div class="mbar">
+            <button class="btn" data-act="prev" type="button" aria-label="เดือนก่อน">◀</button>
+            <div class="mname" id="mName">-</div>
+            <button class="btn" data-act="next" type="button" aria-label="เดือนถัดไป" id="bNext">▶</button>
+            <input type="month" id="mPick" aria-label="เลือกเดือน">
+            <span id="mState"></span>
+        </div>
+
+        <div class="kpis">
+            <div class="kpi"><b id="kTotal">-</b><span>รายจ่ายทั้งเดือน</span></div>
+            <div class="kpi"><b id="kSets">-</b><span id="kSetsSub">ชุดที่ผลิตเสร็จ</span></div>
+            <div class="kpi"><b id="kPer">-</b><span>ต่อชุด (เดือนนี้)</span></div>
+            <div class="kpi hl"><b id="kAvg">-</b><span id="kAvgSub">ต่อชุด ใช้คิดต้นทุน (เฉลี่ย 3 เดือนล่าสุด)</span></div>
+        </div>
+
+        <div id="topNote" class="notice" hidden></div>
+
+        <div class="tabs" id="tabs">
+            <button class="tab active" data-view="month" type="button">📅 รายเดือน<i id="bMiss" hidden></i></button>
+            <button class="tab" data-view="items" type="button">📋 รายการประจำ</button>
+            <button class="tab" data-view="hist" type="button">📈 ต่อชุดย้อนหลัง</button>
+            <button class="tab" data-view="log" type="button">🕘 ประวัติการแก้</button>
+        </div>
+
+        <div class="view active" id="v-month"><div class="empty">กำลังโหลด...</div></div>
+        <div class="view" id="v-items"></div>
+        <div class="view" id="v-hist"></div>
+        <div class="view" id="v-log"><div class="card"><div class="empty">กำลังโหลด...</div></div></div>
+    </div>
+
+    <div class="modal" id="modal"><div class="modal-box" role="dialog" aria-modal="true"><button class="modal-x" type="button" data-act="close" aria-label="ปิด">✕</button><div id="mBody"></div></div></div>
+    <input type="file" id="picIn" accept="image/*,application/pdf" multiple hidden>
+
+<script>
+(function () {
+    'use strict';
+    // เจ้าของสั่ง 18/12/2569 "ทำบันทึกรายจ่ายประจำของโรงงานไว้สำหรับใช้คำนวนต้นทุนด้วย"
+    // เคาะ: หารเท่ากันทุกชุด · ค่าแรงดึงจากหน้า 💵 (งวดอนุมัติแล้ว) + พิมพ์เพิ่มส่วนที่จ่ายนอกหน้า 💵 · ติ๊กสิทธิ์ให้คนอื่นได้ · ไม่นับงานจุดที่ 2
+    // ทุกอย่างผ่านฟังก์ชัน rpc_ovh_* (ตารางอ่าน/เขียนตรงไม่ได้) · ไฟล์ฐานข้อมูล overhead-20261218.sql
+    let db = null, B = null, M = null, busy = false, ED = null, LOG = null;
+    const BK = 'overhead-bills', PIC_MAX = 10, URLS = {};
+    const $ = id => document.getElementById(id);
+    const MS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const ML = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+    const NAMES = ['ค่าเช่าโรงงาน', 'ค่าไฟ', 'ค่าน้ำประปา', 'ค่าอินเทอร์เน็ต/โทรศัพท์', 'ค่าน้ำมัน/ขนส่ง', 'ค่าซ่อมบำรุงเครื่องจักร', 'ค่าผ่อนเครื่องจักร',
+        'ค่าประกันภัยโรงงาน', 'ภาษีโรงเรือน/ที่ดิน', 'ค่าเก็บขยะ', 'ค่าทำบัญชี', 'วัสดุสิ้นเปลือง (ใบตัด/ดอกสว่าน/เทป)'];
+    const CATS = ['ค่าเช่า', 'ค่าน้ำค่าไฟ', 'สื่อสาร', 'ขนส่ง', 'ซ่อมบำรุง', 'เครื่องจักร', 'ประกัน/ภาษี', 'สิ้นเปลือง', 'อื่น ๆ'];
+    const ACT = { item_add: '➕ เพิ่มรายการ', item_edit: '✏️ แก้รายการ', item_delete: '🗑️ ลบรายการ', entry_add: '💵 ลงยอด', entry_edit: '✏️ แก้ยอด',
+        entry_delete: '↩️ ล้างยอด', close: '🔒 ปิดเดือน', reopen: '🔓 เปิดเดือนกลับ' };
+
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function num(n) { return Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
+    function baht(n) { if (n == null) return '-'; const v = Number(n), d = Number.isInteger(Math.round(v * 100) / 100) ? 0 : 2; return '฿' + v.toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: 2 }); }
+    function toast(m, ms) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), ms || 3800); }
+    function dt(v) { return v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'; }
+    const ym = d => String(d || '').slice(0, 7);
+    function mlabel(d, long) { const p = String(d || '').split('-').map(Number); return p[1] ? (long ? ML : MS)[p[1] - 1] + ' ' + (p[0] + 543) : '-'; }
+    function addMonth(d, n) { let [y, m] = String(d).split('-').map(Number); m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return y + '-' + String(m).padStart(2, '0') + '-01'; }
+    const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)));
+    const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error(msg || 'เน็ตช้าหรือหลุด ลองใหม่อีกครั้ง'), { slow: true })), ms))]);
+    async function call(fn, args) { const { data, error } = await within(db.rpc(fn, args || {}), 45000); if (error) throw error; return data; }
+    function errText(e) {
+        const m = (e && (e.message || e.error_description || e.msg)) || String(e);
+        if ((e && e.code === 'PGRST202') || /Could not find the function|schema cache/i.test(m)) return 'ยังไม่ได้เปิดใช้ — ต้องรันไฟล์ฐานข้อมูล overhead-20261218.sql ก่อน';
+        return m;
+    }
+    const dropFile = path => within(db.storage.from(BK).remove([path]), 10000).catch(() => {});
+    const val = id => ($(id) ? $(id).value : '').trim();
+    const item = id => B.items.find(i => i.id === Number(id));
+    const line = key => B.data.lines.find(l => l.key === key);
+    const isPdf = p => /\.pdf$/.test(p);
+
+    // ---------- โหลด + วาด ----------
+    async function load(m) {
+        try { B = await call('rpc_ovh_boot', { p_month: m || null }); }
+        catch (e) {
+            const msg = '<div class="card"><div class="empty bad">❌ โหลดไม่สำเร็จ: ' + esc(errText(e)) + '</div></div>';
+            if (!B) { $('v-month').innerHTML = msg; return false; }
+            toast('❌ ' + errText(e), 5000); return false;
+        }
+        M = B.data.month; LOG = null;
+        try { history.replaceState(null, '', '?m=' + ym(M) + location.hash); } catch (e) { /* ไม่เป็นไร */ }
+        draw(); return true;
+    }
+    function draw() {
+        const D = B.data, S = D.sets || {}, now = B.now_month;
+        $('mName').textContent = mlabel(M, true);
+        $('mPick').value = ym(M); $('mPick').max = ym(now); $('mPick').min = '2024-01';
+        $('bNext').disabled = M >= now;
+        document.querySelector('[data-act="prev"]').disabled = M <= '2024-01-01';
+        $('mState').innerHTML = D.closed ? '<span class="tag t-ok">🔒 ปิดเดือนแล้ว</span>' : M === now ? '<span class="tag t-blue">เดือนปัจจุบัน</span>' : '<span class="tag t-warn">ยังไม่ปิดเดือน</span>';
+        $('kTotal').textContent = baht(D.total);
+        $('kSets').textContent = num(S.sets) + ' ชุด';
+        $('kSetsSub').textContent = 'ผลิตเสร็จ · ประตู ' + num(S.door) + ' · หน้าต่าง ' + num(S.window) + (S.other ? ' · อื่น ' + num(S.other) : '');
+        $('kPer').textContent = D.per_set != null ? baht(D.per_set) : '-';
+        const A = B.avg;
+        $('kAvg').textContent = A ? baht(A.per_set) : '-';
+        $('kAvgSub').textContent = A ? 'ต่อชุด ใช้คิดต้นทุน · เฉลี่ย ' + A.months.map(x => mlabel(x.month)).reverse().join(', ') : 'ต่อชุด ใช้คิดต้นทุน · ยังไม่มีเดือนที่จบแล้วให้เฉลี่ย';
+        const notes = [];
+        if (!D.closed && D.missing > 0) notes.push('📝 ยังไม่ได้ลงยอด <b>' + D.missing + '</b> รายการ (ยอดไม่เท่ากันทุกเดือน เช่น ค่าไฟ) — ยังไม่นับในรายจ่าย · เดือนไหนไม่ได้จ่ายใส่ 0');
+        if (!D.closed && D.wage && !D.wage.ok) notes.push('👷 ยังไม่มีงวดเงินเดือนที่อนุมัติของเดือนนี้ — ค่าแรงจากหน้า 💵 ยังเป็น 0 (ขึ้นเองเมื่ออนุมัติงวดในหน้า 💵)');
+        if (!D.closed && D.wage && D.wage.wait > 0) notes.push('💵 งวดเงินเดือนของเดือนนี้ยังรออนุมัติ <b>' + D.wage.wait + '</b> งวด — ค่าแรงงวดนั้นยังไม่นับ (นับเมื่ออนุมัติในหน้า 💵 แล้ว)');
+        if (M === now) notes.push('⏳ เดือนนี้ยังไม่จบ — ชุดที่ผลิตเสร็จยังเพิ่มทุกวัน ตัวเลขต่อชุดของเดือนนี้จะลดลงเรื่อย ๆ จนสิ้นเดือน');
+        $('topNote').hidden = !notes.length; $('topNote').innerHTML = notes.join('<br>');
+        const b = $('bMiss'); b.hidden = D.closed || !D.missing; b.textContent = D.missing || '';
+        drawMonth(); drawItems(); drawHist();
+        if ($('v-log').classList.contains('active')) drawLog();
+    }
+
+    function lineRow(l, edit) {
+        const st = l.src === 'missing' ? ['ยังไม่ลงยอด', 't-red'] : l.src === 'auto' ? ['ยอดปกติ ระบบเติมให้', 't-blue'] : ['ลงยอดแล้ว', 't-ok'];
+        const tags = ['<span class="tag ' + st[1] + '">' + st[0] + '</span>', '<span class="tag">' + esc(l.cat) + '</span>'];
+        if (l.kind === 'extra') tags.push('<span class="tag t-warn">เฉพาะเดือนนี้</span>');
+        if (l.freq === 'year') tags.push('<span class="tag t-gray">รายปี ÷ 12</span>');
+        if (l.kind === 'item' && !l.fixed) tags.push('<span class="tag t-gray">ยอดไม่เท่ากันทุกเดือน</span>');
+        const ph = (l.photos || []).length;
+        const sub = [];
+        if (l.src === 'entry' && l.kind === 'item' && l.fixed && l.plan != null && Number(l.plan) !== Number(l.amount)) sub.push('ปกติ ' + baht(l.plan));
+        if (l.kind === 'item' && !l.fixed && l.plan > 0) sub.push('ประมาณ ' + baht(l.plan));
+        const a = [], btn = (act, label, cls) => '<button class="btn small ' + (cls || '') + '" data-act="' + act + '" data-key="' + l.key + '" type="button">' + label + '</button>';
+        if (edit) {
+            if (l.kind === 'item') {
+                a.push(btn('entry', l.src === 'missing' ? '💵 ลงยอด' : '✏️ แก้ยอด', l.src === 'missing' ? 'btn-main' : ''));
+                if (l.entry_id) a.push(btn('unentry', l.fixed ? '↩️ กลับไปใช้ยอดปกติ' : '↩️ ล้างยอด', 'btn-warn'));
+            } else {
+                a.push(btn('entry', '✏️ แก้')); a.push(btn('unentry', '🗑️ ลบ', 'btn-x'));
+            }
+        }
+        if (ph) a.push(btn('pics', '📷 รูปบิล ' + ph));
+        return '<div class="row' + (l.src === 'missing' ? ' miss' : '') + '"><div class="r-top"><div>'
+            + '<div class="r-name">' + esc(l.name) + '</div><div class="meta">' + tags.join('') + '</div>'
+            + (l.note ? '<div class="meta">📝 ' + esc(l.note) + '</div>' : '')
+            + (l.by ? '<div class="meta">ลงโดย ' + esc(l.by) + ' · ' + dt(l.at) + '</div>' : '')
+            + '</div><div class="price">' + (l.src === 'missing' ? '<span class="bad">ยังไม่ลง</span>' : baht(l.amount)) + '<small>' + sub.join(' · ') + '</small></div></div>'
+            + (a.length ? '<div class="acts">' + a.join('') + '</div>' : '') + '</div>';
+    }
+    function drawMonth() {
+        const D = B.data, W = D.wage || {}, edit = !D.closed, now = B.now_month;
+        let h = '';
+        if (D.closed) h += '<div class="lock">🔒 ปิดเดือน ' + esc(mlabel(M, true)) + ' แล้ว โดย ' + esc(D.closed_by || '-') + ' · ' + dt(D.closed_at)
+            + '<br><span class="meta">ตัวเลขเดือนนี้ถูกเก็บไว้ตามตอนปิด ไม่เปลี่ยนตามทีหลัง' + (B.is_ceo ? ' · ต้องแก้ กด 🔓 เปิดเดือนกลับ (ล่างสุด)' : ' · ต้องแก้ ให้ CEO เปิดเดือนกลับ') + '</span></div>';
+        // ค่าแรง
+        h += '<div class="card"><div class="card-head"><h2>👷 ค่าแรง</h2><b class="big">' + baht(W.total) + '</b></div>'
+            + '<div class="money"><div><b>' + baht(W.pay) + '</b>จากหน้า 💵 เงินเดือน<br>' + num(W.people) + ' คน · ' + num(W.ok) + ' งวดที่อนุมัติแล้ว</div>'
+            + '<div><b>' + baht(W.sso_er) + '</b>ประกันสังคมส่วนนายจ้าง<br>(บริษัทจ่ายเท่าส่วนลูกจ้าง)</div>'
+            + '<div><b>' + baht(W.extra) + '</b>ค่าแรงที่จ่ายนอกหน้า 💵<br>(พิมพ์เอง)</div></div>'
+            + (W.wait > 0 ? '<div class="meta warn" style="margin-top:8px;">⏳ งวดเงินเดือนรออนุมัติ ' + W.wait + ' งวด ยังไม่นับ</div>' : '')
+            + (W.note ? '<div class="meta" style="margin-top:6px;">📝 ' + esc(W.note) + '</div>' : '')
+            + '<div class="meta" style="margin-top:6px;">ค่าแรงจากหน้า 💵 = รายได้ทั้งหมด − หักขาด/สาย (ไม่รวมเงินคืนค่าเครื่องมือ) · ไม่ต้องพิมพ์ซ้ำ · ช่อง "จ่ายนอกหน้า 💵" ใส่เฉพาะที่ไม่ได้ผ่านหน้า 💵 เช่น ค่าแรงจ่ายสด ค่าแรงคนงานชั่วคราว</div>'
+            + '<div class="acts">' + (edit ? '<button class="btn small" data-act="wage" type="button">' + (W.entry_id ? '✏️ แก้ค่าแรงนอกหน้า 💵' : '➕ ลงค่าแรงนอกหน้า 💵') + '</button>' : '')
+            + (edit && W.entry_id ? '<button class="btn small btn-warn" data-act="unwage" type="button">↩️ ล้าง</button>' : '')
+            + ((W.photos || []).length ? '<button class="btn small" data-act="wagepics" type="button">📷 รูป ' + W.photos.length + '</button>' : '') + '</div></div>';
+        // รายจ่ายอื่น
+        const L = D.lines || [];
+        h += '<div class="card"><div class="card-head"><h2>📋 รายจ่ายอื่น ๆ</h2><b class="big">' + baht(D.items_total) + '</b></div>'
+            + (L.length ? L.map(l => lineRow(l, edit)).join('') : '<div class="empty">ยังไม่มีรายจ่ายเดือนนี้ — เพิ่มรายการที่จ่ายทุกเดือนในแท็บ 📋 รายการประจำ หรือกด ➕ ด้านล่าง</div>')
+            + (edit ? '<div class="acts"><button class="btn btn-main" data-act="extra" type="button">➕ รายจ่ายอื่นเฉพาะเดือนนี้</button>'
+                + '<button class="btn" data-act="newitem" type="button">📋 เพิ่มรายการประจำ (จ่ายทุกเดือน)</button></div>' : '') + '</div>';
+        // สรุป
+        const S = D.sets || {};
+        h += '<div class="card"><h2 style="margin-bottom:8px;">🧮 สรุปเดือน ' + esc(mlabel(M, true)) + '</h2>'
+            + '<div class="sum"><span>👷 ค่าแรง</span><b>' + baht(W.total) + '</b></div>'
+            + '<div class="sum"><span>📋 รายจ่ายอื่น</span><b>' + baht(D.items_total) + '</b></div>'
+            + '<div class="sum"><span>รวมรายจ่ายทั้งเดือน</span><b>' + baht(D.total) + '</b></div>'
+            + '<div class="sum"><span>÷ ชุดที่ผลิตเสร็จ (ประตู ' + num(S.door) + ' · หน้าต่าง ' + num(S.window) + (S.other ? ' · อื่น ' + num(S.other) : '') + ')</span><b>' + num(S.sets) + ' ชุด</b></div>'
+            + '<div class="sum" style="font-size:1.08rem;"><span><b>= ค่าใช้จ่ายโรงงานต่อชุด</b></span><b class="good">' + (D.per_set != null ? baht(D.per_set) : '-') + '</b></div>'
+            + '<div class="meta" style="margin-top:8px;">นับจากใบงานที่ผลิตสำเร็จในเดือนนี้ (ตามเวลาไทย) × จำนวน · ไม่นับใบทดสอบ งานจุดที่ 2 และชุดที่หยิบจากสต็อกสำรอง'
+            + (S.backup ? ' (เดือนนี้หยิบจากสต็อกสำรอง ' + num(S.backup) + ' ชุด ไม่นับซ้ำ)' : '') + '</div>'
+            + '<div class="acts"><button class="btn small" data-act="orders" type="button">🧾 ดูใบงานที่นับ</button>'
+            + (!D.closed && M < now ? '<button class="btn small btn-ok" data-act="closemonth" type="button">🔒 ปิดเดือนนี้</button>' : '')
+            + (D.closed && B.is_ceo ? '<button class="btn small btn-warn" data-act="reopen" type="button">🔓 เปิดเดือนกลับ (CEO)</button>' : '') + '</div>'
+            + (!D.closed && M < now ? '<div class="meta" style="margin-top:6px;">ปิดเดือน = เก็บตัวเลขไว้ ไม่เปลี่ยนตามทีหลัง (เช่น ย้อนใบงาน) · ปิดได้เมื่อลงยอดครบทุกรายการ</div>' : '')
+            + '</div>';
+        $('v-month').innerHTML = h;
+    }
+
+    function drawItems() {
+        const now = B.now_month, I = B.items || [];
+        const row = i => {
+            const tags = ['<span class="tag">' + esc(i.cat) + '</span>', '<span class="tag ' + (i.freq === 'year' ? 't-gray' : 't-blue') + '">' + (i.freq === 'year' ? 'รายปี' : 'รายเดือน') + '</span>',
+                i.freq === 'year' || i.fixed ? '<span class="tag t-ok">จ่ายเท่ากันทุกเดือน · ระบบเติมให้</span>' : '<span class="tag t-warn">ยอดไม่เท่ากัน · ลงเองทุกเดือน</span>'];
+            if (!i.active) tags.push('<span class="tag t-gray">เลิกจ่ายแล้ว</span>');
+            const per = i.freq === 'year' ? baht(i.amount) + ' / ปี' : baht(i.amount) + ' / เดือน';
+            return '<div class="row' + (i.active ? '' : ' off') + '"><div class="r-top"><div><div class="r-name">' + esc(i.name) + '</div><div class="meta">' + tags.join('') + '</div>'
+                + '<div class="meta">เริ่ม ' + mlabel(i.start_month) + (i.end_month ? ' · ถึง ' + mlabel(i.end_month) : ' · ยังจ่ายอยู่') + (i.used ? ' · ลงยอดแล้ว ' + i.used + ' เดือน' : '') + '</div>'
+                + (i.note ? '<div class="meta">📝 ' + esc(i.note) + '</div>' : '') + '</div>'
+                + '<div class="price">' + (i.freq === 'month' && !i.fixed ? (Number(i.amount) > 0 ? '~' + baht(i.amount) : '-') : per)
+                + '<small>' + (i.freq === 'year' ? '= ' + baht(i.plan) + ' / เดือน' : !i.fixed ? 'ยอดประมาณ' : '') + '</small></div></div>'
+                + '<div class="acts"><button class="btn small" data-act="edititem" data-id="' + i.id + '" type="button">✏️ แก้ / เลิกจ่าย</button>'
+                + (!i.used ? '<button class="btn small btn-x" data-act="delitem" data-id="' + i.id + '" type="button">🗑️ ลบ</button>' : '') + '</div></div>';
+        };
+        $('v-items').innerHTML = '<div class="card"><div class="card-head"><h2>📋 รายการรายจ่ายประจำ</h2><button class="btn btn-main" data-act="newitem" type="button">➕ เพิ่มรายการ</button></div>'
+            + '<div class="info">• <b>จ่ายเท่ากันทุกเดือน</b> (ค่าเช่า ค่าเน็ต ค่าผ่อน) — ระบบเติมยอดให้ทุกเดือนเอง ไม่ต้องลง · เดือนไหนจ่ายไม่เท่าเดิม แก้เฉพาะเดือนนั้นในแท็บ 📅<br>'
+            + '• <b>ยอดไม่เท่ากัน</b> (ค่าไฟ ค่าน้ำ ค่าน้ำมัน) — ต้องลงยอดตามบิลทุกเดือน ระบบเตือนถ้ายังไม่ลง<br>'
+            + '• <b>รายปี</b> (ประกันภัย ภาษีโรงเรือน) — ใส่ยอดทั้งปี ระบบหาร 12 ลงทุกเดือนให้<br>'
+            + '• แก้ยอดรายการ: เดือนก่อนหน้าที่ยังไม่ปิด ระบบลงยอดเดิมไว้ให้ ตัวเลขย้อนหลังไม่เปลี่ยน · เลิกจ่าย = ใส่เดือนสุดท้าย (ไม่ต้องลบ)</div>'
+            + (I.length ? I.map(row).join('') : '<div class="empty">ยังไม่มีรายการ — กด ➕ เพิ่มรายการ เช่น ค่าเช่าโรงงาน ค่าไฟ ค่าน้ำ</div>') + '</div>';
+    }
+
+    function drawHist() {
+        const H = B.history || [], A = B.avg;
+        let h = '<div class="card"><h2 style="margin-bottom:8px;">📈 ค่าใช้จ่ายโรงงานต่อชุด ย้อนหลัง</h2>';
+        h += A ? '<div class="info">ตัวเลขที่ใช้คิดต้นทุน <b>' + baht(A.per_set) + ' ต่อชุด</b> = รายจ่ายรวม ' + baht(A.total) + ' ÷ ' + num(A.sets) + ' ชุด ของเดือน '
+                + A.months.map(x => mlabel(x.month)).reverse().join(', ') + ' (3 เดือนล่าสุดที่จบเดือนแล้ว มีทั้งรายจ่ายและงานผลิต)'
+                + (A.all_closed ? '' : '<br><span class="warn">มีบางเดือนยังไม่ปิด — ตัวเลขยังเปลี่ยนได้ถ้าลงยอดเพิ่มหรือย้อนใบงาน</span>') + '</div>'
+              : '<div class="info">ยังไม่มีเดือนที่จบแล้วและมีทั้งรายจ่ายและงานผลิต — ลงรายจ่ายของเดือนที่แล้วก่อน</div>';
+        h += H.length ? '<div class="scroll"><table class="t"><thead><tr><th>เดือน</th><th class="n">ค่าแรง</th><th class="n">รายจ่ายอื่น</th><th class="n">รวม</th><th class="n">ชุด</th><th class="n">ต่อชุด</th><th>สถานะ</th></tr></thead><tbody>'
+            + H.map(x => '<tr class="go' + (x.month === M ? ' cur' : '') + '" data-act="goto" data-m="' + x.month + '"><td>' + mlabel(x.month) + '</td><td class="n">' + baht(x.wage) + '</td><td class="n">' + baht(x.items)
+                + '</td><td class="n"><b>' + baht(x.total) + '</b></td><td class="n">' + num(x.sets) + '</td><td class="n"><b>' + (x.per_set != null ? baht(x.per_set) : '-') + '</b></td><td>'
+                + (x.closed ? '<span class="tag t-ok">🔒 ปิดแล้ว</span>' : x.missing ? '<span class="tag t-red">ขาด ' + x.missing + ' รายการ</span>' : x.month === B.now_month ? '<span class="tag t-blue">เดือนนี้</span>' : '<span class="tag t-warn">ยังไม่ปิด</span>')
+                + '</td></tr>').join('') + '</tbody></table></div><div class="meta" style="margin-top:6px;">กดที่แถวเพื่อเปิดเดือนนั้น · แสดงสูงสุด 12 เดือน</div>'
+            : '<div class="empty">ยังไม่มีข้อมูล</div>';
+        $('v-hist').innerHTML = h + '</div>';
+    }
+
+    async function drawLog() {
+        if (!LOG) {
+            $('v-log').innerHTML = '<div class="card"><div class="empty">กำลังโหลด...</div></div>';
+            try { LOG = await call('rpc_ovh_log'); } catch (e) { $('v-log').innerHTML = '<div class="card"><div class="empty bad">❌ ' + esc(errText(e)) + '</div></div>'; return; }
+        }
+        const det = l => {
+            const d = l.detail || {};
+            if (l.act === 'reopen') return 'เหตุผล: ' + esc(d.reason || '-') + ' · เดิม ' + baht(d.total) + ' ÷ ' + num(d.sets) + ' ชุด';
+            if (l.act === 'close') return 'รวม ' + baht(d.total) + ' ÷ ' + num(d.sets) + ' ชุด = ' + baht(d.per_set) + ' ต่อชุด' + (d.force ? ' (ปิดทั้งที่งวดเงินเดือนยังรออนุมัติ)' : '');
+            if (l.act === 'item_edit') {
+                const b = d.before || {}, a = d.after || {}, ch = [];
+                if (b.name !== a.name) ch.push('ชื่อ ' + esc(b.name) + ' → ' + esc(a.name));
+                if (Number(b.amount) !== Number(a.amount)) ch.push('ยอด ' + baht(b.amount) + ' → ' + baht(a.amount));
+                if (b.freq !== a.freq) ch.push(a.freq === 'year' ? 'เป็นรายปี' : 'เป็นรายเดือน');
+                if (b.fixed !== a.fixed) ch.push(a.fixed ? 'เป็นจ่ายเท่ากันทุกเดือน' : 'เป็นยอดไม่เท่ากัน');
+                if (b.end !== a.end) ch.push(a.end ? 'เลิกจ่ายหลัง ' + mlabel(a.end) : 'ยังจ่ายอยู่');
+                return esc(a.name || '') + (ch.length ? ' · ' + ch.join(' · ') : '') + (d.kept ? ' · ลงยอดเดิมไว้ให้ ' + d.kept + ' เดือน' : '');
+            }
+            return esc(d.name || '') + (d.amount != null ? ' ' + baht(d.amount) : '') + (d.before != null ? ' (เดิม ' + baht(d.before) + ')' : '');
+        };
+        $('v-log').innerHTML = '<div class="card"><h2 style="margin-bottom:8px;">🕘 ประวัติการแก้</h2><div class="meta" style="margin-bottom:8px;">200 รายการล่าสุด ทุกเดือน</div>'
+            + (LOG.length ? '<div class="scroll"><table class="t"><thead><tr><th>เวลา</th><th>ใคร</th><th>ทำอะไร</th><th>เดือน</th><th>รายละเอียด</th></tr></thead><tbody>'
+                + LOG.map(l => '<tr><td style="white-space:nowrap;">' + dt(l.at) + '</td><td>' + esc(l.by) + '</td><td style="white-space:nowrap;">' + (ACT[l.act] || esc(l.act)) + '</td><td>'
+                    + (l.month ? mlabel(l.month) : '-') + '</td><td>' + det(l) + '</td></tr>').join('') + '</tbody></table></div>'
+                : '<div class="empty">ยังไม่มีประวัติ</div>') + '</div>';
+    }
+
+    // ---------- หน้าต่าง ----------
+    function openModal(html) { $('mBody').innerHTML = html; $('modal').classList.add('show'); document.body.style.overflow = 'hidden'; }
+    function closeModal(saved) {
+        if (busy) return;
+        if (ED && !saved) ED.added.forEach(dropFile);   // รูปที่อัปไว้แต่ไม่ได้บันทึก
+        ED = null; $('modal').classList.remove('show'); $('mBody').innerHTML = ''; document.body.style.overflow = '';
+    }
+    const foot = (act, label, cls) => '<div class="m-foot"><button class="btn" data-act="close" type="button">ยกเลิก</button><button class="btn ' + (cls || 'btn-main') + '" data-act="' + act + '" type="button">' + label + '</button></div>';
+    async function run(btn, fn, okMsg) {
+        if (busy) return;
+        busy = true; if (btn) btn.disabled = true;
+        try { const r = await fn(); if (okMsg) toast(okMsg); return r; }
+        catch (e) { alert('❌ ' + errText(e)); return undefined; }
+        finally { busy = false; if (btn && btn.isConnected) btn.disabled = false; }
+    }
+
+    // ลงยอด (รายการประจำ / ค่าแรงนอกหน้า 💵 / รายจ่ายอื่นเฉพาะเดือน)
+    function openEntry(kind, l) {
+        const W = B.data.wage || {};
+        const photos = kind === 'wage' ? (W.photos || []) : l ? (l.photos || []) : [];
+        ED = { kind, item_id: l && l.kind === 'item' ? l.item_id : null, id: l && l.kind === 'extra' ? l.entry_id : null, photos: photos.map(p => ({ path: p, thumb: null })), added: [] };
+        const amt = kind === 'wage' ? (W.entry_id ? W.extra : '') : l && l.src !== 'missing' ? l.amount : '';
+        const note = kind === 'wage' ? W.note : l ? l.note : '';
+        let h = '<h3>' + (kind === 'wage' ? '👷 ค่าแรงที่จ่ายนอกหน้า 💵' : kind === 'extra' ? (l ? '✏️ แก้รายจ่ายเฉพาะเดือน' : '➕ รายจ่ายอื่นเฉพาะเดือนนี้') : '💵 ' + esc(l.name)) + '</h3>'
+            + '<div class="meta">เดือน ' + esc(mlabel(M, true)) + '</div>';
+        if (kind === 'wage') h += '<div class="info">ใส่เฉพาะค่าแรงที่<b>ไม่ได้</b>ทำผ่านหน้า 💵 เงินเดือน เช่น ค่าแรงรายวันจ่ายสด คนงานชั่วคราว — ส่วนที่อยู่ในหน้า 💵 ระบบดึงให้แล้ว ('
+            + baht(W.pay) + ' + ประกันสังคม ' + baht(W.sso_er) + ') ห้ามใส่ซ้ำ</div>';
+        if (kind === 'extra') h += '<div class="info">รายจ่ายที่เกิดเดือนนี้เดือนเดียว เช่น ซ่อมเครื่องตัด ซื้อพัดลม · ถ้าจ่ายทุกเดือน ใช้ "📋 เพิ่มรายการประจำ" แทน</div>'
+            + '<div class="f"><label for="eName">ชื่อรายจ่าย *</label><input id="eName" maxlength="80" value="' + esc(l ? l.name : '') + '" placeholder="เช่น ซ่อมเครื่องตัดอลู"></div>'
+            + '<div class="f"><label for="eCat">หมวด</label><input id="eCat" maxlength="40" list="catList" value="' + esc(l ? l.cat : 'ซ่อมบำรุง') + '"></div>';
+        if (kind === 'item') {
+            const it = item(l.item_id) || {};
+            h += '<div class="info">' + (l.fixed ? 'ยอดปกติ ' + baht(l.plan) + ' ต่อเดือน' + (l.freq === 'year' ? ' (รายปี ' + baht(it.amount) + ' ÷ 12)' : '') + ' — แก้เฉพาะเดือนนี้ เดือนอื่นยังใช้ยอดปกติ'
+                : 'ใส่ยอดตามบิลของเดือนนี้' + (Number(it.amount) > 0 ? ' (ประมาณ ' + baht(it.amount) + ')' : '') + ' · เดือนไหนไม่ได้จ่ายใส่ 0') + '</div>';
+        }
+        h += '<div class="f"><label for="eAmt">ยอดเงิน (บาท) *</label><input id="eAmt" class="num" inputmode="decimal" maxlength="14" value="' + esc(amt == null ? '' : amt) + '" placeholder="0.00"></div>'
+            + '<div class="f"><label for="eNote">หมายเหตุ</label><input id="eNote" maxlength="300" value="' + esc(note || '') + '" placeholder="เช่น บิลเลขที่ / ช่วงวันที่"></div>'
+            + '<div class="meta" style="margin-top:10px;">📷 รูปบิล (ไม่บังคับ · สูงสุด ' + PIC_MAX + ' รูป · รูปหรือ PDF)</div><div class="pics" id="ePics"></div>'
+            + '<datalist id="catList">' + [...new Set(CATS.concat(B.cats || []))].map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>'
+            + foot('saveentry', '💾 บันทึก');
+        openModal(h); drawPics(); loadUrls(ED.photos.map(p => p.path)).then(() => { if (ED) drawPics(); });
+        setTimeout(() => { const e = $(kind === 'extra' && !l ? 'eName' : 'eAmt'); if (e) e.focus(); }, 60);
+    }
+    function drawPics() {
+        if (!ED || !$('ePics')) return;
+        $('ePics').innerHTML = ED.photos.map((p, j) => '<div class="pic" data-act="viewpic" data-p="' + esc(p.path) + '">'
+                + (isPdf(p.path) ? '📄' : (p.thumb || URLS[p.path]) ? '<img src="' + esc(p.thumb || URLS[p.path]) + '" alt="">' : '⏳')
+                + '<button class="rm" data-act="rmpic" data-j="' + j + '" type="button" aria-label="เอารูปออก">✕</button></div>').join('')
+            + (ED.photos.length < PIC_MAX ? '<div class="pic" data-act="addpic" title="แนบรูปบิล">📷</div>' : '');
+    }
+    async function loadUrls(paths) {
+        const need = paths.filter(p => !URLS[p]); if (!need.length) return;
+        try {
+            const { data, error } = await within(db.storage.from(BK).createSignedUrls(need, 3600), 30000);
+            if (error) throw error;
+            (data || []).forEach(d => { if (d.signedUrl) URLS[d.path] = d.signedUrl; });
+        } catch (e) { toast('เปิดรูปไม่ได้: ' + errText(e)); }
+    }
+    function openImg(file) {
+        return new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+            i.onerror = () => { URL.revokeObjectURL(u); no(new Error('เปิดไฟล์นี้เป็นรูปไม่ได้ (ใช้รูป JPG/PNG หรือ PDF)')); }; i.src = u; });
+    }
+    function drawTo(img, max) {
+        const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c;
+    }
+    async function readPic(file) {   // ย่อรูปก่อนส่ง (ประหยัดเน็ต/ที่เก็บ)
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+            if (file.size > 10485760) throw new Error('ไฟล์ PDF ใหญ่เกิน 10 MB');
+            return { blob: file, ext: 'pdf', type: 'application/pdf', thumb: null };
+        }
+        const img = await openImg(file), blob = await new Promise(r => drawTo(img, 2200).toBlob(r, 'image/jpeg', .82));
+        if (!blob) throw new Error('ย่อรูปไม่สำเร็จ');
+        return { blob, ext: 'jpg', type: 'image/jpeg', thumb: drawTo(img, 240).toDataURL('image/jpeg', .6) };
+    }
+    async function upPics(files) {
+        const ed = ED; if (!ed || !files.length || busy) return;
+        const note = []; let n = 0;
+        busy = true;
+        try {
+            for (let i = 0; i < files.length; i++) {
+                const name = files[i].name || 'รูปที่ ' + (i + 1);
+                toast('⏳ กำลังส่งรูป ' + (i + 1) + '/' + files.length + ' ...', 2500);
+                try {
+                    if (ed.photos.length >= PIC_MAX) throw new Error('แนบได้ไม่เกิน ' + PIC_MAX + ' รูป');
+                    const d = await readPic(files[i]), path = ym(M).replace('-', '') + '/' + uuid() + '.' + d.ext;
+                    const { error } = await within(db.storage.from(BK).upload(path, d.blob, { contentType: d.type, upsert: false }), 90000, 'เน็ตช้าหรือหลุด รูปยังไม่ขึ้น');
+                    if (error) throw error;
+                    if (ED !== ed) { dropFile(path); break; }   // ปิดหน้าต่างไประหว่างส่ง
+                    ed.photos.push({ path, thumb: d.thumb }); ed.added.push(path); n++; drawPics();
+                } catch (e) { note.push('• ' + name + ' — ' + errText(e)); if (e.slow || !navigator.onLine) break; }
+            }
+        } finally { busy = false; }
+        if (n && !note.length) toast('📷 แนบรูปแล้ว ' + n + ' รูป — กด 💾 บันทึก');
+        if (note.length) alert((n ? 'แนบแล้ว ' + n + ' รูป\n' : '') + note.join('\n'));
+    }
+    async function viewPics(paths, title) {
+        openModal('<h3>📷 ' + esc(title) + '</h3><div class="pics" id="vPics">' + paths.map(p => '<div class="pic" data-act="viewpic" data-p="' + esc(p) + '">' + (isPdf(p) ? '📄' : '⏳') + '</div>').join('') + '</div>'
+            + '<div class="meta" style="margin-top:8px;">กดที่รูปเพื่อเปิดเต็มจอ</div><div class="m-foot"><button class="btn" data-act="close" type="button">ปิด</button></div>');
+        await loadUrls(paths);
+        if ($('vPics')) $('vPics').innerHTML = paths.map(p => '<div class="pic" data-act="viewpic" data-p="' + esc(p) + '">' + (isPdf(p) ? '📄' : URLS[p] ? '<img src="' + esc(URLS[p]) + '" alt="">' : '❓') + '</div>').join('');
+    }
+
+    // รายการประจำ
+    function openItem(i) {
+        const now = B.now_month, fr = i ? i.freq : 'month', fx = i ? i.fixed : true;
+        let h = '<h3>' + (i ? '✏️ แก้รายการ ' + esc(i.name) : '📋 เพิ่มรายการรายจ่ายประจำ') + '</h3>'
+            + '<div class="f"><label for="iName">ชื่อรายการ *</label><input id="iName" maxlength="80" value="' + esc(i ? i.name : '') + '" placeholder="เช่น ค่าเช่าโรงงาน"></div>'
+            + (i ? '' : '<div class="chips">' + NAMES.filter(n => !B.items.some(x => x.name === n)).map(n => '<button class="chip" data-act="pickname" data-n="' + esc(n) + '" type="button">' + esc(n) + '</button>').join('') + '</div>')
+            + '<div class="f"><label for="iCat">หมวด</label><input id="iCat" maxlength="40" list="catList2" value="' + esc(i ? i.cat : '') + '" placeholder="เช่น ค่าน้ำค่าไฟ"></div>'
+            + '<div class="f"><label>จ่ายแบบไหน</label><div style="flex:1 1 260px;">'
+            + '<label class="choice"><input type="radio" name="iKind" value="fixed"' + (fr === 'month' && fx ? ' checked' : '') + '><span><b>จ่ายเท่ากันทุกเดือน</b><br><span class="meta">ค่าเช่า ค่าเน็ต ค่าผ่อน — ระบบเติมยอดให้เองทุกเดือน</span></span></label>'
+            + '<label class="choice"><input type="radio" name="iKind" value="var"' + (fr === 'month' && !fx ? ' checked' : '') + '><span><b>ยอดไม่เท่ากันทุกเดือน</b><br><span class="meta">ค่าไฟ ค่าน้ำ ค่าน้ำมัน — ต้องลงยอดตามบิลทุกเดือน</span></span></label>'
+            + '<label class="choice"><input type="radio" name="iKind" value="year"' + (fr === 'year' ? ' checked' : '') + '><span><b>จ่ายปีละครั้ง</b><br><span class="meta">ประกันภัย ภาษีโรงเรือน — ใส่ยอดทั้งปี ระบบหาร 12 ให้</span></span></label></div></div>'
+            + '<div class="f"><label for="iAmt" id="iAmtL">ยอดต่อเดือน (บาท) *</label><input id="iAmt" class="num" inputmode="decimal" maxlength="14" value="' + esc(i ? i.amount : '') + '" placeholder="0.00"></div>'
+            + '<div class="meta" id="iAmtHint" style="margin-left:2px;"></div>'
+            + '<div class="f"><label for="iStart">เริ่มจ่ายเดือน</label><input id="iStart" type="month" min="2024-01" value="' + ym(i ? i.start_month : now) + '"></div>'
+            + '<div class="f"><label for="iEnd">เดือนสุดท้าย</label><input id="iEnd" type="month" min="2024-01" value="' + ym(i && i.end_month) + '"><span class="meta">ว่าง = ยังจ่ายอยู่ · ใส่เมื่อเลิกจ่าย</span></div>'
+            + (i ? '<div class="f"><label for="iFrom">ยอดใหม่มีผลตั้งแต่</label><input id="iFrom" type="month" min="2024-01" max="' + ym(addMonth(now, 12)) + '" value="' + ym(now) + '"></div>'
+                + '<div class="info" style="margin-top:6px;">ถ้าแก้ยอดหรือแบบการจ่าย: เดือนก่อน "มีผลตั้งแต่" ที่ยังไม่ปิดและยังไม่ได้ลงยอด ระบบจะลงยอดเดิมไว้ให้ ตัวเลขย้อนหลังจึงไม่เปลี่ยน</div>' : '')
+            + '<div class="f"><label for="iNote">หมายเหตุ</label><input id="iNote" maxlength="300" value="' + esc(i ? i.note || '' : '') + '" placeholder="เช่น จ่ายทุกวันที่ 5 · สัญญาเช่าถึง ธ.ค. 70"></div>'
+            + '<datalist id="catList2">' + [...new Set(CATS.concat(B.cats || []))].map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>'
+            + foot('saveitem', '💾 บันทึก');
+        openModal(h); $('mBody').dataset.id = i ? i.id : ''; kindHint();
+        setTimeout(() => $('iName').focus(), 60);
+    }
+    function kindHint() {
+        const k = (document.querySelector('input[name=iKind]:checked') || {}).value;
+        if (!$('iAmtL')) return;
+        $('iAmtL').textContent = k === 'year' ? 'ยอดทั้งปี (บาท) *' : k === 'var' ? 'ยอดประมาณ/เดือน' : 'ยอดต่อเดือน (บาท) *';
+        const a = Number(String(val('iAmt')).replace(/,/g, ''));
+        $('iAmtHint').textContent = k === 'year' ? (a > 0 ? '= ' + baht(Math.round(a / 12 * 100) / 100) + ' ต่อเดือน' : '') : k === 'var' ? 'ไว้เทียบเฉย ๆ ไม่นับเป็นรายจ่าย (ไม่รู้ใส่ 0 ได้) — ยอดจริงลงทุกเดือนในแท็บ 📅' : '';
+    }
+
+    function monthFromInput(v) { return /^\d{4}-\d{2}$/.test(v || '') ? v + '-01' : null; }
+
+    async function act(b) {
+        const a = b.dataset.act, l = b.dataset.key ? line(b.dataset.key) : null;
+        switch (a) {
+            case 'close': return closeModal();
+            case 'prev': if (!busy) { busy = true; try { await load(addMonth(M, -1)); } finally { busy = false; } } return;
+            case 'next': if (!busy) { busy = true; try { await load(addMonth(M, 1)); } finally { busy = false; } } return;
+            case 'goto': show('month'); if (!busy) { busy = true; try { await load(b.dataset.m); } finally { busy = false; } } window.scrollTo(0, 0); return;
+            case 'entry': return openEntry(l.kind, l);
+            case 'extra': return openEntry('extra', null);
+            case 'wage': return openEntry('wage', null);
+            case 'pics': return viewPics(l.photos, l.name);
+            case 'wagepics': return viewPics(B.data.wage.photos, 'ค่าแรงนอกหน้า 💵');
+            case 'addpic': if (!busy) { $('picIn').value = ''; $('picIn').click(); } return;
+            case 'rmpic': {
+                const j = Number(b.dataset.j), p = ED && ED.photos[j]; if (!p) return;
+                ED.photos.splice(j, 1);
+                const k = ED.added.indexOf(p.path); if (k >= 0) { ED.added.splice(k, 1); dropFile(p.path); }
+                return drawPics();
+            }
+            case 'viewpic': {
+                const p = b.dataset.p; await loadUrls([p]);
+                if (URLS[p]) window.open(URLS[p], '_blank'); else toast('รูปยังโหลดไม่เสร็จ ลองอีกครั้ง');
+                return;
+            }
+            case 'saveentry': {
+                const ed = ED; if (!ed) return;
+                const amt = val('eAmt');
+                if (!amt) { toast('ใส่ยอดเงินก่อน (ไม่ได้จ่ายใส่ 0)'); $('eAmt').focus(); return; }
+                if (ed.kind === 'extra' && !val('eName')) { toast('ใส่ชื่อรายจ่ายก่อน'); $('eName').focus(); return; }
+                const r = await run(b, () => call('rpc_ovh_entry_save', { p: { month: M, kind: ed.kind, item_id: ed.item_id, id: ed.id, name: val('eName'), cat: val('eCat'),
+                    amount: amt, note: val('eNote'), photos: ed.photos.map(p => p.path) } }), '✅ บันทึกแล้ว');
+                if (r === undefined) return;
+                (r.dropped || []).forEach(dropFile);
+                closeModal(true); return load(M);
+            }
+            case 'unentry': case 'unwage': {
+                const id = a === 'unwage' ? B.data.wage.entry_id : l.entry_id;
+                const what = a === 'unwage' ? 'ค่าแรงนอกหน้า 💵 ' + baht(B.data.wage.extra) : l.name + ' ' + baht(l.amount);
+                const msg = a === 'unwage' ? 'ล้างยอด ' + what + ' ของเดือนนี้?' : l.kind === 'extra' ? 'ลบรายจ่าย "' + what + '" ของเดือนนี้?' + ((l.photos || []).length ? '\n(รูปบิลจะถูกลบด้วย)' : '')
+                    : l.fixed ? 'กลับไปใช้ยอดปกติ ' + baht(l.plan) + ' สำหรับ ' + l.name + ' เดือนนี้?' : 'ล้างยอด ' + what + ' ของเดือนนี้? (จะกลับเป็น "ยังไม่ลงยอด")';
+                if (!confirm(msg)) return;
+                const r = await run(b, () => call('rpc_ovh_entry_delete', { p_id: id }), '✅ เรียบร้อย');
+                if (r === undefined) return;
+                (r.photos || []).forEach(dropFile);
+                return load(M);
+            }
+            case 'newitem': return openItem(null);
+            case 'edititem': return openItem(item(b.dataset.id));
+            case 'pickname': { $('iName').value = b.dataset.n; const n = b.dataset.n;
+                const cat = /ไฟ|น้ำประปา/.test(n) ? 'ค่าน้ำค่าไฟ' : /เช่า/.test(n) ? 'ค่าเช่า' : /เน็ต|โทร/.test(n) ? 'สื่อสาร' : /น้ำมัน|ขนส่ง/.test(n) ? 'ขนส่ง' : /ซ่อม/.test(n) ? 'ซ่อมบำรุง'
+                    : /ผ่อน/.test(n) ? 'เครื่องจักร' : /ประกัน|ภาษี/.test(n) ? 'ประกัน/ภาษี' : /สิ้นเปลือง/.test(n) ? 'สิ้นเปลือง' : 'อื่น ๆ';
+                if (!val('iCat')) $('iCat').value = cat;
+                const k = /ไฟ|น้ำประปา|น้ำมัน|ซ่อม|สิ้นเปลือง|ขยะ/.test(n) ? 'var' : /ประกัน|ภาษี/.test(n) ? 'year' : 'fixed';
+                document.querySelector('input[name=iKind][value=' + k + ']').checked = true; kindHint(); $('iAmt').focus(); return; }
+            case 'saveitem': {
+                const k = (document.querySelector('input[name=iKind]:checked') || {}).value || 'fixed';
+                const id = $('mBody').dataset.id;
+                if (!val('iName')) { toast('ใส่ชื่อรายการก่อน'); $('iName').focus(); return; }
+                if (k !== 'var' && !val('iAmt')) { toast('ใส่ยอดเงินก่อน'); $('iAmt').focus(); return; }
+                const p = { id: id || null, name: val('iName'), cat: val('iCat'), freq: k === 'year' ? 'year' : 'month', fixed: k !== 'var', amount: val('iAmt') || '0',
+                    start_month: monthFromInput(val('iStart')), end_month: monthFromInput(val('iEnd')), note: val('iNote'), from_month: id ? monthFromInput(val('iFrom')) : null };
+                const r = await run(b, () => call('rpc_ovh_item_save', { p }));
+                if (r === undefined) return;
+                toast(r.kept ? '✅ บันทึกแล้ว · ลงยอดเดิมไว้ให้ ' + r.kept + ' เดือนก่อนหน้า (ตัวเลขย้อนหลังไม่เปลี่ยน)' : '✅ บันทึกรายการแล้ว', r.kept ? 5500 : 3800);
+                closeModal(true); return load(M);
+            }
+            case 'delitem': {
+                const i = item(b.dataset.id); if (!i || !confirm('ลบรายการ "' + i.name + '"?')) return;
+                const r = await run(b, () => call('rpc_ovh_item_delete', { p_id: i.id }), '🗑️ ลบแล้ว');
+                if (r !== undefined) return load(M);
+                return;
+            }
+            case 'orders': {
+                openModal('<h3>🧾 ใบงานที่นับเป็นชุดผลิต · ' + esc(mlabel(M, true)) + '</h3><div class="empty">กำลังโหลด...</div>');
+                let L;
+                try { L = await call('rpc_ovh_month_orders', { p_month: M }); } catch (e) { $('mBody').innerHTML = '<h3>🧾 ใบงานที่นับ</h3><div class="empty bad">❌ ' + esc(errText(e)) + '</div>'; return; }
+                const tot = L.reduce((s, x) => s + Number(x.qty || 0), 0), used = L.filter(x => x.qty > 0).length, bk = L.reduce((s, x) => s + Number(x.all || 0) - Number(x.qty || 0), 0);
+                $('mBody').innerHTML = '<h3>🧾 ใบงานที่นับเป็นชุดผลิต · ' + esc(mlabel(M, true)) + '</h3>'
+                    + '<div class="meta">' + num(used) + ' ใบ · รวม ' + num(tot) + ' ชุด · ไม่นับใบทดสอบ และงานจุดที่ 2' + (bk ? ' · ชุดที่หยิบจากสต็อกสำรอง ' + num(bk) + ' ชุดไม่นับ (ผลิตไปแล้วตอนเก็บเข้าสต็อก)' : '')
+                    + (B.data.closed && tot !== Number(B.data.sets.sets) ? '<br><span class="warn">ตอนปิดเดือนนับได้ ' + num(B.data.sets.sets) + ' ชุด (รายการนี้คือตัวเลขปัจจุบัน — มีใบงานเปลี่ยนหลังปิดเดือน)</span>' : '') + '</div>'
+                    + (L.length ? '<div class="scroll" style="max-height:60vh;margin-top:8px;"><table class="t"><thead><tr><th>เลขที่ผลิต</th><th>เลขออเดอร์</th><th>รหัสสินค้า</th><th class="n">ชุด</th><th>ผลิตเสร็จ</th></tr></thead><tbody>'
+                        + L.map(x => '<tr><td>' + esc(x.pn || '-') + '</td><td style="overflow-wrap:anywhere;">' + esc(x.on || '-') + '</td><td style="overflow-wrap:anywhere;">' + esc(x.code || '-') + '</td><td class="n">'
+                            + num(x.qty) + (x.qty !== x.all ? ' <span class="meta">(สต็อกสำรอง ' + num(x.all - x.qty) + ')</span>' : '') + '</td><td style="white-space:nowrap;">' + dt(x.at) + '</td></tr>').join('') + '</tbody></table></div>'
+                        : '<div class="empty">ไม่มีใบงานที่ผลิตเสร็จในเดือนนี้</div>')
+                    + '<div class="m-foot"><button class="btn" data-act="close" type="button">ปิด</button></div>';
+                return;
+            }
+            case 'closemonth': {
+                const D = B.data;
+                if (D.missing > 0) return alert('ยังไม่ได้ลงยอด ' + D.missing + ' รายการ — ลงยอดก่อน (เดือนไหนไม่ได้จ่ายใส่ 0) แล้วค่อยปิดเดือน');
+                if (!confirm('ปิดเดือน ' + mlabel(M, true) + '?\n\nรายจ่ายรวม ' + baht(D.total) + ' ÷ ' + num(D.sets.sets) + ' ชุด = ' + (D.per_set != null ? baht(D.per_set) : '-') + ' ต่อชุด\n\nหลังปิด ตัวเลขเดือนนี้จะไม่เปลี่ยนอีก (แก้ต้องให้ CEO เปิดเดือนกลับ)')) return;
+                let r;
+                busy = true; b.disabled = true;
+                try { r = await call('rpc_ovh_close', { p_month: M, p_force: false }); }
+                catch (e) {
+                    if (e && e.code === 'OVH01') {
+                        busy = false;
+                        if (!confirm(errText(e) + '\n\nปิดเดือนเลยไหม? (ค่าแรงงวดที่รออนุมัติจะไม่ถูกนับในเดือนนี้)')) { b.disabled = false; return; }
+                        busy = true;
+                        try { r = await call('rpc_ovh_close', { p_month: M, p_force: true }); } catch (e2) { alert('❌ ' + errText(e2)); }
+                    } else alert('❌ ' + errText(e));
+                } finally { busy = false; if (b.isConnected) b.disabled = false; }
+                if (r) { toast('🔒 ปิดเดือนแล้ว · ' + baht(r.per_set) + ' ต่อชุด', 5000); return load(M); }
+                return;
+            }
+            case 'reopen': {
+                const why = prompt('เหตุผลที่เปิดเดือน ' + mlabel(M, true) + ' กลับ (เช่น ลงค่าไฟผิด)', '');
+                if (why === null) return;
+                const r = await run(b, () => call('rpc_ovh_reopen', { p_month: M, p_reason: why }), '🔓 เปิดเดือนกลับแล้ว — ตัวเลขคิดใหม่ตามปัจจุบัน');
+                if (r !== undefined) return load(M);
+                return;
+            }
+        }
+    }
+
+    function show(v) {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+        document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'v-' + v));
+        try { history.replaceState(null, '', location.search + (v === 'month' ? '' : '#' + v)); } catch (e) { /* ไม่เป็นไร */ }
+        if (v === 'log' && B) drawLog();
+    }
+
+    window.addEventListener('auth-ready', async () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('v-month').innerHTML = '<div class="card"><div class="empty bad">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div></div>'; return; }
+        const q = new URLSearchParams(location.search).get('m');
+        if (!await load(/^\d{4}-\d{2}$/.test(q || '') ? q + '-01' : null)) return;
+        document.addEventListener('click', e => {
+            if (e.target === $('modal')) return closeModal();
+            const b = e.target.closest('[data-act]');
+            if (b && !b.disabled) act(b);
+        });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('modal').classList.contains('show')) closeModal(); });
+        document.addEventListener('change', e => { if (e.target.name === 'iKind') kindHint(); });
+        document.addEventListener('input', e => { if (e.target.id === 'iAmt') kindHint(); });
+        $('picIn').addEventListener('change', e => upPics([...(e.target.files || [])]));
+        $('mPick').addEventListener('change', async e => {
+            const m = monthFromInput(e.target.value);
+            if (!m || busy) { e.target.value = ym(M); return; }
+            busy = true; try { await load(m > B.now_month ? B.now_month : m); } finally { busy = false; }
+        });
+        $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (t) show(t.dataset.view); });
+        const want = (location.hash || '').slice(1);
+        if (['items', 'hist', 'log'].includes(want)) show(want);
+    });
+})();
+</script>
+</body>
+</html>
