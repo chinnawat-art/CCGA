@@ -47,14 +47,15 @@
         h2 .meta { display:block; font-weight:400; font-size:.82rem; color: var(--muted-strong,#64748b); margin-top:2px; }
 
         /* ยอดรวมตัวใหญ่ */
-        .hero { display:grid; grid-template-columns: 1.4fr 1fr 1fr; gap:10px; }
+        .hero { display:grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap:10px; }
         .hero .main b { display:block; font-size:2.6rem; line-height:1.15; font-weight:600; letter-spacing:-.01em; }
         .hero .main span, .tile span { font-size:.82rem; color: var(--muted-strong,#64748b); }
         .tile b { display:block; font-size:1.45rem; line-height:1.25; font-weight:600; margin-top:2px; }
         .delta { font-size:.85rem; margin-top:6px; line-height:1.6; }
         .delta .up { color: var(--sv-up); font-weight:600; }
         .delta .down { color: var(--sv-down); font-weight:600; }
-        @media (max-width: 720px) { .hero { grid-template-columns: 1fr 1fr; } .hero .main { grid-column: 1 / -1; } .hero .main b { font-size:2.1rem; } }
+        @media (max-width: 1000px) { .hero { grid-template-columns: 1fr 1fr 1fr; } .hero .main { grid-column: 1 / -1; } }
+        @media (max-width: 720px) { .hero { grid-template-columns: 1fr 1fr; } .hero .main { grid-column: 1 / -1; } .hero .main b { font-size:2.1rem; } .hero .tile:last-child { grid-column: 1 / -1; } }
 
         /* แถบแยกกอง (เรียงมากไปน้อย สีเดียว) */
         .meters { display:flex; flex-direction:column; gap:4px; }
@@ -137,7 +138,7 @@
     <div class="shell">
         <a href="executive_dashboard.html" class="back">← กลับแดชบอร์ดผู้บริหาร</a>
         <h1>💰 มูลค่าสต็อกทั้งหมด</h1>
-        <p class="sub">มูลค่าตามทุนวัสดุ ณ ตอนนี้ (ไม่รวมค่าแรง) · นับเฉพาะของ CGA — วัสดุ/บานของร้านชินวัฒน์แยกไว้ ไม่นับ · เห็นเฉพาะ CEO · ระบบจดยอดเองทุกคืน 23:55 ไว้ดูย้อนหลัง</p>
+        <p class="sub">มูลค่าตามทุนวัสดุ ณ ตอนนี้ + เครื่องมือช่างตามราคาซื้อ (ไม่รวมค่าแรง) · นับเฉพาะของ CGA — วัสดุ/บานของร้านชินวัฒน์แยกไว้ ไม่นับ · เห็นเฉพาะ CEO · ระบบจดยอดเองทุกคืน 23:55 ไว้ดูย้อนหลัง</p>
 
         <div id="user-display-area"></div>
 
@@ -155,16 +156,19 @@
         offcut: { icon: '🧩', name: 'แผ่นเศษกระจก',            unit: 'แผ่น', group: 'mat' },
         parts:  { icon: '🔧', name: 'อะไหล่',                   unit: 'ชิ้น', group: 'mat' },
         other:  { icon: '📦', name: 'วัสดุอื่น',                 unit: 'ชิ้น', group: 'mat' },
+        tools:  { icon: '🛠️', name: 'เครื่องมือช่าง',            unit: 'ตัว', group: 'tool' },   // หน้า 🔧 ทะเบียนเครื่องมือช่าง · ราคาซื้อเต็ม
         panels: { icon: '🚪', name: 'บานในสต๊อกบาน',            unit: 'บาน', group: 'fg' },
         backup: { icon: '🗄️', name: 'สินค้าสำเร็จ (สต็อกสำรอง)', unit: 'ชุด', group: 'fg' }
     };
     const PANEL_LABEL = { fixed: 'บานตาย (กลาง)', slide: 'บานเลื่อน', slide_left: 'บานเลื่อนซ้าย', slide_right: 'บานเลื่อนขวา',
         fixed_left: 'บาน 1 ตายซ้าย', slide_plain: 'บาน 2 เลื่อนฝั่งจับเรียบ', slide_handle: 'บาน 3 เลื่อนฝั่งจับล็อค', fixed_right: 'บาน 4 ตายขวา', net: 'บานมุ้ง' };
+    const TOOL_LABEL = { store: 'อยู่คลัง', out: 'ช่างถือ', repair: 'ส่งซ่อม' };   // สถานะเครื่องมือที่นับมูลค่า (ชำรุดรอดู/หาย/ตัดทิ้ง ไม่นับ)
     // ไปแก้ราคาที่ไหน
     const FIX = {
         alu:   '<a class="fix" href="alu_recut.html">✂️ ตัดอลูส่วนเกิน → ✏️ ราคาต่อเมตร</a>',
         glass: '<a class="fix" href="sales.html">🛒 ขาย → 💵 ต้นทุน (ทุนกระจกต่อ ตร.ฟุต)</a>',
-        code:  '<a class="fix" href="sales.html">🛒 ขาย → 💵 ต้นทุน (ทุนรายรหัส)</a>'
+        code:  '<a class="fix" href="sales.html">🛒 ขาย → 💵 ต้นทุน (ทุนรายรหัส)</a>',
+        tools: '<a class="fix" href="tools.html">🔧 เครื่องมือช่าง → ✏️ แก้ → ราคาซื้อ</a>'
     };
     let db = null, data = null, area = null, range = 90, search = '', showAll = false;
 
@@ -188,6 +192,11 @@
     function todayBkk() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
     // จำนวนในกอง · สต็อกเส้นนับเส้นเต็มกับเศษ (ท่อน) แยกกัน
     function areaQty(r) {
+        if (r.key === 'tools') {
+            const ts = (data.items || []).filter(x => x.a === 'tools' && !x.w);
+            const parts = Object.keys(TOOL_LABEL).map(k => [TOOL_LABEL[k], ts.filter(x => x.t === k).length]).filter(p => p[1] > 0);
+            return num(r.qty) + ' ตัว' + (parts.length ? ' (' + parts.map(p => p[0] + ' ' + num(p[1])).join(' · ') + ')' : '');
+        }
         if (r.key !== 'barstk') return num(r.qty) + ' ' + AREAS[r.key].unit;
         const bs = (data.items || []).filter(x => x.a === 'barstk' && !x.w);
         const full = bs.filter(x => x.t !== 'piece').reduce((s, x) => s + Number(x.q || 0), 0);
@@ -246,7 +255,7 @@
         const monthStart = today.slice(0, 8) + '01';
         const lastMonth = hist.filter(h => h.d < monthStart);
         const lm = lastMonth.length ? lastMonth[lastMonth.length - 1] : null;
-        const mat = sumGroup(data.areas, 'mat'), fg = sumGroup(data.areas, 'fg');
+        const mat = sumGroup(data.areas, 'mat'), fg = sumGroup(data.areas, 'fg'), tl = sumGroup(data.areas, 'tool');
         const at = new Date(data.at).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
         let h = '<div class="card hero">'
@@ -257,6 +266,7 @@
             + '</div></div>'
             + '<div class="tile"><span>วัสดุ (อลู · เส้น · กระจก · อะไหล่ · ยาง)</span><b>' + baht(mat) + '</b><span>' + pct(mat, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '<div class="tile"><span>สินค้าสำเร็จ + บาน</span><b>' + baht(fg) + '</b><span>' + pct(fg, total).toFixed(0) + '% ของทั้งหมด</span></div>'
+            + '<div class="tile"><span>เครื่องมือช่าง (ราคาซื้อ)</span><b>' + baht(tl) + '</b><span>' + pct(tl, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '</div>';
 
         // ── 🤝 ของร้านชินวัฒน์ (ไม่นับ) ──
@@ -302,6 +312,7 @@
             + '<li>กระจก = กว้าง × สูง (ตร.ฟุต) × ทุนต่อ ตร.ฟุต ของสีนั้น — ทุนกระจกในหน้าขาย</li>'
             + '<li>อะไหล่ / ยาง/สักหลาด / วัสดุอื่น = จำนวน × ทุนรายรหัส (หน้าขาย 💵 ต้นทุน — หรือใส่ในหน้านี้ได้เลย ที่กล่อง ⚠️ ยังไม่มีราคา / ปุ่ม ✏️ ในตาราง) · อะไหล่ 32 ตัวใส่จากไฟล์ต้นทุนวัตถุดิบ 11/12/2569</li>'
             + '<li>สต็อกเส้นที่ CGA (หน้า 🧱 สต็อกเส้น) = เส้นเต็ม × ทุนต่อเส้น + เศษที่ยังอยู่ในโรงงาน × ทุนต่อเมตร · ใส่ทุนเป็นบาท/ม. ระบบคูณความยาวเส้นให้เอง · เศษที่ใช้/ทิ้งไปแล้วไม่นับ</li>'
+            + '<li>เครื่องมือช่าง (หน้า 🔧 ทะเบียนเครื่องมือช่าง) = ราคาซื้อเต็มต่อตัว · นับที่อยู่คลัง ช่างถือ และส่งซ่อม — ชำรุดรอดู หาย ตัดทิ้ง ไม่นับ (ตรงกับ "มูลค่ารวม" หน้า 🔧) · ตัวที่ยังไม่ใส่ราคาซื้อไม่ถูกนับ ใส่ได้ที่หน้า 🔧 ปุ่ม ✏️ แก้ · ไม่หักค่าเสื่อม</li>'
             + '<li>สินค้าสำเร็จ (สต็อกสำรอง) = วัสดุตามสูตร BOM ต่อชุด · บานในสต๊อกบาน = วัสดุของบานนั้นตามสูตรบาน</li>'
             + '<li>🤝 ของร้านชินวัฒน์ ไม่นับในยอด CGA (โชว์แยกไว้ในการ์ดเส้นประ): ร้านผลิตบานกระทุ้ง ANWD · บานเปิด CMWD · บานฟิก FXWD ด้วยวัสดุของร้าน แล้วขายส่งให้ CGA เต็มราคาบาน — '
             + 'ของร้าน = วัสดุที่อยู่ในสูตรของ 3 รุ่นนี้อย่างเดียว (วัสดุจุดที่ 2: อลูยูเนี่ยน · กระจก GLS- · อะไหล่ HW-) + บาน 3 รุ่นนี้ในสต็อกสำรอง/สต๊อกบาน + เส้นเต็มยูเนี่ยน · วัสดุที่ใช้ร่วมกับบานเลื่อนนับเป็นของ CGA</li>'
@@ -360,7 +371,7 @@
         hist.forEach(x => { byM[x.d.slice(0, 7)] = x; });
         const ms = Object.keys(byM).sort().reverse().slice(0, 13);
         let t = '<details style="margin-top:10px;"><summary class="muted small" style="cursor:pointer;">📋 ตารางยอดสิ้นเดือน (' + ms.length + ' เดือน)</summary>'
-            + '<div class="tblWrap"><table class="t"><thead><tr><th>เดือน (วันที่จด)</th><th class="n">รวม (CGA)</th><th class="n">วัสดุ</th><th class="n">สินค้าสำเร็จ + บาน</th><th class="n">🤝 ของร้าน (ไม่นับ)</th><th class="n">เปลี่ยนจากเดือนก่อน</th></tr></thead><tbody>';
+            + '<div class="tblWrap"><table class="t"><thead><tr><th>เดือน (วันที่จด)</th><th class="n">รวม (CGA)</th><th class="n">วัสดุ</th><th class="n">สินค้าสำเร็จ + บาน</th><th class="n">เครื่องมือช่าง</th><th class="n">🤝 ของร้าน (ไม่นับ)</th><th class="n">เปลี่ยนจากเดือนก่อน</th></tr></thead><tbody>';
         let old = false;
         ms.forEach((m, i) => {
             const x = byM[m], p = byM[ms[i + 1]];
@@ -368,7 +379,8 @@
             const star = x.w == null ? '*' : '';
             if (star) old = true;
             t += '<tr><td>' + thDate(x.d, true) + '</td><td class="n">' + baht(x.t) + star + '</td><td class="n">' + baht(sumGroup(x.a, 'mat')) + star
-                + '</td><td class="n">' + baht(sumGroup(x.a, 'fg')) + star + '</td><td class="n">' + (x.w == null ? '-' : baht(x.w)) + '</td><td class="n">'
+                + '</td><td class="n">' + baht(sumGroup(x.a, 'fg')) + star + '</td><td class="n">' + (x.a.some(a => a.key === 'tools') ? baht(sumGroup(x.a, 'tool')) : '-')
+                + '</td><td class="n">' + (x.w == null ? '-' : baht(x.w)) + '</td><td class="n">'
                 + (d == null ? '-' : (d >= 0 ? '+' : '−') + baht(Math.abs(d)) + (c.mixed ? '*' : '')) + '</td></tr>';
         });
         t += '</tbody></table></div>';
@@ -515,7 +527,7 @@
         const a = isChw ? { baht: chwTotal(), qty: 0, n: (data.items || []).filter(x => x.w).length } : areaOf(area);
         const q = search.trim().toLowerCase();
         let list = (data.items || []).filter(x => isChw ? x.w : (x.a === area && !x.w));
-        if (q) list = list.filter(x => (String(x.c) + ' ' + String(x.n || '') + ' ' + (PANEL_LABEL[x.t] || '')).toLowerCase().includes(q));
+        if (q) list = list.filter(x => (String(x.c) + ' ' + String(x.n || '') + ' ' + (PANEL_LABEL[x.t] || '') + (x.a === 'tools' ? ' ' + String(x.b || '') : '')).toLowerCase().includes(q));
         const LIMIT = 200, shown = showAll ? list : list.slice(0, LIMIT);
         const fg = m.group === 'fg';
         let h = '<div class="row" style="justify-content:space-between;margin-bottom:10px;"><h2 style="margin:0">' + m.icon + ' ' + esc(m.name)
@@ -551,17 +563,17 @@
     }
 
     function missingCard() {
-        const nopAll = (data.items || []).filter(x => x.u == null && !x.w && AREAS[x.a] && AREAS[x.a].group === 'mat');
+        const nopAll = (data.items || []).filter(x => x.u == null && !x.w && AREAS[x.a] && (AREAS[x.a].group === 'mat' || AREAS[x.a].group === 'tool'));
         const nopBar = nopAll.filter(x => x.a === 'barstk' && x.i && Number(x.L) > 0);
         const nopMat = nopAll.filter(x => !nopBar.includes(x));
         const miss = data.missing || [];
         if (!nopAll.length && !miss.length) return '<div class="card"><h2>✅ ทุกอย่างมีราคาครบ</h2></div>';
-        const where = x => x.a === 'alu' || x.a === 'bars' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
+        const where = x => x.a === 'tools' ? FIX.tools : x.a === 'alu' || x.a === 'bars' || /^ALU-|^(SLD|SLWD)-.+-[0-9.]+$/.test(x.c) ? FIX.alu
             : x.a === 'glass' || x.a === 'big' || x.a === 'offcut' ? FIX.glass : FIX.code;
         let h = '<div class="card"><h2>⚠️ ยังไม่มีราคา <span class="muted small">— มูลค่าจริงสูงกว่าที่เห็น · ทุนไม่รวม VAT</span></h2>';
         if (nopBar.length) h += barGroupBox(nopBar);
         if (nopMat.length) {
-            h += '<div class="muted small" style="margin:' + (nopBar.length ? '14px' : '0') + ' 0 6px;">วัสดุในสต็อกที่ยังไม่มีราคา (ไม่ถูกนับ)</div><div class="tblWrap"><table class="t noptbl"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th>สาเหตุ</th><th>ใส่ราคา</th></tr></thead><tbody>';
+            h += '<div class="muted small" style="margin:' + (nopBar.length ? '14px' : '0') + ' 0 6px;">วัสดุ/เครื่องมือที่ยังไม่มีราคา (ไม่ถูกนับ)</div><div class="tblWrap"><table class="t noptbl"><thead><tr><th>รายการ</th><th class="n">จำนวน</th><th>สาเหตุ</th><th>ใส่ราคา</th></tr></thead><tbody>';
             nopMat.sort((a, b) => (b.i ? 1 : 0) - (a.i ? 1 : 0) || b.q - a.q).slice(0, 60).forEach(x => {   // ที่ใส่ทุนในหน้านี้ได้ขึ้นก่อน
                 h += '<tr><td>' + esc(x.n || x.c) + '<div class="code">' + esc(x.c) + '</div></td><td class="n">' + num(x.q) + ' ' + unitOf(x)
                     + '</td><td class="small">' + esc(x.b) + '</td><td class="small">' + (x.a === 'bars' ? priceBox(x) : x.i ? costBox(x) : where(x)) + '</td></tr>';
@@ -685,10 +697,10 @@
 
     function downloadCsv() {
         const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-        const lines = [['เจ้าของ', 'กอง', 'รหัส', 'ชื่อ', 'ชนิดบาน', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
+        const lines = [['เจ้าของ', 'กอง', 'รหัส', 'ชื่อ', 'ชนิด/สถานะ', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
         [...(data.items || [])].sort((p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0)).forEach(x => {
             const m = AREAS[x.a] || { name: x.a, unit: '' };
-            lines.push([x.w ? 'ร้านชินวัฒน์ (ไม่นับ)' : 'CGA', m.name, x.c, x.n || '', x.t === 'piece' ? 'เศษเส้น' : PANEL_LABEL[x.t] || x.t || '', x.q, unitOf(x), x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
+            lines.push([x.w ? 'ร้านชินวัฒน์ (ไม่นับ)' : 'CGA', m.name, x.c, x.n || '', x.t === 'piece' ? 'เศษเส้น' : PANEL_LABEL[x.t] || (x.a === 'tools' && TOOL_LABEL[x.t]) || x.t || '', x.q, unitOf(x), x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
         });
         lines.push(['รวมของ CGA', '', '', '', '', '', '', '', Number(data.total).toFixed(2), ''].map(cell).join(','));
         if (data.chw) lines.push(['ของร้านชินวัฒน์ (ไม่นับ)', '', '', '', '', '', '', '', Number(data.chw.total).toFixed(2), ''].map(cell).join(','));
