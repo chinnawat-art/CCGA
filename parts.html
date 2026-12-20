@@ -155,7 +155,7 @@
         .dg-wait .g { flex:1 1 220px; min-width:0; }
         .dg-step { margin-top:12px; }
         .dg-step > .h { font-weight:700; margin-bottom:5px; }
-        .dg-step input[type=text] { width:100%; font-family:inherit; font-size:1rem; padding:9px 11px; border:1px solid var(--border-strong,#cbd5e1);
+        .dg-step input[type=text], .dg-step input[type=number] { width:100%; font-family:inherit; font-size:1rem; padding:9px 11px; border:1px solid var(--border-strong,#cbd5e1);
                    border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .dg-list { display:flex; flex-direction:column; gap:5px; max-height:210px; overflow:auto; margin-top:6px; }
         .dg-opt { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; text-align:left; padding:9px 11px; border-radius:10px;
@@ -207,6 +207,7 @@
             → ใบที่เริ่มผลิตแล้วจะขึ้นเป็น <b>การ์ดทีละใบงาน</b> (เลขที่ผลิต) QC หยิบตามการ์ด แล้วกด "✅ จ่ายอะไหล่แล้ว" ลงชื่อคนจ่าย + คนรับ
             · ช่างถือชิ้นเสียมาแลก กด <b>🔄 เปลี่ยนอะไหล่เสียให้ช่าง</b>
             · ยาง/สักหลาด ให้แผนกทีละกระสอบ ที่แท็บ <b>🧵 ยาง/สักหลาด</b>
+            · คราฟ แรป กระดาษหุ้มขอบ ฉากแข็ง สายรัด ให้แผนกแพ็ก ที่แท็บ <b>📦 วัสดุแพ็ก</b>
             · ยอดรวมในสต็อก = คลังหลัก + สต็อกย่อย (เปิดกล่องเติม = ย้ายของ ยอดรวมไม่เปลี่ยน)</p>
 
         <div id="user-display-area"></div>
@@ -228,6 +229,7 @@
             <button type="button" class="tab" data-act="tab" data-tab="hist">🧾 ประวัติการจ่าย</button>
             <button type="button" class="tab" data-act="tab" data-tab="log">🕘 ความเคลื่อนไหว</button>
             <button type="button" class="tab" data-act="tab" data-tab="rub">🧵 ยาง/สักหลาด</button>
+            <button type="button" class="tab" data-act="tab" data-tab="pack">📦 วัสดุแพ็ก</button>
         </div>
 
         <div class="card" id="roundCard" data-pane="wait">
@@ -269,6 +271,12 @@
         <div class="card pane-off" data-pane="rub">
             <h2 style="margin-bottom:8px;">🧵 ยาง/สักหลาด — เบิกให้แผนก · 1 กระสอบอยู่ได้กี่วัน</h2>
             <div id="csBody"><div class="empty">กำลังโหลด...</div></div>
+        </div>
+
+        <!-- 📦 วัสดุแพ็ก เบิกให้แผนกแพ็ก + สถิติ (parts-packing.js · เจ้าของสั่ง 20/12/2569) -->
+        <div class="card pane-off" data-pane="pack">
+            <h2 style="margin-bottom:8px;">📦 วัสดุแพ็ก — เบิกให้แผนกแพ็ก · 1 ม้วนแพ็กได้กี่ชุด</h2>
+            <div id="pkBody"><div class="empty">กำลังโหลด...</div></div>
         </div>
     </div>
 
@@ -713,7 +721,7 @@
     function findOrder(key) { return summarize(pending).orders.find(o => o.key === key) || null; }
 
     // ── แท็บ: รอจ่าย / ตู้ QC / ประวัติการจ่าย / ความเคลื่อนไหว (แยกหน้า ไม่ต้องเลื่อนยาว) ──
-    const TABS = ['wait', 'cab', 'hist', 'log', 'rub'];
+    const TABS = ['wait', 'cab', 'hist', 'log', 'rub', 'pack'];
     function showTab(t, noLoad) {
         if (!TABS.includes(t)) t = 'wait';
         tab = t;
@@ -723,6 +731,7 @@
         try { history.replaceState(null, '', '#' + t); } catch (_) {}
         if (!noLoad && db) { if (t === 'hist') loadRounds(); if (t === 'log') loadLog(); }
         if (t === 'rub' && db && window.CS) CS.load();     // 🧵 โหลดเฉพาะตอนเปิดแท็บ (ไม่ผูกกับอัปเดตสดของอะไหล่)
+        if (t === 'pack' && db && window.PK) PK.load();    // 📦 วัสดุแพ็ก — แบบเดียวกัน
     }
     function renderTabCounts() {
         const w = started ? summarize(pending).orders.length : 0;
@@ -1444,9 +1453,11 @@
             if (act === 'count') askCount(b.dataset.id);
             if (act === 'setting') askSetting(b.dataset.id);
             if (act.startsWith('cs-') && window.CS) CS.act(b);
+            if (act.startsWith('pk-') && window.PK) PK.act(b);
         });
     });
 </script>
 <script src="parts-consumables.js?v=20261217-cs1"></script>
+<script src="parts-packing.js?v=20261220-pk1"></script>
 </body>
 </html>
