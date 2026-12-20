@@ -15,6 +15,10 @@
 //      → ระบบเลือกให้ว่าตัดเก็บเป็นขนาดไหน (glass-salvage-engine.js) แล้วขึ้นการ์ด ♻️ ที่หน้าจัดเตรียม
 //      ฐาน: rpc_damage_glass_sizes · rpc_damage_glass_report (glass-damage-20261216.sql) — ยังไม่รัน = แจ้งกระจกแบบเดิมได้ปกติ
 //      DamageReport.open({ glassOnly: true, … }) = ปุ่ม 🪟 แจ้งกระจกเสียหาย (ค้นเฉพาะกระจก) · DamageGlass = ชิ้นส่วนหน้าจอที่การ์ดใช้ร่วม
+// 🪟 20/12/2569 เจ้าของสั่ง "ปุ่มกระจกไซส์พิเศษ" (มูย่าเปลี่ยนกระจกไซส์พิเศษที่ตัดสดให้ใบงานแล้วมีรอย ค้นรหัสไม่เจอ)
+//      โหมด 🔄 มีปุ่ม "🪟 กระจกไซส์พิเศษ" → รายการการ์ดตัดสดกระจกของใบที่กำลังผลิต (rpc_damage_special_glass_list · damage-special-glass-20261220.sql)
+//      แตะการ์ด = ผูกใบงานให้เอง + เลือกแผ่นที่ตัดชิ้นนี้ครั้งก่อนเป็น "แผ่นที่จะหัก" (ไม่มี/หมด = เลือกแผ่นสีเดียวกันที่ใหญ่พอ)
+//      บันทึกด้วย rpc_damage_glass_report ตัวเดิม: ของเสีย = แผ่นต้นทาง 1 แผ่น (หักทันที รอยืนยันจ่าย) + หมายเหตุบอกรหัสชิ้นไซส์พิเศษ
 (function () {
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const db = () => window.auth?.supabase || null;
@@ -233,6 +237,34 @@
         return { orders, codes };
     }
     const usesCode = (p, o, code) => Boolean(p && p.codes.get(o.id) && p.codes.get(o.id).has(code));
+
+    // ── 🪟 กระจกไซส์พิเศษจากการ์ดตัดสด (20/12/2569) ──
+    const glassDims = code => { const m = String(code || '').match(/-([0-9]+(?:\.[0-9]+)?)x([0-9]+(?:\.[0-9]+)?)$/); return m ? [Number(m[1]), Number(m[2])] : null; };
+    const glassColor = code => {
+        const c = String(code || ''), m = c.match(/^[A-Z]+-กระจก-([^-]+)-/);
+        if (m) return m[1];
+        const g = c.match(/^GLS-([CGBF])-/);
+        return g ? { C: 'ใส', G: 'เขียว', B: 'ชาดำ', F: 'ฝ้า' }[g[1]] : null;
+    };
+    const spgDimTxt = c => (Number(c.a) > 0 && Number(c.b) > 0 ? dim(c.a) + '×' + dim(c.b) + ' ซม.' : (c.item_name || c.item_code || '-'));
+    async function loadSpg() {
+        const { data, error } = await db().rpc('rpc_damage_special_glass_list');
+        if (error) throw error;
+        const canSee = typeof window.canViewOrderSku === 'function' ? window.canViewOrderSku : () => true;   // จุดที่ 2 เห็นเฉพาะ SKU ตัวเอง
+        return (Array.isArray(data) ? data : []).filter(c => canSee(c.product_code));
+    }
+    // แผ่นสีเดียวกันที่ใหญ่พอตัดชิ้นนี้ และยังมีในสต็อก — เล็กสุดก่อน (เปลืองน้อยสุด) · ไม่เอาแผ่นใหญ่ BIG- (ตัดผ่านหน้า 📐)
+    function spgSheets(card) {
+        const col = glassColor(card.item_code), a = Number(card.a), b = Number(card.b), known = a > 0 && b > 0;
+        const area = it => { const d = glassDims(it.product_code); return d ? d[0] * d[1] : 1e9; };
+        return (st.all || []).filter(it => {
+            if (!isGlass(it) || it.product_code === card.item_code || /^BIG-/.test(it.product_code || '') || !((Number(it.quantity) || 0) > 0)) return false;
+            if (col && glassColor(it.product_code) !== col) return false;
+            if (!known) return true;
+            const d = glassDims(it.product_code);
+            return Boolean(d && ((d[0] >= a && d[1] >= b) || (d[0] >= b && d[1] >= a)));
+        }).sort((x, y) => area(x) - area(y));
+    }
     const whenTxt = t => {
         if (!t) return '-';
         const d = new Date(t);
@@ -253,9 +285,15 @@
 <div class="dr-box" role="dialog" aria-modal="true" aria-labelledby="drTitle">
   <div class="dr-head"><h3 id="drTitle">⚠️ รายงานวัสดุเสียหาย</h3><button type="button" class="dr-x" data-act="close" aria-label="ปิด">✕</button></div>
   <div class="dr-info" id="drInfo"></div>
+  <div class="dr-spgsel" id="drSpgSel" hidden></div>
   <label class="dr-l" for="drSearch">ชิ้นส่วนที่เสียหาย <b>*</b></label>
+  <div id="drSpgSheets" hidden></div>
   <div id="drPickBox">
     <input type="search" id="drSearch" class="dr-in" autocomplete="off" placeholder="🔍 พิมพ์ชื่อหรือรหัส เช่น เฟรมข้าง ขาว 120">
+    <div class="dr-spg" id="drSpgBox" hidden>
+      <button type="button" class="dr-btn dr-sm dr-spg-btn" data-act="spg">🪟 กระจกไซส์พิเศษ / กระจกที่ตัดสดให้ใบงาน — ค้นไม่เจอ กดตรงนี้</button>
+      <div class="dr-ords" id="drSpgList" hidden></div>
+    </div>
     <label class="dr-wide" id="drWideBox" hidden><input type="checkbox" id="drWide"> ค้นจากวัสดุทั้งหมด (ไม่เจอในรายการของใบงานนี้)</label>
     <div class="dr-res" id="drRes" role="listbox" aria-label="ผลค้นหา"></div>
   </div>
@@ -305,7 +343,7 @@
             if (e.key === 'Escape') close();
             if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.dr-zone')) { e.preventDefault(); toggleSpot(e.target.closest('.dr-zone').dataset.spot); }
         });
-        el.querySelector('#drSearch').addEventListener('input', renderResults);
+        el.querySelector('#drSearch').addEventListener('input', () => { renderResults(); if (st && st.spgOpen) renderSpgList(); });
         el.querySelector('#drWide').addEventListener('change', async e => {
             if (e.target.checked) await ensureAll();
             renderResults();
@@ -330,6 +368,13 @@
         if (act === 'change') { st.item = null; if (st.mode === 'return') st.order = null; paintItem(); document.getElementById('drSearch').focus(); return; }
         if (act === 'toreturn') return switchToReturn();
         if (act === 'allord') { st.showAllOrd = true; renderOrders(); return; }
+        if (act === 'spg') return toggleSpg();
+        if (act === 'spgclear') return clearSpg();
+        if (act === 'spgsheet') { st.spgPick = !st.spgPick; paintItem(); paintSpg(); return; }
+        const spgBtn = t.closest('[data-spg]');
+        if (spgBtn) return pickSpg(spgBtn.dataset.spg);
+        const sheetBtn = t.closest('[data-spgsheet]');
+        if (sheetBtn) return pickSpgSheet(sheetBtn.dataset.spgsheet);
         const ordBtn = t.closest('[data-ord]');
         if (ordBtn) return pickOrder(ordBtn.dataset.ord);
         const pick = t.closest('[data-pick]');
@@ -417,18 +462,136 @@
     function selectItem(id) {
         const it = pool().find(x => String(x.id) === String(id)) || (st.all || []).find(x => String(x.id) === String(id));
         if (!it) return;
+        setItem(it);
+    }
+    function setItem(it) {
         st.item = it;
         st.spots = [];
         st.good = [];
         st.preview = null;
         st.ginfo = null; st.gkind = null; st.ggood = null; st.gparts = [{ w: '', h: '' }]; st.gparsed = null; st.gplan = null; st.gload = false;
         setErr('');
-        if (st.mode === 'return') { st.order = null; st.showAllOrd = false; }
+        if (st.mode === 'return' && !st.spg) { st.order = null; st.showAllOrd = false; }   // 🪟 ไซส์พิเศษ = ใบงานมาจากการ์ด ไม่ล้าง
+        st.spgPick = false;
         paintItem();
+        paintSpg();
         if (isAlu(it)) loadPreview(null);
         if (isGlass(it)) loadGlass(it);
-        if (st.mode === 'return') renderOrders();
+        if (st.mode === 'return' && !st.spg) renderOrders();
         else if (st.mode === 'stock') checkReturnHint(it);
+    }
+
+    // ── 🪟 กระจกไซส์พิเศษจากการ์ดตัดสด (20/12/2569) ──
+    async function toggleSpg() {
+        if (!st || st.mode !== 'return') return;
+        st.spgOpen = !st.spgOpen;
+        const box = document.getElementById('drSpgList');
+        box.hidden = !st.spgOpen;
+        document.getElementById('drRes').hidden = st.spgOpen;
+        if (!st.spgOpen) return;
+        if (st.spgList) { renderSpgList(); return; }
+        const mine = st;
+        box.innerHTML = '<div class="dr-empty">⏳ กำลังหากระจกที่ตัดสดให้ใบที่กำลังผลิต...</div>';
+        try {
+            const [list] = await Promise.all([loadSpg(), ensureAll()]);
+            if (st !== mine) return;
+            st.spgList = list;
+            st.spgErr = null;
+        } catch (err) {
+            if (st !== mine) return;
+            st.spgList = null;
+            st.spgErr = notReady(err) ? 'ระบบยังไม่พร้อม — ต้องรัน SQL ปุ่มกระจกไซส์พิเศษก่อน (damage-special-glass-20261220.sql)' : (err.message || String(err));
+        }
+        renderSpgList();
+    }
+    function renderSpgList() {
+        const box = document.getElementById('drSpgList');
+        if (!box || !st || !st.spgOpen) return;
+        if (st.spgErr) { box.innerHTML = `<div class="dr-empty">❌ ${esc(st.spgErr)}</div>`; return; }
+        const all = st.spgList || [];
+        const toks = document.getElementById('drSearch').value.trim().toLowerCase().replace(/[×*]/g, 'x').split(/\s+/).filter(Boolean);
+        const list = all.filter(c => {
+            if (!toks.length) return true;
+            const hay = [c.production_number, c.order_number, c.item_name, c.item_code, c.product_name, c.product_code,
+                c.custom_width != null ? c.custom_width + 'x' + c.custom_height : ''].join(' ').toLowerCase();
+            return toks.every(t => hay.includes(t));
+        });
+        if (!list.length) {
+            box.innerHTML = `<div class="dr-empty">${all.length ? 'ไม่เจอที่ตรงกับคำค้น — ลบคำค้นแล้วดูทั้งหมด' : 'ไม่มีกระจกที่ตัดสดให้ใบที่กำลังผลิต (60 วันล่าสุด)'}</div>`;
+            return;
+        }
+        const max = 40;
+        box.innerHTML = '<div class="dr-hint">แตะกระจกที่ฝ่ายผลิตส่งคืน — ระบบผูกใบงานให้เอง</div>' + list.slice(0, max).map(c => {
+            const from = c.source ? '🟨 ตัดจาก ' + esc(c.source_name || c.source) : c.big_jobs ? '📐 ตัดจากแผ่นใหญ่ ' + esc(c.big_jobs) : c.cut_from === 'raw' ? '📐 ตัดจากแผ่นใหญ่' : c.shelf > 0 && !(c.fresh > 0) ? '🧺 หยิบจากชั้น' : 'ไม่ได้จดแผ่นที่ตัด';
+            return `<button type="button" class="dr-ord" role="option" data-spg="${esc(c.id)}">`
+                + `<span class="dr-in1">🧾 ${esc(c.production_number || 'ยังไม่มีเลขที่ผลิต')} <small>· ${esc(c.order_number || '-')}</small></span>`
+                + `<span class="dr-in1">🪟 ${esc(spgDimTxt(c))} <small>${esc(c.item_name || c.item_code || '')}</small></span>`
+                + `<span class="dr-in2">${esc(c.product_name || c.product_code || '-')}${c.custom_width != null ? ` · ✂️ ขนาดพิเศษ ${esc(dim(c.custom_width))}×${esc(dim(c.custom_height))} ซม.` : ''}</span>`
+                + `<span class="dr-in2">ตัดสด ${esc(whenTxt(c.at))} · ${from}</span></button>`;
+        }).join('') + (list.length > max ? `<div class="dr-empty">แสดง ${max} จาก ${list.length} — พิมพ์เลขที่ผลิตในช่องค้นหาให้แคบลง</div>` : '');
+    }
+    function pickSpg(id) {
+        const c = (st.spgList || []).find(x => String(x.id) === String(id));
+        if (!c) return;
+        st.spg = c;
+        st.spgOpen = false;
+        document.getElementById('drSpgList').hidden = true;
+        document.getElementById('drRes').hidden = false;
+        st.order = { id: c.order_id, order_number: c.order_number, production_number: c.production_number, product_code: c.product_code, product_name: c.product_name };
+        const all = st.all || [];
+        const byId = x => x ? all.find(it => String(it.id) === String(x)) : null;
+        const own = byId(c.item_id), src = byId(c.source_id);
+        // แผ่นที่จะหัก: ชิ้นนี้มีบนชั้น → หยิบเลย · ไม่มี → แผ่นที่ตัดครั้งก่อน · หมด/ไม่รู้ → ให้เลือก
+        const it = own && (Number(own.quantity) || 0) > 0 ? own
+            : src && (Number(src.quantity) || 0) > 0 && !/^BIG-/.test(src.product_code || '') ? src : null;
+        if (it) { setItem(it); return; }
+        st.item = null;
+        st.spgPick = true;
+        setErr('');
+        paintItem();
+        paintSpg();
+    }
+    function pickSpgSheet(id) {
+        const it = (st.all || []).find(x => String(x.id) === String(id));
+        if (it) setItem(it);
+    }
+    function clearSpg() {
+        if (!st) return;
+        st.spg = null; st.spgPick = false; st.item = null; st.order = null; st.showAllOrd = false;
+        setErr('');
+        paintItem();
+        paintSpg();
+        document.getElementById('drSearch').focus();
+    }
+    function paintSpg() {
+        const box = document.getElementById('drSpgSel');
+        if (!box || !st) return;
+        const c = st.spg;
+        box.hidden = !c;
+        document.querySelector('label[for="drSearch"]').innerHTML = c ? '✂️ แผ่นที่จะเอามาตัดชิ้นใหม่ <b>*</b>' : 'ชิ้นส่วนที่เสียหาย <b>*</b>';
+        if (!c) { box.innerHTML = ''; const sb = document.getElementById('drSpgSheets'); sb.hidden = true; sb.innerHTML = ''; return; }
+        const from = c.source ? 'ครั้งก่อนตัดจาก ' + esc(c.source_name || c.source) : c.big_jobs ? 'ครั้งก่อนตัดจากแผ่นใหญ่ ' + esc(c.big_jobs) : c.cut_from === 'raw' ? 'ครั้งก่อนตัดจากแผ่นใหญ่' : '';
+        let h = `<div class="dr-spgh"><div><b>🪟 กระจกไซส์พิเศษ ${esc(spgDimTxt(c))}</b> <small class="dr-code">${esc(c.item_code || '')}</small>`
+            + `<div class="dr-in2">🧾 ${esc(c.production_number || '-')} · ${esc(c.order_number || '-')} — ${esc(c.product_name || c.product_code || '-')}${c.custom_width != null ? ` · ✂️ ขนาดพิเศษ ${esc(dim(c.custom_width))}×${esc(dim(c.custom_height))}` : ''}</div>`
+            + `<div class="dr-in2">ตัดสด ${esc(whenTxt(c.at))}${from ? ' · ' + from : ''}</div></div>`
+            + `<button type="button" class="dr-btn dr-sm" data-act="spgclear">✕ ไม่ใช่ชิ้นนี้</button></div>`
+            + (st.item && st.item.product_code === c.item_code
+                ? '<div class="dr-in2">ชิ้นนี้มีบนชั้น — หยิบชิ้นใหม่จากชั้นได้เลย (หักยอดชิ้นนี้)</div>'
+                : '<div class="dr-in2">ชิ้นนี้ไม่มีบนชั้น → ของเสียลงเป็น <b>แผ่นที่เอามาตัดชิ้นใหม่</b> (หักยอดแผ่นนั้น) + หมายเหตุบอกรหัสชิ้นไซส์พิเศษให้เอง</div>');
+        box.innerHTML = h;
+        const sb = document.getElementById('drSpgSheets');
+        sb.hidden = !(st.spgPick || !st.item);
+        h = '';
+        if (!sb.hidden) {
+            const list = spgSheets(c), max = 12;
+            h += `<div class="dr-in2">สีเดียวกัน ใหญ่พอ มีในสต็อก · เล็กสุดก่อน (เปลืองน้อยสุด)</div>`;
+            h += list.length ? '<div class="dr-ords">' + list.slice(0, max).map(it =>
+                `<button type="button" class="dr-ord${st.item && st.item.id === it.id ? ' on' : ''}" data-spgsheet="${esc(it.id)}"><span class="dr-in1">🪟 ${esc(it.product_name || '-')}</span>`
+                + `<span class="dr-in2"><span class="dr-code">${esc(it.product_code)}</span> · มี ${Number(it.quantity) || 0}${it.storage_location ? ' · 📍 ' + esc(it.storage_location) : ''}</span></button>`).join('') + '</div>'
+                : `<div class="dr-empty">ไม่มีกระจกสีเดียวกันที่ใหญ่พอในสต็อก — ${c.big_jobs || c.cut_from === 'raw' ? 'ต้องตัดจากแผ่นใหญ่ผ่านหน้า 📐 (แผ่นใหญ่ไม่หักทั้งแผ่นที่นี่)' : 'ค้นหาแผ่นอื่นในช่องด้านล่าง หรือให้ฝ่ายสต๊อกตรวจยอด'}</div>`;
+            if (list.length > max) h += `<div class="dr-empty">แสดง ${max} จาก ${list.length} — หรือพิมพ์ค้นในช่องด้านล่าง</div>`;
+        }
+        sb.innerHTML = h;
     }
 
     // ── 🔄 โหมดเปลี่ยนชิ้นเสียให้ฝ่ายผลิต ──
@@ -541,11 +704,13 @@
         sel.hidden = !it;
         if (it) {
             sel.innerHTML = `<div><b>${esc(it.product_name || '-')}</b><div class="dr-in2"><span class="dr-code">${esc(it.product_code)}</span> · ในสต็อก ${Number(it.quantity) || 0}${it.storage_location ? ' · 📍 ' + esc(it.storage_location) : ''}</div></div>`
-                + `<button type="button" class="dr-btn dr-sm" data-act="change">เปลี่ยน</button>`;
+                + (st.spg ? `<button type="button" class="dr-btn dr-sm" data-act="spgsheet">${st.spgPick ? 'ปิดรายการ' : 'เปลี่ยนแผ่น'}</button>`
+                          : `<button type="button" class="dr-btn dr-sm" data-act="change">เปลี่ยน</button>`);
         } else {
             renderResults();
         }
-        document.getElementById('drOrdBox').hidden = !(it && st.mode === 'return');
+        document.getElementById('drSpgBox').hidden = !(st.mode === 'return' && !st.spg && !it);
+        document.getElementById('drOrdBox').hidden = !(it && st.mode === 'return' && !st.spg);
         if (!it || st.mode !== 'stock') { const w = document.getElementById('drWarn'); w.hidden = true; w.innerHTML = ''; }
         document.getElementById('drBarBox').hidden = !(it && isAlu(it));
         if (it && isAlu(it)) paintBar();
@@ -562,7 +727,12 @@
         catch (err) { if (!notReady(err)) console.warn('glass sizes:', err); mine.gerr = notReady(err) ? null : err; }
         if (st !== mine || st.item !== it) return;
         st.gload = false;
-        st.ginfo = info && info.glass ? info : null;   // ฐานยังไม่มี / รหัสอ่านขนาดไม่ได้ = แจ้งแบบเดิม (ตัดยอดอย่างเดียว)
+        st.ginfo = info && info.glass ? info : null;
+        const sp = st.spg, sa = Number(sp && sp.a), sb = Number(sp && sp.b);
+        if (st.ginfo && sa > 0 && sb > 0 && it.product_code !== sp.item_code
+            && ((sa <= st.ginfo.a && sb <= st.ginfo.b) || (sa <= st.ginfo.b && sb <= st.ginfo.a))) {
+            st.ginfo = Object.assign({}, st.ginfo, { a: sa, b: sb, piece: true });   // 🪟 ส่วนดีวัดบนชิ้นไซส์พิเศษที่เสีย ไม่ใช่แผ่นที่เอามาตัด
+        }   // ฐานยังไม่มี / รหัสอ่านขนาดไม่ได้ = แจ้งแบบเดิม (ตัดยอดอย่างเดียว)
         paintGlass();
         renderPlan();
     }
@@ -573,7 +743,7 @@
         document.querySelectorAll('#drGKinds .dr-chip').forEach(b => b.classList.toggle('on', b.dataset.gkind === st.gkind));
         document.querySelectorAll('#drGGood .dr-chip').forEach(b => b.classList.toggle('on', b.dataset.ggood === st.ggood));
         document.getElementById('drGParts').hidden = st.ggood !== 'yes';
-        document.getElementById('drGSheet').textContent = `แผ่นเดิม ${dim(st.ginfo.a)}×${dim(st.ginfo.b)} ซม.`;
+        document.getElementById('drGSheet').textContent = `${st.ginfo.piece ? 'ชิ้นไซส์พิเศษที่เสีย' : 'แผ่นเดิม'} ${dim(st.ginfo.a)}×${dim(st.ginfo.b)} ซม.`;
         document.getElementById('drGRows').innerHTML = DamageGlass.rows(st.gparts);
         calcGlass();
     }
@@ -715,6 +885,12 @@
         } else if (ret && isAlu(it)) {
             lines.push(`🔁 ผูกกับใบ <b>${ordTxt}</b> · กดยืนยันแล้ว<b>เลือกว่าชิ้นใหม่ ${qty} ชิ้นเอามาจากไหน</b>: 🧺 หยิบจากชั้น (มี ${Number(it.quantity) || 0}) · 🟨 ตัดจากท่อนที่ยาวกว่า · 🧱 เส้นเต็ม · ♻️ เศษ — ระบบหักยอดตามที่เลือก`);
             lines.push('⛔ ฝ่ายผลิตกดผลิตสำเร็จได้หลังเลือกที่มาของชิ้นใหม่ (ทำต่อในหน้าต่างถัดไปได้เลย)');
+        } else if (ret && st.spg) {
+            const own = it.product_code === st.spg.item_code;
+            lines.push(`🪟 ผูกกับใบ <b>${ordTxt}</b> · กระจกไซส์พิเศษ <b>${esc(spgDimTxt(st.spg))}</b> เสีย ${qty} แผ่น`);
+            lines.push(own ? `📦 หยิบชิ้นใหม่จากชั้น <b>${qty} แผ่น</b> หักสต็อกทันที (มี ${Number(it.quantity) || 0}) แล้วยืนยันว่าจ่ายให้ฝ่ายผลิตแล้ว ในหน้าต่างถัดไป`
+                : `✂️ ชิ้นใหม่ตัดจาก <b>${esc(it.product_name || it.product_code)}</b> → หัก <b>${qty} แผ่น</b> จากสต็อกทันที (มี ${Number(it.quantity) || 0}) แล้วยืนยันว่าจ่ายให้ฝ่ายผลิตแล้ว ในหน้าต่างถัดไป`);
+            if ((Number(it.quantity) || 0) < qty) lines.push('⚠️ แผ่นนี้ในสต็อกไม่พอ — กด "เปลี่ยนแผ่น" เลือกแผ่นอื่น หรือให้ฝ่ายสต๊อกตรวจยอด');
         } else if (ret) {
             lines.push(`📦 ผูกกับใบ <b>${ordTxt}</b> · หักชิ้นใหม่ <b>${qty} ชิ้น</b> จากสต็อกทันที (มี ${Number(it.quantity) || 0}) แล้วยืนยันว่าจ่ายให้ฝ่ายผลิตแล้ว ในหน้าต่างถัดไป`);
             if ((Number(it.quantity) || 0) < qty) lines.push('⚠️ ในสต็อกไม่พอเป็นชิ้นใหม่ — บันทึกไม่ได้ ให้ฝ่ายสต๊อกตรวจยอดก่อน');
@@ -749,6 +925,9 @@
         const it = st.item;
         const qty = parseInt(document.getElementById('drQty').value, 10);
         const note = document.getElementById('drNote').value.trim();
+        const spgTag = st.spg && it && it.product_code !== st.spg.item_code
+            ? '🪟 ไซส์พิเศษ ' + (st.spg.item_code || spgDimTxt(st.spg)) + ' ใบ ' + (st.spg.production_number || st.spg.order_number || '-') + ' (การ์ดตัดสด #' + st.spg.id + ')' : '';
+        const sendNote = [spgTag, note].filter(Boolean).join(' · ');
         const name = document.getElementById('drName').value.trim();
         const fail = (m, focusId) => { setErr('⚠️ ' + m); if (focusId) document.getElementById(focusId)?.focus(); };
         if (!it) return fail('เลือกชิ้นส่วนที่เสียหายก่อน (พิมพ์ค้นหาแล้วแตะรายการ)', 'drSearch');
@@ -777,7 +956,7 @@
                 if (st.gparsed.err) return fail(st.gparsed.err);
                 gParts = st.gparsed.parts;
             }
-            if (note.length > 180) return fail('หมายเหตุยาวเกินไป (ไม่เกิน 180 ตัวอักษร)', 'drNote');
+            if (sendNote.length > 180) return fail(spgTag ? `หมายเหตุยาวเกินไป — ระบบใส่รหัสชิ้นไซส์พิเศษให้แล้ว ${spgTag.length} ตัว พิมพ์เพิ่มได้อีก ${Math.max(0, 177 - spgTag.length)} ตัว` : 'หมายเหตุยาวเกินไป (ไม่เกิน 180 ตัวอักษร)', 'drNote');
         }
         if (!st.cause) return fail('เลือกสาเหตุที่เสีย');
         if (st.mode === 'return' && !RET_CAUSES.includes(st.cause)) return fail('เลือกสาเหตุ: เสียตอนตัด / ตอนประกอบ / อื่น ๆ');
@@ -790,7 +969,7 @@
         btn.textContent = '⏳ กำลังบันทึก...';
         try {
             const base = { p_item_id: it.id, p_qty: qty, p_order_id: st.order ? st.order.id : null,
-                p_cause: st.cause, p_note: note || null, p_reporter: name, p_source: st.source, p_key: st.key };
+                p_cause: st.cause, p_note: sendNote || null, p_reporter: name, p_source: st.source, p_key: st.key };
             const { data, error } = useGlass
                 ? await db().rpc('rpc_damage_glass_report', Object.assign(base, { p_kind: st.gkind, p_parts: gParts, p_plan: DamageGlass.payload(st.gplan) }))
                 : await db().rpc('rpc_damage_report', Object.assign(base, { p_spots: spots, p_good_cm: good }));
@@ -835,6 +1014,7 @@
                source: opts.source || (ret ? 'prep_order' : (order ? 'production' : 'prep_stock')),
                onDone: opts.onDone, onReturnDone: opts.onReturnDone, showAllOrd: false, prod: null, prodP: null, prodErr: null,
                glassOnly: Boolean(opts.glassOnly), ginfo: null, gparts: [{ w: '', h: '' }],
+               spg: null, spgOpen: false, spgList: null, spgErr: null, spgPick: false,
                key: newKey(), item: null, spots: [], good: [], cause: null, own: null, all: null, loading: true };
         const el = document.getElementById('drOverlay');
         document.getElementById('drSearch').value = '';
@@ -842,6 +1022,7 @@
         document.getElementById('drQty').value = 1;
         document.getElementById('drNote').value = '';
         document.getElementById('drNoteReq').textContent = '(ไม่บังคับ)';
+        const spl = document.getElementById('drSpgList'); spl.hidden = true; spl.innerHTML = ''; document.getElementById('drRes').hidden = false;
         let nm = '';
         try { nm = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* ไม่เป็นไร */ }
         document.getElementById('drName').value = nm;
@@ -850,6 +1031,7 @@
         document.getElementById('drGo').disabled = false;   // บันทึกสำเร็จครั้งก่อน หน้าต่างปิดไปก่อนปลดปุ่ม → เปิดใหม่ต้องปลดเอง (เดิมแจ้งครั้งที่ 2 ต้องรีเฟรชหน้า)
         paintMode();
         paintItem();
+        paintSpg();
         el.hidden = false;
         document.body.classList.add('dr-lock');
         setTimeout(() => document.getElementById('drSearch')?.focus(), 60);
@@ -963,6 +1145,12 @@ body.dr-lock { overflow: hidden; }
 .dr-ord small { font-weight: 400; color: var(--muted, #556077); }
 .dr-hit { color: var(--status-success-text, #15803d); }
 .dr-allord { justify-self: start; }
+/* 🪟 กระจกไซส์พิเศษจากการ์ดตัดสด (20/12/2569) */
+.dr-spg { margin-top: 8px; display: grid; gap: 6px; }
+.dr-spg-btn { justify-self: start; border-color: #0284c7; color: #0369a1; background: rgba(14,165,233,.1); white-space: normal; text-align: left; }
+.dr-spgsel { margin-top: 10px; border: 2px solid #0284c7; background: rgba(14,165,233,.08); border-radius: 10px; padding: 9px 12px; display: grid; gap: 4px; }
+.dr-spgh { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#drSpgSheets { margin: 4px 0 8px; display: grid; gap: 6px; }
 /* 🪟 กระจก (16/12/2569) */
 #drGKinds .dr-chip.on { background: #b91c1c; border-color: #b91c1c; }
 #drGGood .dr-chip.on { background: #15803d; border-color: #15803d; }
