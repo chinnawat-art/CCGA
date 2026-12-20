@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ลงบิลซื้อ | Bill Inbox</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261220-bill1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif;
+               background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a);
+               --bi-accent:#2563eb; --bi-soft:rgba(37,99,235,.12); --bi-bad:#b91c1c; --bi-good:#15803d; --bi-warn:#b45309; }
+        body.dark-theme, .dark-theme body { --bi-accent:#60a5fa; --bi-soft:rgba(96,165,250,.18); --bi-bad:#f87171; --bi-good:#4ade80; --bi-warn:#fbbf24; }
+        .shell { max-width:1040px; margin:0 auto; padding:16px 14px 90px; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 10px; }
+        .sub { color: var(--muted-strong,#64748b); font-size:.88rem; margin:0 0 14px; line-height:1.55; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .muted { color: var(--muted-strong,#64748b); }
+        .small { font-size:.82rem; }
+        .empty { padding:22px 10px; text-align:center; color: var(--muted-strong,#64748b); }
+        .btn { padding:8px 14px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); cursor:pointer;
+               font:500 .88rem 'Kanit',sans-serif; background: var(--surface,#fff); color: var(--text-main,#0f172a);
+               min-width:0; min-height:38px; gap:6px; display:inline-flex; align-items:center; justify-content:center; }
+        .btn:hover { border-color: var(--bi-accent); }
+        .btn.on, .btn.pri { background: var(--bi-accent); border-color: var(--bi-accent); color:#fff; }
+        .btn:disabled { opacity:.45; cursor:not-allowed; }
+        .btn.sm { padding:4px 10px; font-size:.8rem; min-height:32px; }
+        /* theme.css ตั้ง .btn กว้างขั้นต่ำ 120px — หน้านี้ไม่เอา · เปิดหน้าต่างแล้วซ่อนปุ่มลอย ไม่ให้บังแถบปุ่มล่าง */
+        body:has(.modal:not([hidden])) #permission-page-navigation, body:has(.modal:not([hidden])) .theme-toggle-button { visibility:hidden; }
+        @media (max-width: 520px) { .foot .btn { flex:1 1 auto; } .foot > span { display:none; } }
+        .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+        .grow { flex:1 1 200px; min-width:0; }
+        .inp { padding:8px 10px; border-radius:10px; border:1px solid var(--border-strong,#cbd5e1); font:400 16px 'Kanit',sans-serif;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); width:100%; min-width:0; }
+        .inp.bad { border-color: var(--bi-bad); }
+        label.f { display:flex; flex-direction:column; gap:4px; font-size:.84rem; color: var(--muted-strong,#64748b); }
+        .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        @media (max-width: 640px) { .grid2 { grid-template-columns:1fr; } }
+        .seg { display:flex; gap:4px; flex-wrap:wrap; }
+        .seg .btn { flex:1 1 auto; padding:7px 8px; font-size:.84rem; }
+        .warn { color: var(--bi-warn); }
+        .bad { color: var(--bi-bad); font-weight:600; }
+        .good { color: var(--bi-good); font-weight:600; }
+        .num { font-variant-numeric: tabular-nums; }
+        .steps { margin:8px 0 0; padding-left:20px; font-size:.86rem; line-height:1.7; }
+
+        .item { display:flex; gap:10px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .item:last-child { border-bottom:none; }
+        .item .nm { flex:1; min-width:0; }
+        .item .nm b { font-weight:500; display:block; overflow-wrap:anywhere; }
+        .item .nm small { display:block; color: var(--muted-strong,#64748b); font-size:.78rem; line-height:1.55; overflow-wrap:anywhere; }
+        .item .vl { text-align:right; font-weight:600; white-space:nowrap; }
+        .item .vl small { display:block; font-weight:400; font-size:.76rem; color: var(--muted-strong,#64748b); white-space:normal; }
+        .item.click { cursor:pointer; border-radius:8px; }
+        .item.click:hover { background: var(--bi-soft); }
+        .badge { display:inline-block; padding:1px 8px; border-radius:999px; font-size:.74rem; font-weight:500; background: var(--bi-soft); color: var(--bi-accent); margin-left:4px; white-space:nowrap; }
+        .badge.red { background: rgba(185,28,28,.12); color: var(--bi-bad); }
+        .badge.green { background: rgba(21,128,61,.12); color: var(--bi-good); }
+        .badge.gray { background: rgba(100,116,139,.15); color: var(--muted-strong,#64748b); }
+        .badge.amber { background: rgba(180,83,9,.12); color: var(--bi-warn); }
+        .btn.on .badge { background: rgba(255,255,255,.25); color:#fff; }
+
+        /* หน้าต่างซ้อน (ต้องสูงกว่าเมนูปักซ้าย 900) */
+        .modal { position:fixed; inset:0; background: rgba(15,23,42,.55); z-index:1000; display:flex; align-items:flex-start;
+                 justify-content:center; overflow:auto; padding:20px 10px; -webkit-overflow-scrolling:touch; }
+        .modal[hidden] { display:none; }
+        .sheet { background: var(--bg-body,#f1f5f9); border-radius:16px; width:100%; max-width:880px; padding:14px; }
+        .mh { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+        .mh h2 { flex:1; margin:0; overflow-wrap:anywhere; }
+        .x { background:none; border:none; font-size:1.4rem; cursor:pointer; color:inherit; padding:2px 8px; }
+        @media (max-width: 640px) { .modal { padding:0; } .sheet { border-radius:0; min-height:100%; padding:12px 10px; } }
+
+        .ln { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; padding:10px; margin-bottom:8px; }
+        .ln.need { border-color: var(--bi-warn); }
+        .lh { display:flex; gap:8px; align-items:center; }
+        .lf { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:8px; }
+        .lf label { font-size:.78rem; color: var(--muted-strong,#64748b); display:flex; flex-direction:column; gap:3px; }
+        @media (max-width: 560px) { .lf { grid-template-columns:1fr 1fr; } }
+        .mt { margin-top:8px; padding:8px; border-radius:10px; background: var(--bi-soft); font-size:.86rem; }
+        .mt.none { background: rgba(180,83,9,.08); }
+        .mt .lf { margin-top:6px; }
+        .pr { display:flex; flex-direction:column; gap:3px; margin-top:6px; max-height:260px; overflow:auto; }
+        .pr button { text-align:left; background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:8px;
+                     padding:6px 9px; cursor:pointer; font:inherit; font-size:.9rem; color:inherit; }
+        .pr button:hover { border-color: var(--bi-accent); background: var(--bi-soft); }
+        .pr button small { color: var(--muted-strong,#64748b); margin-left:6px; }
+        .tot { display:grid; grid-template-columns:1fr auto; gap:3px 14px; font-size:.9rem; margin:12px 0 4px; }
+        .tot b { text-align:right; }
+        .tot .big { font-size:1.05rem; font-weight:600; }
+        .pics { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+        .pic { position:relative; width:92px; height:92px; border-radius:10px; overflow:hidden; border:1px solid var(--border-strong,#e2e8f0);
+               background: var(--surface,#fff); display:flex; align-items:center; justify-content:center; font-size:1.8rem; cursor:pointer; flex:0 0 auto; }
+        .pic img { width:100%; height:100%; object-fit:cover; }
+        .pic .no { position:absolute; left:3px; bottom:3px; background: rgba(15,23,42,.8); color:#fff; border-radius:8px; padding:0 7px;
+                   font-size:1rem; font-weight:700; line-height:1.5; }
+        .pic .rm { position:absolute; top:3px; right:3px; background: rgba(15,23,42,.72); color:#fff; border:none; border-radius:999px;
+                   width:24px; height:24px; cursor:pointer; font-size:.8rem; line-height:1; }
+        .pic.add { border-style:dashed; font-size:1rem; flex-direction:column; color: var(--muted-strong,#64748b); text-align:center; line-height:1.3; }
+        .foot { display:flex; gap:8px; flex-wrap:wrap; align-items:center; position:sticky; bottom:0; background: var(--bg-body,#f1f5f9);
+                padding:10px 0 6px; z-index:2; }
+        .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 16px;
+                 border-radius:12px; z-index:1100; display:none; max-width:90vw; font-size:.9rem; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+        .note { border-left:4px solid var(--bi-bad); }
+        .chk { border:2px solid var(--bi-good); border-radius:12px; padding:8px 10px; margin-top:6px; }
+        .chk.no { border-color: var(--bi-bad); }
+        ul.w { margin:4px 0 0; padding-left:18px; font-size:.82rem; color: var(--bi-warn); }
+        textarea.inp { min-height:260px; font-size:14px; line-height:1.55; }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <h1>📥 ลงบิลซื้อ</h1>
+        <p class="sub">ฝ่ายบัญชีลงบิลที่รับมา → CEO ตรวจแล้วกดอนุมัติ → ระบบตั้งทุนวัสดุตามบิลให้เอง (หน้านี้ไม่แตะยอดสต็อก · รับของเข้ายังทำที่หน้าเดิม)</p>
+        <div id="user-display-area"></div>
+        <div id="box"><div class="card empty">กำลังโหลด...</div></div>
+    </div>
+    <div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+    <div id="toast" class="toast"></div>
+    <input type="file" id="picIn" accept="image/*,application/pdf" multiple hidden>
+    <input type="file" id="xlsIn" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+
+<script>
+    const BK = 'cost-bills', PIC_MAX = 10, DK = 'bill_inbox_draft_v1', HK = 'chw_handoff_v1';
+    const KIND = { alu: '📏 เส้นอลู', glass: '🪟 กระจก', stock: '🔧 วัสดุ', other: '📝 ไม่ใช่วัสดุ' };
+    const VATM = [['incl', 'รวม VAT แล้ว'], ['excl', 'ยังไม่รวม VAT (+7% ท้ายบิล)'], ['none', 'ร้านไม่มี VAT']];
+    const BUY = { cga: '🏭 CGA อลูเทค', shop: '🏪 ร้านชินวัฒน์' };
+    const STB = { 'รออนุมัติ': 'amber', 'ตีกลับ': 'red', 'อนุมัติแล้ว': 'green', 'ยกเลิก': 'gray' };
+    const STI = { 'รออนุมัติ': '⏳', 'ตีกลับ': '↩️', 'อนุมัติแล้ว': '✅', 'ยกเลิก': '🚫' };
+    const XLSX_LIB = ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA=='];
+    const TH_M = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+    const TH_MS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    // หัวคอลัมน์ไฟล์ Excel — ชุดเดียวกับหน้า 📒 (เพิ่มช่อง "ออกชื่อ") · ไฟล์จากห้องอ่านบิลใช้ได้เลย
+    const COLS = { no: 'ใบที่', pic: 'รูปที่', buyer: 'ออกชื่อ', date: 'วันที่ในบิล', shop: 'ร้านที่ซื้อ', inv: 'เลขที่บิล', mode: 'ราคาในบิล', disc: 'ส่วนลด',
+                   total: 'ยอดรวมทั้งบิล', name: 'รายการ', qty: 'จำนวน', unit: 'หน่วย', price: 'ราคาต่อหน่วย', amt: 'จำนวนเงิน', note: 'หมายเหตุ' };
+
+    let db = null, B = null, IDX = [], MAP = {}, MAPN = {}, F = null, D = null, busy = false, picCtx = null, URLS = {}, imp = null, flt = 'open', LASTPICK = {};
+
+    const $ = id => document.getElementById(id);
+    function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    const num = v => { const n = parseFloat(String(v ?? '').replace(/[,\s฿]/g, '')); return isFinite(n) ? n : 0; };
+    const has = v => String(v ?? '').trim() !== '';
+    const c2 = v => Math.round(num(v) * 100);                       // บาท → สตางค์ (เลขเต็ม ไม่เพี้ยน)
+    const f2 = n => (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const s2 = st => f2(st / 100);                                   // สตางค์ → ข้อความบาท
+    const fq = n => (Number(n) || 0).toLocaleString('th-TH', { maximumFractionDigits: 3 });
+    const dec = (v, d) => String(+num(v).toFixed(d));
+    const todayBkk = () => (B && B.today) || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    function thDate(d) { return d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : ''; }
+    function thTime(t) { return t ? new Date(t).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''; }
+    const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)));
+    const within = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Object.assign(new Error(msg || 'เน็ตช้าหรือหลุด ลองใหม่อีกครั้ง'), { slow: true })), ms))]);
+    const sha = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(x => x.toString(16).padStart(2, '0')).join('');
+    // เทียบชื่อแบบเดียวกับฐานข้อมูล (_bi_nkey / _bi_skey): ไม่สนวรรค จุด ขีด วงเล็บ ตัวเล็กใหญ่ และ ำ ที่พิมพ์คนละแบบ
+    const nk = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[\s().,/_"'-]+/g, '').slice(0, 200);
+    const SHOPX = new RegExp('ห้างหุ้นส่วน|บริษัท|บจก|หจก|จำกัด|มหาชน|ร้าน'.normalize('NFKC'), 'g');
+    const sk = s => nk(s).replace(SHOPX, '');
+    async function call(fn, args) {
+        const { data, error } = await within(db.rpc(fn, args || {}), 45000);
+        if (error) throw error;
+        return data;
+    }
+    function errText(e) {
+        const m = (e && (e.message || e.error_description || e.msg)) || String(e);
+        if ((e && e.code === 'PGRST202') || /Could not find the function/i.test(m)) return 'ยังไม่ได้เปิดใช้ — ต้องรันไฟล์ฐานข้อมูล bill-intake-20261220.sql ก่อน';
+        return m;
+    }
+    function toast(t, ms) { const m = $('toast'); clearTimeout(toast.t); m.textContent = t; m.style.display = 'block'; toast.t = setTimeout(() => { m.style.display = 'none'; }, ms || 2800); }
+    function hold(t) { const m = $('toast'); clearTimeout(toast.t); m.textContent = t; m.style.display = 'block'; }
+    function unhold() { $('toast').style.display = 'none'; }
+    async function run(msg, fn) {
+        if (busy) return;
+        busy = true; hold('⏳ ' + msg);
+        try { return await fn(); }
+        catch (e) { unhold(); alert('❌ ' + errText(e)); }
+        finally { busy = false; if ($('toast').textContent.startsWith('⏳')) unhold(); }
+    }
+    function openModal(html) { $('sheet').innerHTML = html; $('modal').hidden = false; document.body.style.overflow = 'hidden'; }
+    function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; document.body.style.overflow = ''; D = null; }
+
+    // ---------- โหลด ----------
+    async function load() {
+        B = await call('rpc_bill_intake_boot');
+        IDX = []; MAP = {}; MAPN = {};
+        (B.alu || []).forEach(a => IDX.push({ k: 'alu', key: a.code, name: a.code + ' ' + (a.name || '') + (a.color ? ' ' + a.color : ''), unit: 'เส้น', a }));
+        (B.glass || []).forEach(g => IDX.push({ k: 'glass', key: g, name: 'กระจก' + g, unit: 'ตร.ฟุต' }));
+        (B.items || []).forEach(i => IDX.push({ k: 'stock', key: i.id, name: i.name, code: i.code, unit: i.unit || 'หน่วย', i }));
+        IDX.forEach(x => { x.s = (x.name + ' ' + (x.code || '') + (x.k === 'glass' ? ' กระจก ' + x.key : '')).toLowerCase(); });
+        (B.maps || []).forEach(m => { const k = m.s + '|' + m.n; if (!MAP[k]) MAP[k] = m; if (!MAPN[m.n]) MAPN[m.n] = m; });   // ใหม่สุดมาก่อน
+    }
+    const idxOf = (k, key) => IDX.find(x => x.k === k && String(x.key) === String(key));
+    function findIdx(q) {
+        const w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+        return w.length ? IDX.filter(x => w.every(t => x.s.includes(t))).slice(0, 40) : [];
+    }
+    async function start() {
+        try { await load(); }
+        catch (e) { $('box').innerHTML = '<div class="card empty">❌ ' + esc(errText(e)) + '</div>'; return; }
+        render();
+    }
+    async function reload() { try { await load(); } catch (e) { /* ใช้ข้อมูลเดิมไปก่อน */ } render(); }
+
+    // ---------- หน้าหลัก ----------
+    function render() {
+        if (!B) return;
+        const d = getDraft(), L = B.list || [], n = s => L.filter(b => b.status === s).length;
+        let h = '<div class="card"><div class="row">'
+            + '<button class="btn pri" onclick="pickPics(\'tray\')">📷 ส่งรูปบิลเข้ากอง</button>'
+            + '<button class="btn" onclick="newForm()">➕ ลงบิลใหม่</button>'
+            + (d ? '<button class="btn" onclick="resumeDraft()">📝 ทำบิลค้างต่อ' + (d.supplier ? ' (' + esc(d.supplier) + ')' : '') + '</button>' : '')
+            + '<button class="btn" onclick="pickXls()">📥 นำเข้า Excel</button>'
+            + '<button class="btn" onclick="showPrompt()">📋 คำสั่งให้ AI อ่านบิล</button>'
+            + '<button class="btn" onclick="dlTemplate()">⬇️ แบบฟอร์ม Excel</button></div>'
+            + '<ol class="steps"><li>ถ่ายรูปบิล → กด <b>📷 ส่งรูปบิลเข้ากอง</b> (รูปได้เลข #)</li>'
+            + '<li>กด <b>➕ ลงบิลใหม่</b> พิมพ์ตามบิล — หรือให้ AI อ่านรูปเป็นไฟล์ Excel แล้วกด <b>📥 นำเข้า Excel</b></li>'
+            + '<li>ทุกรายการต้องบอกว่าเป็นวัสดุไหน (ครั้งหน้าระบบจำเอง 🧠) · ยอดรวมต้องตรงท้ายบิล → <b>📤 ส่งให้ CEO อนุมัติ</b></li></ol></div>';
+        h += impHtml() + trayHtml();
+        const tabs = [['open', 'ค้างอยู่', n('รออนุมัติ') + n('ตีกลับ'), n('ตีกลับ')], ['done', '✅ อนุมัติแล้ว', n('อนุมัติแล้ว')], ['cancel', '🚫 ยกเลิก', n('ยกเลิก')], ['all', 'ทั้งหมด', L.length]];
+        const show = L.filter(b => flt === 'all' || (flt === 'open' ? b.status === 'รออนุมัติ' || b.status === 'ตีกลับ' : flt === 'done' ? b.status === 'อนุมัติแล้ว' : b.status === 'ยกเลิก'));
+        h += '<div class="card"><h2>🧾 บิลที่ส่งแล้ว</h2><div class="seg">' + tabs.map(([k, t, c, r]) => '<button class="btn' + (flt === k ? ' on' : '') + '" onclick="flt=\'' + k + '\';render()">' + t
+                + (r ? ' <span class="badge red">↩️ ตีกลับ ' + r + '</span>' : c ? ' <span class="badge">' + c + '</span>' : '') + '</button>').join('') + '</div>'
+            + (show.length ? show.map(b => '<div class="item click" onclick="openDetail(' + b.id + ')"><div class="nm"><b>' + esc(b.supplier) + ' · เลขที่ ' + esc(b.bill_no)
+                + ' <span class="badge ' + STB[b.status] + '">' + STI[b.status] + ' ' + esc(b.status) + '</span>' + (b.buyer === 'shop' ? '<span class="badge gray">🏪 ร้าน</span>' : '')
+                + (b.buyer === 'shop' && b.chw_sent_at ? '<span class="badge green">📒 ส่งแล้ว</span>' : '') + '</b>'
+                + (b.status === 'ตีกลับ' && b.review_note ? '<small class="bad">CEO: ' + esc(b.review_note) + '</small>' : '')
+                + '<small>' + thDate(b.bill_date) + ' · ' + b.nlines + ' รายการ (วัสดุ ' + b.nmat + ') · 📷 ' + b.photos + ' · ลงโดย ' + esc(b.created_name || '-') + ' ' + thTime(b.created_at) + '</small></div>'
+                + '<div class="vl num">฿' + f2(b.total) + '</div></div>').join('')
+              : '<div class="empty">' + (flt === 'open' ? 'ไม่มีบิลค้าง 👍' : 'ไม่มีบิล') + '</div>') + '</div>';
+        $('box').innerHTML = h;
+        loadTrayThumbs();
+    }
+
+    // ---------- 📷 กองรูปบิล ----------
+    const isPdf = p => /\.pdf$/.test(p);
+    const thumbOf = p => p.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.thumb) ? '<img src="' + p.thumb + '" alt="">' : isPdf(p.path) ? '📄' : '<span id="t-' + p.id + '">⏳</span>';
+    function trayHtml() {
+        const a = B.inbox || [];
+        return '<div class="card"><h2>📷 กองรูปบิล ' + (a.length ? '<span class="badge">' + a.length + ' รูป รอลงบิล</span>' : '') + '</h2>'
+            + (a.length ? '<div class="pics">' + a.map(p => '<div class="pic" title="ส่งโดย ' + esc(p.by || '-') + ' ' + esc(thTime(p.at)) + '" onclick="viewPic(\'' + esc(p.path) + '\')">' + thumbOf(p)
+                + '<span class="no">#' + p.id + '</span><button class="rm" title="ลบรูปนี้" onclick="event.stopPropagation();delTray(' + p.id + ')">✕</button></div>').join('') + '</div>'
+                + '<div class="small muted" style="margin-top:6px">เลข # ใช้อ้างในไฟล์ Excel ช่อง "รูปที่" · รูปที่ลงบิลแล้วจะออกจากกองเอง</div>'
+              : '<div class="small muted">ยังไม่มีรูปรอลงบิล</div>') + '</div>';
+    }
+    async function loadTrayThumbs() {   // PDF / รูปที่ไม่มีรูปจิ๋ว: ไม่ต้องโหลด · มีรูปจิ๋วอยู่แล้วทุกรูปที่ส่งจากหน้านี้
+        const a = (B.inbox || []).filter(p => !p.thumb && !isPdf(p.path));
+        if (!a.length) return;
+        await signUrls(a.map(p => p.path));
+        a.forEach(p => { const e = $('t-' + p.id); if (e && URLS[p.path]) e.outerHTML = '<img src="' + esc(URLS[p.path].u) + '" alt="">'; });
+    }
+    async function signUrls(paths) {
+        const need = paths.filter(p => !(URLS[p] && URLS[p].t > Date.now()));
+        if (!need.length) return;
+        try {
+            const { data, error } = await within(db.storage.from(BK).createSignedUrls(need, 3600), 30000);
+            if (error) throw error;
+            (data || []).forEach(d => { if (d.signedUrl) URLS[d.path] = { u: d.signedUrl, t: Date.now() + 3300e3 }; });
+        } catch (e) { toast('เปิดรูปไม่ได้: ' + errText(e)); }
+    }
+    async function viewPic(path) {
+        const w = window.open('', '_blank');   // เปิดหน้าต่างก่อน (มือถือบล็อกหน้าต่างที่เปิดหลังรอเน็ต)
+        await signUrls([path]);
+        const u = URLS[path] && URLS[path].u;
+        if (!u) { if (w) w.close(); return; }
+        if (w) w.location.href = u; else location.href = u;
+    }
+    const dropFile = path => within(db.storage.from(BK).remove([path]), 10000).catch(() => {});
+    async function delTray(id) {
+        if (!confirm('ลบรูป #' + id + ' ทิ้งเลยไหม? (ยังไม่ได้ลงบิล · ลบแล้วกู้คืนไม่ได้)')) return;
+        await run('กำลังลบรูป...', async () => {
+            const r = await call('rpc_bill_intake_photo_delete', { p_id: id });
+            await dropFile(r.path);
+            if (F) F.pics = F.pics.filter(p => p.id !== id);
+            await reload(); toast('ลบรูป #' + id + ' แล้ว');
+        });
+    }
+    function pickPics(ctx) { if (busy) return; picCtx = ctx; $('picIn').value = ''; $('picIn').click(); }
+    function openImg(file) {
+        return new Promise((ok, no) => { const i = new Image(), u = URL.createObjectURL(file); i.onload = () => { URL.revokeObjectURL(u); ok(i); };
+            i.onerror = () => { URL.revokeObjectURL(u); no(new Error('เปิดไฟล์นี้เป็นรูปไม่ได้ (ใช้รูป JPG/PNG หรือ PDF)')); }; i.src = u; });
+    }
+    function drawTo(img, max) {
+        const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c;
+    }
+    async function readPic(file) {   // ย่อรูปก่อนส่ง + รูปจิ๋ว + ลายนิ้วมือไฟล์เดิม (ไว้จับรูปซ้ำ)
+        const hash = await sha(await file.arrayBuffer());
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+            if (file.size > 10485760) throw new Error('ไฟล์ PDF ใหญ่เกิน 10 MB');
+            return { hash, blob: file, ext: 'pdf', type: 'application/pdf', thumb: null };
+        }
+        const img = await openImg(file), blob = await new Promise(r => drawTo(img, 2200).toBlob(r, 'image/jpeg', .82));
+        if (!blob) throw new Error('ย่อรูปไม่สำเร็จ');
+        return { hash, blob, ext: 'jpg', type: 'image/jpeg', thumb: drawTo(img, 240).toDataURL('image/jpeg', .6) };
+    }
+    async function upPics(files) {
+        const ctx = picCtx; if (!files.length || busy) return;
+        const got = [], note = []; let fresh = 0;
+        busy = true;
+        try {
+            for (let i = 0; i < files.length; i++) {
+                const name = files[i].name || 'รูปที่ ' + (i + 1);
+                hold('⏳ กำลังส่งรูป ' + (i + 1) + '/' + files.length + ' ...');
+                try {
+                    const d = await readPic(files[i]), path = 'intake/' + todayBkk().slice(0, 7).replace('-', '') + '/' + uuid() + '.' + d.ext;
+                    const { error } = await within(db.storage.from(BK).upload(path, d.blob, { contentType: d.type, upsert: false }), 90000, 'เน็ตช้าหรือหลุด รูปยังไม่ขึ้น');
+                    if (error) throw error;
+                    let r; try { r = await call('rpc_bill_intake_photo_add', { p_path: path, p_hash: d.hash, p_thumb: d.thumb }); }
+                    catch (e) { await dropFile(path); throw e; }
+                    if (r.path !== path) await dropFile(path);   // รูปเดิม → ใช้ของเดิม ไม่เก็บซ้ำ
+                    if (r.status === 'dup' && r.intake_id) note.push('• ' + name + ' — รูปนี้ลงบิลไปแล้ว: ' + (r.supplier || '') + ' เลขที่ ' + (r.bill_no || '') + ' (' + (r.bill_status || '') + ') รูป #' + r.id);
+                    else { if (r.status === 'dup') note.push('• ' + name + ' — มีในกองแล้ว (รูป #' + r.id + ')' + (ctx === 'form' ? ' แนบในบิลนี้ให้แล้ว' : '')); else fresh++; got.push({ id: r.id, path: r.path, thumb: d.thumb }); }
+                } catch (e) {
+                    note.push('• ' + name + ' — ส่งไม่สำเร็จ: ' + errText(e));
+                    if (e.slow || !navigator.onLine) { if (i < files.length - 1) note.push('• อีก ' + (files.length - 1 - i) + ' รูป ยังไม่ได้ส่ง — เลือกใหม่เมื่อเน็ตปกติ'); break; }
+                }
+            }
+            try { await load(); } catch (e) { /* */ }
+            if (ctx === 'form' && F) { got.forEach(g => { if (F.pics.length < PIC_MAX && !F.pics.some(p => p.id === g.id)) F.pics.push(g); }); touch(); renderForm(); }
+            else render();
+        } finally { busy = false; unhold(); }
+        if (fresh && !note.length) toast('📷 ส่งรูปแล้ว ' + fresh + ' รูป' + (ctx === 'form' ? ' (แนบในบิลนี้แล้ว)' : ''));
+        if (note.length) alert((fresh ? 'ส่งรูปใหม่แล้ว ' + fresh + ' รูป\n' : '') + note.join('\n'));
+    }
+
+    // ---------- 🧾 ฟอร์มลงบิล ----------
+    const newLine = () => ({ name: '', qty: '', unit: '', price: '', amount: '', amtHand: false, kind: null, key: null, label: '', sunit: '', per: '', bar_m: '', gmode: 'sheet', gw: '96', gh: '72', q: '', mem: '', hand: false });
+    const freshForm = () => ({ id: null, ver: null, status: null, review_note: '', buyer: '', supplier: '', bill_no: '', bill_date: '', vat_mode: '', discount: '', total_bill: '', note: '', pics: [], lines: [newLine()], imp: null, pickOpen: false });
+    function getDraft() { try { return JSON.parse(localStorage.getItem(DK) || 'null'); } catch (e) { return null; } }
+    function saveDraft() { if (!F || F.id || F.imp != null) return; try { localStorage.setItem(DK, JSON.stringify(F)); } catch (e) { /* เต็ม */ } }
+    function clearDraft() { try { localStorage.removeItem(DK); } catch (e) { /* */ } }
+    function newForm() {
+        const d = getDraft();
+        if (d && !confirm('มีบิลที่ลงค้างไว้' + (d.supplier ? ' (' + d.supplier + ')' : '') + '\n\nกด OK = ทิ้งบิลค้าง แล้วเริ่มบิลใหม่\nกด Cancel = ไม่ทิ้ง (ทำต่อได้ที่ปุ่ม 📝 ทำบิลค้างต่อ)')) return;
+        clearDraft(); F = freshForm(); openModal(''); renderForm();
+    }
+    function resumeDraft() {
+        const d = getDraft(); if (!d) return newForm();
+        F = Object.assign(freshForm(), d, { id: null, imp: null });
+        const live = new Set((B.inbox || []).map(p => p.id)); F.pics = (F.pics || []).filter(p => live.has(p.id));   // รูปที่ถูกลบ/ลงบิลอื่นไปแล้ว ตัดออก
+        if (!F.lines || !F.lines.length) F.lines = [newLine()];
+        openModal(''); renderForm();
+    }
+    function closeForm() { saveDraft(); F = null; closeModal(); render(); }
+    function dropForm() {
+        if (!confirm('ทิ้งบิลนี้? (ที่พิมพ์ไว้จะหาย · รูปยังอยู่ในกอง)')) return;
+        if (!F.id && F.imp == null) clearDraft();
+        F = null; closeModal(); render();
+    }
+    function renderForm() { const m = $('modal'), st = m.scrollTop; $('sheet').innerHTML = formHtml(); m.scrollTop = st; }
+    function touch(calc) {
+        if (!F) return;
+        if (calc) refreshCalc();
+        clearTimeout(touch.t); touch.t = setTimeout(saveDraft, 400);
+    }
+    function refreshCalc() { const e = $('tot'); if (e) e.innerHTML = totHtml(totals()); }
+    function totals() {   // สูตรเดียวกับฐานข้อมูล (คิดเป็นสตางค์)
+        const g = F.lines.reduce((s, L) => s + c2(L.amount), 0), d = c2(F.discount);
+        let net, vat, tot;
+        if (F.vat_mode === 'excl') { net = g - d; vat = Math.round(net * 7 / 100); tot = net + vat; }
+        else { tot = g - d; net = F.vat_mode === 'incl' ? Math.round(tot * 100 / 107) : tot; vat = tot - net; }
+        const want = has(F.total_bill) ? c2(F.total_bill) : null;
+        const ok = want != null && !!F.vat_mode && (F.vat_mode === 'excl' ? Math.abs(tot - want) <= 100 : tot === want);
+        return { g, d, net, vat, tot, want, ok };
+    }
+    function totHtml(t) {
+        let h = '<span>รวมเงินทุกรายการ</span><b>฿' + s2(t.g) + '</b>' + (t.d ? '<span>ส่วนลดท้ายบิล</span><b>−฿' + s2(t.d) + '</b>' : '');
+        if (F.vat_mode && F.vat_mode !== 'none') h += '<span>ก่อน VAT</span><b>฿' + s2(t.net) + '</b><span>VAT 7%</span><b>฿' + s2(t.vat) + '</b>';
+        h += '<span class="big">ระบบคิดได้รวมทั้งสิ้น</span><b class="big">฿' + s2(t.tot) + '</b>';
+        h += '<span style="grid-column:1/-1">' + (!F.vat_mode ? '<div class="chk no">เลือกก่อนว่าราคาในบิลรวม VAT แล้วหรือยัง</div>'
+            : t.want == null ? '<div class="chk no">พิมพ์ "ยอดรวมทั้งสิ้นตามท้ายบิล" ไว้เทียบ</div>'
+            : t.ok ? '<div class="chk">✅ ตรงกับท้ายบิล ฿' + s2(t.want) + (t.tot !== t.want ? ' <span class="small muted">(ต่างกัน ' + s2(Math.abs(t.tot - t.want)) + ' จากร้านปัด VAT ได้)</span>' : '') + '</div>'
+            : '<div class="chk no">❌ ไม่ตรงท้ายบิล ฿' + s2(t.want) + ' (ต่าง ฿' + s2(Math.abs(t.tot - t.want)) + ') — เช็คจำนวน / ราคา / ส่วนลด / รวม VAT หรือยัง</div>') + '</span>';
+        return h + (t.d > t.g ? '<span class="warn">⚠️ ส่วนลดมากกว่ายอดรวม</span><b></b>' : '');
+    }
+    function formHtml() {
+        const t = totals(), inb = (B.inbox || []).filter(p => !F.pics.some(x => x.id === p.id));
+        let h = '<div class="mh"><h2>' + (F.id ? '✏️ แก้บิล' : '🧾 ลงบิลซื้อ') + (F.imp != null && imp ? ' <span class="badge">📥 จากไฟล์ ใบที่ ' + esc(imp.bills[F.imp].no) + '</span>' : '') + '</h2>'
+            + '<button class="x" title="ปิด" onclick="closeForm()">✕</button></div>';
+        if (F.status === 'ตีกลับ' && F.review_note) h += '<div class="card note"><b class="bad">↩️ CEO ตีกลับให้แก้:</b> ' + esc(F.review_note) + '</div>';
+        if (F.imp != null && imp && imp.bills[F.imp].warn.length) h += '<div class="card" style="border-color:var(--bi-warn)"><b class="warn">⚠️ จากไฟล์ — ดูให้ดีก่อนส่ง</b><ul class="w">' + imp.bills[F.imp].warn.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul></div>';
+        h += '<div class="card"><div class="f" style="font-size:.84rem;color:var(--muted-strong,#64748b);margin-bottom:8px">บิลออกชื่อ<div class="seg" style="margin-top:4px">'
+            + Object.keys(BUY).map(k => '<button type="button" class="btn' + (F.buyer === k ? ' on' : '') + '" onclick="F.buyer=\'' + k + '\';touch();renderForm()">' + BUY[k] + '</button>').join('') + '</div></div>'
+            + '<div class="grid2">'
+            + '<label class="f">ร้านที่ซื้อ<input class="inp" list="supList" maxlength="80" value="' + esc(F.supplier) + '" oninput="setSup(this.value)"></label>'
+            + '<label class="f">เลขที่บิล / ใบกำกับ<input class="inp" maxlength="40" value="' + esc(F.bill_no) + '" oninput="F.bill_no=this.value;touch()"></label>'
+            + '<label class="f">วันที่ในบิล<input class="inp" type="date" max="' + todayBkk() + '" value="' + esc(F.bill_date) + '" oninput="F.bill_date=this.value;touch()"></label>'
+            + '<div class="f" style="display:flex;flex-direction:column;gap:4px;font-size:.84rem;color:var(--muted-strong,#64748b)">ราคาในบิล<div class="seg">'
+            + VATM.map(([k, x]) => '<button type="button" class="btn' + (F.vat_mode === k ? ' on' : '') + '" onclick="F.vat_mode=\'' + k + '\';touch();renderForm()">' + x + '</button>').join('') + '</div></div>'
+            + '</div><datalist id="supList">' + (B.suppliers || []).map(s => '<option value="' + esc(s) + '">').join('') + '</datalist></div>';
+        h += '<div class="card"><b>📷 รูปบิล</b> <span class="small muted">(ต้องมีอย่างน้อย 1 รูป · CEO ใช้เทียบก่อนอนุมัติ · กดที่รูปเพื่อเปิดดูใหญ่)</span><div class="pics">'
+            + F.pics.map((p, j) => '<div class="pic" onclick="viewPic(\'' + esc(p.path) + '\')">' + thumbOf(p) + '<span class="no">#' + p.id + '</span><button class="rm" title="เอาออกจากบิลนี้" onclick="event.stopPropagation();rmFormPic(' + j + ')">✕</button></div>').join('')
+            + (F.pics.length < PIC_MAX ? '<div class="pic add" onclick="pickPics(\'form\')">📷<span class="small">ถ่าย/เลือกรูป</span></div>'
+                + (inb.length ? '<div class="pic add" onclick="F.pickOpen=!F.pickOpen;renderForm()">🗂<span class="small">จากกอง (' + inb.length + ')</span></div>' : '') : '') + '</div>'
+            + (F.pickOpen && inb.length && F.pics.length < PIC_MAX ? '<div class="small muted" style="margin-top:8px">กดรูปที่เป็นของบิลนี้:</div><div class="pics">' + inb.map(p => '<div class="pic" onclick="addTrayPic(' + p.id + ')">' + thumbOf(p) + '<span class="no">#' + p.id + '</span></div>').join('') + '</div>' : '')
+            + '</div>';
+        h += '<h2 style="margin:14px 2px 8px">รายการในบิล <span class="small muted" style="font-weight:400">พิมพ์ชื่อตามที่เขียนในบิล แล้วบอกว่าเป็นวัสดุไหน</span></h2>'
+            + '<div id="lines">' + F.lines.map((L, i) => lineHtml(L, i)).join('') + '</div>'
+            + '<button class="btn" onclick="addLine()">➕ เพิ่มรายการ</button>';
+        h += '<div class="card" style="margin-top:12px"><div class="grid2">'
+            + '<label class="f">ส่วนลดท้ายบิล (บาท)<input class="inp" inputmode="decimal" placeholder="0" value="' + esc(F.discount) + '" oninput="F.discount=this.value;touch(1)"></label>'
+            + '<label class="f"><b style="color:var(--text-main,#0f172a)">ยอดรวมทั้งสิ้นตามท้ายบิล (บาท)</b><input class="inp" inputmode="decimal" value="' + esc(F.total_bill) + '" oninput="F.total_bill=this.value;touch(1)"></label>'
+            + '<label class="f" style="grid-column:1/-1">หมายเหตุถึง CEO (ถ้ามี)<input class="inp" maxlength="300" value="' + esc(F.note) + '" oninput="F.note=this.value;touch()"></label></div>'
+            + '<div class="tot num" id="tot">' + totHtml(t) + '</div></div>';
+        h += '<div class="foot">' + (F.id ? '' : '<button class="btn" onclick="dropForm()">🗑 ทิ้ง</button>') + '<span style="flex:1"></span>'
+            + '<button class="btn" onclick="closeForm()">' + (F.id || F.imp != null ? 'ปิด' : 'เก็บไว้ทำต่อ') + '</button>'
+            + '<button class="btn pri" onclick="submitForm()">📤 ' + (F.status === 'ตีกลับ' ? 'แก้แล้วส่งใหม่' : F.id ? 'บันทึกที่แก้' : 'ส่งให้ CEO อนุมัติ') + '</button></div>';
+        return h;
+    }
+    function lineHtml(L, i) {
+        return '<div class="ln' + (L.kind ? '' : ' need') + '" id="ln-' + i + '"><div class="lh"><b>' + (i + 1) + '.</b>'
+            + '<input class="inp grow" maxlength="300" placeholder="ชื่อรายการตามบิล เช่น ล้อลูกปืน 2 นิ้ว / ค่าขนส่ง" value="' + esc(L.name) + '" oninput="setName(' + i + ', this.value)">'
+            + '<button class="btn sm" title="ลบบรรทัด" onclick="delLine(' + i + ')">🗑</button></div>'
+            + '<div class="lf"><label>จำนวน<input class="inp" inputmode="decimal" id="q-' + i + '" value="' + esc(L.qty) + '" oninput="setF(' + i + ',\'qty\',this.value)"></label>'
+            + '<label>หน่วยในบิล<input class="inp" maxlength="20" placeholder="เช่น ชิ้น กล่อง เส้น" value="' + esc(L.unit) + '" oninput="setUnit(' + i + ', this.value)"></label>'
+            + '<label>ราคาต่อหน่วย<input class="inp" inputmode="decimal" id="p-' + i + '" value="' + esc(L.price) + '" oninput="setF(' + i + ',\'price\',this.value)"></label>'
+            + '<label>จำนวนเงิน (บาท)<input class="inp" inputmode="decimal" id="a-' + i + '" value="' + esc(L.amount) + '" oninput="setF(' + i + ',\'amount\',this.value)"></label></div>'
+            + '<div id="mt-' + i + '">' + matchHtml(L, i) + '</div></div>';
+    }
+    function matchHtml(L, i) {
+        if (!L.kind) return '<div class="mt none"><b class="warn">❓ เป็นวัสดุไหนในระบบ?</b>'
+            + '<input class="inp" style="margin-top:6px" id="ps-' + i + '" placeholder="ค้นวัสดุ / รหัส / เส้น P010 / กระจกใส" value="' + esc(L.q) + '" oninput="pickSearch(' + i + ', this.value)">'
+            + '<div class="pr" id="pr-' + i + '">' + pickHtml(i, L.q) + '</div></div>';
+        let h = '<div class="mt">🔗 <b>' + KIND[L.kind] + (L.kind === 'other' ? '' : ' · ' + esc(L.label)) + '</b>'
+            + (L.mem ? ' <span class="badge">🧠 ' + (L.mem === 'shop' ? 'ระบบจำไว้' : 'ร้านอื่นเคยจับคู่แบบนี้ — เช็คอีกที') + '</span>' : '')
+            + ' <button class="btn sm" onclick="unpick(' + i + ')">เปลี่ยน</button>';
+        if (L.kind === 'other') h += '<div class="small muted">ค่าขนส่ง ค่าแรง ฯลฯ — จดไว้ในบิล ไม่ตั้งทุน</div>';
+        if (L.kind === 'alu') h += '<div class="lf"><label>ยาวเส้นตามบิล (ม.)<input class="inp" inputmode="decimal" value="' + esc(L.bar_m) + '" oninput="F.lines[' + i + '].bar_m=this.value;touch()"></label></div>'
+            + '<div class="small muted">จำนวน = กี่เส้น</div>';
+        if (L.kind === 'glass') {
+            h += '<div class="lf"><label>ในบิลขายเป็น<select class="inp" onchange="F.lines[' + i + '].gmode=this.value;touch();reMatch(' + i + ')"><option value="sheet"' + (L.gmode === 'sheet' ? ' selected' : '')
+                + '>แผ่น</option><option value="sqft"' + (L.gmode === 'sqft' ? ' selected' : '') + '>ตร.ฟุต</option></select></label>'
+                + (L.gmode === 'sheet' ? '<label>แผ่นกว้าง (นิ้ว)<input class="inp" inputmode="decimal" value="' + esc(L.gw) + '" oninput="F.lines[' + i + '].gw=this.value;touch()"></label>'
+                    + '<label>แผ่นยาว (นิ้ว)<input class="inp" inputmode="decimal" value="' + esc(L.gh) + '" oninput="F.lines[' + i + '].gh=this.value;touch()"></label>' : '') + '</div>';
+        }
+        if (L.kind === 'stock') {
+            const su = L.sunit || 'หน่วย', diff = has(L.unit) && nk(L.unit) !== nk(su);
+            h += diff || (has(L.per) && num(L.per) !== 1)
+                ? '<div class="lf"><label>1 ' + esc(L.unit || 'หน่วยในบิล') + ' = กี่ ' + esc(su) + '<input class="inp' + (has(L.per) ? '' : ' bad') + '" inputmode="decimal" value="' + esc(L.per) + '" oninput="F.lines[' + i + '].per=this.value;touch();perNote(' + i + ')"></label></div>'
+                    + '<div class="small" id="pn-' + i + '">' + perText(L) + '</div>'
+                : '<div class="small muted">สต็อกนับเป็น ' + esc(su) + (has(L.unit) ? '' : ' · ถ้าบิลเป็นกล่อง/แพ็ค ใส่หน่วยในบิล แล้วระบบถามว่า 1 กล่องกี่' + esc(su)) + '</div>';
+        }
+        return h + '</div>';
+    }
+    const perText = L => has(L.per) && num(L.per) > 0 ? (num(L.qty) > 0 ? '<span class="muted">= ' + fq(num(L.qty) * num(L.per)) + ' ' + esc(L.sunit || 'หน่วย') + ' เข้าสต็อก</span>' : '') : '<span class="warn">ใส่ว่า 1 ' + esc(L.unit || 'หน่วยในบิล') + ' มีกี่ ' + esc(L.sunit || 'หน่วย') + '</span>';
+    function perNote(i) { const e = $('pn-' + i); if (e) e.innerHTML = perText(F.lines[i]); }
+    function reMatch(i) { const e = $('mt-' + i); if (e) e.innerHTML = matchHtml(F.lines[i], i); const b = $('ln-' + i); if (b) b.className = 'ln' + (F.lines[i].kind ? '' : ' need'); }
+    function setF(i, k, v) {   // ราคา × จำนวน = จำนวนเงิน (พิมพ์จำนวนเงินเอง = คิดราคาต่อหน่วยกลับ)
+        const L = F.lines[i]; L[k] = v; const q = num(L.qty);
+        const put = (id, x) => { const e = $(id); if (e) e.value = x; };
+        if (k === 'price') { L.amtHand = false; if (has(L.qty) && has(L.price)) { L.amount = (Math.round(q * num(L.price) * 100) / 100).toFixed(2); put('a-' + i, L.amount); } }
+        else if (k === 'qty') {
+            if (!L.amtHand && has(L.price)) { L.amount = (Math.round(q * num(L.price) * 100) / 100).toFixed(2); put('a-' + i, L.amount); }
+            else if (L.amtHand && has(L.amount) && q > 0) { L.price = dec(num(L.amount) / q, 4); put('p-' + i, L.price); }
+            if (L.kind === 'stock') perNote(i);
+        } else if (k === 'amount') { L.amtHand = has(v); if (q > 0 && has(v)) { L.price = dec(num(v) / q, 4); put('p-' + i, L.price); } }
+        touch(1);
+    }
+    function setUnit(i, v) { const L = F.lines[i]; L.unit = v; if (L.kind === 'stock') { if (has(v) && nk(v) !== nk(L.sunit) && !has(L.per)) L.per = ''; reMatch(i); } touch(); }
+    function setName(i, v) { const L = F.lines[i]; L.name = v; if (memLine(L)) reMatch(i); touch(); }
+    function setSup(v) { F.supplier = v; let ch = false; F.lines.forEach(L => { if (memLine(L)) ch = true; }); if (ch) F.lines.forEach((L, i) => reMatch(i)); touch(); }
+    // ระบบจำ: ชื่อในบิลของร้านนี้เคยจับคู่กับวัสดุไหน (ร้านนี้ก่อน · ไม่เจอค่อยดูร้านอื่น) · คนเลือกเองแล้ว = ไม่ทับ · คืนค่า true ถ้าเปลี่ยน
+    function memLine(L) {
+        if (L.hand) return false;
+        const n = nk(L.name), m = n ? (MAP[sk(F.supplier) + '|' + n] || MAPN[n]) : null;
+        const x = m && m.kind !== 'other' ? idxOf(m.kind, m.key) : null;
+        if (!m || (m.kind !== 'other' && !x)) { if (!L.mem) return false; Object.assign(L, { kind: null, key: null, label: '', sunit: '', mem: '' }); return true; }
+        const mem = m.s === sk(F.supplier) ? 'shop' : 'other', key = m.kind === 'other' ? null : x.key;
+        if (L.kind === m.kind && String(L.key) === String(key) && L.mem === mem) return false;
+        Object.assign(L, { kind: m.kind, key, label: m.kind === 'other' ? '' : x.name, sunit: x ? x.unit : '', mem });
+        if (m.kind === 'stock') L.per = m.per != null && Number(m.per) !== 1 ? dec(m.per, 4) : '';
+        if (m.kind === 'alu') L.bar_m = m.bar_m != null ? dec(m.bar_m, 3) : aluBar(x);
+        if (m.kind === 'glass') { L.gmode = m.gmode || 'sheet'; if (m.gw) L.gw = dec(m.gw, 2); if (m.gh) L.gh = dec(m.gh, 2); }
+        return true;
+    }
+    const aluBar = x => x && x.a && x.a.bar_m != null ? dec(x.a.bar_m, 3) : '6.4';
+    function pickSearch(i, v) { F.lines[i].q = v; const b = $('pr-' + i); if (b) b.innerHTML = pickHtml(i, v); touch(); }
+    function pickHtml(i, q) {
+        q = String(q || '').trim();
+        const other = '<button onclick="pickOther(' + i + ')">📝 ไม่ใช่วัสดุ <small>ค่าขนส่ง · ค่าแรง · ค่าบริการ — จดไว้ในบิล ไม่ตั้งทุน</small></button>';
+        if (!q) return '<span class="small muted">พิมพ์ชื่อหรือรหัส เช่น ล้อ · P010 · ขวางบน ดำ · กระจกเขียว · สกรู</span>' + other;
+        const res = findIdx(q); LASTPICK[i] = res;
+        return res.map((x, j) => '<button onclick="pick(' + i + ',' + j + ')">' + KIND[x.k] + ' · ' + esc(x.name) + '<small>' + (x.code ? esc(x.code) + ' · ' : '') + 'หน่วยสต็อก ' + esc(x.k === 'alu' ? 'เส้น' : x.unit) + '</small></button>').join('')
+            + (res.length ? '' : '<span class="small muted">ไม่พบวัสดุที่ตรง — ลองคำอื่น (ถ้าไม่มีในระบบจริง ๆ แจ้ง CEO)</span>') + other;
+    }
+    function pick(i, j) {
+        const x = (LASTPICK[i] || [])[j]; if (!x) return;
+        const L = F.lines[i];
+        Object.assign(L, { kind: x.k, key: x.key, label: x.name, sunit: x.unit, mem: '', hand: true, q: '' });
+        if (x.k === 'alu') L.bar_m = aluBar(x);
+        if (x.k === 'stock') L.per = '';   // หน่วยในบิลไม่ตรงหน่วยสต็อก → ช่อง "1 กล่อง = กี่ชิ้น" โผล่ให้ใส่
+        if (x.k === 'glass' && !L.gmode) L.gmode = 'sheet';
+        touch(); renderForm();
+    }
+    function pickOther(i) { Object.assign(F.lines[i], { kind: 'other', key: null, label: '', sunit: '', mem: '', hand: true, q: '' }); touch(); renderForm(); }
+    function unpick(i) { Object.assign(F.lines[i], { kind: null, key: null, label: '', sunit: '', mem: '', hand: true, per: '' }); touch(); renderForm(); const s = $('ps-' + i); if (s) s.focus(); }
+    function addLine() { F.lines.push(newLine()); touch(); renderForm(); }
+    function delLine(i) {
+        const L = F.lines[i];
+        if ((has(L.name) || has(L.amount)) && !confirm('ลบบรรทัดที่ ' + (i + 1) + '?')) return;
+        F.lines.splice(i, 1); if (!F.lines.length) F.lines.push(newLine());
+        touch(); renderForm();
+    }
+    function addTrayPic(id) { const p = (B.inbox || []).find(x => x.id === id); if (p && F.pics.length < PIC_MAX && !F.pics.some(x => x.id === id)) F.pics.push({ id: p.id, path: p.path, thumb: p.thumb }); touch(); renderForm(); }
+    function rmFormPic(j) { F.pics.splice(j, 1); touch(); renderForm(); }
+
+    function validate() {
+        if (!F.buyer) return 'เลือกว่าบิลออกชื่อ CGA หรือร้านชินวัฒน์';
+        if (!F.supplier.trim()) return 'ใส่ชื่อร้านที่ซื้อ';
+        if (!F.bill_no.trim()) return 'ใส่เลขที่บิล';
+        if (!F.bill_date) return 'ใส่วันที่ในบิล';
+        if (F.bill_date > todayBkk()) return 'วันที่บิลเลยวันนี้';
+        if (!F.vat_mode) return 'เลือกว่าราคาในบิลรวม VAT แล้วหรือยัง';
+        if (!F.pics.length) return 'แนบรูปบิลอย่างน้อย 1 รูป';
+        const ls = F.lines.filter(L => has(L.name) || has(L.amount) || L.kind);
+        if (!ls.length) return 'ยังไม่มีรายการในบิล';
+        for (let i = 0; i < F.lines.length; i++) {
+            const L = F.lines[i], n = 'บรรทัด ' + (i + 1) + ': ';
+            if (!has(L.name) && !has(L.amount) && !L.kind) continue;
+            if (!has(L.name)) return n + 'ใส่ชื่อรายการตามบิล';
+            if (!(num(L.qty) > 0)) return n + 'ใส่จำนวน';
+            if (!has(L.amount)) return n + 'ใส่จำนวนเงิน';
+            if (!L.kind) return n + 'ยังไม่ได้บอกว่าเป็นวัสดุไหน (หรือกด 📝 ไม่ใช่วัสดุ)';
+            if (L.kind === 'alu' && !(num(L.bar_m) >= 1 && num(L.bar_m) <= 15)) return n + 'ยาวเส้นต้องอยู่ระหว่าง 1–15 ม.';
+            if (L.kind === 'glass' && L.gmode === 'sheet' && !(num(L.gw) > 0 && num(L.gh) > 0)) return n + 'ใส่ขนาดแผ่นกระจก (นิ้ว)';
+            if (L.kind === 'stock' && has(L.unit) && nk(L.unit) !== nk(L.sunit) && !(num(L.per) > 0)) return n + 'ใส่ว่า 1 ' + L.unit + ' มีกี่ ' + (L.sunit || 'หน่วย');
+        }
+        const t = totals();
+        if (t.d > t.g) return 'ส่วนลดท้ายบิลมากกว่ายอดรวม';
+        if (t.want == null) return 'ใส่ยอดรวมทั้งสิ้นตามท้ายบิล';
+        if (!t.ok) return 'ยอดที่คิดได้ ฿' + s2(t.tot) + ' ไม่ตรงกับท้ายบิล ฿' + s2(t.want) + ' — เช็คจำนวน / ราคา / ส่วนลด / รวม VAT หรือยัง';
+        if (!ls.some(L => L.kind && L.kind !== 'other')) return F.buyer === 'shop' ? 'NOMAT_SHOP' : 'บิลนี้ไม่มีวัสดุเลย (ค่าไฟ ค่าเช่า ค่าขนส่งล้วน ๆ) — ลงที่หน้า 🏭 รายจ่ายประจำโรงงาน ไม่ต้องลงที่นี่';
+        return null;
+    }
+    function payload() {
+        return {
+            id: F.id, ver: F.ver, buyer: F.buyer, supplier: F.supplier.trim(), bill_no: F.bill_no.trim(), bill_date: F.bill_date, vat_mode: F.vat_mode,
+            discount: num(F.discount).toFixed(2), total_bill: num(F.total_bill).toFixed(2), note: F.note.trim(), photos: F.pics.map(p => p.id),
+            lines: F.lines.filter(L => has(L.name) || has(L.amount) || L.kind).map(L => {
+                const o = { name: L.name.trim(), qty: dec(L.qty, 3), unit: (L.unit || '').trim(), price: has(L.price) ? dec(L.price, 4) : '', amount: num(L.amount).toFixed(2), kind: L.kind, key: L.key };
+                if (L.kind === 'stock') o.per = has(L.per) ? dec(L.per, 4) : '';
+                if (L.kind === 'alu') o.bar_m = dec(L.bar_m, 3);
+                if (L.kind === 'glass') { o.gmode = L.gmode; if (L.gmode === 'sheet') { o.gw = dec(L.gw, 2); o.gh = dec(L.gh, 2); } }
+                return o;
+            })
+        };
+    }
+    async function submitForm() {
+        const err = validate();
+        if (err === 'NOMAT_SHOP') return alert('บิลนี้ไม่มีวัสดุเลย ไม่ต้องส่งตั้งทุน\nบิลออกชื่อร้าน → ลงที่หน้า 📒 บัญชีร้านชินวัฒน์ โดยตรง');
+        if (err) return alert('⚠️ ' + err);
+        await run('กำลังส่งบิล...', async () => {
+            const r = await call('rpc_bill_intake_save', { p: payload() });
+            const wasNew = !F.id, ix = F.imp;
+            if (wasNew && ix == null) clearDraft();
+            if (ix != null && imp && imp.bills[ix]) imp.bills[ix].done = { id: r.id };
+            F = null; closeModal(); flt = 'open';
+            await reload();
+            toast(r.act === 'แก้บิล' ? '💾 บันทึกที่แก้แล้ว — ยังรอ CEO อนุมัติ' : '📤 ส่งให้ CEO อนุมัติแล้ว');
+            if (ix != null && imp) { const nx = imp.bills.findIndex(b => !b.done); if (nx >= 0 && confirm('ส่งใบที่ ' + imp.bills[ix].no + ' แล้ว\nเปิดใบถัดไปจากไฟล์ (ใบที่ ' + imp.bills[nx].no + ') เลยไหม?')) impOpen(nx); }
+        });
+    }
+
+    // ---------- 🔎 เปิดบิลที่ส่งแล้ว ----------
+    function openDetail(id) { return run('กำลังเปิดบิล...', () => showDetail(id)); }
+    async function showDetail(id) { D = await call('rpc_bill_intake_get', { p_id: id }); openModal(detailHtml()); }
+    function detailHtml() {
+        const b = D, live = b.status === 'รออนุมัติ' || b.status === 'ตีกลับ', vm = (VATM.find(v => v[0] === b.vat_mode) || [])[1] || '';
+        let h = '<div class="mh"><h2>🧾 ' + esc(b.supplier) + ' · เลขที่ ' + esc(b.bill_no) + ' <span class="badge ' + STB[b.status] + '">' + STI[b.status] + ' ' + esc(b.status) + '</span></h2><button class="x" onclick="closeModal()">✕</button></div>';
+        if (b.status === 'ตีกลับ') h += '<div class="card note"><b class="bad">↩️ CEO ตีกลับให้แก้:</b> ' + esc(b.review_note || '') + '<div class="small muted">' + esc(b.reviewed_by || '') + ' ' + thTime(b.reviewed_at) + '</div></div>';
+        if (b.status === 'อนุมัติแล้ว') h += '<div class="card" style="border-color:var(--bi-good)"><b class="good">✅ CEO อนุมัติแล้ว — ตั้งทุนตามบิลนี้แล้ว</b><div class="small muted">' + esc(b.reviewed_by || '') + ' ' + thTime(b.reviewed_at)
+            + (b.cost_bill_status === 'cancelled' ? ' · <span class="warn">ภายหลัง CEO ยกเลิกบิลนี้ในหน้า 🧮 แล้ว</span>' : '') + '</div></div>';
+        h += '<div class="card"><div class="small muted">' + BUY[b.buyer] + ' · วันที่ในบิล ' + thDate(b.bill_date) + ' · ราคา' + esc(vm) + ' · ลงโดย ' + esc(b.created_name || '-') + ' ' + thTime(b.created_at) + '</div>'
+            + (b.lines || []).map((l, i) => '<div class="item"><div class="nm"><b>' + (i + 1) + '. ' + esc(l.name) + '</b><small>' + fq(l.qty) + ' ' + esc(l.unit || '') + (l.price != null ? ' × ฿' + f2(l.price) : '')
+                + ' · 🔗 ' + KIND[l.kind] + (l.kind === 'other' ? '' : ' ' + esc(l.label || '')) + (l.per ? ' · 1 ' + esc(l.unit || '') + ' = ' + fq(l.per) + ' ' + esc((idxOf('stock', l.key) || {}).unit || '') : '')
+                + (l.bar_m ? ' · เส้นยาว ' + fq(l.bar_m) + ' ม.' : '') + (l.gmode === 'sheet' ? ' · แผ่น ' + fq(l.gw) + '×' + fq(l.gh) + ' นิ้ว' : l.gmode === 'sqft' ? ' · ขายเป็น ตร.ฟุต' : '') + '</small></div>'
+                + '<div class="vl num">฿' + f2(l.amount) + '</div></div>').join('')
+            + '<div class="tot num"><span>รวมเงินทุกรายการ</span><b>฿' + f2(b.gross) + '</b>' + (Number(b.discount) ? '<span>ส่วนลดท้ายบิล</span><b>−฿' + f2(b.discount) + '</b>' : '')
+            + '<span class="big">รวมทั้งสิ้น</span><b class="big">฿' + f2(b.total) + '</b>' + (Number(b.total) !== Number(b.total_bill) ? '<span class="small muted">ท้ายบิลเขียน</span><b class="small">฿' + f2(b.total_bill) + '</b>' : '') + '</div>'
+            + (b.note ? '<div class="small">📝 ' + esc(b.note) + '</div>' : '') + '</div>';
+        h += '<div class="card"><div class="small muted">📷 รูปบิล</div><div class="pics">' + (b.pics || []).map(p => '<div class="pic" onclick="viewPic(\'' + esc(p.path) + '\')">' + thumbOf(p) + '<span class="no">#' + p.id + '</span></div>').join('')
+            + '</div>' + (!(b.pics || []).length ? '<div class="small muted">ไม่มีรูป</div>' : '') + '</div>';
+        if (b.buyer === 'shop' && b.status !== 'ยกเลิก') h += '<div class="card"><b>📒 บัญชีร้านชินวัฒน์</b><div class="small muted" style="margin:4px 0 8px">บิลออกชื่อร้าน ต้องลงในหน้า 📒 ด้วย (จ่ายเงินแล้วหรือยัง · ภาษีซื้อ)</div>'
+            + (b.chw_sent_at ? '<div class="small good">✅ ส่งต่อแล้ว ' + esc(b.chw_sent_by || '') + ' ' + thTime(b.chw_sent_at) + '</div><button class="btn sm" style="margin-top:6px" onclick="toChw()">📒 ส่งต่ออีกครั้ง</button>'
+                : B.me.chw ? '<button class="btn" onclick="toChw()">📒 ส่งต่อเข้าบัญชีร้าน</button>' : '<div class="small warn">ต้องมีสิทธิ์หน้า 📒 ก่อน (ให้ CEO ติ๊กให้)</div>') + '</div>';
+        h += '<div class="card"><div class="small muted">📜 ประวัติ</div>' + (b.hist || []).map(x => '<div class="small">• ' + thTime(x.at) + ' · ' + esc(x.by || '') + ' · ' + esc(x.act || '') + (x.note ? ' — ' + esc(x.note) : '') + '</div>').join('') + '</div>';
+        h += '<div class="foot">' + (live ? '<button class="btn" onclick="cancelIntake()">🚫 ถอนบิล</button>' : '') + '<span style="flex:1"></span><button class="btn" onclick="closeModal()">ปิด</button>'
+            + (live ? '<button class="btn pri" onclick="editIntake()">✏️ ' + (b.status === 'ตีกลับ' ? 'แก้แล้วส่งใหม่' : 'แก้ไข') + '</button>' : '') + '</div>';
+        return h;
+    }
+    function editIntake() {
+        const b = D;
+        F = Object.assign(freshForm(), {
+            id: b.id, ver: b.updated_at, status: b.status, review_note: b.review_note || '', buyer: b.buyer, supplier: b.supplier, bill_no: b.bill_no, bill_date: String(b.bill_date).slice(0, 10),
+            vat_mode: b.vat_mode, discount: Number(b.discount) ? dec(b.discount, 2) : '', total_bill: dec(b.total_bill, 2), note: b.note || '', pics: (b.pics || []).map(p => ({ id: p.id, path: p.path, thumb: p.thumb })),
+            lines: (b.lines || []).map(l => {
+                const x = l.kind === 'other' ? null : idxOf(l.kind, l.key);
+                return Object.assign(newLine(), { name: l.name, qty: dec(l.qty, 3), unit: l.unit || '', price: l.price != null ? dec(l.price, 4) : '', amount: Number(l.amount).toFixed(2), amtHand: true,
+                    kind: l.kind === 'other' || x ? l.kind : null, key: l.kind === 'other' ? null : x ? x.key : null, label: x ? x.name : '', sunit: x ? x.unit : '', per: l.per ? dec(l.per, 4) : '',
+                    bar_m: l.bar_m ? dec(l.bar_m, 3) : '', gmode: l.gmode || 'sheet', gw: l.gw ? dec(l.gw, 2) : '96', gh: l.gh ? dec(l.gh, 2) : '72', hand: true });
+            })
+        });
+        D = null; openModal(''); renderForm();
+    }
+    async function cancelIntake() {
+        const b = D, why = prompt('ถอนบิล ' + b.supplier + ' เลขที่ ' + b.bill_no + '\nใส่เหตุผล (เช่น ส่งซ้ำ · ลงผิดใบ)', '');
+        if (why === null) return;
+        if (why.trim().length < 3) return alert('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร');
+        await run('กำลังถอนบิล...', async () => {
+            await call('rpc_bill_intake_cancel', { p_id: b.id, p_ver: b.updated_at, p_note: why.trim() });
+            closeModal(); await reload(); toast('ถอนบิลแล้ว · รูปกลับเข้ากอง');
+        });
+    }
+
+    // ---------- 📒 บิลออกชื่อร้าน → ส่งต่อเข้าบัญชีร้าน ----------
+    // คัดลอกรูปบิลเข้ากองรูปของ 📒 + เตรียมตารางแบบไฟล์ Excel ของ 📒 แล้วเปิดหน้า 📒 ให้ตรวจ/บันทึกต่อ (ไม่บันทึกแทน)
+    const CHW_CAT = { alu: 'อลูมิเนียม', glass: 'กระจก', stock: 'อะไหล่/อุปกรณ์', other: 'วัสดุอื่น ๆ' };
+    async function toChw() {
+        const b = D; if (!b) return;
+        if (!B.me.chw) return alert('ต้องมีสิทธิ์หน้า 📒 บัญชีร้านชินวัฒน์ก่อน (ให้ CEO ติ๊กให้)');
+        if (!confirm('ส่งต่อบิล ' + b.supplier + ' เลขที่ ' + b.bill_no + ' เข้า 📒 บัญชีร้าน?\n\n• รูปบิลจะคัดลอกเข้ากองรูปของ 📒\n• ระบบจะเปิดหน้า 📒 พร้อมบิลนี้ ให้ตรวจแล้วกดบันทึกเองที่นั่น (เลือกว่าจ่ายเงินแล้วหรือยัง)')) return;
+        await run('กำลังส่งรูปบิลเข้า 📒 ...', async () => {
+            const ids = [], note = [], ym = todayBkk().slice(0, 7).replace('-', '');
+            await signUrls((b.pics || []).map(p => p.path));
+            for (const p of b.pics || []) {
+                const u = URLS[p.path] && URLS[p.path].u; if (!u) throw new Error('เปิดรูป #' + p.id + ' ไม่ได้ ลองใหม่');
+                const res = await within(fetch(u), 60000); if (!res.ok) throw new Error('โหลดรูป #' + p.id + ' ไม่สำเร็จ');
+                const blob = await res.blob(), ext = isPdf(p.path) ? 'pdf' : 'jpg', path = ym + '/' + uuid() + '.' + ext;
+                const hash = await sha(await blob.arrayBuffer());
+                const { error } = await within(db.storage.from('chw-bills').upload(path, blob, { contentType: ext === 'pdf' ? 'application/pdf' : 'image/jpeg', upsert: false }), 90000);
+                if (error) throw error;
+                let r; try { r = await call('rpc_cwb_photo_add', { p_path: path, p_hash: hash, p_thumb: p.thumb || null, p_purchase: null }); }
+                catch (e) { within(db.storage.from('chw-bills').remove([path]), 10000).catch(() => {}); throw e; }
+                if (r.path !== path) within(db.storage.from('chw-bills').remove([path]), 10000).catch(() => {});
+                if (r.status === 'dup' && r.pb_no && !r.same) note.push('รูป #' + p.id + ' ลงยอดใน 📒 ไปแล้ว (' + r.pb_no + ')');
+                ids.push(r.id);
+            }
+            const ls = b.lines || [], big = ls.filter(l => l.kind !== 'other').sort((x, y) => Number(y.amount) - Number(x.amount))[0] || ls[0];
+            const head = ['ใบที่', 'รูปที่', 'หมวด', 'วันที่ในบิล', 'ร้านที่ซื้อ', 'เลขที่บิล', 'ราคาในบิล', 'ส่วนลด', 'ยอดรวมทั้งบิล', 'จ่ายแล้ว', 'รายการ', 'จำนวน', 'หน่วย', 'ราคาต่อหน่วย', 'จำนวนเงิน', 'หมายเหตุ'];
+            const mode = { incl: 'รวม VAT แล้ว', excl: 'ยังไม่รวม VAT', none: 'ไม่มี VAT' }[b.vat_mode];
+            const rows = [head].concat(ls.map((l, i) => [1, i ? '' : ids.join('+'), i ? '' : CHW_CAT[big.kind] || 'วัสดุอื่น ๆ', i ? '' : String(b.bill_date).slice(0, 10), i ? '' : b.supplier, i ? '' : b.bill_no, i ? '' : mode,
+                i ? '' : (Number(b.discount) ? Number(b.discount).toFixed(2) : ''), i ? '' : Number(b.total_bill).toFixed(2), '', l.name, dec(l.qty, 3), l.unit || '',
+                l.price != null ? dec(l.price, 4) : dec(Number(l.amount) / Number(l.qty), 4), Number(l.amount).toFixed(2), i ? '' : (b.note || '')]));
+            localStorage.setItem(HK, JSON.stringify({ at: Date.now(), batch: 'bill-intake-' + b.id, name: 'จากห้องลงบิล: ' + b.supplier + ' เลขที่ ' + b.bill_no, rows }));
+            await call('rpc_bill_intake_chw_sent', { p_id: b.id });
+            if (note.length) alert(note.join('\n'));
+            location.href = 'chw_books.html?from=bill_inbox';
+        });
+    }
+
+    // ---------- 📥 นำเข้าไฟล์ Excel (ไฟล์จาก AI / ห้องอ่านบิล) ----------
+    const xlsLib = () => window.XLSX ? Promise.resolve() : new Promise((ok, no) => {
+        const s = document.createElement('script'), bad = () => { s.remove(); no(new Error('โหลดตัวอ่าน Excel ไม่สำเร็จ เช็คเน็ตแล้วลองใหม่')); };
+        s.src = XLSX_LIB[0]; s.integrity = XLSX_LIB[1]; s.crossOrigin = 'anonymous'; s.onerror = bad; s.onload = () => window.XLSX ? ok() : bad(); document.head.appendChild(s);
+    });
+    function pickXls() { if (busy) return; if (imp && imp.bills.some(b => !b.done) && !confirm('ไฟล์ที่เปิดอยู่ยังส่งไม่ครบ เปิดไฟล์ใหม่แทนเลยไหม?')) return; $('xlsIn').value = ''; $('xlsIn').click(); }
+    const xNum = (v, d) => typeof v === 'number' ? String(+v.toFixed(d)) : String(v == null ? '' : v).replace(/[,\s฿]/g, '');
+    function xDate(v) {   // 30/9/2569 · 30 ก.ย. 69 · 2026-09-30 · ช่องวันที่ของ Excel → ปปปป-ดด-วว · อ่านไม่ออก = null
+        const s = String(v == null ? '' : v).trim(); let y, m, d, a; if (!s) return '';
+        if (typeof v === 'number') { const o = XLSX.SSF.parse_date_code(v); if (!o) return null; y = o.y; m = o.m; d = o.d; }
+        else if ((a = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s))) { y = +a[1]; m = +a[2]; d = +a[3]; }
+        else if ((a = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})$/.exec(s))) { d = +a[1]; m = +a[2]; y = +a[3]; }
+        else if ((a = /^(\d{1,2})\s*([ก-๙.]+)\s*(\d{4}|\d{2})$/.exec(s))) { const t = a[2].replace(/\./g, ''); d = +a[1]; m = TH_M.findIndex((x, i) => x === t || TH_MS[i].replace(/\./g, '') === t) + 1; y = +a[3]; }
+        else return null;
+        if (y < 100) y += y >= 60 ? 2500 : 2000; if (y > 2400) y -= 543;
+        const r = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'), t = new Date(r + 'T00:00:00Z');
+        return !isNaN(t) && t.toISOString().slice(0, 10) === r ? r : null;
+    }
+    function xRead(wb) {   // ตารางใน Excel → บิลทีละใบ
+        const key = s => String(s == null ? '' : s).replace(/\s+/g, '');
+        let g = null;
+        wb.SheetNames.forEach(n => { if (g) return; const a = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '', blankrows: true }), i = a.slice(0, 20).findIndex(r => r.some(c => key(c) === 'ใบที่') && r.some(c => key(c) === 'รายการ')); if (i >= 0) g = a.slice(i); });
+        if (!g) throw new Error('ไม่พบหัวตาราง "ใบที่" กับ "รายการ" — ใช้ไฟล์ตามแบบฟอร์ม (⬇️ แบบฟอร์ม Excel)');
+        const col = {}, bills = []; let b = null;
+        Object.keys(COLS).forEach(k => { const i = g[0].findIndex(c => key(c) === key(COLS[k])); if (i >= 0) col[k] = i; });
+        const miss = ['shop', 'qty'].filter(k => !(k in col)).map(k => COLS[k]).concat('amt' in col || 'price' in col ? [] : ['จำนวนเงิน']);
+        if (miss.length) throw new Error('ไฟล์ขาดคอลัมน์: ' + miss.join(' · '));
+        g.slice(1).forEach(r => {
+            const t = k => k in col ? String(r[col[k]] == null ? '' : r[col[k]]).trim() : ''; if (!Object.keys(col).some(k => t(k))) return;
+            const no = t('no') || (b ? b.no : ''); if (!no) throw new Error('แถวแรกของตารางไม่มีเลข "ใบที่"');
+            b = bills.find(x => x.no === no); if (!b) bills.push(b = { no, v: {}, rows: [], warn: [] });
+            ['pic', 'buyer', 'date', 'shop', 'inv', 'mode', 'disc', 'total', 'note'].forEach(k => { if (t(k) && !(k in b.v)) b.v[k] = r[col[k]]; });
+            if (t('name') || t('amt') || t('price')) b.rows.push({ name: t('name'), qty: xNum(r[col.qty], 3) || '1', unit: t('unit'), price: 'price' in col ? xNum(r[col.price], 4) : '', amt: 'amt' in col ? xNum(r[col.amt], 2) : '' });
+        });
+        if (!bills.length) throw new Error('ไฟล์นี้ยังไม่มีบิลสักใบ'); if (bills.length > 200) throw new Error('ไฟล์มี ' + bills.length + ' ใบ เกิน 200 ใบ แบ่งเป็นหลายไฟล์');
+        return bills;
+    }
+    function xForm(b) {   // บิล 1 ใบในไฟล์ → ฟอร์ม · อ่านไม่ได้ปล่อยว่างแล้วบอก ไม่เดาให้
+        const v = b.v, t = k => String(v[k] == null ? '' : v[k]).trim(), w = m => b.warn.push(m), f = freshForm();
+        const by = nk(t('buyer')); f.buyer = /ชินวัฒน์/.test(by) ? 'shop' : /cga|ซีจีเอ|อลูเทค|alutech/.test(by) ? 'cga' : '';
+        if (!f.buyer) w(t('buyer') ? 'ช่อง "ออกชื่อ" อ่านไม่ออก (' + t('buyer') + ') เลือกเอง' : 'ไฟล์ไม่ได้บอกว่าบิลออกชื่อใคร เลือกเอง');
+        f.supplier = t('shop').slice(0, 80); if (!f.supplier) w('ไฟล์ไม่มีชื่อร้านที่ซื้อ');
+        f.bill_no = t('inv').slice(0, 40); if (!f.bill_no) w('ไฟล์ไม่มีเลขที่บิล ดูจากรูปแล้วใส่เอง');
+        const d = xDate(v.date); if (d && d >= '2024-01-01' && d <= todayBkk()) f.bill_date = d; else w(t('date') ? 'วันที่ในไฟล์ใช้ไม่ได้ (' + t('date') + ') ดูจากรูปแล้วใส่เอง' : 'ไฟล์ไม่มีวันที่ ดูจากรูปแล้วใส่เอง');
+        const m = nk(t('mode')); f.vat_mode = /^ยังไม่รวม/.test(m) ? 'excl' : /^รวม/.test(m) ? 'incl' : /^ไม่มี/.test(m) ? 'none' : ''; if (!f.vat_mode) w('ไฟล์ไม่ได้บอกว่าราคารวม VAT แล้วหรือยัง เลือกเอง');
+        if (has(t('disc'))) { const x = xNum(v.disc, 2); if (isFinite(+x)) { if (+x) f.discount = x; } else w('ส่วนลดในไฟล์ไม่ใช่ตัวเลข (' + t('disc') + ')'); }
+        if (has(t('total'))) { const x = xNum(v.total, 2); if (isFinite(+x)) f.total_bill = x; else w('ยอดรวมทั้งบิลในไฟล์ไม่ใช่ตัวเลข (' + t('total') + ')'); } else w('ไฟล์ไม่มียอดรวมทั้งบิล ดูจากรูปแล้วใส่เอง');
+        f.note = t('note').slice(0, 300);
+        f.lines = b.rows.map((r, i) => {
+            const L = Object.assign(newLine(), { name: r.name.slice(0, 300), qty: r.qty, unit: r.unit.slice(0, 20), price: r.price });
+            if (has(r.amt) && isFinite(+r.amt)) { L.amount = (+r.amt).toFixed(2); L.amtHand = true; } else if (has(r.price) && isFinite(+r.price)) L.amount = (Math.round(num(r.qty) * num(r.price) * 100) / 100).toFixed(2);
+            if (!L.name) w('รายการที่ ' + (i + 1) + ' ไม่มีชื่อ');
+            if (has(r.amt) && has(r.price) && Math.abs(num(r.qty) * num(r.price) - num(r.amt)) >= 0.01) w('รายการที่ ' + (i + 1) + ' จำนวน × ราคา = ' + f2(num(r.qty) * num(r.price)) + ' แต่ในไฟล์เขียน ' + f2(num(r.amt)));
+            return L;
+        });
+        if (!f.lines.length) f.lines = [newLine()];
+        if (b.rows.length > 100) w('มี ' + b.rows.length + ' รายการ ระบบรับได้ไม่เกิน 100 รายการต่อใบ');
+        b.ids = [...new Set((t('pic').match(/\d+/g) || []).map(Number))];
+        b.f = f;
+    }
+    async function xFile(file) {
+        if (!file || busy) return;
+        let bills = null; busy = true; hold('⏳ กำลังอ่านไฟล์...');
+        try {
+            if (file.size > 5242880) throw new Error('ไฟล์ใหญ่เกิน 5 MB ไม่น่าใช่ไฟล์บิลซื้อ');
+            const buf = await file.arrayBuffer(); await within(xlsLib(), 45000, 'โหลดตัวอ่าน Excel ไม่สำเร็จ เช็คเน็ตแล้วลองใหม่');
+            let wb; try { wb = XLSX.read(buf, { type: 'array' }); } catch (e) { throw new Error('เปิดไฟล์นี้ไม่ได้ ใช้ไฟล์ Excel (.xlsx)'); }
+            bills = xRead(wb); bills.forEach(xForm);
+            const done = (B.list || []).filter(x => x.status !== 'ยกเลิก'), lo = s => String(s || '').trim().toLowerCase();
+            bills.forEach(b => { const hit = done.find(x => lo(x.supplier) === lo(b.f.supplier) && lo(x.bill_no) === lo(b.f.bill_no) && b.f.bill_no); if (hit) b.done = { id: hit.id, dup: true }; });
+        } catch (e) { bills = null; unhold(); alert('❌ ' + errText(e)); }
+        finally { busy = false; unhold(); }
+        if (!bills) return;
+        imp = { name: file.name || 'ไฟล์บิลซื้อ', bills }; render();
+        const e = $('impBox'); if (e) e.scrollIntoView({ block: 'nearest' });
+    }
+    function impHtml() {
+        if (!imp) return '';
+        const n = imp.bills.length, left = imp.bills.filter(b => !b.done).length, live = new Set((B.inbox || []).map(p => p.id));
+        return '<div class="card" id="impBox" style="border-color:var(--bi-accent)"><div class="row"><b class="grow">📥 ' + esc(imp.name) + '</b><span class="badge ' + (left ? 'amber' : 'green') + '">' + (left ? 'เหลือ ' + left + ' จาก ' + n + ' ใบ' : 'ส่งครบ ' + n + ' ใบแล้ว') + '</span>'
+            + '<button class="btn sm" onclick="imp=null;render()">ปิดไฟล์นี้</button></div>'
+            + '<div class="small muted" style="margin:6px 0">ยังไม่ได้ส่งให้ · กดทีละใบ เทียบกับรูป แล้วกด 📤 ส่ง · เปิดไฟล์เดิมซ้ำได้ ใบที่ส่งแล้วไม่ส่งซ้ำ</div>'
+            + imp.bills.map((b, i) => {
+                const f = b.f, gone = b.ids.filter(x => !live.has(x)), tot = has(f.total_bill) ? c2(f.total_bill) : f.lines.reduce((s, L) => s + c2(L.amount), 0);   // ยอดท้ายบิล (ไม่มีค่อยรวมรายการ)
+                return '<div class="item click" onclick="impOpen(' + i + ')"><div class="nm"><b>ใบที่ ' + esc(b.no) + ' · ' + esc(f.supplier || '-') + (f.bill_no ? ' · เลขที่ ' + esc(f.bill_no) : '') + '</b>'
+                    + '<small>' + (f.bill_date ? thDate(f.bill_date) + ' · ' : '') + f.lines.length + ' รายการ' + (b.ids.length ? ' · รูป #' + b.ids.join(', #') : '') + '</small>'
+                    + (b.done ? '' : (b.warn.length ? '<small class="warn">⚠️ ' + b.warn.length + ' เรื่องต้องดู</small>' : '') + (gone.length ? '<small class="warn">รูป #' + gone.join(', #') + ' ไม่อยู่ในกอง (ลงบิลไปแล้ว หรือยังไม่ได้ส่งรูป)</small>' : '')) + '</div>'
+                    + '<div class="vl num">฿' + s2(tot) + '<small>' + (b.done ? (b.done.dup ? '✅ เคยส่งแล้ว' : '✅ ส่งแล้ว') : 'ยังไม่ส่ง') + '</small></div></div>';
+            }).join('') + '</div>';
+    }
+    function impOpen(i) {
+        const b = imp.bills[i];
+        if (b.done) return openDetail(b.done.id);
+        F = JSON.parse(JSON.stringify(b.f)); F.imp = i;
+        const inb = B.inbox || []; F.pics = b.ids.map(x => inb.find(p => p.id === x)).filter(Boolean).slice(0, PIC_MAX).map(p => ({ id: p.id, path: p.path, thumb: p.thumb }));
+        F.lines.forEach(memLine);
+        openModal(''); renderForm();
+    }
+
+    // ---------- ⬇️ แบบฟอร์ม / 📋 คำสั่ง AI ----------
+    const PROMPT = [
+        'ช่วยอ่านรูปบิลซื้อ / ใบกำกับภาษีที่แนบมา แล้วทำเป็นไฟล์ Excel (.xlsx) ให้ดาวน์โหลด ตามนี้',
+        '',
+        '• หัวตาราง (แถวแรก) ใช้คำเหล่านี้ตามลำดับ: ใบที่ | รูปที่ | ออกชื่อ | วันที่ในบิล | ร้านที่ซื้อ | เลขที่บิล | ราคาในบิล | ส่วนลด | ยอดรวมทั้งบิล | รายการ | จำนวน | หน่วย | ราคาต่อหน่วย | จำนวนเงิน | หมายเหตุ',
+        '• 1 แถว = 1 รายการในบิล · บิลหลายใบใส่ตารางเดียวกัน เรียงต่อกัน',
+        '• ใบที่ = เลขลำดับบิล 1, 2, 3 … (ทุกแถวของบิลเดียวกันใช้เลขเดียวกัน)',
+        '• รูปที่ = เลขรูปที่ฉันบอกไว้ เช่น 12 · บิลเดียวมีหลายรูป เขียน 12+13',
+        '• ออกชื่อ = ชื่อผู้ซื้อบนบิล: เขียน CGA ถ้าออกชื่อ ซีจีเอ อลูเทค · เขียน ร้านชินวัฒน์ ถ้าออกชื่อร้านชินวัฒน์ · ไม่มีชื่อผู้ซื้อให้เว้นว่าง',
+        '• วันที่ในบิล เขียน วัน/เดือน/ปี พ.ศ. เช่น 20/12/2569',
+        '• ราคาในบิล เขียนอย่างใดอย่างหนึ่ง: รวม VAT แล้ว / ยังไม่รวม VAT / ไม่มี VAT',
+        '• ส่วนลด = ส่วนลดท้ายบิล (ไม่มีเว้นว่าง) · ยอดรวมทั้งบิล = ยอดรวมทั้งสิ้นที่ต้องจ่าย ตามท้ายบิล',
+        '• ช่อง รูปที่ ออกชื่อ วันที่ ร้าน เลขที่ ราคาในบิล ส่วนลด ยอดรวม ใส่แค่แถวแรกของแต่ละบิลก็พอ',
+        '• รายการ = ชื่อสินค้าตามที่เขียนในบิลตรง ๆ ห้ามแปลหรือย่อ · ค่าขนส่ง/ค่าอื่นในบิลก็ใส่เป็นรายการด้วย',
+        '• ตัวเลขไม่ต้องใส่ลูกน้ำ ไม่ต้องใส่ ฿',
+        '• ตัวไหนอ่านไม่ออก ให้เว้นว่าง แล้วเขียนในหมายเหตุว่าอ่านไม่ออก — ห้ามเดา',
+        '• ตรวจให้ จำนวน × ราคาต่อหน่วย = จำนวนเงิน และรวมทุกรายการ (หักส่วนลด บวก VAT ถ้ายังไม่รวม) ตรงกับยอดรวมทั้งบิล ถ้าไม่ตรงให้เขียนในหมายเหตุ'
+    ].join('\n');
+    function showPrompt() {
+        openModal('<div class="mh"><h2>📋 คำสั่งให้ AI อ่านบิล</h2><button class="x" onclick="closeModal()">✕</button></div>'
+            + '<div class="card"><ol class="steps" style="margin-top:0"><li>ส่งรูปบิลเข้ากองที่หน้านี้ก่อน (จะได้เลข #)</li><li>เปิด ChatGPT แนบรูปบิล บอกเลข # ของแต่ละรูป แล้ววางคำสั่งด้านล่าง</li>'
+            + '<li>ได้ไฟล์ Excel แล้ว กด <b>📥 นำเข้า Excel</b> ที่หน้านี้ → ตรวจทีละใบ → 📤 ส่ง</li></ol>'
+            + '<p class="small warn" style="margin:8px 0">AI อ่านผิดได้ ต้องเทียบกับรูปทุกใบก่อนส่ง · ระบบเช็คยอดรวมกับท้ายบิลให้อีกชั้น</p>'
+            + '<textarea class="inp" id="aiTxt" readonly>' + esc(PROMPT) + '</textarea>'
+            + '<div class="foot"><span style="flex:1"></span><button class="btn pri" onclick="copyPrompt()">📋 คัดลอกคำสั่ง</button></div></div>');
+    }
+    async function copyPrompt() {
+        try { await navigator.clipboard.writeText(PROMPT); toast('คัดลอกแล้ว — ไปวางใน ChatGPT ได้เลย'); }
+        catch (e) { const t = $('aiTxt'); t.focus(); t.select(); toast('กด Ctrl+C (มือถือ: กดค้างแล้วคัดลอก)'); }
+    }
+    async function dlTemplate() {
+        await run('กำลังทำแบบฟอร์ม...', async () => {
+            await within(xlsLib(), 45000, 'โหลดตัวทำ Excel ไม่สำเร็จ เช็คเน็ตแล้วลองใหม่');
+            const h = Object.values(COLS), ex = [   // ตัวอย่างสมมุติ
+                [1, '12+13', 'CGA', '18/12/2569', 'ร้านตัวอย่างวัสดุ', 'IV-0001', 'รวม VAT แล้ว', '', 1284, 'ล้อลูกปืน 2 นิ้ว', 2, 'กล่อง', 535, 1070, ''],
+                [1, '', '', '', '', '', '', '', '', 'ค่าขนส่ง', 1, 'เที่ยว', 214, 214, ''],
+                [2, '14', 'ร้านชินวัฒน์', '19/12/2569', 'บริษัท ตัวอย่างอลูมิเนียม จำกัด', 'INV-77', 'ยังไม่รวม VAT', 50, 3156.5, 'อลู ขวางบน ดำ 6.4 ม.', 10, 'เส้น', 300, 3000, '']
+            ];
+            const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([h].concat(ex));
+            ws['!cols'] = h.map(x => ({ wch: x === 'รายการ' || x === 'ร้านที่ซื้อ' ? 28 : 12 }));
+            XLSX.utils.book_append_sheet(wb, ws, 'บิลซื้อ');
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(PROMPT.split('\n').map(x => [x])), 'คำอธิบาย');
+            XLSX.writeFile(wb, 'แบบฟอร์มลงบิลซื้อ.xlsx');
+        });
+    }
+
+    $('picIn').addEventListener('change', e => upPics([...(e.target.files || [])]));
+    $('xlsIn').addEventListener('change', e => xFile((e.target.files || [])[0]));
+    window.addEventListener('beforeunload', e => { if (busy || (F && (F.id || F.imp != null))) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('auth-ready', () => {
+        db = window.auth && window.auth.supabase;
+        if (!db) { $('box').innerHTML = '<div class="card empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
+        start();
+    });
+</script>
+</body>
+</html>
