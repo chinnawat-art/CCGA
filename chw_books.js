@@ -960,8 +960,22 @@ async function loadLog() {
 
 window.addEventListener('beforeunload', e => { if (busy || (sf && sf.dirty) || (pf && pf.dirty)) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('ov').classList.contains('on') && !busy) { if (peBack && $('e_name')) partyDone(); else closeOv(); } });
+// 📥 หน้าลงบิลซื้อ (bill_inbox.html) ส่งบิลออกชื่อร้านมาให้ — คัดลอกรูปเข้ากองแล้ว + ตารางแบบไฟล์ Excel · เปิดเป็นไฟล์นำเข้า ให้คนตรวจแล้วบันทึกเอง
+async function impHandoff() {
+    let h = null; try { h = JSON.parse(localStorage.getItem('chw_handoff_v1') || 'null'); } catch (e) { h = null; }
+    if (!h || !Array.isArray(h.rows) || !(Date.now() - h.at < 864e5) || !boot) return;
+    localStorage.removeItem('chw_handoff_v1');
+    let d = null; lockUi(true); hold('⏳ กำลังเปิดบิลจากหน้าลงบิล...');
+    try {
+        await within(impLib(), 45000, 'โหลดตัวอ่าน Excel ไม่สำเร็จ เช็คเน็ตแล้วลองใหม่');
+        d = impRead({ SheetNames: ['บิลซื้อ'], Sheets: { 'บิลซื้อ': XLSX.utils.aoa_to_sheet(h.rows) } }); d.name = String(h.name || 'บิลจากหน้าลงบิล'); d.batch = String(h.batch || '');
+        d.bills.forEach(impForm); await impCheck(d);
+    } catch (e) { d = null; alert('❌ เปิดบิลจากหน้าลงบิลไม่สำเร็จ: ' + errText(e)); }
+    lockUi(false); $('msg').style.display = 'none'; if (!d) return;
+    imp = d; tab = 'buy'; sf = pf = null; drawTabs(); await load(); if ($('impBox')) $('impBox').scrollIntoView({ block: 'nearest' });
+}
 window.addEventListener('auth-ready', () => {
     db = window.auth && window.auth.supabase;
     if (!db) { $('box').innerHTML = '<div class="card empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
-    start();
+    start().then(impHandoff);
 });
