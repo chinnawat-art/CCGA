@@ -133,7 +133,7 @@
     const KIND = { alu: '📏 เส้นอลู', glass: '🪟 กระจก', stock: '🔧 วัสดุ', other: '📝 อื่น ๆ' };
     const VATM = [['incl', 'รวม VAT แล้ว'], ['excl', 'ยังไม่รวม VAT (+7% ท้ายบิล)'], ['none', 'ร้านไม่มี VAT']];
     const CAT = { aluminum: 'อลู', glass: 'กระจก', tools: 'อะไหล่', general: 'ทั่วไป', bar: 'เส้นเต็ม' };
-    const TABS = [['bills', '🧾 บิลซื้อ'], ['costs', '📋 ต้นทุนทั้งหมด'], ['sku', '🏷️ ต้นทุนต่อชุด'], ['hist', '📜 ประวัติ']];
+    const TABS = [['bills', '🧾 บิลซื้อ'], ['costs', '📋 ต้นทุนทั้งหมด'], ['sku', '🏷️ ต้นทุนต่อชุด'], ['pack', '📦 วัสดุแพ็ก'], ['hist', '📜 ประวัติ']];
     const CNOTE = {
         alu: 'ทุนต่อเมตรของชิ้นที่ใช้จริง (รวมเผื่อเศษตัดแล้ว) · ชิ้นอลูในสต็อกคิดทุน = ยาวชิ้น × บาท/ม. ของเส้นที่ตัด',
         glass: 'ทุนกระจกต่อ ตร.ฟุต (ไม่รวม VAT) · กระจกชิ้นในสต็อกคิดทุน = กว้าง × ยาว × บาท/ตร.ฟุต · "ราคาซื้อ" = ราคาในหน้าสั่งกระจก ไว้เทียบ',
@@ -143,6 +143,7 @@
     let cTab = 'alu', cQ = '', cMiss = false, cBom = false;
     let skuQ = '', skuRes = null, skuOpen = null, skuDet = {}, hist = null, histQ = '', histLoading = false;
     let picCtx = null, LASTPICK = {}, INT = null;   // INT = บิลจากหน้า 📥 ที่รออนุมัติ
+    let PK = null, pkOpen = null;                     // PK = ต้นทุนวัสดุแพ็ก (rpc_pack_cost · 20/12/2569)
 
     const $ = id => document.getElementById(id);
     function esc(s) {
@@ -214,18 +215,18 @@
     async function start() {
         try { await loadCenter(); }
         catch (e) { $('box').innerHTML = '<div class="card empty">❌ ' + esc(errText(e)) + '</div>'; return; }
-        renderTabs(); render(); loadBills();
+        renderTabs(); render(); loadBills(); loadPack();
     }
     async function reloadAll() {
         try { await loadCenter(); } catch (e) { /* ใช้ข้อมูลเดิมไปก่อน */ }
-        bills = null; hist = null; skuDet = {}; render(); loadBills();
+        bills = null; hist = null; skuDet = {}; PK = null; render(); loadBills(); loadPack();
     }
     function renderTabs() { $('tabs').innerHTML = TABS.map(([k, t]) => '<button class="btn' + (tab === k ? ' on' : '') + '" onclick="go(\'' + k + '\')">' + t + '</button>').join(''); }
     function go(k) { tab = k; renderTabs(); render(); }
     function render() {
         if (!C) return;
         const b = $('box');
-        b.innerHTML = tab === 'bills' ? billsHtml() : tab === 'costs' ? costsHtml() : tab === 'sku' ? skuHtml() : histHtml();
+        b.innerHTML = tab === 'bills' ? billsHtml() : tab === 'costs' ? costsHtml() : tab === 'sku' ? skuHtml() : tab === 'pack' ? packHtml() : histHtml();
     }
 
     // ---------- 🧾 รายการบิล ----------
@@ -837,13 +838,17 @@
     function skuHtml() {
         const h = '<div class="card"><div class="row"><input class="inp grow" id="skq" placeholder="รหัสหรือชื่อสินค้า เช่น SLWD2P หรือ บานเลื่อน 150" value="' + esc(skuQ)
             + '" onkeydown="if(event.key===\'Enter\')searchSku()"><button class="btn pri" onclick="searchSku()">🔍 ค้นหา</button></div>'
-            + '<p class="small muted" style="margin:8px 0 0">ต้นทุนวัสดุต่อ 1 ชุด = วัสดุในสูตร BOM × ทุนต่อหน่วย (อลู = ยาวชิ้น × บาท/ม. · กระจก = ขนาด × บาท/ตร.ฟุต) · ไม่รวมค่าแรง ค่าโสหุ้ย และของที่ไม่อยู่ในสูตร · ได้ทีละไม่เกิน 40 รุ่น</p></div>';
+            + '<p class="small muted" style="margin:8px 0 0">ต้นทุนวัสดุต่อ 1 ชุด = วัสดุในสูตร BOM × ทุนต่อหน่วย (อลู = ยาวชิ้น × บาท/ม. · กระจก = ขนาด × บาท/ตร.ฟุต) + วัสดุแพ็กเฉลี่ยต่อชุด · ไม่รวมค่าแรง ค่าโสหุ้ย และของที่ไม่อยู่ในสูตร · ได้ทีละไม่เกิน 40 รุ่น</p>'
+            + packLine() + '</div>';
         if (skuRes == null) return h;
         if (skuRes.err) return h + '<div class="card empty">❌ ' + esc(skuRes.err) + '</div>';
         if (!skuRes.length) return h + '<div class="card empty">ไม่พบสินค้าที่ค้น</div>';
+        const pk = packPer();
         return h + '<div class="card">' + skuRes.map((s, i) => '<div class="item click" onclick="skuToggle(' + i + ')"><div class="nm"><b>' + esc(s.code) + '</b><small>' + esc(s.name || '')
                 + ' · ' + s.ncomp + ' ชิ้นในสูตร' + (s.alu != null ? ' · อลู ฿' + f2(s.alu) : '') + (s.glass != null ? ' · กระจก ฿' + f2(s.glass) : '') + (s.other != null ? ' · อื่น ฿' + f2(s.other) : '')
-                + '</small></div><div class="vl num">' + (s.ncomp ? (s.total != null ? '฿' + f2(s.total) : '—') : '<span class="muted small" style="font-weight:400">ไม่มีสูตร</span>')
+                + (s.ncomp && s.total != null && pk != null ? ' · 📦 แพ็ก ฿' + f2(pk) : '')
+                + '</small></div><div class="vl num">' + (s.ncomp ? (s.total != null ? '฿' + f2(Number(s.total) + (pk || 0)) : '—') : '<span class="muted small" style="font-weight:400">ไม่มีสูตร</span>')
+                + (s.ncomp && s.total != null ? (pk != null ? '<small class="muted" style="font-weight:400">วัสดุ ฿' + f2(s.total) + ' + แพ็ก ฿' + f2(pk) + '</small>' : '<small class="muted" style="font-weight:400">ยังไม่รวมวัสดุแพ็ก</small>') : '')
                 + (s.nmiss ? '<small class="warn">ขาดทุน ' + s.nmiss + ' ชิ้น (ยอดยังไม่ครบ)</small>' : '') + '</div></div>'
                 + (skuOpen === i ? '<div id="skd">' + skuDetHtml(skuDet[s.code]) + '</div>' : '')).join('') + '</div>';
     }
@@ -872,7 +877,63 @@
             return '<div class="item"><div class="nm"><b>' + esc(p.name) + '</b><small>' + esc(p.code) + ' · ' + fq(p.qty) + ' × ' + (p.unit_cost != null ? '฿' + f2(p.unit_cost) : '?') + ' · ' + esc(p.basis) + '</small></div>'
                 + '<div class="vl num">' + (p.cost != null ? '฿' + f2(p.cost) : it ? '<button class="btn sm" data-v="' + esc(it.id) + '" onclick="event.stopPropagation();editCost(\'stock\', this.dataset.v)">✏️ ใส่ทุน</button>'
                 : '<span class="warn small" style="font-weight:400">ยังไม่มีทุน</span>') + '</div></div>';
-        }).join('') + '</div>';
+        }).join('') + (packPer() != null ? '<div class="item"><div class="nm"><b>📦 วัสดุแพ็ก (เฉลี่ยต่อชุด)</b><small>' + esc(packBasis()) + '</small></div><div class="vl num">฿' + f2(packPer()) + '</div></div>' : '') + '</div>';
+    }
+
+    // ---------- 📦 วัสดุแพ็ก (เฉลี่ยทั้งเดือน · เจ้าของเลือก 20/12/2569) ----------
+    // มูลค่าที่แผนกแพ็กเบิกในเดือน ÷ ชุดที่ผลิตเสร็จในเดือน · ใช้คิดต้นทุน = 3 เดือนล่าสุดที่จบแล้ว
+    async function loadPack() {
+        try { PK = await call('rpc_pack_cost'); }
+        catch (e) {
+            const m = errText(e);
+            PK = { err: /rpc_pack_cost|does not exist|schema cache|Could not find/i.test(m) ? 'ฐานข้อมูลยังไม่มีระบบวัสดุแพ็ก (ต้องรัน SQL ก่อน)' : m };
+        }
+        if (tab === 'pack' || (tab === 'sku' && document.activeElement !== $('skq'))) render();
+    }
+    function packPer() { return PK && !PK.err && PK.avg && PK.avg.per_set != null ? Number(PK.avg.per_set) : null; }
+    function mLabel(m) { const p = String(m || '').split('-'); return p.length < 2 ? String(m || '') : new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('th-TH', { month: 'short', year: '2-digit' }); }
+    function packBasis() {
+        const a = PK && PK.avg;
+        if (!a) return '';
+        const ms = (a.months || []).map(mLabel), span = ms.length > 1 ? ms[ms.length - 1] + ' – ' + ms[0] : (ms[0] || '');
+        return (a.partial ? 'เดือนนี้ (' + span + ' ยังไม่จบเดือน ตัวเลขยังขยับ)' : 'เฉลี่ย ' + span) + ': เบิก ฿' + f2(a.value) + ' ÷ ' + fq(a.sets) + ' ชุด';
+    }
+    function packLine() {
+        if (!PK) return '<p class="small muted" style="margin:6px 0 0">📦 วัสดุแพ็ก: กำลังโหลด...</p>';
+        if (PK.err) return '<p class="small muted" style="margin:6px 0 0">📦 วัสดุแพ็ก: ' + esc(PK.err) + '</p>';
+        const pk = packPer();
+        return '<p class="small" style="margin:6px 0 0">📦 วัสดุแพ็กเฉลี่ย ' + (pk != null ? '<b>฿' + f2(pk) + '/ชุด</b> · ' + esc(packBasis())
+            : '<span class="muted">ยังไม่มีข้อมูล (ยังไม่ได้บวกในยอด)</span>') + ' · <a href="#" onclick="go(\'pack\');return false">ดูที่มา</a></p>';
+    }
+    function packHtml() {
+        if (!PK) return '<div class="card empty">กำลังโหลด...</div>';
+        if (PK.err) return '<div class="card empty">❌ ' + esc(PK.err) + '</div>';
+        const a = PK.avg, pk = packPer();
+        let h = '<div class="card"><div class="small muted">ต้นทุนวัสดุแพ็กต่อชุด (บวกในแท็บ 🏷️ ต้นทุนต่อชุดให้เอง)</div>'
+            + '<div style="font-size:1.7rem;font-weight:700;margin:4px 0">' + (pk != null ? '฿' + f2(pk) + ' <span class="small muted" style="font-weight:400">/ชุด</span>' : '—') + '</div>'
+            + '<div class="small">' + (a ? esc(packBasis()) : 'ยังไม่มีข้อมูล — เริ่มนับเมื่อแผนกแพ็กเบิกของผ่านแท็บ 📦 ในหน้า 🔩 อะไหล่ QC และวัสดุมีทุนแล้ว') + '</div>'
+            + '<p class="small muted" style="margin:8px 0 0">วิธีคิด: มูลค่าวัสดุแพ็กที่เบิกในเดือน ÷ ชุดที่ผลิตเสร็จในเดือนนั้น (ทุกแบบ รวมงานจุดที่ 2 · ไม่นับใบทดสอบ) · ใช้ 3 เดือนล่าสุดที่จบเดือนแล้ว รวมเงิน ÷ รวมชุด · มูลค่าใช้ทุน ณ วันเบิก (ทุนเปลี่ยนทีหลัง เดือนเก่าไม่เปลี่ยน)</p></div>';
+        const items = PK.items || [];
+        h += '<div class="card"><b>วัสดุแพ็ก ' + items.length + ' รายการ</b><p class="small muted" style="margin:4px 0 8px">ทุนอัปเดตเองเมื่อลงบิลซื้อ (แท็บ 🧾 / ฝ่ายบัญชีหน้า 📥) · กดที่รายการเพื่อแก้ทุนเอง · ซื้อเข้า = ฝ่ายสต็อกลงรับเข้าที่หน้าคลังวัสดุ</p>'
+            + items.map(it => {
+                const ok = !!findCost('stock', it.item_id);
+                return '<div class="item' + (ok ? ' click' : '') + '"' + (ok ? ' data-v="' + esc(it.item_id) + '" onclick="editCost(\'stock\', this.dataset.v)"' : '') + '><div class="nm"><b>' + esc(it.name) + '</b><small>'
+                    + esc(it.code) + ' · คงเหลือ ' + fq(it.stock) + ' ' + esc(it.unit) + (it.updated_at ? ' · แก้ทุนล่าสุด ' + thDate(it.updated_at) : '') + '</small></div><div class="vl num">'
+                    + (it.cost != null ? '฿' + f2(it.cost) + '<small>/' + esc(it.unit) + '</small>' : '<span class="warn">ยังไม่มีทุน</span>') + '</div></div>';
+            }).join('') + '</div>';
+        const ms = (PK.months || []).filter(m => Number(m.value) > 0 || Number(m.sets) > 0 || Number(m.miss) > 0);
+        h += '<div class="card"><b>รายเดือน</b>';
+        if (!ms.length) h += '<div class="empty small">ยังไม่มีการเบิกวัสดุแพ็ก</div>';
+        else h += ms.map(m => {
+            const k = String(m.month), op = pkOpen === k, lines = m.lines || [];
+            return '<div class="item' + (lines.length ? ' click' : '') + '"' + (lines.length ? ' data-v="' + esc(k) + '" onclick="pkOpen = pkOpen === this.dataset.v ? null : this.dataset.v; render()"' : '') + '><div class="nm"><b>'
+                + esc(mLabel(m.month)) + (m.closed ? '' : ' <span class="badge">เดือนนี้</span>') + '</b><small>เบิก ฿' + f2(m.value) + ' · ผลิตเสร็จ ' + fq(m.sets) + ' ชุด'
+                + (Number(m.site2) ? ' (จุดที่ 2 ' + fq(m.site2) + ')' : '') + (Number(m.miss) ? ' · <span class="warn">ไม่มีทุน ' + m.miss + ' รายการ (ยังไม่รวมในยอด)</span>' : '')
+                + (lines.length ? ' · ' + (op ? '▴' : '▾') : '') + '</small></div><div class="vl num">' + (m.per_set != null ? '฿' + f2(m.per_set) + '<small>/ชุด</small>' : '—') + '</div></div>'
+                + (op ? '<div class="sub2">' + lines.map(l => '<div class="item"><div class="nm"><b>' + esc(l.name) + '</b><small>เบิก ' + fq(l.qty) + ' ' + esc(l.unit)
+                    + (Number(l.nowcost) ? ' · ใช้ทุนปัจจุบัน (ตอนเบิกยังไม่มีทุน)' : '') + (Number(l.miss) ? ' · <span class="warn">ไม่มีทุน</span>' : '') + '</small></div><div class="vl num">฿' + f2(l.value) + '</div></div>').join('') + '</div>' : '');
+        }).join('');
+        return h + '</div>';
     }
 
     $('picIn').addEventListener('change', e => upPics([...(e.target.files || [])]));
