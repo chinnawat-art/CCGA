@@ -91,6 +91,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['stock_value.html', 'มูลค่าสต็อก', '💰'],
     ['cost_center.html', 'ต้นทุน + บิลซื้อ', '🧮'],
     ['overhead.html', 'รายจ่ายประจำโรงงาน', '🏭'],
+    ['finance.html', 'สถานะเงินบริษัท', '💼'],
     ['chw_purchase.html', 'ซื้อจากชินวัฒน์', '🤝'],
     ['chw_books.html', 'บัญชีร้านชินวัฒน์', '📒'],
     ['bill_inbox.html', 'ลงบิลซื้อ', '📥'],
@@ -127,7 +128,7 @@ const PERMISSION_PAGE_CATALOG = [
 ];
 // หมวดของเมนู (เจ้าของขอ 11/12/2569 · แบ่งหัวข้อแบบรูปตัวอย่าง) — หน้าที่ไม่อยู่ในหมวดไหน ไปอยู่ "อื่น ๆ" ท้ายสุด
 const PERMISSION_PAGE_GROUPS = [
-    ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'stock_value.html', 'cost_center.html', 'overhead.html', 'chw_purchase.html', 'chw_books.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
+    ['ภาพรวมผู้บริหาร', ['executive_dashboard.html', 'executive_dashboard_money.html', 'finance.html', 'stock_value.html', 'cost_center.html', 'overhead.html', 'chw_purchase.html', 'chw_books.html', 'dashboard.html', 'sales_dashboard.html', 'factory_screen.html']],
     ['บัญชี & จัดซื้อ', ['bill_inbox.html']],
     ['ขาย & ออเดอร์', ['index.html', 'sales.html', 'shipping_labels.html', 'returns.html', 'claims.html']],
     ['ฝ่ายผลิต', ['production.html', 'production_history.html', 'material_prep.html', 'parts.html', 'panels.html', 'prebuilt.html']],
