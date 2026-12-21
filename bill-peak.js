@@ -91,7 +91,27 @@ const PKX = (() => {
     // ---------- ตัวเดาคู่ชื่อ ----------
     // เทียบแบบไม่สนวรรณยุกต์ (เตี ย / เตี้ย · ล็อค / ล็อก) · ต้องสีตรง · ชื่อในบิลมีคำบอกรุ่น (สวิง บานเปิด กระทุ้ง ประตู มุ้ง ...) ที่วัสดุไม่มี = ไม่ใช่
     // เจอหลายตัวเท่ากัน = ไม่เดา (ให้คนเลือก) · กระจกเดาเฉพาะ 5 มม. ที่มีขนาดแผ่น (ทุนกระจกในระบบคิดจาก 5 มม.)
-    const g = s => nkx(s).replace(/[\u0E47-\u0E4C]/g, '').replace(/ลอค/g, 'ลอก').replace(/มุงลวด/g, 'มุง').replace(/คาดาน/g, 'ดำดาน').replace(/[:*#+&]/g, '');
+    // คำสะกดผิดที่เจอในบิล PEAK จริง (เจ้าของสั่ง 21/12/2569 "สอนระบบอ่านคำสะกดผิด") → คำที่ถูก
+    //   ใช้กับข้อความที่ตัดช่องว่าง/วรรณยุกต์แล้ว · ใช้ทั้งตอนเดาวัสดุ และตอนหาชื่อที่เคยจำไว้แบบสะกดต่าง (🧠 ชื่อคล้าย)
+    //   T() = แปลงให้อยู่รูปเดียวกับ nkx (ตัว ำ ถูกแยกเป็น ํ + า) — ไม่แปลง คำว่า "ดำ" ในตารางจะไม่ตรงกับชื่อในบิล
+    const T = s => String(s).normalize('NFKC'), R = s => new RegExp(T(s), 'g'), DAM = T('ดำ');
+    const FIX = [
+        [R('ฅ'), ''],                                           // ไฟเบอรฅ์ → ไฟเบอร์
+        [R('ดำา+'), DAM],                                       // ดำา (สระเกิน)
+        [R('(?:คำ|คา|ดา)ดาน'), T('ดำดาน')],                     // คำด้าน ค่าด้าน ด่าด้าน → ดำด้าน
+        [R('ชา(?:คำ|คา|ลา|ดา)(?![ก-ฮ])'), T('ชาดำ')],           // กระจกสีชาค่า / ชาล่า / ชาด่า → ชาดำ
+        [R('(สี|พน|อบ)(?:คำ|คา|ดา)(?![ก-ฮ])'), '$1' + DAM],     // สีพ่นด่า อบคำ → ดำ
+        [R('(\\d)(?:คำ|คา|ดา)(?![ก-ฮ])'), '$1' + DAM],          // ยาง #02 ค่า SPP → ดำ
+        [R('สีบขาว|สีอยขาว'), T('สีอบขาว')],
+        [R('เ[ลผ]า(?=ตาย|กุญแจ|เกียว|กลาง)'), T('เสา')],        // เลาตาย เผากุญแจ → เสา
+        [R('กุง(?=บาน|ลวด|ไฟเบอร)'), T('มุง')],                 // กรอบกุ้งบานเลื่อน → มุ้ง
+        [R('เงียบ'), T('เรียบ')],                                // กล่องเงียบ → เรียบ
+        [R('ชุป|ซุบ|ซุป'), T('ชุบ')],
+        [R('บนเลือน'), T('บานเลือน')],                          // ขวางบนในบนเลื่อน → บานเลื่อน
+        [R('^(?:นาง|บาง)(?=\\d)'), T('ยาง')],                   // นาง#02 บาง#10 → ยาง
+        [R('บางคนยัง'), T('ยางกันยุง')]
+    ];
+    const g = s => FIX.reduce((t, [a, b]) => t.replace(a, b), nkx(s).replace(/[\u0E47-\u0E4C]/g, '').replace(/[:*#+&]/g, '')).replace(/ลอค/g, 'ลอก').replace(/มุงลวด/g, 'มุง');
     const CW = ['เทาซาฮาร่า', 'เทาซาร่า', 'ซาฮาร่า', 'อบขาว', 'อบดำ', 'สีขาว', 'สีดำ', 'ขาวนม', 'ดำด้าน', 'พ่นขาว', 'พ่นดำ', 'ขาว', 'ดำ', 'เทา'].map(g);
     const COLW = [['ขาว', ['ขาว']], ['ดำ', ['ดำ']], ['เทา', ['เทา', 'ซาฮาร่า', 'ซาร่า']]].map(([c, w]) => [c, w.map(g)]);
     const FAM = ['สวิง', 'บานเปิด', 'กระทุ้ง', 'ประตู', 'มุ้ง', 'ยูโร', 'ช่องแสง', 'series', 'ยูเนี่ยน', 'ฟิกซ์'].map(g);
@@ -141,7 +161,7 @@ const PKX = (() => {
         (items || []).forEach(i => { const c = core(i.name, 'stock'); C.push({ k: 'stock', key: i.id, full: g(i.name), color: color(i.name), core: c.core, nums: c.nums, brand: BRAND.test(i.name), unit: i.unit || '' }); });
         return C;
     }
-    function guess(name, C) {
+    function guess(name, C, sup) {   // sup = ชื่อร้าน (บิลร้านอลูทอป/ฟูจิ ไม่เดาเป็นเส้นยี่ห้อ WINPROF/สมาร์ทพลัส)
         const gl = glassOf(name); if (gl) return gl;
         const t = g(name), col = color(name), nm = nums(name), t0 = t.replace(/^[a-z]{1,2}\d{0,6}/, '');
         const lead = c => { const i = t0.indexOf(c.core); return i === 0 || (i > 0 && PRE.includes(t0.slice(0, i))); };
@@ -149,7 +169,7 @@ const PKX = (() => {
         for (const c of C) {
             if (c.core.length < 3 || !t.includes(c.core) || !lead(c)) continue;
             if (c.color && c.color !== col) continue;
-            if (c.brand && OTHB.test(String(name))) continue;
+            if (c.brand && (OTHB.test(String(name)) || OTHB.test(String(sup ?? '')))) continue;
             if (FAM.some(f => t.includes(f) && !c.full.includes(f))) continue;
             if (c.core.length > bl) { bl = c.core.length; best = [c]; } else if (c.core.length === bl) best.push(c);
         }
@@ -240,9 +260,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = PKX;
 // ================= หน้าจอ (ใช้ตัวแปร/ฟังก์ชันของหน้า bill_inbox.html) =================
 let PK = null;
 const PK_KIND = { alu: '📏', glass: '🪟', stock: '🔧', other: '📝' };
-const PK_SRC = { mem: ['🧠 ระบบจำไว้', ''], mem2: ['🧠 ร้านอื่นเคยจับคู่แบบนี้ — เช็คอีกที', 'amber'], guess: ['🤔 ระบบเดา — เช็คอีกที', 'amber'], ok: ['✓ ตรวจแล้ว', 'green'], hand: ['✋ เลือกเอง', 'green'] };
+const PK_SRC = { mem: ['🧠 ระบบจำไว้', ''], mem2: ['🧠 ร้านอื่นเคยจับคู่แบบนี้ — เช็คอีกที', 'amber'], memx: ['🧠 ชื่อคล้ายที่เคยจำ (สะกดต่างนิดหน่อย) — เช็คอีกที', 'amber'], guess: ['🤔 ระบบเดา — เช็คอีกที', 'amber'], ok: ['✓ ตรวจแล้ว', 'green'], hand: ['✋ เลือกเอง', 'green'] };
 const PK_TABS = [['chk', '🤔 ต้องตรวจ'], ['none', '❓ ยังไม่จับคู่'], ['mat', '🔗 เป็นวัสดุ'], ['oth', '📝 ไม่ใช่วัสดุ'], ['all', 'ทั้งหมด']];
-const pkTab = (G, t) => t === 'all' || (t === 'chk' ? G.m && (G.m.src === 'guess' || G.m.src === 'mem2') : t === 'none' ? !G.m : t === 'mat' ? G.m && G.m.k !== 'other' : G.m && G.m.k === 'other');
+const pkNeed = m => !!m && (m.src === 'guess' || m.src === 'mem2' || m.src === 'memx');   // ระบบเดา / ร้านอื่น / ชื่อคล้าย = ต้องให้คนเช็ค
+const pkTab = (G, t) => t === 'all' || (t === 'chk' ? pkNeed(G.m) : t === 'none' ? !G.m : t === 'mat' ? G.m && G.m.k !== 'other' : G.m && G.m.k === 'other');
 const pkUnitOf = m => m.k === 'alu' ? 'ม.' : m.k === 'glass' ? 'ตร.ฟุต' : ((idxOf('stock', m.key) || {}).unit || 'หน่วย');
 const pkThD = d => d ? thDate(d) : '-';
 async function pkCall(fn, args) {   // คำสั่งใหม่ของไฟล์นี้: ยังไม่รัน SQL = บอกชื่อไฟล์ให้ถูก
@@ -286,13 +307,21 @@ function pkBuild(res, name) {
         x.raws.add(L.raw); x.n++; x.amt += Math.max(0, L.pre); L.gk = key;
         if (!x.last || D.date > x.last.D.date || (D.date === x.last.D.date && D.no > x.last.D.no)) x.last = { D, L };
     }));
-    G.forEach(x => { x.m = pkMem(x) || pkGuess(x, C); });
+    const MX = pkLoose();
+    G.forEach(x => { x.m = pkMem(x, MX) || pkGuess(x, C); });
     G.sort((a, b) => b.amt - a.amt);
     PK = { name, res, groups: G, gi, tab: G.some(x => pkTab(x, 'chk')) ? 'chk' : 'none', q: '', more: 60, edit: -1, ep: '', lp: [], step: 'map', dirty: false };
 }
-function pkMem(x) {   // ระบบจำ: ร้านนี้ก่อน · ไม่เจอค่อยดูร้านอื่น (ต้องเช็ค)
-    const m = MAP[x.s + '|' + x.nn] || MAPN[x.nn]; if (!m) return null;
-    const src = m.s === x.s ? 'mem' : 'mem2';
+// ชื่อที่เคยจำ เทียบแบบไม่สนวรรณยุกต์ + แก้คำสะกดผิด (PKX.g) · ชื่อเดียวกันแต่จำไว้คนละวัสดุ = ไม่ใช้ (false)
+function pkLoose() {
+    const s = {}, n = {}, put = (o, k, m) => { const v = o[k]; if (v === undefined) o[k] = m; else if (v && (v.kind !== m.kind || String(v.key) !== String(m.key))) o[k] = false; };
+    ((B && B.maps) || []).forEach(m => { const l = PKX.g(m.n); if (l.length < 4) return; put(s, m.s + '|' + l, m); put(n, l, m); });
+    return { s, n };
+}
+function pkMem(x, MX) {   // ระบบจำ: ร้านนี้ก่อน · ไม่เจอค่อยดูร้านอื่น (ต้องเช็ค) · ไม่เจอเลย ค่อยดูชื่อคล้ายที่สะกดต่าง (ต้องเช็ค)
+    let m = MAP[x.s + '|' + x.nn] || MAPN[x.nn], src = m ? (m.s === x.s ? 'mem' : 'mem2') : '';
+    if (!m && MX) { const l = PKX.g(x.nn); if (l.length >= 4) { m = MX.s[x.s + '|' + l] || MX.n[l] || null; src = 'memx'; } }
+    if (!m) return null;
     if (m.kind === 'other') return { k: 'other', src };
     const i = idxOf(m.kind, m.key); if (!i) return null;   // วัสดุถูกลบไปแล้ว
     const o = { k: m.kind, key: i.key, label: i.name, src };
@@ -302,7 +331,7 @@ function pkMem(x) {   // ระบบจำ: ร้านนี้ก่อน �
     return o;
 }
 function pkGuess(x, C) {
-    const r = PKX.guess(x.name, C); if (!r) return null;
+    const r = PKX.guess(x.name, C, x.sup); if (!r) return null;
     const i = idxOf(r.k, r.key); if (!i) return null;
     return Object.assign({ per: 1 }, r, { key: i.key, label: i.name, unit: i.unit, src: 'guess' });
 }
@@ -336,7 +365,7 @@ function pkMapHtml() {
         + (sk ? ' · ข้าม ' + sk + ' ใบ (' + [R.skip.draft ? 'ฉบับร่าง ' + R.skip.draft : '', R.skip.cancel ? 'ยกเลิก ' + R.skip.cancel : '', R.skip.bad ? 'ไม่มีวันที่/ร้าน ' + R.skip.bad : ''].filter(Boolean).join(' · ') + ')' : '')
         + ' · ชื่อสินค้าในบิล ' + G.length + ' ชื่อ (ไม่นับเงินเดือน น้ำมัน ค่าขนส่ง ฯลฯ)</div>'
         + (R.company && !/ซีจีเอ|cga/i.test(R.company) ? '<div class="warn">⚠️ ไฟล์นี้เป็นของ ' + esc(R.company) + ' ไม่ใช่ CGA — เช็คก่อนว่าเลือกไฟล์ถูก</div>' : '')
-        + '<ol class="steps"><li>ดูแท็บ <b>🤔 ต้องตรวจ</b> — ที่ระบบเดา/จำมาจากร้านอื่น ถูกกด <b>✓</b> ผิดกด <b>เปลี่ยน</b></li>'
+        + '<ol class="steps"><li>ดูแท็บ <b>🤔 ต้องตรวจ</b> — ที่ระบบเดา / จำมาจากร้านอื่น / ชื่อคล้ายที่สะกดต่าง ถูกกด <b>✓</b> ผิดกด <b>เปลี่ยน</b></li>'
         + '<li>แท็บ <b>❓ ยังไม่จับคู่</b> — เลือกเฉพาะที่เป็นวัสดุในระบบ ที่เหลือ (เครื่องมือ ของใช้) ไม่ต้องทำ ถือว่าไม่ใช่วัสดุ</li>'
         + '<li>' + (ceo ? 'กด <b>ถัดไป: ดูราคา + ตั้งทุน</b>' : 'กด <b>💾 จำคู่ชื่อ</b> แล้วบอก CEO มาเปิดไฟล์เดียวกันที่หน้านี้ กดตั้งทุน') + ' · ครั้งหน้าระบบจำเอง 🧠</li></ol></div>';
     h += '<div class="seg" style="margin-bottom:8px">' + PK_TABS.map(([k, t]) => '<button class="btn' + (PK.tab === k ? ' on' : '') + '" onclick="PK.tab=\'' + k + '\';PK.more=60;PK.edit=-1;pkRender()">' + t + ' <span class="badge">' + cnt(k) + '</span></button>').join('') + '</div>';
@@ -358,7 +387,7 @@ function pkListHtml(list) {
 }
 function pkRowHtml(x, i) {
     const L = x.last.L, D = x.last.D, up = L.qty > 0 ? L.pre / L.qty : 0, m = x.m;
-    let h = '<div class="ln' + (m && m.src !== 'guess' && m.src !== 'mem2' ? '' : ' need') + '" id="pg-' + i + '"><div class="nm"><b style="font-weight:500;overflow-wrap:anywhere">' + esc(x.name) + '</b>'
+    let h = '<div class="ln' + (m && !pkNeed(m) ? '' : ' need') + '" id="pg-' + i + '"><div class="nm"><b style="font-weight:500;overflow-wrap:anywhere">' + esc(x.name) + '</b>'
         + '<div class="small muted">' + esc(x.sup) + ' · ' + x.n + ' ครั้ง · ล่าสุด ' + pkThD(D.date) + ' · ' + f2(L.qty) + ' × ฿' + f2(up) + ' (ก่อน VAT)'
         + (x.raws.size > 1 ? ' · ชื่อในบิลมี ' + x.raws.size + ' แบบ' : '') + '</div></div>';
     if (PK.edit === i) {
@@ -369,9 +398,9 @@ function pkRowHtml(x, i) {
             + '<button class="btn sm" onclick="pkEdit(' + i + ')">🔎 เลือกวัสดุ</button> <button class="btn sm" onclick="pkSetOther(' + i + ')">📝 ไม่ใช่วัสดุ</button></div>';
     } else {
         const sb = PK_SRC[m.src] || ['', ''];
-        h += '<div class="mt' + (m.src === 'guess' || m.src === 'mem2' ? ' none' : '') + '">' + PK_KIND[m.k] + ' <b>' + (m.k === 'other' ? 'ไม่ใช่วัสดุ' : esc(m.label)) + '</b>'
+        h += '<div class="mt' + (pkNeed(m) ? ' none' : '') + '">' + PK_KIND[m.k] + ' <b>' + (m.k === 'other' ? 'ไม่ใช่วัสดุ' : esc(m.label)) + '</b>'
             + (sb[0] ? ' <span class="badge ' + sb[1] + '">' + sb[0] + '</span>' : '')
-            + (m.src === 'guess' || m.src === 'mem2' ? ' <button class="btn sm" onclick="pkOk(' + i + ')">✓ ถูก</button>' : '')
+            + (pkNeed(m) ? ' <button class="btn sm" onclick="pkOk(' + i + ')">✓ ถูก</button>' : '')
             + ' <button class="btn sm" onclick="pkEdit(' + i + ')">เปลี่ยน</button>'
             + (m.k !== 'other' ? ' <button class="btn sm" onclick="pkSetOther(' + i + ')">📝 ไม่ใช่วัสดุ</button>' : '');
         if (m.k === 'alu') {
@@ -411,9 +440,9 @@ function pkChoose(j) {
 }
 function pkSetOther(i) { PK.groups[i].m = { k: 'other', src: 'hand' }; PK.edit = -1; PK.dirty = true; pkRender(); }
 function pkOk(i) { const m = PK.groups[i].m; if (m) { m.src = 'ok'; PK.dirty = true; } pkRender(); }
-function pkSet(i, k, v, re) { const m = PK.groups[i].m; if (!m) return; m[k] = v; if (m.src === 'guess' || m.src === 'mem2' || m.src === 'mem') m.src = 'hand'; PK.dirty = true; if (re) pkRender(); }
+function pkSet(i, k, v, re) { const m = PK.groups[i].m; if (!m) return; m[k] = v; if (pkNeed(m) || m.src === 'mem') m.src = 'hand'; PK.dirty = true; if (re) pkRender(); }
 function pkOkAll() {
-    const L = pkList().filter(([x]) => x.m && (x.m.src === 'guess' || x.m.src === 'mem2'));
+    const L = pkList().filter(([x]) => pkNeed(x.m));
     if (!L.length) return;
     if (!confirm('ยืนยันว่าที่ระบบเดา ' + L.length + ' รายการที่เห็นในแท็บนี้ ถูกทั้งหมด?')) return;
     L.forEach(([x]) => { x.m.src = 'ok'; }); PK.dirty = true; pkRender();
@@ -442,7 +471,7 @@ async function pkPutMap(list) {   // จำคู่ชื่อ (ทีละ 3
 }
 function pkBadMap() {   // ค่าที่กรอกไม่ครบ
     for (const x of PK.groups) {
-        const m = x.m; if (!m || m.k === 'other' || !(m.src === 'hand' || m.src === 'ok' || m.src === 'guess' || m.src === 'mem2')) continue;
+        const m = x.m; if (!m || m.k === 'other' || !(m.src === 'hand' || m.src === 'ok' || pkNeed(m))) continue;
         if (m.k === 'alu' && !(num(m.bar_m) >= 1 && num(m.bar_m) <= 15)) return '"' + x.name + '": ยาวเส้นต้องอยู่ระหว่าง 1–15 ม.';
         if (m.k === 'glass' && m.gmode !== 'sqft' && !(num(m.gw) > 0 && num(m.gh) > 0 && num(m.gw) <= 200 && num(m.gh) <= 200)) return '"' + x.name + '": ใส่ขนาดแผ่นกระจก (นิ้ว)';
         if (m.k === 'stock' && !(num(m.per) > 0)) return '"' + x.name + '": ใส่ว่า 1 หน่วยในบิล = กี่หน่วยสต็อก';
@@ -560,7 +589,7 @@ async function pkApply() {
     try {
         // จำคู่ชื่อ: ที่เลือกเอง/ตรวจแล้ว + ที่เดาแล้วถูกใช้ตั้งทุนรอบนี้
         const used = new Set(); docs.forEach(D => D.lines.forEach(L => { const m = pkMapOfLine(L); if (m && m.k !== 'other' && pick.get(m.k + ':' + m.key) === D.no) used.add(L.gk); }));
-        const mem = PK.groups.filter(x => x.m && (x.m.src === 'hand' || x.m.src === 'ok' || ((x.m.src === 'guess' || x.m.src === 'mem2') && used.has(x.key))));
+        const mem = PK.groups.filter(x => x.m && (x.m.src === 'hand' || x.m.src === 'ok' || (pkNeed(x.m) && used.has(x.key))));
         try { if (mem.length) { const r = await pkPutMap(mem); res.memo = 'จำคู่ชื่อ ' + r.saved + ' ชื่อ'; } PK.dirty = false; }
         catch (e) { res.memo = '⚠️ จำคู่ชื่อไม่สำเร็จ: ' + errText(e); }
         for (let i = 0; i < docs.length; i++) {
