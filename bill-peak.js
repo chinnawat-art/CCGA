@@ -108,11 +108,17 @@ const PKX = (() => {
         const v = a ? +a[1] : 0;
         return v >= 1 && v <= 15 ? v : null;
     }
+    // ขนาดแผ่นในชื่อ (นิ้ว) เช่น 72x96 · 84 × 120 · 72*96 → {gw, gh}
+    function sizeOf(s) {
+        const sz = /(?<!\d)(\d{2,3})\s*[x*×X]\s*(\d{2,3})(?!\d)/.exec(String(s ?? '')); if (!sz) return null;
+        const w = +sz[1], h = +sz[2]; return w >= 10 && w <= 200 && h >= 10 && h <= 200 ? { gw: w, gh: h } : null;
+    }
     function glassOf(s) {
         s = String(s ?? '');
-        const th = /(\d+(?:\.\d+)?)\s*ม\s*\.?\s*ม/.exec(s); if (!th || +th[1] !== 5) return null;
-        const sz = /(?<!\d)(\d{2,3})\s*[x*×X]\s*(\d{2,3})(?!\d)/.exec(s); if (!sz) return null;
-        const w = +sz[1], h = +sz[2]; if (w < 10 || w > 200 || h < 10 || h > 200) return null;
+        // หนา 5 มม. — รับ "5 มม." "5มม" "5.มม" (พิมพ์จุดเกิน) "5 มิล"
+        const th = /(\d+(?:\.\d+)?)\s*\.?\s*(?:ม\s*\.?\s*ม|มิล)/.exec(s); if (!th || +th[1] !== 5) return null;
+        const sz = sizeOf(s); if (!sz) return null;
+        const w = sz.gw, h = sz.gh;
         const t = g(s), has = x => t.includes(g(x));
         if (['ลอน', 'ลาย', 'เทมเปอร์', 'ลามิเนต', 'สะท้อน', 'ฮีท', 'นิรภัย'].some(has)) return null;
         const col = has('ชาดำ') || has('ชาดา') ? 'ชาดำ' : has('ฝ้า') ? 'ฝ้า' : has('เขียว') ? 'เขียว' : has('ใส') ? 'ใส' : null;
@@ -226,7 +232,7 @@ const PKX = (() => {
         return { supplier: D.sup80, bill_no: D.bno, bill_date: D.date, vat_mode: D.vat > 0 ? 'excl' : 'none', discount: Math.min(disc, gross).toFixed(2),
                  note: ('นำเข้าจาก PEAK ' + D.no + (D.ref ? ' · อ้างอิง ' + D.ref : '')).slice(0, 300), photos: [], dry: false, lines };
     }
-    return { MATA, nkx, skx, n, r2, r3, date, clean, read, g, color, barLen, glassOf, cands, guess, bars, unit, payload };
+    return { MATA, nkx, skx, n, r2, r3, date, clean, read, g, color, barLen, sizeOf, glassOf, cands, guess, bars, unit, payload };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = PKX;
 
@@ -291,7 +297,7 @@ function pkMem(x) {   // ระบบจำ: ร้านนี้ก่อน �
     const i = idxOf(m.kind, m.key); if (!i) return null;   // วัสดุถูกลบไปแล้ว
     const o = { k: m.kind, key: i.key, label: i.name, src };
     if (m.kind === 'alu') o.bar_m = m.bar_m != null ? +m.bar_m : (PKX.barLen(x.name) || +aluBar(i));
-    if (m.kind === 'glass') { const gl = PKX.glassOf(x.name); o.gmode = m.gmode || 'sheet'; o.gw = m.gw != null ? +m.gw : gl ? gl.gw : 96; o.gh = m.gh != null ? +m.gh : gl ? gl.gh : 72; }
+    if (m.kind === 'glass') { const gl = PKX.sizeOf(x.name); o.gmode = m.gmode || 'sheet'; o.gw = m.gw != null ? +m.gw : gl ? gl.gw : 96; o.gh = m.gh != null ? +m.gh : gl ? gl.gh : 72; }
     if (m.kind === 'stock') { o.per = m.per != null ? +m.per : 1; o.unit = i.unit; }
     return o;
 }
@@ -399,7 +405,7 @@ function pkChoose(j) {
     const x = PK.lp[j], G = PK.groups[PK.edit]; if (!x || !G) return;
     const m = { k: x.k, key: x.key, label: x.name, src: 'hand' };
     if (x.k === 'alu') m.bar_m = PKX.barLen(G.name) || +aluBar(x);
-    if (x.k === 'glass') { const gl = PKX.glassOf(G.name); m.gmode = 'sheet'; m.gw = gl ? gl.gw : 96; m.gh = gl ? gl.gh : 72; }
+    if (x.k === 'glass') { const gl = PKX.sizeOf(G.name); m.gmode = 'sheet'; m.gw = gl ? gl.gw : 96; m.gh = gl ? gl.gh : 72; }
     if (x.k === 'stock') { m.per = 1; m.unit = x.unit; }
     G.m = m; PK.edit = -1; PK.dirty = true; pkRender();
 }
