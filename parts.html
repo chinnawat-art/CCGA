@@ -206,7 +206,7 @@
             <b>คลังหลัก</b> = กล่องใหญ่จากโรงงาน · <b>สต็อกย่อย</b> = ในตู้ QC นับเป็นชิ้น ไว้แจกช่าง
             → ใบที่เริ่มผลิตแล้วจะขึ้นเป็น <b>การ์ดทีละใบงาน</b> (เลขที่ผลิต) QC หยิบตามการ์ด แล้วกด "✅ จ่ายอะไหล่แล้ว" ลงชื่อคนจ่าย + คนรับ
             · ช่างถือชิ้นเสียมาแลก กด <b>🔄 เปลี่ยนอะไหล่เสียให้ช่าง</b>
-            · ยาง/สักหลาด ให้แผนกทีละกระสอบ ที่แท็บ <b>🧵 ยาง/สักหลาด</b>
+            · ยาง/สักหลาด/รีเวท/สกรู/มุ้งไฟเบอร์ ให้แผนก ที่แท็บ <b>🧵 ของเบิกให้แผนก</b>
             · คราฟ แรป กระดาษหุ้มขอบ ฉากแข็ง สายรัด ให้แผนกแพ็ก ที่แท็บ <b>📦 วัสดุแพ็ก</b>
             · ยอดรวมในสต็อก = คลังหลัก + สต็อกย่อย (เปิดกล่องเติม = ย้ายของ ยอดรวมไม่เปลี่ยน)</p>
 
@@ -228,7 +228,7 @@
             <button type="button" class="tab" data-act="tab" data-tab="cab">📦 สต็อกในตู้ QC<span class="cnt" id="tCab" hidden></span></button>
             <button type="button" class="tab" data-act="tab" data-tab="hist">🧾 ประวัติการจ่าย</button>
             <button type="button" class="tab" data-act="tab" data-tab="log">🕘 ความเคลื่อนไหว</button>
-            <button type="button" class="tab" data-act="tab" data-tab="rub">🧵 ยาง/สักหลาด</button>
+            <button type="button" class="tab" data-act="tab" data-tab="rub">🧵 ของเบิกให้แผนก</button>
             <button type="button" class="tab" data-act="tab" data-tab="pack">📦 วัสดุแพ็ก</button>
         </div>
 
@@ -269,7 +269,7 @@
 
         <!-- 🧵 ยาง/สักหลาด เบิกให้แผนกทีละกระสอบ + สถิติ (parts-consumables.js · เจ้าของสั่ง 17/12/2569) -->
         <div class="card pane-off" data-pane="rub">
-            <h2 style="margin-bottom:8px;">🧵 ยาง/สักหลาด — เบิกให้แผนก · 1 กระสอบอยู่ได้กี่วัน</h2>
+            <h2 style="margin-bottom:8px;">🧵 ของเบิกให้แผนก — ยาง · สักหลาด · รีเวท · สกรู · มุ้งไฟเบอร์ · เบิกแต่ละรอบอยู่ได้กี่วัน</h2>
             <div id="csBody"><div class="empty">กำลังโหลด...</div></div>
         </div>
 
@@ -1460,7 +1460,7 @@
         });
     });
 </script>
-<script src="parts-consumables.js?v=20261217-cs1"></script>
+<script src="parts-consumables.js?v=20261221-cs2"></script>
 <script src="parts-packing.js?v=20261220-pk1"></script>
 </body>
 </html>

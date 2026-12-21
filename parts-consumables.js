@@ -1,6 +1,8 @@
-// 🧵 ยาง/สักหลาด เบิกให้แผนก + สถิติการใช้ — แท็บในหน้า 🔩 อะไหล่ QC (เจ้าของสั่ง 17/12/2569)
-//   แผนกได้ทีละกระสอบ (ยาง 30 ม้วน · สักหลาด ทีละม้วน · ปรับยอดต่อครั้งได้)
-//   ช่วงจากเบิกครั้งนี้ → ครั้งถัดไป = 1 กระสอบอยู่ได้กี่วัน · ทำได้กี่ชุด · ใช้ไปกี่เมตร (คิดจากขนาดกระจก/กรอบมุ้ง/เส้นอลู)
+// 🧵 ของเบิกให้แผนก + สถิติการใช้ — แท็บในหน้า 🔩 อะไหล่ QC
+//   17/12/2569 ยาง/สักหลาด: แผนกได้ทีละกระสอบ (ยาง 30 ม้วน · สักหลาด ทีละม้วน · ปรับยอดต่อครั้งได้)
+//     ช่วงจากเบิกครั้งนี้ → ครั้งถัดไป = 1 กระสอบอยู่ได้กี่วัน · ทำได้กี่ชุด · ใช้ไปกี่เมตร (คิดจากขนาดกระจก/กรอบมุ้ง/เส้นอลู)
+//   21/12/2569 รีเวท · มุ้งไฟเบอร์ · ➕ เพิ่มของเอง (สกรู ฯลฯ) — "นับจำนวนงาน" ไม่คิดเมตร
+//     แผนกหน้าต่าง = ชุดหน้าต่าง · ประตู = ชุดประตู · มุ้ง = บานมุ้ง · จัดเตรียม = ทุกชุด · หน่วยตามของ (กล่อง/ถุง/ม้วน)
 //   ใช้ตัวช่วยของหน้า parts.html (db, openModal, closeModal, runModal, esc, n, toast, fmtDate, uuid, nameField, readName ฯลฯ)
 (function () {
     'use strict';
@@ -13,9 +15,17 @@
         net_side: 'คิดเมตรจากด้านสูงข้างเดียวต่อมุ้ง 1 บาน',
         pile: 'คิดเมตรจากเส้นอลูที่ติดสักหลาด × จำนวนแถว'
     };
+    const HOW_COUNT = {
+        'หน้าต่าง': 'นับชุดหน้าต่างที่เริ่มผลิต',
+        'ประตู': 'นับชุดประตูที่เริ่มผลิต',
+        'มุ้ง': 'นับบานมุ้งที่ทำ (หน้าต่าง + ประตู)',
+        'จัดเตรียม': 'นับทุกชุดที่เริ่มผลิต (หน้าต่าง + ประตู)'
+    };
+    const UNITS = ['กล่อง', 'ถุง', 'ม้วน', 'แพ็ก', 'ห่อ', 'ขวด', 'หลอด', 'กระป๋อง', 'ชิ้น', 'กิโล', 'ลัง'];
     const DAY = 864e5;
     let S = { loading: false, err: '', items: {}, cards: [], pile: [], issues: [], segs: [], cutIdx: new Map(), at: 0 };
     let open = new Set();          // การ์ดที่เปิดดูประวัติ
+    let fdept = '';                // กรองแผนก ('' = ทุกแผนก)
     let timer = null;
 
     // ── ตัวช่วย ──
@@ -26,7 +36,14 @@
     function key(c) { return c.item_id + '|' + c.dept; }
     function cardOf(k) { return S.cards.find(c => key(c) === k) || null; }
     function pileOn() { return S.pile.length > 0; }
+    function isCount(c) { return c.measure === 'count'; }
+    function U(c) { return c.unit || 'ม้วน'; }                                   // หน่วยเบิก: ม้วน / กล่อง / ถุง
+    function lot(c) { return isCount(c) ? 'รอบเบิก' : 'กระสอบ'; }               // ยางมาเป็นกระสอบ · ของอื่นเรียก "รอบเบิก"
+    function unitS(c) { return isCount(c) ? (c.dept === 'มุ้ง' ? 'บานมุ้ง' : 'ชุด') : (UNIT_S[c.measure] || 'ชุด'); }
+    function howText(c) { return isCount(c) ? (HOW_COUNT[c.dept] || '') : (HOW[c.measure] || ''); }
+    function hasM(c) { return !isCount(c) && (c.measure !== 'pile' || pileOn()); }   // คิดเมตรได้ไหม
     function errBox(msg) { const el = document.getElementById('csErr'); if (el) el.textContent = msg || ''; if (msg) toast('❌ ' + msg, 5000); }
+    function needSql(msg) { return /consumable_add|consumable_item_set|consumable_remove|schema cache|Could not find/i.test(String(msg || '')); }
 
     // ── โหลด ──
     async function load() {
@@ -66,7 +83,7 @@
         } catch (e) {
             const msg = String(e && e.message || e);
             S.err = /consumable_|does not exist|schema cache|Could not find/i.test(msg)
-                ? 'ฐานข้อมูลยังไม่มีระบบยาง/สักหลาด (ต้องรัน SQL ก่อน)' : 'โหลดไม่ได้: ' + msg;
+                ? 'ฐานข้อมูลยังไม่มีระบบเบิกของให้แผนก (ต้องรัน SQL ก่อน)' : 'โหลดไม่ได้: ' + msg;
         }
         S.loading = false;
         render();
@@ -83,6 +100,12 @@
                 m += Number(g.glass_m) || 0; s += Number(g.gsets) || 0;
             } else if (c.measure === 'net_spline') { m += Number(g.spline_m) || 0; s += Number(g.nets) || 0; }
             else if (c.measure === 'net_side') { m += Number(g.side_m) || 0; s += Number(g.nets) || 0; }
+            else if (c.measure === 'count') {            // นับจำนวนงานอย่างเดียว ตามแผนกที่ใช้
+                if (c.dept === 'มุ้ง') s += Number(g.nets) || 0;
+                else if (c.dept === 'หน้าต่าง') { if (g.p === 'SLWD') s += Number(g.sets) || 0; }
+                else if (c.dept === 'ประตู') { if (g.p === 'SLD') s += Number(g.sets) || 0; }
+                else s += Number(g.sets) || 0;
+            }
             else { m += Number(g.pile_m) || 0; s += Number(pileOn() ? g.psets : g.sets) || 0; }
         });
         return { m, s };
@@ -99,7 +122,7 @@
             const days = ((next ? new Date(next.created_at).getTime() : now) - new Date(x.created_at).getTime()) / DAY;
             return { issue: x, closed: !!next, days, m: r.m, s: r.s, rolls: Number(x.qty) || 0 };
         });
-        const closed = periods.filter(p => p.closed).slice(-6);      // 6 กระสอบล่าสุดที่ใช้หมดแล้ว
+        const closed = periods.filter(p => p.closed).slice(-6);      // 6 รอบล่าสุดที่ใช้หมดแล้ว
         let learn = null;
         if (closed.length) {
             const R = closed.reduce((t, p) => t + p.rolls, 0), D = closed.reduce((t, p) => t + p.days, 0);
@@ -110,11 +133,11 @@
         let est = null;
         if (cur) {
             const usePile = c.measure !== 'pile' || pileOn();
-            const mPerRoll = c.roll_m || (learn && learn.mPerRoll) || null;
+            const mPerRoll = isCount(c) ? null : (c.roll_m || (learn && learn.mPerRoll) || null);
             let used = null, basis = '';
             if (usePile && mPerRoll && cur.m > 0) { used = cur.m / mPerRoll; basis = c.roll_m ? 'ความยาวต่อม้วนที่ตั้งไว้' : 'เมตรเฉลี่ยต่อม้วนของกระสอบก่อน ๆ'; }
             else if (usePile && mPerRoll && cur.m === 0) { used = 0; basis = 'ยังไม่มีงานผลิต'; }
-            else if (learn && learn.sPerRoll > 0) { used = cur.s / learn.sPerRoll; basis = 'จำนวนชุดเฉลี่ยต่อม้วนของกระสอบก่อน ๆ'; }
+            else if (learn && learn.sPerRoll > 0) { used = cur.s / learn.sPerRoll; basis = 'จำนวน' + unitS(c) + 'เฉลี่ยต่อ' + U(c) + 'ของ' + lot(c) + 'ก่อน ๆ'; }
             if (used != null) {
                 const left = cur.rolls - used;
                 let perDay = cur.days >= 1 && used > 0 ? used / cur.days : (learn && learn.daysPerRoll ? 1 / learn.daysPerRoll : null);
@@ -130,17 +153,31 @@
         const el = document.getElementById('csBody');
         if (!el) return;
         if (S.err) { el.innerHTML = `<div class="empty">❌ ${esc(S.err)}</div>`; return; }
-        if (!S.cards.length) { el.innerHTML = '<div class="empty">' + (S.at ? 'ยังไม่ได้ตั้งของ/แผนก' : 'กำลังโหลด...') + '</div>'; return; }
-        el.innerHTML = `<div class="meta" style="margin-bottom:10px;">แผนกได้ของทีละกระสอบ → กด <b>📤 เบิก</b> ทุกครั้งที่ให้ของ (ลงชื่อคนจ่าย + คนรับ) ·
-                ระบบนับว่ากระสอบนี้อยู่ได้กี่วัน ทำได้กี่ชุด และใช้ไปกี่เมตร จากขนาดของงานที่ผลิตจริง ·
-                ไม่นับบานกระทุ้ง/บานเปิด/ช่องแสง (ใช้ยางคนละกอง) · <span id="csAge">อัปเดต ${esc(fmtTime(S.at))}</span>
+        if (!S.at) { el.innerHTML = '<div class="empty">กำลังโหลด...</div>'; return; }
+        const cnt = d => S.cards.filter(c => c.dept === d).length;
+        const depts = DEPT_ORDER.filter(d => cnt(d));
+        if (fdept && !depts.includes(fdept)) fdept = '';
+        const shown = S.cards.filter(c => !fdept || c.dept === fdept);
+        const groups = DEPT_ORDER.filter(d => shown.some(c => c.dept === d));
+        el.innerHTML = `<div class="meta" style="margin-bottom:8px;">แผนกได้ของทีละกระสอบ/ทีละกล่อง → กด <b>📤 เบิก</b> ทุกครั้งที่ให้ของ (ลงชื่อคนจ่าย + คนรับ) ·
+                ระบบนับว่าเบิกแต่ละรอบอยู่ได้กี่วัน ทำได้กี่ชุด (ยางคิดเมตรให้ด้วย) จากงานที่ผลิตจริง ·
+                ไม่นับบานกระทุ้ง/บานเปิด/ช่องแสง (จุดที่ 2) · <span id="csAge">อัปเดต ${esc(fmtTime(S.at))}</span>
                 <button type="button" class="btn" data-act="cs-reload" style="padding:3px 9px; font-size:.78rem;">🔄</button></div>
-            <div class="cs-grid">${S.cards.map(renderCard).join('')}</div>`;
+            <div class="cs-bar-top">
+                <div class="cs-chips">
+                    <button type="button" class="chip${fdept ? '' : ' on'}" data-act="cs-fdept" data-d="">ทุกแผนก (${n(S.cards.length)})</button>
+                    ${depts.map(d => `<button type="button" class="chip${fdept === d ? ' on' : ''}" data-act="cs-fdept" data-d="${esc(d)}">${ICON[d] || ''} ${esc(d)} (${n(cnt(d))})</button>`).join('')}
+                </div>
+                ${canSetting() ? '<button type="button" class="btn btn-main" data-act="cs-add">➕ เพิ่มของเบิก</button>' : ''}
+            </div>
+            ${S.cards.length ? groups.map(d => `<div class="cs-sec">${ICON[d] || ''} แผนก${esc(d)}</div>
+                <div class="cs-grid">${shown.filter(c => c.dept === d).map(renderCard).join('')}</div>`).join('')
+              : '<div class="empty">ยังไม่ได้ตั้งของ/แผนก</div>'}`;
     }
     function renderCard(c) {
-        const k = key(c), st = stats(c), u = UNIT_S[c.measure] || 'ชุด';
+        const k = key(c), st = stats(c), u = unitS(c), un = U(c), lt = lot(c);
         const isPile = c.measure === 'pile';
-        const pileOk = !isPile || pileOn();
+        const mOk = hasM(c);
         let cur = '';
         if (!st.cur) {
             cur = `<div class="cs-box">ยังไม่เคยเบิกให้แผนกนี้ — กด <b>📤 เบิก</b> ครั้งแรก ระบบจะเริ่มนับวันให้</div>`;
@@ -148,23 +185,23 @@
             const x = st.cur.issue, e = st.est;
             const frac = e ? Math.max(0, Math.min(1, e.used / Math.max(st.cur.rolls, 1))) : 0;
             cur = `<div class="cs-box">
-                <div>🧺 <b>กระสอบตอนนี้</b> — เบิก ${esc(fmtDate(x.created_at))} · <b>${n(x.qty)} ม้วน</b> · รับโดย ${esc(x.receiver)}</div>
-                <div>ผ่านมา <b>${daysText(st.cur.days)}</b> · ทำไป <b class="cs-big">${num(st.cur.s, 1)}</b> ${u}${pileOk ? ` · ใช้ไปประมาณ <b class="cs-big">${meters(st.cur.m)}</b> ม.` : ''}</div>
+                <div>🧺 <b>${lt}ตอนนี้</b> — เบิก ${esc(fmtDate(x.created_at))} · <b>${n(x.qty)} ${esc(un)}</b> · รับโดย ${esc(x.receiver)}</div>
+                <div>ผ่านมา <b>${daysText(st.cur.days)}</b> · ทำไป <b class="cs-big">${num(st.cur.s, 1)}</b> ${u}${mOk ? ` · ใช้ไปประมาณ <b class="cs-big">${meters(st.cur.m)}</b> ม.` : ''}</div>
                 ${e ? `<div class="cs-bar${frac >= .85 ? ' hot' : frac >= .6 ? ' warm' : ''}"><i style="width:${(frac * 100).toFixed(0)}%"></i></div>
-                    <div>ใช้ไปประมาณ <b>${num(e.used, 1)}</b> / ${n(st.cur.rolls)} ม้วน ·
-                        ${e.left > 0 ? `เหลือประมาณ <b>${num(e.left, 1)}</b> ม้วน${e.eta ? ` · น่าจะหมดราว <b>${esc(dateShort(e.eta))}</b>` : ''}`
-                                     : '<b style="color:#dc2626">น่าจะใกล้หมดแล้ว — เตรียมเบิกกระสอบใหม่</b>'}</div>
+                    <div>ใช้ไปประมาณ <b>${num(e.used, 1)}</b> / ${n(st.cur.rolls)} ${esc(un)} ·
+                        ${e.left > 0 ? `เหลือประมาณ <b>${num(e.left, 1)}</b> ${esc(un)}${e.eta ? ` · น่าจะหมดราว <b>${esc(dateShort(e.eta))}</b>` : ''}`
+                                     : `<b style="color:#dc2626">น่าจะใกล้หมดแล้ว — เตรียมเบิก${lt}ใหม่</b>`}</div>
                     <div class="meta">ประมาณจาก${esc(e.basis)}</div>`
-                  : `<div class="meta">ยังบอกไม่ได้ว่าเหลือกี่ม้วน — ${pileOk ? 'ใส่ "1 ม้วนยาวกี่เมตร" ใน ⚙️ หรือ' : ''}รอใช้หมดกระสอบแรก (เบิกครั้งถัดไป ระบบคิดให้เอง)</div>`}
+                  : `<div class="meta">ยังบอกไม่ได้ว่าเหลือกี่${esc(un)} — ${mOk ? 'ใส่ "1 ม้วนยาวกี่เมตร" ใน ⚙️ หรือ' : ''}รอใช้หมด${lt}แรก (เบิกครั้งถัดไป ระบบคิดให้เอง)</div>`}
             </div>`;
         }
         let learn = '';
         if (st.learn) {
             const L = st.learn;
-            const waste = c.roll_m && L.mPerRoll && pileOk ? 1 - L.mPerRoll / c.roll_m : null;
-            learn = `<div class="cs-box learn">📈 <b>เฉลี่ยจาก ${n(L.n)} กระสอบที่ใช้หมดแล้ว</b>:
-                เบิกครั้งละ ${n(c.dq)} ม้วน อยู่ได้ประมาณ <b>${num(L.daysPerRoll * c.dq, 1)} วัน</b>
-                · 1 ม้วนทำได้ <b>${num(L.sPerRoll, 1)}</b> ${u}${L.mPerRoll && pileOk ? ` · ≈ <b>${meters(L.mPerRoll)}</b> ม.` : ''}
+            const waste = c.roll_m && L.mPerRoll && mOk ? 1 - L.mPerRoll / c.roll_m : null;
+            learn = `<div class="cs-box learn">📈 <b>เฉลี่ยจาก ${n(L.n)} ${lt}ที่ใช้หมดแล้ว</b>:
+                เบิกครั้งละ ${n(c.dq)} ${esc(un)} อยู่ได้ประมาณ <b>${num(L.daysPerRoll * c.dq, 1)} วัน</b>
+                · 1 ${esc(un)}ทำได้ <b>${num(L.sPerRoll, 1)}</b> ${u}${L.mPerRoll && mOk ? ` · ≈ <b>${meters(L.mPerRoll)}</b> ม.` : ''}
                 ${waste == null ? '' : waste >= 0
                     ? `<div class="meta">ม้วนยาว ${meters(c.roll_m)} ม. ใช้เป็นงานได้จริงประมาณ ${meters(L.mPerRoll)} ม. → เศษ/เสีย ประมาณ <b>${num(waste * 100, 0)}%</b></div>`
                     : `<div class="meta" style="color:#b45309">คิดจากขนาดงานได้มากกว่าความยาวม้วน — ตรวจ "1 ม้วนยาวกี่เมตร" ใน ⚙️ อีกครั้ง</div>`}
@@ -172,17 +209,17 @@
         }
         const pileCnt = { SLWD: S.pile.filter(p => p.prefix === 'SLWD').length, SLD: S.pile.filter(p => p.prefix === 'SLD').length };
         const low = c.stock < c.dq;
-        return `<div class="cs-card">
+        return `<div class="cs-card${isCount(c) ? ' cnt' : ''}">
             <div class="cs-head">
-                <div><div class="cs-title">${ICON[c.dept] || ''} แผนก${esc(c.dept)}</div><div class="cs-item">${esc(c.name)}</div></div>
+                <div><div class="cs-title">${esc(c.name)}</div><div class="cs-item">${ICON[c.dept] || ''} แผนก${esc(c.dept)}</div></div>
                 <div class="cs-acts">
-                    ${canDispatch() ? `<button type="button" class="btn btn-main" data-act="cs-issue" data-k="${esc(k)}">📤 เบิก ${n(c.dq)} ม้วน</button>` : ''}
-                    ${canSetting() ? `<button type="button" class="btn" data-act="cs-set" data-k="${esc(k)}" title="ตั้งยอดเบิกต่อครั้ง / ความยาวต่อม้วน">⚙️</button>` : ''}
+                    ${canDispatch() ? `<button type="button" class="btn btn-main" data-act="cs-issue" data-k="${esc(k)}">📤 เบิก ${n(c.dq)} ${esc(un)}</button>` : ''}
+                    ${canSetting() ? `<button type="button" class="btn" data-act="cs-set" data-k="${esc(k)}" title="ตั้งยอดเบิกต่อครั้ง${isCount(c) ? ' / แก้ชื่อ-หน่วย / เอาออก' : ' / ความยาวต่อม้วน'}">⚙️</button>` : ''}
                 </div>
             </div>
-            <div class="meta">คลังเหลือ <b style="color:${low ? '#dc2626' : 'inherit'}">${n(c.stock)}</b> ม้วน · เบิกครั้งละ ${n(c.dq)} ม้วน${c.roll_m ? ' · 1 ม้วนยาว ' + meters(c.roll_m) + ' ม.' : ''} · ${esc(HOW[c.measure] || '')}</div>
-            ${low ? `<div class="warn-box">ของในคลังไม่พอ 1 ครั้ง (${n(c.stock)} จาก ${n(c.dq)} ม้วน) — แจ้งฝ่ายสต็อกลงรับเข้าที่หน้าคลังวัสดุ</div>` : ''}
-            ${isPile ? `<div class="${pileOk ? 'meta' : 'warn-box'}" style="margin-top:6px;">${pileOk
+            <div class="meta">คลังเหลือ <b style="color:${low ? '#dc2626' : 'inherit'}">${n(c.stock)}</b> ${esc(un)} · เบิกครั้งละ ${n(c.dq)} ${esc(un)}${c.roll_m && !isCount(c) ? ' · 1 ม้วนยาว ' + meters(c.roll_m) + ' ม.' : ''} · ${esc(howText(c))}</div>
+            ${low ? `<div class="warn-box">ของในคลังไม่พอ 1 ครั้ง (${n(c.stock)} จาก ${n(c.dq)} ${esc(un)}) — แจ้งฝ่ายสต็อกลงรับเข้าที่หน้าคลังวัสดุ</div>` : ''}
+            ${isPile ? `<div class="${pileOn() ? 'meta' : 'warn-box'}" style="margin-top:6px;">${pileOn()
                     ? `เส้นที่ติดสักหลาด: หน้าต่าง ${n(pileCnt.SLWD)} เส้น · ประตู ${n(pileCnt.SLD)} เส้น`
                     : 'ยังไม่ได้ตั้งว่าสักหลาดติดเส้นอลูเส้นไหน — ตอนนี้นับเป็นจำนวนชุดหน้าต่าง+ประตูไปก่อน'}
                 ${canSetting() ? ' <button type="button" class="btn" data-act="cs-pile" style="padding:4px 10px; font-size:.8rem;">⚙️ เส้นที่ติดสักหลาด</button>' : ''}</div>` : ''}
@@ -192,27 +229,27 @@
         </div>`;
     }
     function renderHist(c, st) {
-        const u = UNIT_S[c.measure] || 'ชุด', pileOk = c.measure !== 'pile' || pileOn();
+        const u = unitS(c), un = U(c), mOk = hasM(c);
         const per = new Map(st.periods.map(p => [p.issue.id, p]));
         const rows = st.all.slice().reverse().map(x => {
             const p = per.get(x.id);
             const canVoid = !x.voided_at && canDispatch() && Date.now() - new Date(x.created_at).getTime() < 7 * DAY;
             if (x.voided_at) {
                 return `<tr class="void"><td>${esc(fmtDate(x.created_at))}</td><td class="n">${n(x.qty)}</td>
-                    <td colspan="4">↩️ ยกเลิกแล้ว · ${esc(x.void_reason || '')} · ${esc(x.voided_by || '')}</td><td>${esc(x.dispatcher)} → ${esc(x.receiver)}</td><td></td></tr>`;
+                    <td colspan="${mOk ? 4 : 3}">↩️ ยกเลิกแล้ว · ${esc(x.void_reason || '')} · ${esc(x.voided_by || '')}</td><td>${esc(x.dispatcher)} → ${esc(x.receiver)}</td><td></td></tr>`;
             }
             return `<tr><td>${esc(fmtDate(x.created_at))}</td><td class="n">${n(x.qty)}</td>
                 <td class="n">${p ? (p.closed ? daysText(p.days) : 'กำลังใช้ (' + daysText(p.days) + ')') : '-'}</td>
                 <td class="n">${p ? num(p.s, 1) : '-'}</td>
-                <td class="n">${p && pileOk ? meters(p.m) : '-'}</td>
-                <td class="n">${p && p.closed && p.rolls ? num(p.s / p.rolls, 1) + (pileOk && p.m > 0 ? ' · ' + meters(p.m / p.rolls) + ' ม.' : '') : '-'}</td>
+                ${mOk ? `<td class="n">${p ? meters(p.m) : '-'}</td>` : ''}
+                <td class="n">${p && p.closed && p.rolls ? num(p.s / p.rolls, 1) + (mOk && p.m > 0 ? ' · ' + meters(p.m / p.rolls) + ' ม.' : '') : '-'}</td>
                 <td>${esc(x.dispatcher)} → ${esc(x.receiver)}${x.note ? '<div class="meta">' + esc(x.note) + '</div>' : ''}</td>
                 <td>${canVoid ? `<button type="button" class="btn btn-x" data-act="cs-void" data-id="${x.id}" style="padding:3px 8px; font-size:.78rem;">↩️ ยกเลิก</button>` : ''}</td></tr>`;
         }).join('');
         return `<div class="cs-wrap"><table class="cs-hist">
-            <thead><tr><th>เบิกเมื่อ</th><th class="n">ม้วน</th><th class="n">อยู่ได้</th><th class="n">${u}</th><th class="n">เมตร</th><th class="n">ต่อม้วน</th><th>จ่าย → รับ</th><th></th></tr></thead>
+            <thead><tr><th>เบิกเมื่อ</th><th class="n">${esc(un)}</th><th class="n">อยู่ได้</th><th class="n">${u}</th>${mOk ? '<th class="n">เมตร</th>' : ''}<th class="n">ต่อ${esc(un)}</th><th>จ่าย → รับ</th><th></th></tr></thead>
             <tbody>${rows}</tbody></table></div>
-            <div class="meta">"อยู่ได้" = ตั้งแต่เบิกครั้งนั้นจนถึงเบิกครั้งถัดไป (ถือว่ากระสอบเดิมใช้หมดแล้ว) · ยกเลิกได้ภายใน 7 วัน (คืนยอดเข้าคลัง)</div>`;
+            <div class="meta">"อยู่ได้" = ตั้งแต่เบิกครั้งนั้นจนถึงเบิกครั้งถัดไป (ถือว่า${lot(c)}เดิมใช้หมดแล้ว) · ยกเลิกได้ภายใน 7 วัน (คืนยอดเข้าคลัง)</div>`;
     }
 
     // ── 📤 เบิกให้แผนก ──
@@ -220,15 +257,16 @@
         const c = cardOf(k);
         if (!c) { load(); return; }
         if (!canDispatch()) { toast('บัญชีนี้ไม่มีสิทธิ์เบิก (ต้องมีสิทธิ์จ่ายอะไหล่ 🔩)'); return; }
+        const un = U(c), lt = lot(c);
         const st = stats(c), e = st.est;
         const early = e && e.left > st.cur.rolls * 0.3
-            ? `<div class="warn-box">กระสอบเดิม (เบิก ${esc(fmtDate(st.cur.issue.created_at))}) น่าจะยังเหลือประมาณ <b>${num(e.left, 1)} ม้วน</b> — ถ้าแผนกยังไม่หมดจริง ไม่ต้องเบิก (ถ้าเบิก ระบบถือว่ากระสอบเดิมหมดแล้ว)</div>` : '';
+            ? `<div class="warn-box">${lt}เดิม (เบิก ${esc(fmtDate(st.cur.issue.created_at))}) น่าจะยังเหลือประมาณ <b>${num(e.left, 1)} ${esc(un)}</b> — ถ้าแผนกยังไม่หมดจริง ไม่ต้องเบิก (ถ้าเบิก ระบบถือว่า${lt}เดิมหมดแล้ว)</div>` : '';
         const ck = uuid();
         openModal('📤 เบิก' + c.name + ' ให้แผนก' + c.dept, `
             <div class="info-box">${ICON[c.dept] || ''} แผนก<b>${esc(c.dept)}</b> · ${esc(c.name)}
-                <div class="meta">คลังเหลือ ${n(c.stock)} ม้วน · ตั้งไว้ครั้งละ ${n(c.dq)} ม้วน</div></div>
+                <div class="meta">คลังเหลือ ${n(c.stock)} ${esc(un)} · ตั้งไว้ครั้งละ ${n(c.dq)} ${esc(un)}</div></div>
             ${early}
-            <div class="dg-step"><div class="h">จำนวน (ม้วน) *</div>
+            <div class="dg-step"><div class="h">จำนวน (${esc(un)}) *</div>
                 <div class="dg-qty"><button type="button" class="btn" id="csMinus">−</button>
                     <input id="csQty" type="number" inputmode="numeric" min="1" max="500" value="${c.dq}">
                     <button type="button" class="btn" id="csPlus">＋</button></div></div>
@@ -240,8 +278,8 @@
             '📤 เบิก', () => runModal(async () => {
                 errBox('');
                 const qty = intOf('csQty');
-                if (!Number.isInteger(qty) || qty < 1 || qty > 500) { errBox('จำนวนม้วนต้องเป็นเลข 1–500'); return; }
-                if (qty > c.stock) { errBox(`ในคลังมี ${n(c.stock)} ม้วน ไม่พอเบิก ${n(qty)} ม้วน — ให้ฝ่ายสต็อกลงรับเข้าก่อน`); return; }
+                if (!Number.isInteger(qty) || qty < 1 || qty > 500) { errBox('จำนวนต้องเป็นเลข 1–500'); return; }
+                if (qty > c.stock) { errBox(`ในคลังมี ${n(c.stock)} ${un} ไม่พอเบิก ${n(qty)} ${un} — ให้ฝ่ายสต็อกลงรับเข้าก่อน`); return; }
                 const name = readName();
                 if (!name) return;
                 const recv = (document.getElementById('csRecv').value || '').trim();
@@ -254,7 +292,7 @@
                 if (error) { errBox(error.message); return; }
                 rememberName(recv);
                 closeModal();
-                toast(`✅ เบิก${c.name} ${n(qty)} ม้วน ให้แผนก${c.dept} แล้ว · คลังเหลือ ${n(data && data.stock_after)} ม้วน`, 5000);
+                toast(`✅ เบิก${c.name} ${n(qty)} ${un} ให้แผนก${c.dept} แล้ว · คลังเหลือ ${n(data && data.stock_after)} ${un}`, 5000);
                 load();
             }));
         const q = document.getElementById('csQty');
@@ -264,30 +302,105 @@
         setTimeout(() => { const r = document.getElementById('mName'); if (r && r.value) document.getElementById('csRecv').focus(); }, 80);
     }
 
-    // ── ⚙️ ยอดเบิกต่อครั้ง + ความยาวต่อม้วน ──
+    // ── ⚙️ ยอดเบิกต่อครั้ง + ความยาวต่อม้วน (ยาง) · ชื่อ/หน่วย/เอาออก (ของที่เพิ่มด้วย ➕) ──
+    function unitSelect(id, val) {
+        const list = UNITS.includes(val) ? UNITS : [val].concat(UNITS);
+        return `<select id="${id}" class="cs-sel">${list.map(u => `<option value="${esc(u)}"${u === val ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select>`;
+    }
     function askSet(k) {
         const c = cardOf(k);
         if (!c) { load(); return; }
+        const un = U(c), cnt = isCount(c);
         const others = S.cards.filter(x => x.item_id === c.item_id && x.dept !== c.dept).map(x => 'แผนก' + x.dept);
         openModal('⚙️ ' + c.name + ' · แผนก' + c.dept, `
-            <div class="f"><label for="csDq">เบิกครั้งละ (ม้วน) *</label><input id="csDq" class="num-in" type="number" inputmode="numeric" min="1" max="500" value="${c.dq}"></div>
-            <div class="meta">เฉพาะแผนก${esc(c.dept)} · เช่น เดิม 30 ม้วน ถ้าแผนกมาเบิกบ่อย ตั้ง 40 ได้ · ตอนกดเบิกยังแก้จำนวนเองได้ทุกครั้ง</div>
-            <div class="f"><label for="csRoll">1 ม้วนยาว (เมตร)</label><input id="csRoll" class="num-in" type="number" inputmode="decimal" step="0.1" min="0" value="${c.roll_m || ''}" placeholder="ไม่รู้ เว้นว่าง"></div>
-            <div class="meta">ดูจากฉลากม้วน${others.length ? ' · ใช้ร่วมกับ' + esc(others.join(', ')) : ''} · ถ้าไม่ใส่ ระบบคิดเมตรต่อม้วนจากกระสอบที่ใช้หมดแล้ว</div>
+            ${cnt ? `<div class="f"><label for="csName">ชื่อ/ขนาด *</label><input id="csName" type="text" maxlength="80" value="${esc(c.name)}"></div>
+                <div class="f"><label for="csUnit">หน่วยที่เบิก *</label>${unitSelect('csUnit', un)}</div>
+                <div class="meta">ชื่อ/หน่วยใช้ร่วมกันทุกแผนก${others.length ? ' (' + esc(others.join(', ')) + ')' : ''} · ชื่อเดียวกับในหน้าคลังวัสดุ</div>` : ''}
+            <div class="f"><label for="csDq">เบิกครั้งละ (${esc(un)}) *</label><input id="csDq" class="num-in" type="number" inputmode="numeric" min="1" max="500" value="${c.dq}"></div>
+            <div class="meta">เฉพาะแผนก${esc(c.dept)} · เช่น เดิม ${cnt ? '1 กล่อง ถ้าแผนกมาเบิกบ่อย ตั้ง 2' : '30 ม้วน ถ้าแผนกมาเบิกบ่อย ตั้ง 40'} ได้ · ตอนกดเบิกยังแก้จำนวนเองได้ทุกครั้ง</div>
+            ${cnt ? '' : `<div class="f"><label for="csRoll">1 ม้วนยาว (เมตร)</label><input id="csRoll" class="num-in" type="number" inputmode="decimal" step="0.1" min="0" value="${c.roll_m || ''}" placeholder="ไม่รู้ เว้นว่าง"></div>
+            <div class="meta">ดูจากฉลากม้วน${others.length ? ' · ใช้ร่วมกับ' + esc(others.join(', ')) : ''} · ถ้าไม่ใส่ ระบบคิดเมตรต่อม้วนจากกระสอบที่ใช้หมดแล้ว</div>`}
+            ${cnt ? `<div class="cs-del"><button type="button" class="btn btn-x" id="csDel">🗑️ เอาออกจากแผนก${esc(c.dept)}</button>
+                <div class="meta">${others.length ? 'แผนกอื่นยังเบิกได้ตามเดิม' : 'นี่คือแผนกสุดท้าย — ถ้ายังไม่เคยเบิกและยอดเป็น 0 ระบบลบรายการนี้ออกจากคลังด้วย (ไว้แก้กรณีเพิ่มผิด) · ถ้าเคยเบิกแล้ว ประวัติยังอยู่ กด ➕ ชื่อเดิมเพื่อเอากลับมาได้'}</div></div>` : ''}
             <div class="dg-err" id="csErr"></div>`,
             'บันทึก', () => runModal(async () => {
                 errBox('');
                 const dq = intOf('csDq');
                 if (!Number.isInteger(dq) || dq < 1 || dq > 500) { errBox('เบิกครั้งละต้องเป็นเลข 1–500'); return; }
-                const raw = String(document.getElementById('csRoll').value || '').trim();
-                const roll = raw === '' ? null : Number(raw);
-                if (roll != null && !(roll > 0 && roll <= 10000)) { errBox('ความยาวต่อม้วนต้องมากกว่า 0 (ไม่รู้ให้เว้นว่าง)'); return; }
+                let roll = null;
+                if (!cnt) {
+                    const raw = String(document.getElementById('csRoll').value || '').trim();
+                    roll = raw === '' ? null : Number(raw);
+                    if (roll != null && !(roll > 0 && roll <= 10000)) { errBox('ความยาวต่อม้วนต้องมากกว่า 0 (ไม่รู้ให้เว้นว่าง)'); return; }
+                } else {
+                    const nm = (document.getElementById('csName').value || '').trim().replace(/\s+/g, ' ');
+                    const uu = document.getElementById('csUnit').value;
+                    if (nm.length < 2 || nm.length > 80) { errBox('ชื่อ/ขนาดต้องยาว 2–80 ตัวอักษร'); return; }
+                    if (nm !== c.name || uu !== un) {
+                        const r = await db.rpc('rpc_consumable_item_set', { p_item_id: c.item_id, p_name: nm, p_unit: uu });
+                        if (r.error) { errBox(needSql(r.error.message) ? 'ต้องรัน SQL รอบใหม่ก่อน (consumables-more)' : r.error.message); return; }
+                    }
+                }
                 const { error } = await db.rpc('rpc_consumable_set', { p_item_id: c.item_id, p_dept: c.dept, p_default_qty: dq, p_roll_m: roll });
                 if (error) { errBox(error.message); return; }
                 closeModal();
                 toast('✅ บันทึกแล้ว');
                 load();
             }));
+        const del = document.getElementById('csDel');
+        if (del) del.addEventListener('click', async () => {
+            if (busy) return;
+            if (!confirm(`เอา "${c.name}" ออกจากแผนก${c.dept}?\n(ประวัติเบิกที่ผ่านมาไม่หาย)`)) return;
+            await runModal(async () => {
+                errBox('');
+                const { data, error } = await db.rpc('rpc_consumable_remove', { p_item_id: c.item_id, p_dept: c.dept });
+                if (error) { errBox(needSql(error.message) ? 'ต้องรัน SQL รอบใหม่ก่อน (consumables-more)' : error.message); return; }
+                closeModal();
+                toast(data && data.stock_deleted ? `🗑️ ลบ "${c.name}" ออกแล้ว (ยังไม่เคยใช้)` : `🗑️ เอา "${c.name}" ออกจากแผนก${c.dept} แล้ว`, 4000);
+                load();
+            });
+        });
+    }
+
+    // ── ➕ เพิ่มของเบิกให้แผนก (สกรู · รีเวท · ซิลิโคน ฯลฯ) ──
+    function askAdd() {
+        if (!canSetting()) { toast('บัญชีนี้ไม่มีสิทธิ์เพิ่มของ (ต้องมีสิทธิ์จ่ายอะไหล่ 🔩 หรือหน้าคลังวัสดุ)'); return; }
+        const pick = new Set(fdept ? [fdept] : []);
+        openModal('➕ เพิ่มของเบิกให้แผนก', `
+            <div class="meta">ของที่ไม่อยู่ในสูตรผลิต แผนกมาเบิกไปใช้เป็นกล่อง/ถุง/ม้วน เช่น สกรู รีเวท ซิลิโคน · ระบบนับว่าเบิกแต่ละรอบอยู่ได้กี่วัน ทำได้กี่ชุด
+                · <b>สกรู: ใช้ชื่อให้ตรงกับในบิล</b> (ระบบจับคู่บิลกับวัสดุได้เอง ทุนเข้าเอง)</div>
+            <div class="f"><label for="csName">ชื่อ/ขนาด *</label><input id="csName" type="text" maxlength="80" placeholder="เช่น สกรูปลายสว่าน 7x1/2" autocomplete="off"></div>
+            <div class="meta">ถ้ามีชื่อนี้ในคลังอยู่แล้ว ระบบใช้ของเดิม (ไม่สร้างซ้ำ)</div>
+            <div class="f"><label for="csUnit">หน่วยที่เบิก *</label>${unitSelect('csUnit', 'กล่อง')}</div>
+            <div class="dg-step"><div class="h">แผนกที่ใช้ * (เลือกได้หลายแผนก)</div>
+                <div class="cs-chips" id="csDepts">${DEPT_ORDER.map(d => `<button type="button" class="chip${pick.has(d) ? ' on' : ''}" data-dd="${esc(d)}">${ICON[d] || ''} ${esc(d)}</button>`).join('')}</div>
+                <div class="meta">หน้าต่าง = นับชุดหน้าต่าง · ประตู = นับชุดประตู · มุ้ง = นับบานมุ้ง · จัดเตรียม = นับทุกชุด</div></div>
+            <div class="f"><label for="csDq">เบิกครั้งละ *</label><input id="csDq" class="num-in" type="number" inputmode="numeric" min="1" max="500" value="1"></div>
+            <div class="meta">ยอดเริ่ม 0 — ฝ่ายสต็อกลงรับเข้าที่หน้าคลังวัสดุก่อนถึงจะเบิกได้</div>
+            <div class="dg-err" id="csErr"></div>`,
+            '➕ เพิ่ม', () => runModal(async () => {
+                errBox('');
+                const nm = (document.getElementById('csName').value || '').trim().replace(/\s+/g, ' ');
+                const uu = document.getElementById('csUnit').value;
+                const dq = intOf('csDq');
+                if (nm.length < 2 || nm.length > 80) { errBox('ชื่อ/ขนาดต้องยาว 2–80 ตัวอักษร'); document.getElementById('csName').focus(); return; }
+                if (!pick.size) { errBox('เลือกแผนกที่ใช้อย่างน้อย 1 แผนก'); return; }
+                if (!Number.isInteger(dq) || dq < 1 || dq > 500) { errBox('เบิกครั้งละต้องเป็นเลข 1–500'); return; }
+                const { data, error } = await db.rpc('rpc_consumable_add', { p_name: nm, p_unit: uu, p_depts: [...pick], p_qty: dq });
+                if (error) { errBox(needSql(error.message) ? 'ฐานข้อมูลยังไม่มีปุ่ม ➕ (ต้องรัน SQL รอบใหม่ก่อน)' : error.message); return; }
+                closeModal();
+                const d = data || {};
+                toast(d.created ? `✅ เพิ่ม "${d.name}" (${d.unit}) ${n(d.added_depts)} แผนกแล้ว · ยอดเริ่ม 0 รอฝ่ายสต็อกรับเข้า`
+                    : d.added_depts > 0 ? `✅ ใช้ "${d.name}" ที่มีในคลังอยู่แล้ว · เพิ่ม ${n(d.added_depts)} แผนก (หน่วย ${d.unit})`
+                    : `"${d.name}" มีครบทุกแผนกที่เลือกอยู่แล้ว`, 5000);
+                load();
+            }));
+        document.getElementById('csDepts').querySelectorAll('[data-dd]').forEach(b => b.addEventListener('click', () => {
+            const d = b.dataset.dd;
+            if (pick.has(d)) pick.delete(d); else pick.add(d);
+            b.classList.toggle('on', pick.has(d));
+        }));
+        setTimeout(() => { const x = document.getElementById('csName'); if (x) x.focus(); }, 80);
     }
 
     // ── ⚙️ เส้นที่ติดสักหลาด (แยกหน้าต่าง/ประตู · 0 = ไม่ติด) ──
@@ -337,11 +450,12 @@
     function askVoid(id) {
         const x = S.issues.find(i => String(i.id) === String(id));
         if (!x || x.voided_at) { load(); return; }
-        const c = S.items[x.item_id] || { name: '-' };
+        const c = S.items[x.item_id] || { name: '-', unit: 'ม้วน' };
+        const un = U(c);
         openModal('↩️ ยกเลิกรายการเบิก', `
-            <div class="info-box">${esc(c.name)} · แผนก${esc(x.dept)} · <b>${n(x.qty)} ม้วน</b>
+            <div class="info-box">${esc(c.name)} · แผนก${esc(x.dept)} · <b>${n(x.qty)} ${esc(un)}</b>
                 <div class="meta">เบิกเมื่อ ${esc(fmtDate(x.created_at))} · ${esc(x.dispatcher)} → ${esc(x.receiver)}</div></div>
-            <div class="meta" style="margin-top:8px;">ยอด ${n(x.qty)} ม้วน คืนเข้าคลัง · ใช้เมื่อกดผิดเท่านั้น (ของยังไม่ได้ไปถึงแผนก)</div>
+            <div class="meta" style="margin-top:8px;">ยอด ${n(x.qty)} ${esc(un)} คืนเข้าคลัง · ใช้เมื่อกดผิดเท่านั้น (ของยังไม่ได้ไปถึงแผนก)</div>
             <div class="f"><label for="csWhy">เหตุผล *</label><input id="csWhy" type="text" maxlength="200" placeholder="เช่น กดผิดแผนก / ใส่จำนวนผิด"></div>
             ${nameField('ชื่อคนยกเลิก')}
             <div class="dg-err" id="csErr"></div>`,
@@ -354,7 +468,7 @@
                 const { error } = await db.rpc('rpc_consumable_void', { p_issue_id: x.id, p_reason: why, p_name: name });
                 if (error) { errBox(error.message); return; }
                 closeModal();
-                toast('↩️ ยกเลิกแล้ว · คืน ' + n(x.qty) + ' ม้วนเข้าคลัง', 4000);
+                toast('↩️ ยกเลิกแล้ว · คืน ' + n(x.qty) + ' ' + un + 'เข้าคลัง', 4000);
                 load();
             }));
     }
@@ -364,20 +478,26 @@
         if (busy) return;
         if (a === 'cs-issue') askIssue(b.dataset.k);
         if (a === 'cs-set') askSet(b.dataset.k);
+        if (a === 'cs-add') askAdd();
         if (a === 'cs-pile') askPile();
         if (a === 'cs-void') askVoid(b.dataset.id);
         if (a === 'cs-reload') load();
+        if (a === 'cs-fdept') { fdept = b.dataset.d || ''; render(); }
         if (a === 'cs-hist') { const k = b.dataset.k; if (open.has(k)) open.delete(k); else open.add(k); render(); }
     }
 
     // สไตล์เฉพาะแท็บนี้
     const css = document.createElement('style');
     css.textContent = `
-        .cs-grid { display:grid; gap:12px; }
-        .cs-card { border:1px solid var(--border-strong,#e2e8f0); border-left:5px solid #0d9488; border-radius:14px; padding:12px; }
+        .cs-bar-top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+        .cs-sec { font-weight:800; font-size:.98rem; margin:14px 0 6px; padding-bottom:4px; border-bottom:2px solid var(--border-strong,#e2e8f0); }
+        .cs-grid { display:grid; gap:12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+        .cs-card { border:1px solid var(--border-strong,#e2e8f0); border-left:5px solid #0d9488; border-radius:14px; padding:12px; min-width:0; }
+        .cs-card.cnt { border-left-color:#7c3aed; }
         .cs-head { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:flex-start; margin-bottom:4px; }
-        .cs-title { font-weight:800; font-size:1.05rem; }
-        .cs-item { font-size:.92rem; font-weight:600; color:#0f766e; }
+        .cs-title { font-weight:800; font-size:1.05rem; overflow-wrap:anywhere; }
+        .cs-item { font-size:.88rem; font-weight:600; color:#0f766e; }
+        .cs-card.cnt .cs-item { color:#6d28d9; }
         .cs-acts { display:flex; gap:6px; flex-wrap:wrap; }
         .cs-box { margin-top:8px; padding:9px 11px; border-radius:11px; background: rgba(13,148,136,.08); font-size:.9rem; line-height:1.65; }
         .cs-box.learn { background: rgba(37,99,235,.07); }
@@ -387,15 +507,20 @@
         .cs-bar.warm > i { background:#d97706; }
         .cs-bar.hot > i { background:#dc2626; }
         .cs-wrap { overflow-x:auto; margin-top:8px; }
-        .cs-hist { width:100%; border-collapse:collapse; font-size:.82rem; min-width:620px; }
+        .cs-hist { width:100%; border-collapse:collapse; font-size:.82rem; min-width:560px; }
         .cs-hist th, .cs-hist td { padding:5px 6px; border-bottom:1px solid var(--border-strong,#e2e8f0); text-align:left; vertical-align:top; }
         .cs-hist th.n, .cs-hist td.n { text-align:right; white-space:nowrap; }
         .cs-hist tr.void td { opacity:.55; }
+        .cs-sel { width:100%; font-family:inherit; font-size:1rem; padding:9px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px;
+                  background: var(--surface,#fff); color: inherit; }
+        .cs-del { margin-top:14px; padding-top:10px; border-top:1px dashed var(--border-strong,#e2e8f0); }
         /* รายการเส้นยาว: เลื่อนทั้งหน้าต่างทีเดียว (ไม่ซ้อนแถบเลื่อน) + ปุ่มบันทึกติดล่างเสมอ */
         .modal:has(.cs-parts) .modal-acts { position:sticky; bottom:-16px; margin:10px -16px -16px; padding:10px 16px 14px; background: var(--surface, #fff); box-shadow: 0 -6px 14px rgba(15,23,42,.12); border-radius:0 0 16px 16px; }
         .cs-prow { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 2px; border-bottom:1px dashed var(--border-strong,#e2e8f0); font-size:.9rem; }
-        .cs-chips { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+        .cs-chips { display:flex; gap:4px; flex-wrap:wrap; }
+        .cs-prow .cs-chips { justify-content:flex-end; }
         .cs-chips .chip { padding:4px 9px; font-size:.78rem; }
+        .cs-bar-top .cs-chips .chip, #csDepts .chip { padding:6px 11px; font-size:.86rem; }
     `;
     document.head.appendChild(css);
 
