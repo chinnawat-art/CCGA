@@ -274,11 +274,12 @@
                     <div class="hint" id="gHint">ใส่ขนาดเป็นเซนติเมตร</div>
                 </div>
                 <div class="card bar-card" id="barCard" hidden>
-                    <h2>🧱 ตัดเส้นขาย <span class="muted small">(คิดราคาเป็นเมตร · ตัดจากเศษก่อน)</span></h2>
+                    <h2>🧱 ขายเส้น <span class="muted small">(ทั้งเส้น คิดราคาต่อเส้น · ตัดขาย คิดเป็นเมตร ตัดจากเศษก่อน)</span></h2>
                     <input id="barQ" type="text" placeholder="🔍 ค้นยี่ห้อ / รุ่น / สี" autocomplete="off" style="width:100%">
                     <div class="res" id="barRes" style="max-height:240px"></div>
                     <div id="barForm" hidden>
                         <div id="barPick" style="margin:10px 0 8px; font-weight:700"></div>
+                        <div class="row" style="gap:8px; margin:0 0 10px; flex-wrap:wrap"><button class="btn btn-line btn-sm" id="btnBarWhole" type="button">🧱 ขายทั้งเส้น</button><span class="muted small">ราคาต่อเส้น · ตัดขายเป็นเมตรใช้ช่องด้านล่าง</span></div>
                         <div class="g-form">
                             <label for="barCut">ตัดยาว</label><input id="barCut" type="number" min="1" step="0.1" inputmode="decimal"><span class="muted">ซม.</span>
                             <label for="barQty">จำนวน</label><input id="barQty" type="number" min="1" max="200" step="1" inputmode="numeric" value="1"><span class="muted">ท่อน</span>
@@ -738,6 +739,18 @@
         renderBars();
         $('barCut').focus();
         barPreview();
+    }
+    // ขายทั้งเส้น = รายการสินค้าปกติ (หน่วยเส้น · ราคาต่อเส้นที่ระบบจำ) แบบเดียวกับค้นในช่องค้นสินค้า
+    async function addBarWhole() {
+        if (!barSel) return;
+        const b = $('btnBarWhole'); b.disabled = true;
+        try {
+            const rows = await rpc('rpc_sales_item_search', { p_q: barSel.code, p_limit: 20 });
+            const r = rows.find(x => x.id === barSel.item_id);
+            if (!r) { toast('ไม่พบเส้นนี้ในรายการสินค้า'); return; }
+            if (!(Number(r.quantity) > 0)) toast('⚠️ เส้นเต็มในระบบเหลือ 0 เส้น', 4000);
+            addItem(r);
+        } catch (e) { toast('❌ ' + errMsg(e)); } finally { b.disabled = false; }
     }
     function barCutVal() { const v = Number($('barCut').value); return v > 0 ? Math.round(v * 10) / 10 : 0; }
     function fillBarSrc() {
@@ -2083,6 +2096,7 @@
         $('barQty').addEventListener('input', () => { clearTimeout(barTimer); barTimer = setTimeout(barPreview, 350); });
         $('barSrc').addEventListener('change', barPreview);
         $('btnAddBar').onclick = addBar;
+        $('btnBarWhole').onclick = addBarWhole;
         ['barCut', 'barQty'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBar(); } }));
         $('cart').addEventListener('click', cartEvent);
         $('cart').addEventListener('change', cartEvent);
