@@ -174,8 +174,9 @@
         #bs .delta { flex:none; text-align:right; font-size:20px; font-weight:600; }
         #bs details > summary { display:flex; align-items:center; min-height:44px; color:var(--b-brand); font-weight:600; cursor:pointer; }
         #bs .seg { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin:0 0 12px; border-radius:12px; background:#e6eaef; }
-        #bs .seg a { display:flex; align-items:center; justify-content:center; min-height:44px; border-radius:9px; color:var(--b-ink2); font-weight:600; text-decoration:none; }
-        #bs .seg a[aria-current] { background:var(--b-card); color:var(--b-ink); box-shadow:0 1px 2px rgba(0,0,0,.12); }
+        #bs .seg button { border:0; background:transparent; font:inherit; cursor:pointer; }
+        #bs .seg a, #bs .seg button { display:flex; align-items:center; justify-content:center; min-height:44px; border-radius:9px; color:var(--b-ink2); font-weight:600; text-decoration:none; }
+        #bs .seg a[aria-current], #bs .seg button[aria-current] { background:var(--b-card); color:var(--b-ink); box-shadow:0 1px 2px rgba(0,0,0,.12); }
         #bs .yn { flex:none; display:flex; gap:6px; } #bs .yn button { min-height:44px; padding:4px 12px; border:1.5px solid var(--b-line); border-radius:12px; background:#fff; color:var(--b-ink); font:600 15px/1.3 'Noto Sans Thai','Kanit',sans-serif; cursor:pointer; }
         #bs .yn button.on[data-v="y"] { background:var(--b-ok); border-color:var(--b-ok); color:#fff; } #bs .yn button.on[data-v="n"] { background:var(--b-danger); border-color:var(--b-danger); color:#fff; }
         #bs .chk { display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; } #bs input[type=checkbox] { width:26px; height:26px; margin:0; flex:none; accent-color:var(--b-brand); }
@@ -521,7 +522,7 @@
         const act = items.filter(x => x.active), lows = act.filter(low).sort((x, y) => hasAny(y) - hasAny(x)), top = homeAll ? lows : lows.slice(0, 5), sum = k => items.reduce((s, x) => s + Number(x[k] || 0), 0);
         put('<div class="hello"><div><small>สวัสดี</small><strong>' + esc(myName() || 'ช่างโรงงาน') + '</strong></div><span class="pill">' + num(act.length) + ' รุ่น</span></div>'
             + orphansHtml() + '<div class="bigs">'
-            + (canM() ? '<a class="big main" href="#/cut">' + ICO.cut + '<span><strong>มีงานเข้า</strong><small>ใส่ขนาดที่ต้องตัด ระบบหาเศษให้</small></span></a>' : '')
+            + (canM() ? '<a class="big main" href="#/cut">' + ICO.cut + '<span><strong>มีงานเข้า</strong><small>ตัดเป็นท่อน (ระบบหาเศษให้) หรือเบิกทั้งเส้น</small></span></a>' : '')
             + '<a class="big" href="#/stock">' + ICO.stock + '<span><strong>เส้นในโรงงาน</strong><small>ดูเส้นเต็มกับเศษทุกรุ่น</small></span></a>'
             + (canM() ? '<a class="big" href="#/addpiece">' + ICO.plus + '<span><strong>ลงเศษ</strong><small>เศษเดิมหรือเจอเพิ่ม ลงไว้ใช้ต่อ</small></span></a>' : '')
             + '<a class="big" href="#/count">' + ICO.count + '<span><strong>นับเส้น</strong><small>ไล่ดูเศษทีละท่อน กับเส้นเต็ม</small></span></a></div>'
@@ -572,7 +573,7 @@
             + '<div data-pic="' + u + '" data-cls="simg"' + (pics[x.item_id] ? '>' + img(pics[x.item_id], 'simg') : ' hidden>') + '</div>'
             + '<div class="num' + (Number(x.full) ? '' : ' zero') + '">' + num(x.full) + '</div><div class="muted">เส้นเต็มในโรงงาน' + (low(x) ? ' · <span class="warnt">ใกล้หมด</span>' : '') + '</div>'
             + (m ? '<div class="pair" style="margin-top:14px"><a class="cb" href="#/receive/' + u + '">+ รับเข้า</a><a class="cb sec" href="#/adjust/' + u + '">ปรับยอด</a></div>' : '') + '</div>'
-            + (m && x.active ? '<button class="cb sec" type="button" data-a="cutitem" data-id="' + u + '">ตัดเส้นนี้ไปทำงาน</button>' : '')
+            + (m && x.active ? '<div class="pair"><button class="cb sec" type="button" data-a="cutitem" data-id="' + u + '">ตัดเส้นนี้ไปทำงาน</button><button class="cb sec" type="button" data-a="cutwhole" data-id="' + u + '">เบิกทั้งเส้น</button></div>' : '')
             + '<h3 class="sect">เศษ ' + ps.length + ' ท่อน' + (ps.length ? ' · รวม ' + num(x.pieces_cm / 100) + ' เมตร' : '') + '</h3>'
             + (m ? '<div class="pair" style="margin-bottom:10px"><a class="cb sec" href="#/addpiece/' + u + '">+ ลงเศษ</a><button class="cb sec" type="button" data-a="selmode"' + (ps.length ? '' : ' disabled') + '>' + (sel ? 'เลิกเลือก' : 'เลือกหลายท่อน') + '</button></div>'
                  : ps.length ? '<button class="cb sec" type="button" data-a="lblall" style="margin-bottom:10px">พิมพ์ป้ายเศษ</button>' : '')
@@ -949,7 +950,10 @@
         window.print();
     }
     // ========== มีงานเข้า: กรอกงาน → เลือกว่าตัดจากไหน → ยืนยัน → เสร็จ ==========
-    const blankCut = id => ({ id: id || '', len: '', qty: 1, job: '', note: '', src: '', pieces: [], key: '', sig: '', done: null });
+    // whole = เบิกทั้งเส้น (ยาวเท่าเส้น ไม่ตัด · ใช้เส้นเต็มก่อน) · ฐานใช้คำสั่งเดิม ตัดยาว = ความยาวเส้น
+    const isWhole = (x, c) => !!x && Number(x.length_cm) > 0 && Number(c) >= Number(x.length_cm);
+    const cutLine = (x, c, q) => isWhole(x, c) ? 'ทั้งเส้น ' + num(q) + ' เส้น' : 'ตัด ' + num(c) + ' ซม. × ' + num(q) + ' ท่อน';
+    const blankCut = (id, whole) => ({ id: id || '', whole: !!whole, len: '', qty: 1, job: '', note: '', src: '', pieces: [], key: '', sig: '', done: null });
     PAGES.cut = async ([step], live) => {
         if (!items.some(x => x.active)) { put(noItems()); return; }
         if (!cut) cut = blankCut();
@@ -957,24 +961,33 @@
         if (step === 'done') { if (!cut.done) { go('#/cut', true); return; } paintCutDone(); return; }
         if (step === 'choose') { await paintChoose(live); return; }
         if (step === 'confirm') { await paintConfirm(live); return; }
-        if (cut.done) cut = blankCut();
-        const x = item(cut.id);
-        put('<div id="cSum">' + (x ? sumCard(x) : '') + '</div><div class="card">' + itemPick('cItem', cut.id) + field('cLen', 'ตัดยาว', cut.len, { unit: 'ซม.', mode: 'decimal', max: 6, hint: 'วัดเป็นเซนติเมตร เช่น 1.5 เมตร = 150' }) + stepper('cQty', 'กี่ท่อน (ยาวเท่ากัน)', cut.qty, { max: 200 })
+        if (cut.done) cut = blankCut('', cut.whole);
+        const x = item(cut.id), W = cut.whole;
+        put('<div class="seg"><button type="button" data-a="cutmode" data-v="0"' + (W ? '' : ' aria-current="true"') + '>ตัดเป็นท่อน</button><button type="button" data-a="cutmode" data-v="1"' + (W ? ' aria-current="true"' : '') + '>เบิกทั้งเส้น</button></div>'
+            + '<div id="cSum">' + (x ? sumCard(x) : '') + '</div><div class="card">' + itemPick('cItem', cut.id)
+            + (W ? stepper('cQty', 'กี่เส้น', cut.qty, { max: 200, hint: 'เบิกเส้นเต็มไปทั้งเส้น ไม่ตัด ไม่มีเศษ' })
+                 : field('cLen', 'ตัดยาว', cut.len, { unit: 'ซม.', mode: 'decimal', max: 6, hint: 'วัดเป็นเซนติเมตร เช่น 1.5 เมตร = 150' }) + stepper('cQty', 'กี่ท่อน (ยาวเท่ากัน)', cut.qty, { max: 200 }))
             + field('cJob', 'เอาไปทำงานอะไร', cut.job, { max: 80, ph: 'เลขที่ผลิต หรือ ชื่อลูกค้า' }) + field('cNote', 'หมายเหตุ (ไม่บังคับ)', cut.note, { max: 200 })
-            + FERR + '<div class="acts"><button class="cb" type="button" data-a="cutfind">หาเศษที่ใช้ได้</button></div></div>'
-            + '<p class="hint" style="text-align:center">หน้านี้ใช้ตัดไปทำงานของโรงงาน · ตัดขายให้ลูกค้าทำในหน้า 🛒 ขาย</p>' + whoLine());
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="cutfind">' + (W ? 'ถัดไป' : 'หาเศษที่ใช้ได้') + '</button></div></div>'
+            + '<p class="hint" style="text-align:center">' + (W ? 'หน้านี้ใช้เบิกไปทำงานของโรงงาน · ขายทั้งเส้นให้ลูกค้าทำในหน้า 🛒 ขาย' : 'หน้านี้ใช้ตัดไปทำงานของโรงงาน · ตัดขายให้ลูกค้าทำในหน้า 🛒 ขาย') + '</p>' + whoLine());
     };
-    function readCut() { cut.id = $('cItem').value; cut.len = $('cLen').value.trim(); cut.qty = $('cQty').value.trim(); cut.job = $('cJob').value; cut.note = $('cNote').value; }
+    function readCut() { cut.id = $('cItem').value; if ($('cLen')) cut.len = $('cLen').value.trim(); cut.qty = $('cQty').value.trim(); cut.job = $('cJob').value; cut.note = $('cNote').value; }
     async function cutFind() {
         readCut();
-        const x = item(cut.id), len = cm(cut.len), qty = int(cut.qty), job = cut.job.replace(/\s+/g, ' ').trim();
+        const x = item(cut.id), qty = int(cut.qty), job = cut.job.replace(/\s+/g, ' ').trim();
         if (!x) { fail('เลือกเส้นก่อน'); return; }
+        if (cut.whole) {
+            if (!(Number(x.length_cm) > 0)) { fail('เส้นนี้ยังไม่ได้ตั้งความยาว'); return; }
+            cut.len = String(Number(x.length_cm));
+        }
+        const len = cm(cut.len);
         if (!len) { fail('ใส่ความยาวที่จะตัด เป็นเซนติเมตร'); return; }
         if (len > Number(x.length_cm)) { fail('ยาวกว่าเส้น เส้นนี้ยาว ' + num(x.length_cm) + ' ซม.'); return; }
-        if (!(qty >= 1 && qty <= 200)) { fail('ใส่จำนวน 1–200 ท่อน'); return; }
+        if (!(qty >= 1 && qty <= 200)) { fail('ใส่จำนวน 1–200 ' + (cut.whole ? 'เส้น' : 'ท่อน')); return; }
+        if (cut.whole && qty > Number(x.full)) { fail(Number(x.full) ? 'เส้นเต็มมีแค่ ' + num(x.full) + ' เส้น' : 'ไม่มีเส้นเต็มเหลือ'); return; }
         if (job.length < 2) { fail('ใส่ด้วยว่าเอาไปทำงานอะไร'); return; }
-        cut.qty = qty; cut.job = job; cut.src = '';
-        go('#/cut/choose');
+        cut.qty = qty; cut.job = job; cut.src = cut.whole ? 'new' : '';
+        go(cut.whole ? '#/cut/confirm' : '#/cut/choose');
     }
     const plan = src => rpc('rpc_bar_plan', { p_item: cut.id, p_cut: cm(cut.len), p_qty: Number(cut.qty), p_first: src || '' });
     // เหลือเท่าไหร่ถ้าตัด 1 ท่อนจากของยาว L (วิธีเดียวกับในฐาน: หักร่องเลื่อย · สั้นกว่าขั้นต่ำ = ทิ้ง)
@@ -983,7 +996,7 @@
         return !left ? 'ตัดพอดี ไม่มีเศษ' : left >= Number(boot.settings.min_piece_cm) ? 'ตัดแล้วเหลือ ' + num(left) + ' ซม. เก็บเป็นเศษ' : 'ตัดแล้วเหลือ ' + num(left) + ' ซม. สั้นไป ทิ้ง';
     }
     const choice = (src, cls, title, sub, badge) => '<button class="choice ' + cls + '" type="button" data-a="cutpick" data-v="' + esc(src) + '"><span class="rm">' + (typeof title === 'object' ? '<span class="ct">#' + title.id + '</span><span><span class="rs">' + num(title.length_cm) + ' ซม.</span>' : '<span><strong>' + title + '</strong>') + '<small>' + sub + '</small></span></span>' + (badge || '<span class="chev">›</span>') + '</button>';
-    const reqCard = x => '<div class="card psum">' + thumb(x, true) + '<div><small class="muted">' + esc(x.brand + ' · ' + typeName(x)) + '</small><strong>ตัด ' + num(cm(cut.len)) + ' ซม. × ' + num(cut.qty) + ' ท่อน</strong><span class="muted">งาน ' + esc(cut.job) + '</span></div></div>';
+    const reqCard = x => '<div class="card psum">' + thumb(x, true) + '<div><small class="muted">' + esc(x.brand + ' · ' + typeName(x)) + '</small><strong>' + (cut.whole ? 'เบิกทั้งเส้น ' + num(cut.qty) + ' เส้น' : 'ตัด ' + num(cm(cut.len)) + ' ซม. × ' + num(cut.qty) + ' ท่อน') + '</strong><span class="muted">งาน ' + esc(cut.job) + '</span></div></div>';
     async function paintChoose(live) {
         const x = item(cut.id), c = cm(cut.len), one = Number(cut.qty) === 1;
         put(reqCard(x) + '<div class="card empty">กำลังหาเศษที่ใช้ได้...</div>');
@@ -1034,14 +1047,17 @@
             }).join('');
     }
     async function paintConfirm(live) {
-        const x = item(cut.id);
+        const x = item(cut.id), W = cut.whole;
         put(reqCard(x) + '<div class="card empty">กำลังคิดแผนตัด...</div>');
         const r = await plan(cut.src); if (!live()) return;
-        if (!r.ok) { toast(r.error === 'pick' ? 'เศษที่เลือกถูกใช้ไปแล้ว เลือกใหม่อีกครั้ง' : 'เส้นไม่พอแล้ว'); go('#/cut/choose', true); return; }
+        if (!r.ok) { toast(r.error === 'pick' ? 'เศษที่เลือกถูกใช้ไปแล้ว เลือกใหม่อีกครั้ง' : W ? 'เส้นเต็มไม่พอแล้ว' : 'เส้นไม่พอแล้ว'); go(W ? '#/cut' : '#/cut/choose', true); return; }
         cut.plan = r;
-        put('<div class="card"><h2>ตรวจก่อนตัด</h2>' + kv('เส้น', esc(x.brand + ' · ' + typeName(x))) + kv('ตัด', '<b>' + num(cm(cut.len)) + ' ซม. × ' + num(cut.qty) + ' ท่อน</b>') + kv('รวม', num(r.meters) + ' เมตร') + kv('เปิดเส้นใหม่', r.opened ? num(r.opened) + ' เส้น' : 'ไม่ต้องเปิด') + kv('งาน', esc(cut.job)) + (cut.note.trim() ? kv('หมายเหตุ', esc(cut.note.trim())) : '') + '</div>'
-            + '<div class="card"><h2>ตัดตามนี้</h2>' + barsHtml(r.steps, r.locations) + '</div>'
-            + FERR + '<div class="acts"><button class="cb" type="button" data-a="cutsave">ยืนยัน ลดสต็อกเลย</button><button class="cb sec" type="button" data-a="back">เลือกใหม่</button></div>' + whoLine());
+        const plain = W && (r.steps || []).every(s => s.from === 'bar');   // เบิกจากเส้นเต็มล้วน ไม่ต้องโชว์แผนตัด
+        put('<div class="card"><h2>' + (W ? 'ตรวจก่อนเบิก' : 'ตรวจก่อนตัด') + '</h2>' + kv('เส้น', esc(x.brand + ' · ' + typeName(x)))
+            + (W ? kv('เบิก', '<b>ทั้งเส้น ' + num(cut.qty) + ' เส้น</b> (ยาวเส้นละ ' + num(x.length_cm) + ' ซม.)') : kv('ตัด', '<b>' + num(cm(cut.len)) + ' ซม. × ' + num(cut.qty) + ' ท่อน</b>'))
+            + kv('รวม', num(r.meters) + ' เมตร') + (W ? '' : kv('เปิดเส้นใหม่', r.opened ? num(r.opened) + ' เส้น' : 'ไม่ต้องเปิด')) + kv('งาน', esc(cut.job)) + (cut.note.trim() ? kv('หมายเหตุ', esc(cut.note.trim())) : '') + '</div>'
+            + (plain ? '' : '<div class="card"><h2>ตัดตามนี้</h2>' + barsHtml(r.steps, r.locations) + '</div>')
+            + FERR + '<div class="acts"><button class="cb" type="button" data-a="cutsave">' + (W ? 'ยืนยัน เบิกเลย' : 'ยืนยัน ลดสต็อกเลย') + '</button><button class="cb sec" type="button" data-a="back">' + (W ? 'แก้ไข' : 'เลือกใหม่') + '</button></div>' + whoLine());
     }
     async function saveCut() {
         const name = await who(); if (!name) return;
@@ -1058,9 +1074,10 @@
         (r.plan.steps || []).forEach(s => { if (s.from === 'left') gone[s.piece_id] = 1; });
         const lefts = (r.plan.steps || []).filter(s => s.left_id && !gone[s.left_id]).map(s => { const g = (cut.plan && cut.plan.locations) || {}; return { id: s.left_id, length_cm: s.left_cm, location: s.from === 'piece' && g[s.piece_id] ? g[s.piece_id] : x.location || '' }; });
         lastPieces = { x, list: lefts };
-        put('<div class="donem" aria-hidden="true">✓</div><h2 class="wt" style="text-align:center">ลงแล้ว ตัด ' + num(r.plan.qty) + ' ท่อน</h2><p class="muted" style="text-align:center">ใบเบิก <b>' + esc(r.issue_no) + '</b> · ' + esc(cut.job) + '</p>'
-            + '<div class="card"><h2>ตัดตามนี้</h2>' + barsHtml(r.plan.steps, cut.plan && cut.plan.locations) + '</div>' + tagsHtml(lefts)
-            + '<div class="acts">' + (lefts.length ? '<button class="cb sec" type="button" data-a="lbllast">พิมพ์ป้ายเศษ</button>' : '') + '<a class="cb" href="#/cut" data-a="cutnew">ตัดงานต่อไป</a><a class="cb sec" href="#/item/' + esc(x.item_id) + '">ดูรุ่นนี้</a></div>');
+        const W = isWhole(x, cut.len), plain = W && (r.plan.steps || []).every(s => s.from === 'bar');
+        put('<div class="donem" aria-hidden="true">✓</div><h2 class="wt" style="text-align:center">ลงแล้ว ' + (W ? 'เบิกทั้งเส้น ' + num(r.plan.qty) + ' เส้น' : 'ตัด ' + num(r.plan.qty) + ' ท่อน') + '</h2><p class="muted" style="text-align:center">ใบเบิก <b>' + esc(r.issue_no) + '</b> · ' + esc(cut.job) + '</p>'
+            + (plain ? '' : '<div class="card"><h2>ตัดตามนี้</h2>' + barsHtml(r.plan.steps, cut.plan && cut.plan.locations) + '</div>') + tagsHtml(lefts)
+            + '<div class="acts">' + (lefts.length ? '<button class="cb sec" type="button" data-a="lbllast">พิมพ์ป้ายเศษ</button>' : '') + '<a class="cb" href="#/cut" data-a="cutnew"' + (cut.whole ? ' data-w="1">เบิกงานต่อไป' : '>ตัดงานต่อไป') + '</a><a class="cb sec" href="#/item/' + esc(x.item_id) + '">ดูรุ่นนี้</a></div>');
     }
 
     // ========== นับเส้น ==========
@@ -1144,7 +1161,7 @@
         put(seg(mv) + (!r.length ? '<div class="card empty">ยังไม่มีใบเบิกใน 60 วันนี้</div>' : r.map(i => {
             const x = item(i.item_id), off = i.status === 'cancelled';
             return '<div class="card"><div class="wh"><b>' + esc(i.issue_no) + '</b>' + (off ? '<span class="bdg bad">ยกเลิกแล้ว</span>' : '<span class="muted" style="font-size:14px">' + fmtDate(i.created_at) + '</span>') + '</div>'
-                + '<div style="margin-top:4px">' + esc(x ? x.brand + ' · ' + typeName(x) : i.item_name || '') + '</div><div><b>ตัด ' + num(i.cut_cm) + ' ซม. × ' + num(i.qty) + ' ท่อน</b> · งาน ' + esc(i.job) + '</div>'
+                + '<div style="margin-top:4px">' + esc(x ? x.brand + ' · ' + typeName(x) : i.item_name || '') + '</div><div><b>' + (isWhole(x, i.cut_cm) ? 'เบิก' : '') + cutLine(x, i.cut_cm, i.qty) + '</b> · งาน ' + esc(i.job) + '</div>'
                 + '<div class="hint">' + (off ? fmtDate(i.created_at) + ' · ' : '') + 'ลงโดย ' + esc(i.created_by_name) + ' · รวม ' + num(i.meters) + ' เมตร' + (i.note ? ' · ' + esc(i.note) : '') + '</div>'
                 + (off ? '<div class="hint">ยกเลิก ' + fmtDate(i.cancelled_at) + ' โดย ' + esc(i.cancelled_by_name || '') + ' (' + (i.cancel_mode === 'exact' ? 'ยังไม่ได้ตัด' : 'ตัดแล้ว ของคืน') + ') · ' + esc(i.cancel_reason || '') + '</div>' : '')
                 + '<details><summary>ดูแผนตัด</summary>' + barsHtml(i.cut_plan && i.cut_plan.steps) + '</details>'
@@ -1154,7 +1171,9 @@
     async function cancelIssue(id) {
         const i = issuesRows.find(x => x.id === id); if (!i) return;
         const name = await who(); if (!name) return;
-        const a = await askText({ title: 'ยกเลิกใบ ' + i.issue_no, msg: 'ตัดเส้นไปแล้วหรือยัง?', choices: [['exact', 'ยังไม่ได้ตัด', 'คืนเศษและเส้นเต็มกลับตามเดิม'], ['keep', 'ตัดแล้ว ของคืนมา', 'ท่อนที่ตัดแล้วเก็บเป็นเศษ · เส้นเต็มไม่คืน']], label: 'ยกเลิกเพราะอะไร', min: 3, danger: true, ok: 'ยกเลิกใบ' });
+        // เบิกทั้งเส้น: ของคืน = คืนเส้นเต็ม (แบบ 'ตัดแล้ว' จะกลายเป็นเศษยาวเท่าเส้น) · ใช้ไปแล้วเหลือเศษ = ไปลงเศษแทน
+        const whole = isWhole(item(i.item_id), i.cut_cm);
+        const a = await askText({ title: 'ยกเลิกใบ ' + i.issue_no, msg: whole ? 'เบิกทั้งเส้น ' + num(i.qty) + ' เส้น · ถ้าใช้ไปแล้วมีเศษเหลือ ไม่ต้องยกเลิก ให้กด ลงเศษ ที่หน้ารุ่นแทน' : 'ตัดเส้นไปแล้วหรือยัง?', choices: whole ? [['exact', 'ยังไม่ได้ใช้ ของคืนมา', 'คืนเส้นเต็มกลับเข้าสต็อก']] : [['exact', 'ยังไม่ได้ตัด', 'คืนเศษและเส้นเต็มกลับตามเดิม'], ['keep', 'ตัดแล้ว ของคืนมา', 'ท่อนที่ตัดแล้วเก็บเป็นเศษ · เส้นเต็มไม่คืน']], label: 'ยกเลิกเพราะอะไร', min: 3, danger: true, ok: 'ยกเลิกใบ' });
         if (!a) return;
         const r = await rpc('rpc_bar_issue_cancel', { p: { id, mode: a.choice, reason: a.text, name } });
         await loadBoot();
@@ -1163,7 +1182,8 @@
     }
     function moveDetail(m) {
         const d = m.detail || {}, ids = a => (a || []).map(i => '#' + i).join(' ');
-        if (m.kind === 'sale' || m.kind === 'issue') return 'ตัด ' + num(d.cut_cm) + ' ซม. × ' + num(d.qty) + ' ท่อน' + (m.bars_opened ? ' · เปิดเส้นใหม่ ' + m.bars_opened + ' เส้น' : '');
+        const mx = item(m.item_id) || (detail && detail.item);   // หน้ารุ่น: แถวประวัติไม่มีรหัสเส้น
+        if (m.kind === 'sale' || m.kind === 'issue') return cutLine(mx, d.cut_cm, d.qty) + (m.bars_opened && !isWhole(mx, d.cut_cm) ? ' · เปิดเส้นใหม่ ' + m.bars_opened + ' เส้น' : '');
         if (m.kind === 'sale_undo' || m.kind === 'issue_undo') return d.mode === 'exact' ? 'ยังไม่ได้ตัด คืนเศษ' + (d.bars_back ? ' + เส้นเต็ม ' + d.bars_back + ' เส้น' : '') : 'ตัดแล้ว เข้ากองเศษ ' + num(d.pieces_back) + ' ท่อน';
         if (m.kind === 'piece_add') return num(d.length_cm) + ' ซม. × ' + num(d.qty) + ' ท่อน · ' + esc(ids(d.ids));
         if (m.kind === 'piece_scrap' || m.kind === 'piece_lost') return '#' + esc(d.id) + ' · ' + num(d.length_cm) + ' ซม.';
@@ -1260,7 +1280,9 @@
         adjtype: b => { adj.type = b.dataset.v; adj.note = $('aNote').value; adj.val = adj.type === 'damage' ? 1 : adj.full; paintAdj(true); }, adjsave: b => run(b, saveAdj),
         preason: b => { document.querySelectorAll('[data-a="preason"]').forEach(c => c.setAttribute('aria-pressed', String(c === b))); $('pReason').value = b.dataset.v; },
         piecesave: b => run(b, () => savePiece(b)), pieceedit: b => run(b, () => editPiece(b)),
-        cutitem: b => { cut = blankCut(b.dataset.id); go('#/cut'); }, cutnew: (b, e) => { e.preventDefault(); cut = blankCut(); go('#/cut'); },
+        cutitem: b => { cut = blankCut(b.dataset.id); go('#/cut'); }, cutwhole: b => { cut = blankCut(b.dataset.id, true); go('#/cut'); },
+        cutnew: (b, e) => { e.preventDefault(); cut = blankCut('', b.dataset.w === '1'); go('#/cut'); },
+        cutmode: b => { readCut(); cut.whole = b.dataset.v === '1'; cut.len = ''; route(); },
         cutfind: b => run(b, cutFind), cutpick: b => { cut.src = b.dataset.v; go('#/cut/confirm'); }, cutsave: b => run(b, saveCut),
         cntall: () => { cnt.pieces.forEach(p => { cnt.mark[p.id] = 'y'; }); paintMarks(); },
         cntmark: b => { const id = b.parentNode.dataset.pid; cnt.mark[id] = cnt.mark[id] === b.dataset.v ? '' : b.dataset.v; paintMarks(); },
