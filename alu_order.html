@@ -378,7 +378,7 @@
         closed:    ['📕 ปิดใบ (ได้ไม่ครบ)', 'gry'],
         cancelled: ['❌ ยกเลิก', 'red']
     };
-    let db = null, canOrder = false, canReceive = false;
+    let db = null, canOrder = false, canReceive = false, canLines = false;   // canLines = แก้แท็บ 📏 เส้นโรงงาน (🪚 สั่งตัด หรือ 📏 แก้เส้นโรงงาน)
     let stats = [], rows = [], byCode = {}, orders = [];
     let set = { hist_days: 90, alert_days: 21, target_days: 45 }, setBy = null, setAt = null;
     let unionAt = null, unionBy = null;   // เริ่มสั่งตัดยูเนี่ยนในหน้านี้เมื่อไหร่ (ว่าง = ยังไม่เริ่ม → ยูเนี่ยนยังไม่โผล่)
@@ -2125,10 +2125,10 @@
         const guess = parts.filter(isGuess).length, ng = document.getElementById('nGuess');
         ng.textContent = '⚠️ ' + guess; ng.style.display = guess ? '' : 'none';
         const dirty = linesDirty();
-        document.getElementById('btnLinesSave').disabled = !canOrder || !cut.ready || busy;
+        document.getElementById('btnLinesSave').disabled = !canLines || !cut.ready || busy;
         document.getElementById('btnLinesUndo').disabled = !dirty;
-        document.getElementById('btnProfAdd').disabled = !canOrder || !cut.ready;
-        document.getElementById('linesNote').textContent = !canOrder ? '👁️ แก้ต้องมีสิทธิ์ "🪚 สั่งตัดอลูมิเนียม"'
+        document.getElementById('btnProfAdd').disabled = !canLines || !cut.ready;
+        document.getElementById('linesNote').textContent = !canLines ? '👁️ แก้ต้องมีสิทธิ์ "🪚 สั่งตัดอลูมิเนียม" หรือ "📏 แก้เส้นโรงงาน"'
             : dirty ? '✏️ มีที่แก้ยังไม่บันทึก' : guess ? 'ตรวจแล้วกดบันทึก = ยืนยันทุกแถวที่แสดงอยู่' : '';
     }
     function renderLines() { renderUnionCard(); renderLinesPart(true); }
@@ -2141,7 +2141,7 @@
             linesButtons();
             return;
         }
-        const dis = canOrder ? '' : ' disabled';
+        const dis = canLines ? '' : ' disabled';
         const profs = allProfiles().filter(p => profVal(p, 'active') !== false && String(p.code || '').trim());
         const shown = shownParts();
         mapBox.innerHTML = !shown.length ? '<div class="empty">ไม่มีรายการ</div>'
@@ -2195,7 +2195,7 @@
         linesButtons();
     }
     async function saveLines(btn) {
-        if (!canOrder || busy || !cut.ready) return;
+        if (!canLines || busy || !cut.ready) return;
         const e = lineEdit || { prof: new Map(), map: new Map(), added: [] };
         const profs = [];
         for (const [code, ch] of e.prof) { const p = cut.profiles.find(x => x.code === code); if (p) profs.push(Object.assign({}, p, ch)); }
@@ -2684,6 +2684,7 @@
         const perms = window.auth.pagePermissions || [], ceo = window.auth.role === 'Ceo';
         const has = k => ceo || perms.some(p => p.page_key === k && p.can_access === true);
         canOrder = has('action_alu_order');
+        canLines = canOrder || has('action_alu_lines');
         canReceive = has('action_receive_alu');
         canBarRecv = has('action_alu_bar_receive');
         canBarAdj = has('action_alu_bar_adjust');
