@@ -133,6 +133,7 @@
     <div id="toast" class="toast"></div>
     <input type="file" id="picIn" accept="image/*,application/pdf" multiple hidden>
     <input type="file" id="xlsIn" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <input type="file" id="pkIn" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 
 <script>
     const BK = 'cost-bills', PIC_MAX = 10, DK = 'bill_inbox_draft_v1', HK = 'chw_handoff_v1';
@@ -223,12 +224,13 @@
             + '<button class="btn" onclick="newForm()">➕ ลงบิลใหม่</button>'
             + (d ? '<button class="btn" onclick="resumeDraft()">📝 ทำบิลค้างต่อ' + (d.supplier ? ' (' + esc(d.supplier) + ')' : '') + '</button>' : '')
             + '<button class="btn" onclick="pickXls()">📥 นำเข้า Excel</button>'
+            + (typeof pkPick === 'function' ? '<button class="btn" onclick="pkPick()">📗 นำเข้าไฟล์ PEAK</button>' : '')
             + '<button class="btn" onclick="showPrompt()">📋 คำสั่งให้ AI อ่านบิล</button>'
             + '<button class="btn" onclick="dlTemplate()">⬇️ แบบฟอร์ม Excel</button></div>'
             + '<ol class="steps"><li>ถ่ายรูปบิล → กด <b>📷 ส่งรูปบิลเข้ากอง</b> (รูปได้เลข #)</li>'
             + '<li>กด <b>➕ ลงบิลใหม่</b> พิมพ์ตามบิล — หรือให้ AI อ่านรูปเป็นไฟล์ Excel แล้วกด <b>📥 นำเข้า Excel</b></li>'
             + '<li>ทุกรายการต้องบอกว่าเป็นวัสดุไหน (ครั้งหน้าระบบจำเอง 🧠) · ยอดรวมต้องตรงท้ายบิล → <b>📤 ส่งให้ CEO อนุมัติ</b></li></ol></div>';
-        h += impHtml() + trayHtml();
+        h += (typeof pkCard === 'function' ? pkCard() : '') + impHtml() + trayHtml();
         const tabs = [['open', 'ค้างอยู่', n('รออนุมัติ') + n('ตีกลับ'), n('ตีกลับ')], ['done', '✅ อนุมัติแล้ว', n('อนุมัติแล้ว')], ['cancel', '🚫 ยกเลิก', n('ยกเลิก')], ['all', 'ทั้งหมด', L.length]];
         const show = L.filter(b => flt === 'all' || (flt === 'open' ? b.status === 'รออนุมัติ' || b.status === 'ตีกลับ' : flt === 'done' ? b.status === 'อนุมัติแล้ว' : b.status === 'ยกเลิก'));
         h += '<div class="card"><h2>🧾 บิลที่ส่งแล้ว</h2><div class="seg">' + tabs.map(([k, t, c, r]) => '<button class="btn' + (flt === k ? ' on' : '') + '" onclick="flt=\'' + k + '\';render()">' + t
@@ -809,12 +811,13 @@
 
     $('picIn').addEventListener('change', e => upPics([...(e.target.files || [])]));
     $('xlsIn').addEventListener('change', e => xFile((e.target.files || [])[0]));
-    window.addEventListener('beforeunload', e => { if (busy || (F && (F.id || F.imp != null))) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('beforeunload', e => { if (busy || (F && (F.id || F.imp != null)) || (typeof PK !== 'undefined' && PK && PK.dirty)) { e.preventDefault(); e.returnValue = ''; } });
     window.addEventListener('auth-ready', () => {
         db = window.auth && window.auth.supabase;
         if (!db) { $('box').innerHTML = '<div class="card empty">❌ เชื่อมต่อฐานข้อมูลไม่ได้</div>'; return; }
         start();
     });
 </script>
+<script src="bill-peak.js?v=20261221-peak1"></script>
 </body>
 </html>
