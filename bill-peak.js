@@ -111,7 +111,15 @@ const PKX = (() => {
         [R('^(?:นาง|บาง)(?=\\d)'), T('ยาง')],                   // นาง#02 บาง#10 → ยาง
         [R('บางคนยัง'), T('ยางกันยุง')]
     ];
-    const g = s => FIX.reduce((t, [a, b]) => t.replace(a, b), nkx(s).replace(/[\u0E47-\u0E4C]/g, '').replace(/[:*#+&]/g, '')).replace(/ลอค/g, 'ลอก').replace(/มุงลวด/g, 'มุง');
+    const gf = s => FIX.reduce((t, [a, b]) => t.replace(a, b), nkx(s).replace(/[\u0E47-\u0E4C]/g, '').replace(/[:*#+&]/g, '')).replace(/ลอค/g, 'ลอก').replace(/มุงลวด/g, 'มุง');
+    // ชื่อเรียกในบิล ≠ ชื่อในคลัง (เจ้าของสั่ง 21/12/2569 "สอนชื่อยาง #02 = ยางหุ้มกระจก 02")
+    //   ร้านขายยางเป็นกิโล/ม้วน ไม่แน่ → เดาแล้วช่อง "1 หน่วยในบิล = กี่ม้วน" เว้นว่าง ให้คนใส่เองก่อนจำ/ตั้งทุน
+    const ALIAS = [
+        [R('ยาง02(?!\\d)'), T('ยางหุมกระจก02')],                          // ยาง #02 ดำ SPP → ยางหุ้มกระจก 02
+        [R('ยาง10(?!\\d)(?=.*(?:spp|กันยุง))'), T('ยางกันยุง10')]         // ยาง #10 SPP (ยางกันยุง) → ยางกันยุง 10
+    ];
+    const g = s => ALIAS.reduce((t, [a, b]) => t.replace(a, b), gf(s));
+    const askPer = s => { const t = gf(s); return ALIAS.some(([a]) => t.search(a) >= 0); };
     const CW = ['เทาซาฮาร่า', 'เทาซาร่า', 'ซาฮาร่า', 'อบขาว', 'อบดำ', 'สีขาว', 'สีดำ', 'ขาวนม', 'ดำด้าน', 'พ่นขาว', 'พ่นดำ', 'ขาว', 'ดำ', 'เทา'].map(g);
     const COLW = [['ขาว', ['ขาว']], ['ดำ', ['ดำ']], ['เทา', ['เทา', 'ซาฮาร่า', 'ซาร่า']]].map(([c, w]) => [c, w.map(g)]);
     const FAM = ['สวิง', 'บานเปิด', 'กระทุ้ง', 'ประตู', 'มุ้ง', 'ยูโร', 'ช่องแสง', 'series', 'ยูเนี่ยน', 'ฟิกซ์'].map(g);
@@ -179,7 +187,7 @@ const PKX = (() => {
         }
         if (best.length !== 1) return null;
         const c = best[0], o = { k: c.k, key: c.key };
-        if (c.k === 'stock') o.unit = c.unit;
+        if (c.k === 'stock') { o.unit = c.unit; if (askPer(name)) o.per = ''; }
         if (c.k === 'alu') o.bar_m = barLen(name) || c.bar_m || 6.4;
         return o;
     }
@@ -414,8 +422,9 @@ function pkRowHtml(x, i) {
         }
         if (m.k === 'stock') {
             const su = (idxOf('stock', m.key) || {}).unit || 'หน่วย';
-            h += '<div class="lf"><label>1 หน่วยในบิล = กี่ ' + esc(su) + '<input class="inp" inputmode="decimal" value="' + esc(m.per) + '" oninput="pkSet(' + i + ',\'per\',this.value)"></label></div>'
-                + '<div class="small muted">บิลล่าสุด ' + f2(L.qty) + ' หน่วย = ' + fq(L.qty * (num(m.per) > 0 ? num(m.per) : 1)) + ' ' + esc(su) + ' เข้าสต็อก</div>';
+            h += '<div class="lf"><label>1 หน่วยในบิล = กี่ ' + esc(su) + '<input class="inp" inputmode="decimal" value="' + esc(m.per) + '" oninput="pkSet(' + i + ',\'per\',this.value)" onchange="pkRender()"></label></div>'
+                + (num(m.per) > 0 ? '<div class="small muted">บิลล่าสุด ' + f2(L.qty) + ' หน่วย = ' + fq(L.qty * num(m.per)) + ' ' + esc(su) + ' เข้าสต็อก</div>'
+                    : '<div class="small" style="color:var(--bi-bad,#c62828)">⚠️ ใส่ก่อน — บิลล่าสุด ' + f2(L.qty) + ' หน่วย ราคาหน่วยละ ' + f2(L.qty > 0 ? L.pre / L.qty : 0) + ' บาท (ร้านอาจขายเป็นกิโล: 1 ' + esc(su) + ' หนัก 8 กก. = ใส่ 0.125)</div>');
         }
         h += '</div>';
     }
