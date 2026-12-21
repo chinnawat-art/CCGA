@@ -546,6 +546,9 @@ function initPermissionNavigation(role, pagePermissions = []) {
             /* ตัวเลขงานรอบนเมนู (เจ้าของขอ 11/12/2569): ขาย = ออเดอร์ออนไลน์รอทำ · ฝ่ายผลิต = ใบรอผลิต */
             .permission-nav-link .permission-nav-badge { flex:0 0 auto; margin-left:auto; min-width:26px; height:26px; box-sizing:border-box; padding:0 7px; display:inline-grid; place-items:center; border-radius:99px; background:#fde2e7; color:#be123c; font-size:.78rem; font-weight:700; box-shadow:0 1px 3px rgba(15,23,42,.12); }
             .permission-nav-link.active .permission-nav-badge { background:#fff; color:#1d4ed8; }
+            .permission-nav-link .permission-nav-badge.low { background:#ffedd5; color:#c2410c; }
+            .permission-nav-link.active .permission-nav-badge.low { background:#fff; color:#c2410c; }
+            .permission-nav-link .permission-nav-badge + .permission-nav-badge { margin-left:4px; }
             #permission-page-navigation .permission-nav-alert { display:inline-grid; place-items:center; min-width:24px; height:24px; padding:0 7px; border-radius:99px; background:#dc2626; color:#fff; font-size:.75rem; font-weight:700; }
             #permission-page-navigation .permission-nav-alert[hidden] { display:none; }
             /* 🔑 เปลี่ยนรหัสผ่าน (หมวด "บัญชีของฉัน" ท้ายเมนู · 15/12/2569) — เป็นปุ่ม ไม่ใช่ลิงก์หน้า */
@@ -726,11 +729,22 @@ function paintMenuBadges(res) {
     document.querySelectorAll('.permission-nav-link[data-page]').forEach(link => {
         const key = link.dataset.page;
         const n = MENU_BADGE_PAGES[key] ? Math.max(0, Number(res && res[key]) || 0) : 0;
-        let badge = link.querySelector('.permission-nav-badge');
+        let badge = link.querySelector('.permission-nav-badge:not(.low)');
         if (!n) { if (badge) badge.remove(); return; }
-        if (!badge) { badge = document.createElement('span'); badge.className = 'permission-nav-badge'; link.appendChild(badge); }
+        if (!badge) { badge = document.createElement('span'); badge.className = 'permission-nav-badge'; link.insertBefore(badge, link.querySelector('.permission-nav-badge.low')); }
         badge.textContent = n > 99 ? '99+' : String(n);
         badge.title = MENU_BADGE_PAGES[key][0] + ' ' + n.toLocaleString('th-TH') + ' ' + MENU_BADGE_PAGES[key][1];
+    });
+    // ⚠ กระจกแผ่นใหญ่ใกล้หมด ท้ายเมนู 📐 (เจ้าของขอ 21/12/2569 · big-sheet-low-badge-20261221.sql)
+    // นับสีหลัก (ใส/เขียว/ชาดำ 96×72) ที่พร้อมใช้ ≤ 5 แผ่น (ยอดสต็อก − จองในใบรอตัด) · ป้ายสีส้มคู่กับตัวเลขใบรอตัด · รวมใน 🔔
+    const low = Math.max(0, Number(res && res.big_sheet_low) || 0);
+    total += low;
+    document.querySelectorAll('.permission-nav-link[data-page="big_sheet.html"]').forEach(link => {
+        let b = link.querySelector('.permission-nav-badge.low');
+        if (!low) { if (b) b.remove(); return; }
+        if (!b) { b = document.createElement('span'); b.className = 'permission-nav-badge low'; link.appendChild(b); }
+        b.textContent = '⚠ ' + low;
+        b.title = 'กระจกแผ่นใหญ่ใกล้หมด (พร้อมใช้ไม่เกิน 5 แผ่น): ' + String((res && res.big_sheet_low_txt) || '') + ' แผ่น';
     });
     const alert = document.querySelector('#permission-page-navigation .permission-nav-alert');
     if (alert) {
