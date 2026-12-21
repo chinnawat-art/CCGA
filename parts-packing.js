@@ -7,7 +7,7 @@
 (function () {
     'use strict';
     const DAY = 864e5;
-    const ICON = { 'PK-KRAFT': '📜', 'PK-WRAP': '🎞️', 'PK-EDGE': '📏', 'PK-CORNER': '📐', 'PK-STRAP': '🎗️' };
+    const ICON = { 'PK-KRAFT': '📜', 'PK-WRAP': '🎞️', 'PK-EDGE': '📏', 'PK-CORNER': '📐', 'PK-STRAP': '🎗️', 'PK-TAPE': '🩹', 'PK-FRAGILE': '⚠️', 'PK-BUBBLE': '🫧', 'PK-FOAM': '🧽' };
     let S = { loading: false, err: '', items: [], issues: [], canIssue: false, canSet: false, at: 0 };
     let open = new Set();          // การ์ดที่เปิดดูประวัติ
     let timer = null;
