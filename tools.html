@@ -131,7 +131,7 @@
 
         <div class="kpis">
             <div class="kpi"><b id="kAll">-</b><span>เครื่องมือที่ใช้ได้ (ตัว)</span></div>
-            <div class="kpi"><b id="kVal">-</b><span>มูลค่ารวม (ราคาซื้อ)</span></div>
+            <div class="kpi"><b id="kVal">-</b><span>มูลค่าเครื่องมือ (ราคาซื้อ)<span id="kNoVal"></span></span></div>
             <div class="kpi"><b id="kOut">-</b><span>อยู่กับช่าง</span></div>
             <div class="kpi"><b id="kStore">-</b><span>อยู่คลัง</span></div>
             <div class="kpi"><b id="kBroken">-</b><span>ชำรุด / ส่งซ่อม</span></div>
@@ -222,6 +222,9 @@
     };
     const LIVE = ['store', 'out', 'broken', 'repair'];
     const VALUE = ['store', 'out', 'repair'];          // นับมูลค่า (ชำรุดรอดู/หาย/ตัดทิ้ง ไม่นับ)
+    // หมวดที่เก็บในทะเบียนแต่ไม่นับมูลค่าในหน้า 💰 / 💼 (เจ้าของเคาะ 22/12/2569) — ต้องตรงกับ _tool_counted() ในฐานข้อมูล
+    const NOVAL = ['เครื่องจักร', 'เครื่องใช้ไฟฟ้า/ออฟฟิศ', 'รถยนต์'];
+    const counted = t => !NOVAL.includes(String(t.cat || '').trim());
     const ACT = {
         add: '➕ ลงทะเบียน', edit: '✏️ แก้ข้อมูล', give: '👷 เบิกให้', return: '↩️ คืนคลัง', swap_in: '🔁 เอาของชำรุดมาเปลี่ยน', swap_out: '🔁 รับตัวใหม่',
         broken: '⚠️ ชำรุด', repair: '🚚 ส่งซ่อม', fixed: '✅ ใช้ได้แล้ว/ซ่อมเสร็จ', lost: '❗ แจ้งหาย', found: '🔎 เจอแล้ว', retire: '🗑️ ตัดทิ้ง',
@@ -279,7 +282,9 @@
         const cnt = s => T.filter(t => t.status === s).length;
         const live = T.filter(t => LIVE.includes(t.status));
         $('kAll').textContent = num(live.length);
-        $('kVal').textContent = baht(T.filter(t => VALUE.includes(t.status)).reduce((s, t) => s + Number(t.price || 0), 0));
+        const val0 = L => L.reduce((s, t) => s + Number(t.price || 0), 0), inVal = T.filter(t => VALUE.includes(t.status)), off = val0(inVal.filter(t => !counted(t)));
+        $('kVal').textContent = baht(val0(inVal.filter(counted)));
+        $('kNoVal').textContent = off ? ' · เครื่องจักร/ออฟฟิศ/รถ อีก ' + baht(off) + ' ไม่นับในหน้า 💰' : '';
         $('kOut').textContent = num(cnt('out'));
         $('kStore').textContent = num(cnt('store'));
         $('kBroken').textContent = num(cnt('broken') + cnt('repair'));
@@ -437,9 +442,9 @@
         t = t || {};
         const names = [...new Set(B.tools.map(x => x.name))], cats = [...new Set(B.tools.map(x => x.cat).filter(Boolean))], brands = [...new Set(B.tools.map(x => x.brand).filter(Boolean))];
         const dl = (id, L) => '<datalist id="' + id + '">' + L.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist>';
-        return dl('dlName', names) + dl('dlCat', cats.concat(['เครื่องมือไฟฟ้า', 'เครื่องมือช่าง', 'เครื่องมือวัด', 'อุปกรณ์ความปลอดภัย'].filter(x => !cats.includes(x)))) + dl('dlBrand', brands)
+        return dl('dlName', names) + dl('dlCat', cats.concat(['เครื่องมือไฟฟ้า', 'เครื่องมือช่าง', 'เครื่องมือวัด', 'อุปกรณ์ความปลอดภัย'].concat(NOVAL).filter(x => !cats.includes(x)))) + dl('dlBrand', brands)
             + '<div class="f"><label for="tName">ชื่อเครื่องมือ *</label><input id="tName" list="dlName" maxlength="80" value="' + esc(t.name) + '" placeholder="เช่น สว่านไร้สาย / เครื่องยิงรีเวท"></div>'
-            + '<div class="two"><div class="f"><label for="tCat">หมวด</label><input id="tCat" list="dlCat" maxlength="40" value="' + esc(t.cat) + '"></div>'
+            + '<div class="two"><div class="f"><label for="tCat">หมวด</label><input id="tCat" list="dlCat" maxlength="40" value="' + esc(t.cat) + '"><div class="meta">' + esc(NOVAL.join(' · ')) + ' = ไม่นับมูลค่าในหน้า 💰</div></div>'
             + '<div class="f"><label for="tBrand">ยี่ห้อ</label><input id="tBrand" list="dlBrand" maxlength="60" value="' + esc(t.brand) + '"></div>'
             + '<div class="f"><label for="tModel">รุ่น</label><input id="tModel" maxlength="60" value="' + esc(t.model) + '"></div>'
             + '<div class="f"><label for="tSerial">เลขเครื่อง</label><input id="tSerial" maxlength="60" value="' + esc(t.serial) + '" placeholder="ถ้ามี"></div>'
