@@ -294,10 +294,9 @@
         // 🏗️ ทรัพย์สินถาวร: รถ / เครื่องจักร / ออฟฟิศ จากหน้า 🔧 หักค่าเสื่อมปีละ 20% (เจ้าของสั่ง 22/12/2569) — แยกจากทรัพย์สินหมุนเวียน ไม่เกี่ยวกับเงินใช้ได้
         const fx = B.fixed && Number(B.fixed.n) ? B.fixed : null, CAT = { 'รถยนต์': '🚗', 'เครื่องจักร': '⚙️', 'เครื่องใช้ไฟฟ้า/ออฟฟิศ': '🖥️' };
         if (fx) h += '<div class="card" style="margin-top:12px"><div class="card-head"><h2>🏗️ ทรัพย์สินถาวร</h2><span class="meta">ของที่ใช้ทำงาน ไม่ใช่เงินหมุน</span></div><table class="lines">'
-          + fx.rows.map(r => '<tr><td>' + (CAT[r.cat] ? CAT[r.cat] + ' ' : '') + esc(r.cat) + '<small>' + Number(r.n).toLocaleString() + (r.cat === 'รถยนต์' ? ' คัน' : ' ชิ้น') + ' · ราคาซื้อ ' + baht(r.buy) + '</small></td><td class="n">' + baht(r.val) + '</td></tr>').join('')
+          + fx.rows.map(r => '<tr><td>' + (CAT[r.cat] ? CAT[r.cat] + ' ' : '') + esc(r.cat) + '<small>' + Number(r.n).toLocaleString() + (r.cat === 'รถยนต์' ? ' คัน' : ' ชิ้น') + ' · ราคาตั้งต้น ' + baht(r.buy) + '</small></td><td class="n">' + baht(r.val) + '</td></tr>').join('')
           + '<tr class="tot"><td>รวมทรัพย์สินถาวร<small>หักค่าเสื่อมปีละ 20% แล้ว · รายการอยู่ในหน้า 🔧 ทะเบียนเครื่องมือ</small></td><td class="n">' + baht(fx.val) + '</td></tr></table>'
-          + (Number(fx.nodate) ? '<div class="meta" style="margin-top:6px">📅 ' + Number(fx.nodate).toLocaleString() + ' ชิ้นยังไม่ใส่วันที่ซื้อ — ค่าเสื่อมเริ่มนับจากวันที่ลงทะเบียน มูลค่าจึงสูงกว่าจริงถ้าซื้อมานานแล้ว</div>' : '')
-          + (Number(fx.noprice) ? '<div class="meta">💰 ' + Number(fx.noprice).toLocaleString() + ' ชิ้นยังไม่ใส่ราคาซื้อ — ยังไม่นับ</div>' : '') + '</div>';
+          + (Number(fx.noprice) ? '<div class="meta">💰 ' + Number(fx.noprice).toLocaleString() + ' ชิ้นยังไม่ใส่ราคา — ยังไม่นับ</div>' : '') + '</div>';
         const netAll = fx ? Number(s.net) + Number(fx.val) : 0;
         h += '<div class="card" style="margin-top:12px"><table class="lines"><tr class="tot" style="border:0"><td>ทรัพย์สินหมุนเวียน − หนี้สินทั้งหมด<small>ไม่รวมเครื่องจักร อาคาร รถ</small></td><td class="n ' + (Number(s.net) < 0 ? 'bad' : 'good') + '">' + baht(s.net) + '</td></tr>'
           + (fx ? '<tr class="tot"><td>รวมทรัพย์สินถาวรด้วย<small>ทรัพย์สินทั้งหมดที่ลงในระบบ − หนี้สิน · ไม่รวมที่ดิน อาคาร</small></td><td class="n ' + (netAll < 0 ? 'bad' : 'good') + '">' + baht(netAll) + '</td></tr>' : '') + '</table></div>';
