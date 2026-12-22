@@ -307,7 +307,7 @@
                 <div class="meta">รหัสเดียวกับในแอปโรงงาน (เช่น P009) · ความยาวเส้นเต็ม (มม.) ใช้คิดว่าตัดได้กี่ท่อน · เส้นต่อมัดใช้บอกว่ากี่มัด
                     <br>สูตรเดียวกับแอปโรงงาน: หัวเส้น 50 มม. + ใบตัด 5 มม. ต่อท่อน
                     <br>↔ = เส้นเดียวกันคนละล็อต (ชื่อเหมือนกัน ต่างแค่ความยาว) — ตอนกด 🧮 จัดเส้น เลือกได้ทีละใบว่าโรงงานมีล็อตไหน · ล็อตใหม่ยาวไม่ตรง = ➕ เพิ่มเส้นใหม่ ชื่อเดิม + ความยาวใหม่
-                    <br>☑️ ยังสั่ง: ติ๊กออก = <b>เลิกสั่งความยาวนี้</b> · เส้นที่เหลือที่โรงงาน ระบบยังตัดต่อ (ใช้ก่อนล็อตอื่น) จนหมด แล้วสลับไปล็อตที่ยังสั่งของเส้นเดียวกันเอง · ไม่โชว์ในใบจัดซื้อ 🛒 และฟอร์มรับเข้า</div>
+                    <br>☑️ ยังสั่ง: ติ๊กออก = <b>เลิกสั่งความยาวนี้</b> · เส้นที่เหลือที่โรงงาน ระบบยังตัดต่อ (ใช้ก่อนล็อตอื่น) จนหมด แล้วสลับไปล็อตที่ยังสั่งของเส้นเดียวกันเอง · ไม่โชว์ในใบจัดซื้อ 🛒 · ของมาอีกก็ยังรับเข้าได้ (ท้ายฟอร์ม 📥 รับเส้นเข้า) และฟอร์มรับเข้า</div>
                 <div class="tbl lt" id="profList" style="margin-top:8px;"><div class="empty">กำลังโหลด...</div></div>
                 <div class="toolbar" style="margin-top:8px;margin-bottom:0;"><button type="button" class="btn" id="btnProfAdd">➕ เพิ่มเส้นใหม่</button></div>
             </div>
@@ -2243,12 +2243,12 @@
     const BAR_KIND = { opening: '📋 ตั้งยอดเริ่ม', receive: '📥 รับเข้า', adjust: '✏️ ปรับตามนับจริง', void: '↩️ ยกเลิกใบรับ', cut: '🪚 เบิกไปตัด', cut_undo: '↩️ คืนจากตัด' };
     function barLive() { return bars.ready && !!bars.live_at; }
     function barHave(code) { const s = bars.stock[code]; return s ? Number(s.bar_qty) || 0 : 0; }
-    // เส้นที่เปิดใช้ (หรือปิดแล้วแต่ยังมียอด) + ยอดเส้นเต็ม
-    function barProfiles() {
+    // เส้นที่เปิดใช้ (หรือปิดแล้วแต่ยังมียอด) + ยอดเส้นเต็ม · all = เอาเส้นที่เลิกสั่งและยอด 0 ด้วย (ฟอร์มรับเส้น)
+    function barProfiles(all) {
         return cut.profiles.map(p => {
             const s = bars.stock[p.code] || {};
             return Object.assign({}, p, { bar_qty: Number(s.bar_qty) || 0, bar_min: Number(s.bar_min) || 0, bar_counted_at: s.bar_counted_at || null });
-        }).filter(p => p.active !== false || p.bar_qty > 0)
+        }).filter(p => all || p.active !== false || p.bar_qty > 0)
           .sort((a, b) => natCmp(String(a.code).replace(/-/g, ''), String(b.code).replace(/-/g, '')) || natCmp(a.code, b.code));   // P030 → P-031
     }
     function barLow(p) { return p.active !== false && p.bar_min > 0 && p.bar_qty < p.bar_min; }   // เหมือนแอปโรงงาน: ต่ำกว่าขั้นต่ำ · ล็อตที่เลิกสั่งไม่เตือน (ไม่สั่งเพิ่มแล้ว)
@@ -2392,14 +2392,18 @@
             return;
         }
         if (barForm.mode === 'recv') {
+            // เส้นที่เลิกสั่งแล้วของยังมาได้ → ต้องมีช่องให้กรอกทุกรหัส แยกไว้ท้ายฟอร์ม (22/12/2569: เฟรมข้าง 6.7 ม. ตกรับ 144 เส้น)
+            const pa = barProfiles(true), off = pa.filter(p => p.active === false);
+            const row = p => '<div class="frow"><span class="lbl"><b>' + esc(p.code) + '</b> ' + esc(p.name) + (p.active === false ? ' <span class="pill gry">เลิกสั่ง</span>' : '')
+                + '<br><span class="meta">มี ' + bundleText(p.bar_qty, p.bundle) + (p.bundle > 1 ? ' · มัดละ ' + num(p.bundle) : '') + '</span></span>'
+                + '<input type="number" inputmode="numeric" min="0" max="100000" step="1" data-brecv="' + esc(p.code) + '" data-bundle="' + esc(p.bundle || 1) + '" placeholder="0">'
+                + '<span class="meta" data-bhint style="min-width:70px;"></span></div>';
             box.innerHTML = '<div class="form" data-bform="recv"><b>📥 รับเส้นเต็มเข้า (ของที่ส่งมาฝากโรงงาน)</b>'
                 + '<div class="meta">ใส่จำนวน <b>เส้น</b> ที่ได้รับจริง · ช่องว่าง = ไม่ได้รับรหัสนั้น · ลงผิดแก้ได้ด้วย ↩️ ยกเลิกใบ แล้วลงใหม่</div>'
                 + '<div class="frow"><span class="lbl">ผู้ส่ง</span><input type="text" data-bsup maxlength="60" value="Alutop" list="barSup"></div>'
                 + '<div class="frow"><span class="lbl">เลขบิล / ใบส่งของ</span><input type="text" data-bbill maxlength="60" placeholder="ถ้ามี"></div>'
-                + ps.filter(p => p.active !== false).map(p => '<div class="frow"><span class="lbl"><b>' + esc(p.code) + '</b> ' + esc(p.name)
-                    + '<br><span class="meta">มี ' + bundleText(p.bar_qty, p.bundle) + (p.bundle > 1 ? ' · มัดละ ' + num(p.bundle) : '') + '</span></span>'
-                    + '<input type="number" inputmode="numeric" min="0" max="100000" step="1" data-brecv="' + esc(p.code) + '" data-bundle="' + esc(p.bundle || 1) + '" placeholder="0">'
-                    + '<span class="meta" data-bhint style="min-width:70px;"></span></div>').join('')
+                + pa.filter(p => p.active !== false).map(row).join('')
+                + (off.length ? '<div class="meta" style="margin:14px 0 4px;"><b>เส้นที่เลิกสั่งแล้ว (' + num(off.length) + ' รหัส)</b> — ใส่เฉพาะที่ของมาจริง · รับแล้วระบบตัดล็อตนี้ให้หมดก่อนล็อตอื่น</div>' + off.map(row).join('') : '')
                 + '<div class="frow"><input type="text" data-bnote maxlength="200" placeholder="หมายเหตุ (ถ้ามี)"></div>'
                 + '<div class="toolbar" style="margin:8px 0 0;"><button type="button" class="btn btn-ok" data-bact="recvSave">💾 บันทึกรับเข้า</button>'
                 + '<button type="button" class="btn" data-bact="formClose">ปิด</button><b data-bsum></b></div></div>';
@@ -2539,10 +2543,10 @@
         if (!items.length) { toast('ยังไม่ได้ใส่จำนวนเส้นที่รับ'); return; }
         const sup = f.querySelector('[data-bsup]').value.trim() || 'Alutop';
         const bill = f.querySelector('[data-bbill]').value.trim(), note = f.querySelector('[data-bnote]').value.trim();
-        const tot = items.reduce((a, x) => a + x.bars, 0);
+        const tot = items.reduce((a, x) => a + x.bars, 0), offs = items.filter(x => cut.profiles.some(p => p.code === x.code && p.active === false));
         if (!confirm('📥 รับเส้นเต็มเข้า (คนรับ: ' + name + ')\nจาก ' + sup + (bill ? ' · บิล ' + bill : '') + '\n'
             + items.slice(0, 15).map(x => '• ' + x.code + ' +' + num(x.bars) + ' เส้น').join('\n') + (items.length > 15 ? '\n• ... อีก ' + (items.length - 15) + ' รหัส' : '')
-            + '\nรวม ' + num(tot) + ' เส้น\n\nยืนยัน?')) return;
+            + '\nรวม ' + num(tot) + ' เส้น' + (offs.length ? '\n⚠️ มีเส้นที่เลิกสั่งแล้ว: ' + offs.map(x => x.code + ' +' + num(x.bars)).join(', ') : '') + '\n\nยืนยัน?')) return;
         barBusy = true; barButtons();
         btn.textContent = '⏳ กำลังบันทึก...';
         try {
@@ -2886,6 +2890,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-alu_order.js?v=20261214-1"></script>
+<script src="help-alu_order.js?v=20261222-recv1"></script>
 </body>
 </html>
