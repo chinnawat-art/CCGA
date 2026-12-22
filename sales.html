@@ -771,7 +771,9 @@
         if (barPicker) barPicker.ensure(barSel.brand).then(() => { if (barSel && barSel.item_id === id) $('barPick').innerHTML = '<div class="bpk">' + barPicker.sum(barOf(barSel)) + '</div>'; });
         fillBarSrc();
         renderBars();
-        $('barCut').focus();
+        // มือถือ: เลื่อนไปที่ปุ่มขายทั้งเส้น/ช่องตัด ไม่เด้งแป้นพิมพ์มาบัง · คอม: พิมพ์ความยาวต่อได้เลย
+        if (matchMedia('(pointer:fine)').matches) $('barCut').focus({ preventScroll: true });
+        setTimeout(() => $('barForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
         barPreview();
     }
     // ขายทั้งเส้น = รายการสินค้าปกติ (หน่วยเส้น · ราคาต่อเส้นที่ระบบจำ) แบบเดียวกับค้นในช่องค้นสินค้า
