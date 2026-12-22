@@ -368,6 +368,22 @@
 
     // ---------- แบรนด์ / รุ่น / รูป จากแอปช่วยช่าง (โหลดไม่ได้ = พิมพ์เองได้ ไม่กระทบงานอื่น) ----------
     let brandsP = null; const brandData = {};
+    // SMART (22/12/2569): ชุดตลาดของโรงงานเดียวกับสมาร์ทพลัส · แอปช่วยช่างยังไม่มีแบรนด์นี้ และโรงงานไม่ได้เผยแพร่แค็ตตาล็อกชุดตลาด
+    // ใส่เฉพาะโปรไฟล์ที่มีบิลซื้อยืนยัน → [ความหนา มม., ยาวเส้น มม.] · ไม่มีรหัสรุ่น · รูป = หน้าตัดกลางของโปรไฟล์นั้น · แอปช่วยช่างมีเมื่อไหร่ ของแอปใช้แทนเอง
+    const SMART = { id: 'smart', name: 'SMART', logo: '', local: true };
+    const SMART_MKT = { 'sl-scr': ['1.0', 6400], 'sl-join': ['1.2', 6400], 'bx-plain': ['1.0', 6400], 'bx-groove': ['1.0', 6400], 'bx-open': ['1.0', 6400], 'sw-side': ['1.0', 6400], 'sw-top': ['1.0', 6400], 'sw-bot': ['1.0', 6400], 'sz-box-1.75-4': ['1.0', 6000], 'ex-F2000': ['1.0', 6100], 'ex-F1125': ['', 6000] };
+    function addSmart(groups) {
+        groups.forEach(g => (g.items || []).forEach(it => {
+            const d = it && SMART_MKT[it.id]; if (!d || !Array.isArray(it.brands) || it.brands.some(e => e.id === SMART.id)) return;
+            const base = it.full || it.name;
+            it.brands.push({ id: SMART.id, base, opts: [{ c: '', t: d[0], v: base + (d[0] ? ' (หนา ' + d[0] + ')' : ''), s: 'ชุดตลาด', len: d[1] }] });
+        }));
+    }
+    async function smartModels() {   // ทางเลือกตามแบรนด์: รุ่นชุดเดียวกับในชุดตลาด
+        const gs = await loadMarket(); if (!gs.length) throw new Error('โหลดไม่ได้');
+        return { models: gs.flatMap(g => g.items.flatMap(it => it.brands.filter(e => e.id === SMART.id).flatMap(e => e.opts.map(o => ({ code: '', name: o.v, series: o.s, group: g.name, img: it.img ? APP_SITE + it.img : '', value: clean(o.v, 60), base: nk(e.base), len: o.len }))))), colors: [] };
+    }
+    const blogo = x => x.logo ? '<img class="blogo" src="' + esc(x.logo) + '" alt="" referrerpolicy="no-referrer">' : '<i class="binit">' + initial(x.name) + '</i>';
     async function getJson(p) {   // รอเกิน 10 วิ = ถือว่าโหลดไม่ได้ ให้พิมพ์เองแทน
         const c = new AbortController(), t = setTimeout(() => c.abort(), 10000);
         try { const r = await fetch(APP_SITE + p, { referrerPolicy: 'no-referrer', credentials: 'omit', signal: c.signal }); if (!r.ok) throw new Error('โหลดไม่ได้'); return await r.json(); }
@@ -375,11 +391,12 @@
     }
     function loadBrands() {
         if (!brandsP) brandsP = getJson('catalog/brands.json').then(j => (j.brands || []).map(b => ({ id: b.id, name: clean(b.name, 40), logo: APP_SITE + b.logo, dir: b.dir, hasColors: !!b.colors })))
+            .then(bs => { if (bs.length && !bs.some(b => b.id === SMART.id || nk(b.name) === SMART.id)) { const i = bs.findIndex(b => b.id === 'smartplus'); bs.splice(i < 0 ? bs.length : i + 1, 0, Object.assign({}, SMART)); } return bs; })
             .catch(() => { brandsP = null; return []; });
         return brandsP;
     }
     function loadBrand(b) {   // รุ่น + สีของแบรนด์ (โหลดครั้งเดียว)
-        if (!brandData[b.id]) brandData[b.id] = Promise.all([getJson(b.dir + 'models.json'), b.hasColors ? getJson(b.dir + 'colors.json').catch(() => ({ colors: [] })) : { colors: [] }])
+        if (!brandData[b.id]) brandData[b.id] = b.local ? smartModels().catch(e => { delete brandData[b.id]; throw e; }) : Promise.all([getJson(b.dir + 'models.json'), b.hasColors ? getJson(b.dir + 'colors.json').catch(() => ({ colors: [] })) : { colors: [] }])
             .then(([m, c]) => ({ models: (Array.isArray(m) ? m : m.models || []).map(x => ({ code: x.code, name: x.name, series: x.series || '', group: x.group || '', img: x.img ? APP_SITE + b.dir + x.img : '', value: clean(x.code + ' ' + x.name, 60) })), colors: c.colors || [] }))
             .catch(e => { delete brandData[b.id]; throw e; });
         return brandData[b.id];
@@ -389,6 +406,7 @@
     let marketP = null, marketGroups = null;
     function loadMarket() {
         if (!marketP) marketP = getJson('catalog/market.json').then(j => {
+            addSmart(j.groups || []);
             marketGroups = (j.groups || []).map(g => ({ name: String(g.name || ''), items: (g.items || []).filter(it => it && it.id && (it.brands || []).length) })).filter(g => g.items.length);
             return marketGroups;
         }).catch(() => { marketP = null; return []; });
@@ -418,7 +436,7 @@
                 const b = bs.find(y => nk(y.name) === k); if (!b) return;
                 try {
                     const d = await loadBrand(b);
-                    items.filter(x => nk(x.brand) === k).forEach(x => { const m = matchModel(d.models, x.model); if (m && m.img) pics[x.item_id] = m.img; });
+                    items.filter(x => nk(x.brand) === k).forEach(x => { const m = matchModel(d.models, x.model) || (b.local ? d.models.find(y => y.base === nk(String(x.model).replace(/\s*\(หนา [^()]*\)\s*$/, ''))) : null); if (m && m.img) pics[x.item_id] = m.img; });
                 } catch (e) {}
             }));
         }
@@ -691,7 +709,7 @@
         const f = addF, q = nk(f.q), typed = (f.typed || []).filter(v => hit(v, f.q));
         const list = f.models.map((m, i) => ({ m, i })).filter(({ m }) => q ? hit(m.code + '|' + m.name, f.q) : (!f.line || m.series === f.line) && (!f.group || m.group === f.group));
         return (typed.length ? '<p class="glabel">รุ่นที่พิมพ์เองไว้</p><div class="pgrid">' + typed.map(v => '<button class="pcard" type="button" data-a="ntyped" data-v="' + esc(v) + '"><b>' + esc(v) + '</b><small>พิมพ์เอง</small></button>').join('') + '</div>' : '')
-            + (list.length ? '<div class="pgrid">' + list.slice(0, f.limit).map(({ m, i }) => '<button class="pcard" type="button" data-a="nmodel" data-i="' + i + '">' + (m.img ? img(m.img) : '') + '<b>' + esc(m.code) + '</b><small>' + esc(m.name) + '</small>' + (f.have && f.have.has(m) ? '<small class="have">มีแล้ว ' + f.have.get(m).size + ' สี</small>' : '') + '</button>').join('') + '</div>'
+            + (list.length ? '<div class="pgrid">' + list.slice(0, f.limit).map(({ m, i }) => '<button class="pcard" type="button" data-a="nmodel" data-i="' + i + '">' + (m.img ? img(m.img) : '') + (m.code ? '<b>' + esc(m.code) + '</b><small>' + esc(m.name) + '</small>' : '<b>' + esc(m.name) + '</b>') + (f.have && f.have.has(m) ? '<small class="have">มีแล้ว ' + f.have.get(m).size + ' สี</small>' : '') + '</button>').join('') + '</div>'
                 + (list.length > f.limit ? '<button class="cb sec" type="button" data-a="nmore" style="margin-top:10px">ดูอีก (เหลือ ' + num(list.length - f.limit) + ' รุ่น)</button>' : '')
                : f.models.length && !typed.length ? '<p class="muted" style="margin-top:12px">ไม่พบรุ่นที่ค้นหา พิมพ์ชื่อรุ่นเองได้ที่ช่องด้านล่าง</p>' : '');
     }
@@ -706,7 +724,7 @@
         } else if (f.step === 'mbrand') {
             const list = f.mk.item.brands.map(e => ({ e, b: f.bs.find(x => x.id === e.id) })).filter(x => x.b);
             put(wizHead(2, 'เลือกแบรนด์', 'เส้นที่จะเพิ่มยี่ห้ออะไร') + mktSum()
-                + '<div class="bigs" style="margin-top:16px">' + list.map(({ e, b: x }) => '<button class="big" type="button" data-a="mbrand" data-id="' + esc(x.id) + '"><img class="blogo" src="' + esc(x.logo) + '" alt="" referrerpolicy="no-referrer"><span><strong>' + esc(x.name) + '</strong><small>' + esc(thickRange(e.opts || [])) + '</small></span></button>').join('') + '</div>'
+                + '<div class="bigs" style="margin-top:16px">' + list.map(({ e, b: x }) => '<button class="big" type="button" data-a="mbrand" data-id="' + esc(x.id) + '">' + blogo(x) + '<span><strong>' + esc(x.name) + '</strong><small>' + esc(thickRange(e.opts || [])) + '</small></span></button>').join('') + '</div>'
                 + '<p class="muted">ไม่เจอแบรนด์ที่ใช้? กดย้อนกลับไปเลือกตามแบรนด์ หรือพิมพ์รุ่นเองได้</p>');
         } else if (f.step === 'thick') {
             const T = f.thick;
@@ -717,7 +735,7 @@
             put(wizHead(1, 'เลือกแบรนด์', 'เส้นที่จะเพิ่มยี่ห้ออะไร')
                 + '<div class="bigs" id="nMkt"' + (marketGroups && marketGroups.length ? '' : ' hidden') + '><a class="big main" href="#/new/' + MKT + '">' + ICO.stock + '<span><strong>ชุดตลาด</strong><small>โปรไฟล์ทั่วไปหลายแบรนด์ เช่น กล่องเรียบ ฉาก ตัวยู · เลือกโปรไฟล์ แล้วค่อยเลือกแบรนด์กับความหนา</small></span></a></div>'
                 + (f.bs.length ? '' : '<p class="muted">ตอนนี้โหลดรายการแบรนด์ไม่ได้ พิมพ์ชื่อแบรนด์เองไปก่อนได้</p>')
-                + '<div class="bigs">' + f.bs.map(x => '<a class="big" href="#/new/' + esc(x.id) + '"><img class="blogo" src="' + esc(x.logo) + '" alt="" referrerpolicy="no-referrer"><span><strong>' + esc(x.name) + '</strong>' + brandSub(x) + '</span></a>').join('')
+                + '<div class="bigs">' + f.bs.map(x => '<a class="big" href="#/new/' + esc(x.id) + '">' + blogo(x) + '<span><strong>' + esc(x.name) + '</strong>' + brandSub(x) + '</span></a>').join('')
                 + f.own.map(n => '<a class="big" href="#/new/' + encodeURIComponent(OWN + n) + '"><i class="binit">' + initial(n) + '</i><span><strong>' + esc(n) + '</strong><small>แบรนด์ที่พิมพ์เองไว้</small></span></a>').join('') + '</div>'
                 + '<div class="card"><p class="label">แบรนด์อื่น พิมพ์ชื่อเอง</p>' + typeRow('nBrand', 'เช่น Alutop', 'nbrandown', 40) + '<small class="hint">ไม่รู้ยี่ห้อ พิมพ์ว่า "ไม่ระบุ" ได้</small></div>');
             // ปุ่มชุดตลาด: โหลดตามหลัง ไม่ต้องรอ · โหลดไม่ได้ = ไม่โชว์ปุ่ม
