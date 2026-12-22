@@ -50,6 +50,12 @@
         .hero { display:grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap:10px; }
         .hero .main b { display:block; font-size:2.6rem; line-height:1.15; font-weight:600; letter-spacing:-.01em; }
         .hero .main span, .tile span { font-size:.82rem; color: var(--muted-strong,#64748b); }
+        .sumline { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:8px 0; border-bottom:1px dashed var(--border-strong,#e2e8f0); }
+        .sumline:last-child, .sumline:nth-last-child(2) { border-bottom:0; }
+        .sumline small { display:block; font-size:.78rem; font-weight:400; color: var(--muted-strong,#64748b); line-height:1.5; }
+        .sumline b { white-space:nowrap; font-weight:600; }
+        .sumline.tot { border-top:2px solid var(--border-strong,#cbd5e1); font-weight:600; }
+        .sumline.tot b { font-size:1.3rem; }
         .tile b { display:block; font-size:1.45rem; line-height:1.25; font-weight:600; margin-top:2px; }
         .delta { font-size:.85rem; margin-top:6px; line-height:1.6; }
         .delta .up { color: var(--sv-up); font-weight:600; }
@@ -170,7 +176,7 @@
         code:  '<a class="fix" href="sales.html">🛒 ขาย → 💵 ต้นทุน (ทุนรายรหัส)</a>',
         tools: '<a class="fix" href="tools.html">🔧 เครื่องมือช่าง → ✏️ แก้ → ราคาซื้อ</a>'
     };
-    let db = null, data = null, area = null, range = 90, search = '', showAll = false;
+    let db = null, fixed = null, data = null, area = null, range = 90, search = '', showAll = false;
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -225,6 +231,28 @@
             + ' (' + sign + Math.abs(p).toLocaleString('th-TH', { maximumFractionDigits: 1 }) + '%)</span></div>';
     }
 
+    // 🏗️ ทรัพย์สินถาวร (รถ · เครื่องจักร · ออฟฟิศ) + ยอดรวม ใต้ยอดสต็อก — เจ้าของสั่ง 22/12/2569
+    // ใช้ตัวเลขชุดเดียวกับกล่องในหน้า 💼 (rpc_fin_boot → fixed) · ไม่บวกเข้ายอดสต็อก กราฟ หรือยอดที่จดทุกคืน
+    function fixedCard(stock) {
+        if (!fixed || fixed === 'wait') return '';
+        if (fixed === 'err') return '<div class="card muted small">🏗️ ดึงยอดทรัพย์สินถาวรไม่ได้ตอนนี้ — ดูได้ที่หน้า <a href="finance.html">💼 สถานะเงินบริษัท</a></div>';
+        if (!Number(fixed.n)) return '';
+        const parts = (fixed.rows || []).map(r => esc(r.cat) + ' ' + baht(r.val)).join(' · ');
+        return '<div class="card"><div class="sumline"><div>มูลค่าสต็อก<small>ยอดข้างบน</small></div><b>' + baht(stock) + '</b></div>'
+            + '<div class="sumline"><div>+ 🏗️ ทรัพย์สินถาวร<small>' + parts + '</small></div><b>' + baht(fixed.val) + '</b></div>'
+            + '<div class="sumline tot"><div>รวมทรัพย์สินบริษัท<small>ไม่รวมเงินสด ลูกหนี้ ที่ดิน อาคาร · ยังไม่หักหนี้สิน (ดูครบที่หน้า <a href="finance.html">💼 สถานะเงินบริษัท</a>)</small></div><b>' + baht(Number(stock) + Number(fixed.val)) + '</b></div></div>';
+    }
+    async function loadFixed() {
+        if (fixed && fixed !== 'err') return;
+        fixed = 'wait';
+        try {
+            const { data: d, error } = await db.rpc('rpc_fin_boot');
+            if (error) throw error;
+            fixed = (d && d.fixed) || { n: 0 };
+        } catch (e) { console.warn('ทรัพย์สินถาวร', e); fixed = 'err'; }
+        const el = document.getElementById('fixedBox');
+        if (el && data) el.innerHTML = fixedCard(Number(data.total) || 0);
+    }
     async function load() {
         const box = document.getElementById('box');
         try {
@@ -236,6 +264,7 @@
                 area = top ? top.key : 'alu';
             }
             render();
+            loadFixed();      // ไม่ต้องรอ — ช้าหรือดึงไม่ได้ หน้าหลักยังใช้ได้
         } catch (e) {
             const m = String(e.message || e);
             box.innerHTML = '<div class="card empty">' + (/42501|เฉพาะ CEO/.test(m + (e.code || ''))
@@ -271,6 +300,9 @@
             + '<div class="tile"><span>สินค้าสำเร็จ + บาน</span><b>' + baht(fg) + '</b><span>' + pct(fg, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '<div class="tile"><span>เครื่องมือช่าง (หักค่าเสื่อมแล้ว)</span><b>' + baht(tl) + '</b><span>' + pct(tl, total).toFixed(0) + '% ของทั้งหมด</span></div>'
             + '</div>';
+
+        // ── 🏗️ ทรัพย์สินถาวร (ไม่ปนยอดสต็อก) ──
+        h += '<div id="fixedBox">' + fixedCard(total) + '</div>';
 
         // ── 🤝 ของร้านชินวัฒน์ (ไม่นับ) ──
         h += chwCard();
