@@ -227,6 +227,9 @@
     const counted = t => t.counted != null ? t.counted : !NOVAL.includes(String(t.cat || '').trim());
     // มูลค่าตอนนี้ = ราคาซื้อ − 20% ของราคาซื้อต่อปี (รายวัน · ครบ 5 ปีเหลือ 1 บาท) — ฐานข้อมูลคิดให้ (_tool_value) ใช้ตัวเดียวกับหน้า 💰
     const worth = t => Number(t.val != null ? t.val : t.price || 0);
+    // ของที่นำเข้าจากชีต 2026: ราคา = ราคาประเมิน ณ วันลงทะเบียน (เจ้าของยืนยัน 22/12/2569) ไม่ใช่ราคาตอนซื้อ → ใส่วันที่ซื้อย้อนหลัง = ค่าเสื่อมหักซ้ำ
+    const isAppr = t => !!t && !t.bought_on && t.created_by === 'นำเข้าจากชีต 2026';
+    const priceName = t => isAppr(t) ? 'ราคาประเมิน' : 'ราคาซื้อ';
     const ACT = {
         add: '➕ ลงทะเบียน', edit: '✏️ แก้ข้อมูล', give: '👷 เบิกให้', return: '↩️ คืนคลัง', swap_in: '🔁 เอาของชำรุดมาเปลี่ยน', swap_out: '🔁 รับตัวใหม่',
         broken: '⚠️ ชำรุด', repair: '🚚 ส่งซ่อม', fixed: '✅ ใช้ได้แล้ว/ซ่อมเสร็จ', lost: '❗ แจ้งหาย', found: '🔎 เจอแล้ว', retire: '🗑️ ตัดทิ้ง',
@@ -296,11 +299,9 @@
         badge('bCharges', waitSign);
         badge('bFix', cnt('broken'));
         const noPrice = live.filter(t => !(Number(t.price) > 0)).length;
-        const noDate = live.filter(t => Number(t.price) > 0 && !t.bought_on).length;
-        $('topNote').hidden = !(waitSign || noPrice || noDate);
+        $('topNote').hidden = !(waitSign || noPrice);
         $('topNote').innerHTML = [waitSign ? '✍️ มีค่าเสียหาย <b>' + waitSign + '</b> รายการที่ช่างยังไม่เซ็นใบยินยอม — ระบบยังไม่หักเงินเดือนให้ (ดูแท็บ 💸)' : '',
-            noPrice ? '💰 มีเครื่องมือ <b>' + noPrice + '</b> ตัวที่ยังไม่ใส่ราคาซื้อ — ไม่นับมูลค่า และถ้าหายจะคิดค่าเสียหายไม่ได้ (กด ✏️ แก้ ใส่ราคา)' : '',
-            noDate ? '📅 มีเครื่องมือ <b>' + num(noDate) + '</b> ตัวที่ยังไม่ใส่วันที่ซื้อ — ค่าเสื่อมเริ่มนับจากวันที่ลงทะเบียนไปก่อน มูลค่าจึงสูงกว่าจริงถ้าซื้อมานานแล้ว (กด ✏️ แก้ ใส่วันที่ซื้อ)' : ''].filter(Boolean).join('<br>');
+            noPrice ? '💰 มีเครื่องมือ <b>' + noPrice + '</b> ตัวที่ยังไม่ใส่ราคา — ไม่นับมูลค่า และถ้าหายจะคิดค่าเสียหายไม่ได้ (กด ✏️ แก้ ใส่ราคา)' : ''].filter(Boolean).join('<br>');
         const cats = [...new Set(T.map(t => t.cat).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
         const cur = $('fCat').value;
         $('fCat').innerHTML = '<option value="">ทุกหมวด</option>' + cats.map(c => '<option' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
@@ -331,7 +332,7 @@
             + (t.serial ? ' · เลขเครื่อง ' + esc(t.serial) : '') + '</div>'
             + (ch ? '<div class="meta warn">💸 ค่าเสียหาย ' + esc(ch.staff) + ' ' + baht(ch.amount) + ' · ' + chargeState(ch)[0] + '</div>' : '')
             + (t.note ? '<div class="meta">📝 ' + esc(t.note) + '</div>' : '')
-            + '</div><div class="price">' + (Number(t.price) > 0 ? baht(t.price) : '<span class="warn">ยังไม่มีราคา</span>') + '<small>' + (t.bought_on ? 'ซื้อ ' + day(t.bought_on) : '') + (worth(t) < Number(t.price || 0) ? (t.bought_on ? '<br>' : '') + 'ตอนนี้ ' + baht(worth(t)) : '') + '</small></div></div>'
+            + '</div><div class="price">' + (Number(t.price) > 0 ? baht(t.price) : '<span class="warn">ยังไม่มีราคา</span>') + '<small>' + (t.bought_on ? 'ซื้อ ' + day(t.bought_on) : isAppr(t) && Number(t.price) > 0 ? 'ราคาประเมิน ' + day(t.created_at) : '') + (worth(t) < Number(t.price || 0) ? (t.bought_on || isAppr(t) ? '<br>' : '') + 'ตอนนี้ ' + baht(worth(t)) : '') + '</small></div></div>'
             + (opt && opt.noActs ? '' : rowActs(t)) + '</div>';
     }
     function drawTools() {
@@ -339,7 +340,7 @@
         const list = B.tools.filter(t => (f === 'all' || (f === 'live' ? LIVE.includes(t.status) : t.status === f)) && (!c || t.cat === c)
             && (!q || [t.code, t.name, t.brand, t.model, t.serial, t.cat, t.holder ? sName(t.holder) : ''].join(' ').toLowerCase().includes(q)))
             .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'th') || a.id - b.id);
-        $('toolsSum').textContent = list.length ? 'แสดง ' + num(list.length) + ' ตัว · ราคาซื้อรวม ' + baht(list.reduce((s, t) => s + Number(t.price || 0), 0)) + ' · มูลค่าตอนนี้ ' + baht(list.reduce((s, t) => s + worth(t), 0)) : '';
+        $('toolsSum').textContent = list.length ? 'แสดง ' + num(list.length) + ' ตัว · ราคารวม ' + baht(list.reduce((s, t) => s + Number(t.price || 0), 0)) + ' · มูลค่าตอนนี้ ' + baht(list.reduce((s, t) => s + worth(t), 0)) : '';
         $('tools').innerHTML = list.length ? list.map(t => toolRow(t)).join('')
             : '<div class="empty">' + (B.tools.length ? 'ไม่พบเครื่องมือตามที่ค้น' : 'ยังไม่มีเครื่องมือในทะเบียน — กด ➕ ลงทะเบียนเครื่องมือ') + '</div>';
     }
@@ -350,7 +351,7 @@
         $('people').innerHTML = ids.length ? ids.map(id => {
             const L = by[id], open = B.charges.filter(c => c.staff_id === id && c.status === 'open');
             return '<div class="row"><div class="r-top"><div><div class="r-name">👷 ' + esc(sName(id)) + ' <span class="meta">' + esc(sJob(id)) + '</span></div>'
-                + '<div class="meta">' + L.length + ' ตัว · ราคาซื้อรวม ' + baht(L.reduce((s, t) => s + Number(t.price || 0), 0))
+                + '<div class="meta">' + L.length + ' ตัว · ราคารวม ' + baht(L.reduce((s, t) => s + Number(t.price || 0), 0))
                 + (open.length ? ' · <span class="warn">ค่าเสียหายค้าง ' + baht(open.reduce((s, c) => s + Number(c.left || 0), 0)) + '</span>' : '') + '</div></div>'
                 + '<div class="acts" style="margin:0;"><button class="btn small btn-main" data-act="give" data-staff="' + id + '" type="button">➕ เบิกเพิ่ม</button>'
                 + '<button class="btn small" data-act="print-receipt" data-staff="' + id + '" type="button">🖨️ ใบรับเครื่องมือ</button></div></div>'
@@ -391,7 +392,7 @@
             return '<div class="row' + (open ? '' : ' off') + '"><div class="r-top"><div><div class="r-name">👷 ' + esc(c.staff) + ' — <span class="code">' + esc(c.code) + '</span> ' + esc(c.name) + '</div>'
                 + '<div class="meta"><span class="tag ' + s[1] + '">' + s[0] + '</span> แจ้งหาย ' + day(c.created_at) + ' โดย ' + esc(c.created_by)
                 + (c.consent_at ? ' · เซ็นแล้ว ' + day(c.consent_at) : '') + '</div>'
-                + (Number(c.amount) < Number(c.price) ? '<div class="meta">ราคาซื้อ ' + baht(c.price) + ' · คิดเหลือ ' + baht(c.amount) + ' เพราะ ' + esc(c.reason) + '</div>' : '')
+                + (Number(c.amount) < Number(c.price) ? '<div class="meta">' + priceName(tool(c.tool_id)) + ' ' + baht(c.price) + ' · คิดเหลือ ' + baht(c.amount) + ' เพราะ ' + esc(c.reason) + '</div>' : '')
                 + (c.status === 'cancel' ? '<div class="meta">ยกเลิก ' + day(c.cancel_at) + ' โดย ' + esc(c.cancel_by) + ' · ' + esc(c.cancel_reason || '') + (Number(c.cash) > 0 ? ' · <b class="warn">รับเงินสดไว้ ' + baht(c.cash) + ' — คืนช่างเอง</b>' : '') + '</div>' : '')
                 + '</div><div class="price">' + baht(c.amount) + '<small>ค่าเสียหาย</small></div></div>'
                 + '<div class="money"><div><b>' + baht(c.cash) + '</b>เงินสด</div><div><b>' + baht(c.cut_done) + '</b>หักเงินเดือนแล้ว</div><div><b>' + baht(c.cut_wait) + '</b>รอหัก (งวดยังไม่จ่าย)</div>'
@@ -452,8 +453,8 @@
             + '<div class="f"><label for="tBrand">ยี่ห้อ</label><input id="tBrand" list="dlBrand" maxlength="60" value="' + esc(t.brand) + '"></div>'
             + '<div class="f"><label for="tModel">รุ่น</label><input id="tModel" maxlength="60" value="' + esc(t.model) + '"></div>'
             + '<div class="f"><label for="tSerial">เลขเครื่อง</label><input id="tSerial" maxlength="60" value="' + esc(t.serial) + '" placeholder="ถ้ามี"></div>'
-            + '<div class="f"><label for="tPrice">ราคาซื้อ (บาท)</label><input id="tPrice" class="num" type="number" min="0" step="0.01" inputmode="decimal" placeholder="ใส่เพื่อนับมูลค่า" value="' + (t.price != null ? Number(t.price) : '') + '"></div>'
-            + '<div class="f"><label for="tDate">วันที่ซื้อ</label><input id="tDate" type="date" value="' + esc(t.bought_on || '') + '"><div class="meta">ค่าเสื่อมปีละ 20% นับจากวันที่ซื้อ · จำวันไม่ได้ ใส่วันประมาณได้</div></div></div>'
+            + '<div class="f"><label for="tPrice">' + priceName(t) + ' (บาท)</label><input id="tPrice" class="num" type="number" min="0" step="0.01" inputmode="decimal" placeholder="ใส่เพื่อนับมูลค่า" value="' + (t.price != null ? Number(t.price) : '') + '"></div>'
+            + '<div class="f"><label for="tDate">วันที่ซื้อ</label><input id="tDate" type="date" value="' + esc(t.bought_on || '') + '"><div class="meta">' + (isAppr(t) ? '⚠️ เว้นว่างไว้ — ราคาเป็นราคาประเมินเมื่อ ' + day(t.created_at) + ' ถ้าใส่วันที่ซื้อ ค่าเสื่อมจะถูกหักซ้ำ (จะใส่ ต้องแก้ราคาเป็นราคาตอนซื้อด้วย)' : 'ค่าเสื่อมปีละ 20% นับจากวันที่ซื้อ · ไม่ใส่ = นับจากวันที่ลงทะเบียน') + '</div></div></div>'
             + '<div class="f"><label for="tShop">ร้านที่ซื้อ</label><input id="tShop" maxlength="80" value="' + esc(t.shop) + '"></div>'
             + '<div class="f"><label for="tNote">หมายเหตุ</label><input id="tNote" maxlength="300" value="' + esc(t.note) + '"></div>';
     }
@@ -534,9 +535,9 @@
                     + '<div class="f"><label for="lNote">เกิดอะไรขึ้น *</label><input id="lNote" maxlength="300" placeholder="เช่น นับคลังแล้วไม่เจอ"></div>' + foot('lost-save', '❗ แจ้งหาย', ' data-id="' + t.id + '"', 'btn-x'));
                 const p = Number(t.price || 0);
                 if (!(p > 0)) return openModal('<h3>❗ แจ้งหาย</h3><div class="notice">' + esc(t.code) + ' ยังไม่มีราคาซื้อ — กด ✏️ แก้ ใส่ราคาก่อน ระบบถึงจะคิดค่าเสียหายได้</div><div class="m-foot"><button class="btn btn-main" data-act="edit" data-id="' + t.id + '" type="button">✏️ ใส่ราคา</button></div>');
-                return openModal('<h3>❗ แจ้งหาย</h3><div>' + toolLine(t) + '<br>อยู่กับ 👷 <b>' + esc(sName(t.holder)) + '</b> · ราคาซื้อ <b>' + baht(p) + '</b>' + (t.bought_on ? ' (ซื้อ ' + day(t.bought_on) + ')' : '') + '</div>'
+                return openModal('<h3>❗ แจ้งหาย</h3><div>' + toolLine(t) + '<br>อยู่กับ 👷 <b>' + esc(sName(t.holder)) + '</b> · ' + priceName(t) + ' <b>' + baht(p) + '</b>' + (t.bought_on ? ' (ซื้อ ' + day(t.bought_on) + ')' : '') + '</div>'
                     + '<div class="f"><label for="lAmt">ค่าเสียหาย (บาท)</label><input id="lAmt" class="num" type="number" min="0.01" max="' + p + '" step="0.01" value="' + p + '"></div>'
-                    + '<div class="f" id="lWhyRow" hidden><label for="lWhy">เหตุผลที่คิดน้อยกว่าราคาซื้อ *</label><input id="lWhy" maxlength="300" placeholder="เช่น ใช้มา 3 ปีแล้ว"></div>'
+                    + '<div class="f" id="lWhyRow" hidden><label for="lWhy">เหตุผลที่คิดน้อยกว่า' + priceName(t) + ' *</label><input id="lWhy" maxlength="300" placeholder="เช่น ใช้มา 3 ปีแล้ว"></div>'
                     + '<div class="f"><label for="lNote">หมายเหตุ</label><input id="lNote" maxlength="300" placeholder="เช่น ลืมไว้ที่หน้างาน"></div>'
                     + storeSel('lNew', t.name, '— ยังไม่ให้ตัวใหม่ —')
                     + '<div class="info">หลังบันทึก: 🖨️ พิมพ์ใบยินยอมให้ช่างเซ็น แล้วกด ✍️ ช่างเซ็นแล้ว ที่แท็บ 💸 — หน้าเงินเดือนถึงจะเริ่มหัก (งวดละไม่เกิน 10% ของเงินงวดนั้น)<br>เจอของทีหลัง กด 🔎 เจอแล้ว ระบบยกเลิกและคืนเงินที่หักไปให้เอง</div>'
@@ -600,7 +601,7 @@
             case 'cash-save':
                 return run(b, w => rpc('rpc_tool_charge_cash', { p_id: c.id, p_amt: Number(val('cAmt')), p_note: val('cNote') || null, p_who: w }), r => '✅ บันทึกรับเงินสดแล้ว (รวม ' + baht(r.cash) + ')');
             case 'ceo-amount':
-                return openModal('<h3>✏️ แก้ยอดค่าเสียหาย (CEO)</h3><div>👷 <b>' + esc(c.staff) + '</b> · ' + esc(c.code) + ' ' + esc(c.name) + ' · ราคาซื้อ ' + baht(c.price) + '</div>'
+                return openModal('<h3>✏️ แก้ยอดค่าเสียหาย (CEO)</h3><div>👷 <b>' + esc(c.staff) + '</b> · ' + esc(c.code) + ' ' + esc(c.name) + ' · ' + priceName(tool(c.tool_id)) + ' ' + baht(c.price) + '</div>'
                     + '<div class="f"><label for="eAmt">ค่าเสียหายใหม่ (บาท)</label><input id="eAmt" class="num" type="number" min="0.01" max="' + Number(c.price) + '" step="0.01" value="' + Number(c.amount) + '"></div>'
                     + '<div class="f"><label for="eWhy">เหตุผล *</label><input id="eWhy" maxlength="300"></div>' + foot('ceo-save', '💾 บันทึก', ' data-charge="' + c.id + '" data-mode="amount"'));
             case 'ceo-cancel':
@@ -635,7 +636,7 @@
             + '<p>ข้าพเจ้า <b>' + esc(c.staff) + '</b> ตำแหน่ง ' + esc(sJob(c.staff_id)) + ' ได้รับมอบเครื่องมือของบริษัทไว้ใช้ในงาน ตามรายการดังนี้</p>'
             + '<table><tbody><tr><th style="width:32%;">รหัส / เครื่องมือ</th><td>' + esc(c.code) + ' ' + esc(c.name) + '</td></tr>'
             + '<tr><th>ยี่ห้อ / รุ่น / เลขเครื่อง</th><td>' + esc([t.brand, t.model, t.serial].filter(Boolean).join(' / ') || '-') + '</td></tr>'
-            + '<tr><th>ราคาซื้อ</th><td>' + baht2(c.price) + ' บาท' + (t.bought_on ? ' (ซื้อเมื่อ ' + day(t.bought_on) + ')' : '') + '</td></tr>'
+            + '<tr><th>' + priceName(t) + '</th><td>' + baht2(c.price) + ' บาท' + (t.bought_on ? ' (ซื้อเมื่อ ' + day(t.bought_on) + ')' : '') + '</td></tr>'
             + '<tr><th>วันที่แจ้งสูญหาย</th><td>' + day(c.created_at) + '</td></tr>'
             + '<tr><th>จำนวนเงินที่ชดใช้</th><td><b>' + baht2(c.amount) + ' บาท</b>' + (Number(c.amount) < Number(c.price) ? ' (' + esc(c.reason) + ')' : '') + '</td></tr></tbody></table>'
             + '<p>ข้าพเจ้ารับว่าเครื่องมือดังกล่าวสูญหายระหว่างอยู่ในความรับผิดชอบของข้าพเจ้า และยินยอมด้วยความสมัครใจให้บริษัทหักค่าจ้างของข้าพเจ้า '
