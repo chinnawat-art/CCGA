@@ -3,11 +3,13 @@
 //     ช่วงจากเบิกครั้งนี้ → ครั้งถัดไป = 1 กระสอบอยู่ได้กี่วัน · ทำได้กี่ชุด · ใช้ไปกี่เมตร (คิดจากขนาดกระจก/กรอบมุ้ง/เส้นอลู)
 //   21/12/2569 รีเวท · มุ้งไฟเบอร์ · ➕ เพิ่มของเอง (สกรู ฯลฯ) — "นับจำนวนงาน" ไม่คิดเมตร
 //     แผนกหน้าต่าง = ชุดหน้าต่าง · ประตู = ชุดประตู · มุ้ง = บานมุ้ง · จัดเตรียม = ทุกชุด · หน่วยตามของ (กล่อง/ถุง/ม้วน)
+//   23/12/2569 แผนก "ส่วนกลาง" (ใครมาเบิกก็ได้ เช่น ซิลิโคนใสติดลายบาน) — นับทุกชุด หรือเฉพาะชุดที่มีลาย เลือกใน ⚙️
 //   ใช้ตัวช่วยของหน้า parts.html (db, openModal, closeModal, runModal, esc, n, toast, fmtDate, uuid, nameField, readName ฯลฯ)
 (function () {
     'use strict';
-    const DEPT_ORDER = ['หน้าต่าง', 'ประตู', 'มุ้ง', 'จัดเตรียม'];
-    const ICON = { 'หน้าต่าง': '🪟', 'ประตู': '🚪', 'มุ้ง': '🕸️', 'จัดเตรียม': '📦' };
+    const CENTRAL = 'ส่วนกลาง';
+    const DEPT_ORDER = ['หน้าต่าง', 'ประตู', 'มุ้ง', 'จัดเตรียม', CENTRAL];
+    const ICON = { 'หน้าต่าง': '🪟', 'ประตู': '🚪', 'มุ้ง': '🕸️', 'จัดเตรียม': '📦', [CENTRAL]: '👥' };
     const UNIT_S = { glass: 'ชุด', net_spline: 'บานมุ้ง', net_side: 'บานมุ้ง', pile: 'ชุด' };
     const HOW = {
         glass: 'คิดเมตรจากเส้นรอบกระจกทุกแผ่นของงานที่เริ่มผลิต',
@@ -19,11 +21,12 @@
         'หน้าต่าง': 'นับชุดหน้าต่างที่เริ่มผลิต',
         'ประตู': 'นับชุดประตูที่เริ่มผลิต',
         'มุ้ง': 'นับบานมุ้งที่ทำ (หน้าต่าง + ประตู)',
-        'จัดเตรียม': 'นับทุกชุดที่เริ่มผลิต (หน้าต่าง + ประตู)'
+        'จัดเตรียม': 'นับทุกชุดที่เริ่มผลิต (หน้าต่าง + ประตู)',
+        [CENTRAL]: 'นับทุกชุดที่เริ่มผลิต (หน้าต่าง + ประตู)'
     };
     const UNITS = ['กล่อง', 'ถุง', 'ม้วน', 'แพ็ก', 'ห่อ', 'ขวด', 'หลอด', 'กระป๋อง', 'ชิ้น', 'กิโล', 'ลัง'];
     const DAY = 864e5;
-    let S = { loading: false, err: '', items: {}, cards: [], pile: [], issues: [], segs: [], cutIdx: new Map(), at: 0 };
+    let S = { loading: false, err: '', items: {}, cards: [], pile: [], issues: [], segs: [], cutIdx: new Map(), at: 0, central: false };
     let open = new Set();          // การ์ดที่เปิดดูประวัติ
     let fdept = '';                // กรองแผนก ('' = ทุกแผนก)
     let timer = null;
@@ -37,13 +40,14 @@
     function cardOf(k) { return S.cards.find(c => key(c) === k) || null; }
     function pileOn() { return S.pile.length > 0; }
     function isCount(c) { return c.measure === 'count'; }
+    function byPat(c) { return c.dept === CENTRAL && c.count_by === 'pattern'; }     // ส่วนกลาง: นับเฉพาะชุดที่มีลาย
     function U(c) { return c.unit || 'ม้วน'; }                                   // หน่วยเบิก: ม้วน / กล่อง / ถุง
     function lot(c) { return isCount(c) ? 'รอบเบิก' : 'กระสอบ'; }               // ยางมาเป็นกระสอบ · ของอื่นเรียก "รอบเบิก"
-    function unitS(c) { return isCount(c) ? (c.dept === 'มุ้ง' ? 'บานมุ้ง' : 'ชุด') : (UNIT_S[c.measure] || 'ชุด'); }
-    function howText(c) { return isCount(c) ? (HOW_COUNT[c.dept] || '') : (HOW[c.measure] || ''); }
+    function unitS(c) { return isCount(c) ? (c.dept === 'มุ้ง' ? 'บานมุ้ง' : byPat(c) ? 'ชุดที่มีลาย' : 'ชุด') : (UNIT_S[c.measure] || 'ชุด'); }
+    function howText(c) { return byPat(c) ? 'นับเฉพาะชุดที่มีลาย ที่เริ่มผลิต (หน้าต่าง + ประตู)' : isCount(c) ? (HOW_COUNT[c.dept] || '') : (HOW[c.measure] || ''); }
     function hasM(c) { return !isCount(c) && (c.measure !== 'pile' || pileOn()); }   // คิดเมตรได้ไหม
     function errBox(msg) { const el = document.getElementById('csErr'); if (el) el.textContent = msg || ''; if (msg) toast('❌ ' + msg, 5000); }
-    function needSql(msg) { return /consumable_add|consumable_item_set|consumable_remove|schema cache|Could not find/i.test(String(msg || '')); }
+    function needSql(msg) { return /consumable_add|consumable_item_set|consumable_remove|consumable_count_by|schema cache|Could not find/i.test(String(msg || '')); }
 
     // ── โหลด ──
     async function load() {
@@ -53,7 +57,7 @@
             const since = new Date(Date.now() - 365 * DAY).toISOString();
             const [it, dp, pp, is] = await Promise.all([
                 db.from('consumable_items').select('item_id, measure, roll_m, sort, stock_items(product_code, product_name, quantity, unit)'),
-                db.from('consumable_depts').select('item_id, dept, default_qty'),
+                db.from('consumable_depts').select('*'),      // * = ใช้ได้ทั้งก่อน/หลังรัน SQL ส่วนกลาง (ช่อง count_by)
                 db.from('consumable_pile_parts').select('prefix, part, rows'),
                 db.from('consumable_issues')
                     .select('id, item_id, dept, qty, dispatcher, receiver, note, stock_after, created_at, created_by, voided_at, voided_by, void_reason')
@@ -66,7 +70,7 @@
                 items[r.item_id] = { item_id: r.item_id, measure: r.measure, roll_m: r.roll_m == null ? null : Number(r.roll_m), sort: r.sort || 0,
                                      code: s.product_code || '', name: s.product_name || '-', stock: Number(s.quantity) || 0, unit: s.unit || 'ม้วน' };
             });
-            const cards = (dp.data || []).filter(d => items[d.item_id]).map(d => Object.assign({}, items[d.item_id], { dept: d.dept, dq: Number(d.default_qty) || 1 }))
+            const cards = (dp.data || []).filter(d => items[d.item_id]).map(d => Object.assign({}, items[d.item_id], { dept: d.dept, dq: Number(d.default_qty) || 1, count_by: d.count_by || 'all' }))
                 .sort((a, b) => (DEPT_ORDER.indexOf(a.dept) - DEPT_ORDER.indexOf(b.dept)) || (a.sort - b.sort));
             const issues = is.data || [];
             // เวลาเบิก (ไม่นับที่ยกเลิก) = จุดแบ่งช่วง · ใหม่สุด 400 ครั้ง · ฐานข้อมูลเรียงซ้ำให้แบบเดียวกัน
@@ -79,7 +83,8 @@
                 segs = Array.isArray(u.data) ? u.data : [];
             }
             S = { loading: false, err: '', items, cards, pile: pp.data || [], issues, segs,
-                  cutIdx: new Map(cuts.map((t, i) => [t, i + 1])), at: Date.now() };
+                  cutIdx: new Map(cuts.map((t, i) => [t, i + 1])), at: Date.now(),
+                  central: (dp.data || []).some(d => 'count_by' in d) };      // ฐานข้อมูลมีแผนกส่วนกลางแล้ว
         } catch (e) {
             const msg = String(e && e.message || e);
             S.err = /consumable_|does not exist|schema cache|Could not find/i.test(msg)
@@ -104,7 +109,7 @@
                 if (c.dept === 'มุ้ง') s += Number(g.nets) || 0;
                 else if (c.dept === 'หน้าต่าง') { if (g.p === 'SLWD') s += Number(g.sets) || 0; }
                 else if (c.dept === 'ประตู') { if (g.p === 'SLD') s += Number(g.sets) || 0; }
-                else s += Number(g.sets) || 0;
+                else s += Number(byPat(c) ? g.lsets : g.sets) || 0;
             }
             else { m += Number(g.pile_m) || 0; s += Number(pileOn() ? g.psets : g.sets) || 0; }
         });
@@ -170,7 +175,7 @@
                 </div>
                 ${canSetting() ? '<button type="button" class="btn btn-main" data-act="cs-add">➕ เพิ่มของเบิก</button>' : ''}
             </div>
-            ${S.cards.length ? groups.map(d => `<div class="cs-sec">${ICON[d] || ''} แผนก${esc(d)}</div>
+            ${S.cards.length ? groups.map(d => `<div class="cs-sec">${ICON[d] || ''} แผนก${esc(d)}${d === CENTRAL ? ' <span class="meta">— ใครมาเบิกก็ได้ทุกแผนก</span>' : ''}</div>
                 <div class="cs-grid">${shown.filter(c => c.dept === d).map(renderCard).join('')}</div>`).join('')
               : '<div class="empty">ยังไม่ได้ตั้งของ/แผนก</div>'}`;
     }
@@ -271,7 +276,7 @@
                     <input id="csQty" type="number" inputmode="numeric" min="1" max="500" value="${c.dq}">
                     <button type="button" class="btn" id="csPlus">＋</button></div></div>
             ${nameField('ชื่อคนจ่าย')}
-            <div class="f"><label for="csRecv">ชื่อคนรับ (แผนก) *</label><input id="csRecv" type="text" maxlength="60" list="csNames" placeholder="ชื่อเล่น" autocomplete="off"></div>
+            <div class="f"><label for="csRecv">${c.dept === CENTRAL ? 'ชื่อคนมาเบิก *' : 'ชื่อคนรับ (แผนก) *'}</label><input id="csRecv" type="text" maxlength="60" list="csNames" placeholder="${c.dept === CENTRAL ? 'ชื่อเล่น + แผนก เช่น เอ หน้าต่าง' : 'ชื่อเล่น'}" autocomplete="off"></div>
             <datalist id="csNames">${recentNames().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
             <div class="f"><label for="csNote">หมายเหตุ</label><input id="csNote" type="text" maxlength="200" placeholder="ไม่ใส่ก็ได้"></div>
             <div class="dg-err" id="csErr"></div>`,
@@ -283,7 +288,7 @@
                 const name = readName();
                 if (!name) return;
                 const recv = (document.getElementById('csRecv').value || '').trim();
-                if (!recv) { errBox('กรุณาใส่ชื่อคนรับของแผนก'); document.getElementById('csRecv').focus(); return; }
+                if (!recv) { errBox(c.dept === CENTRAL ? 'กรุณาใส่ชื่อคนมาเบิก' : 'กรุณาใส่ชื่อคนรับของแผนก'); document.getElementById('csRecv').focus(); return; }
                 const note = (document.getElementById('csNote').value || '').trim();
                 const { data, error } = await db.rpc('rpc_consumable_issue', {
                     p_item_id: c.item_id, p_dept: c.dept, p_qty: qty, p_dispatcher: name, p_receiver: recv,
@@ -311,6 +316,7 @@
         const c = cardOf(k);
         if (!c) { load(); return; }
         const un = U(c), cnt = isCount(c);
+        let by = c.count_by;
         const others = S.cards.filter(x => x.item_id === c.item_id && x.dept !== c.dept).map(x => 'แผนก' + x.dept);
         openModal('⚙️ ' + c.name + ' · แผนก' + c.dept, `
             ${cnt ? `<div class="f"><label for="csName">ชื่อ/ขนาด *</label><input id="csName" type="text" maxlength="80" value="${esc(c.name)}"></div>
@@ -318,6 +324,10 @@
                 <div class="meta">ชื่อ/หน่วยใช้ร่วมกันทุกแผนก${others.length ? ' (' + esc(others.join(', ')) + ')' : ''} · ชื่อเดียวกับในหน้าคลังวัสดุ</div>` : ''}
             <div class="f"><label for="csDq">เบิกครั้งละ (${esc(un)}) *</label><input id="csDq" class="num-in" type="number" inputmode="numeric" min="1" max="500" value="${c.dq}"></div>
             <div class="meta">เฉพาะแผนก${esc(c.dept)} · เช่น เดิม ${cnt ? '1 กล่อง ถ้าแผนกมาเบิกบ่อย ตั้ง 2' : '30 ม้วน ถ้าแผนกมาเบิกบ่อย ตั้ง 40'} ได้ · ตอนกดเบิกยังแก้จำนวนเองได้ทุกครั้ง</div>
+            ${c.dept === CENTRAL ? `<div class="dg-step"><div class="h">1 ${esc(un)}ทำได้กี่ชุด — นับจาก</div>
+                <div class="cs-chips" id="csBy">${[['all', 'ทุกชุด'], ['pattern', 'เฉพาะชุดที่มีลาย']].map(([v, t]) =>
+                    `<button type="button" class="chip${v === by ? ' on' : ''}" data-by="${v}">${t}</button>`).join('')}</div>
+                <div class="meta">มีลาย = ท้ายรหัสสินค้าเป็น L1 ขึ้นไป (L0 = ไม่มีลาย) · เปลี่ยนแล้วระบบคิดย้อนหลังให้ใหม่ทั้งหมด</div></div>` : ''}
             ${cnt ? '' : `<div class="f"><label for="csRoll">1 ม้วนยาว (เมตร)</label><input id="csRoll" class="num-in" type="number" inputmode="decimal" step="0.1" min="0" value="${c.roll_m || ''}" placeholder="ไม่รู้ เว้นว่าง"></div>
             <div class="meta">ดูจากฉลากม้วน${others.length ? ' · ใช้ร่วมกับ' + esc(others.join(', ')) : ''} · ถ้าไม่ใส่ ระบบคิดเมตรต่อม้วนจากกระสอบที่ใช้หมดแล้ว</div>`}
             ${cnt ? `<div class="cs-del"><button type="button" class="btn btn-x" id="csDel">🗑️ เอาออกจากแผนก${esc(c.dept)}</button>
@@ -343,10 +353,18 @@
                 }
                 const { error } = await db.rpc('rpc_consumable_set', { p_item_id: c.item_id, p_dept: c.dept, p_default_qty: dq, p_roll_m: roll });
                 if (error) { errBox(error.message); return; }
+                if (by !== c.count_by) {
+                    const r = await db.rpc('rpc_consumable_count_by', { p_item_id: c.item_id, p_dept: c.dept, p_count_by: by });
+                    if (r.error) { errBox(needSql(r.error.message) ? 'ต้องรัน SQL รอบใหม่ก่อน (consumables-central)' : r.error.message); return; }
+                }
                 closeModal();
                 toast('✅ บันทึกแล้ว');
                 load();
             }));
+        document.querySelectorAll('#csBy [data-by]').forEach(b => b.addEventListener('click', () => {
+            by = b.dataset.by;
+            document.querySelectorAll('#csBy [data-by]').forEach(x => x.classList.toggle('on', x === b));
+        }));
         const del = document.getElementById('csDel');
         if (del) del.addEventListener('click', async () => {
             if (busy) return;
@@ -373,8 +391,8 @@
             <div class="meta">ถ้ามีชื่อนี้ในคลังอยู่แล้ว ระบบใช้ของเดิม (ไม่สร้างซ้ำ)</div>
             <div class="f"><label for="csUnit">หน่วยที่เบิก *</label>${unitSelect('csUnit', 'กล่อง')}</div>
             <div class="dg-step"><div class="h">แผนกที่ใช้ * (เลือกได้หลายแผนก)</div>
-                <div class="cs-chips" id="csDepts">${DEPT_ORDER.map(d => `<button type="button" class="chip${pick.has(d) ? ' on' : ''}" data-dd="${esc(d)}">${ICON[d] || ''} ${esc(d)}</button>`).join('')}</div>
-                <div class="meta">หน้าต่าง = นับชุดหน้าต่าง · ประตู = นับชุดประตู · มุ้ง = นับบานมุ้ง · จัดเตรียม = นับทุกชุด</div></div>
+                <div class="cs-chips" id="csDepts">${DEPT_ORDER.filter(d => d !== CENTRAL || S.central).map(d => `<button type="button" class="chip${pick.has(d) ? ' on' : ''}" data-dd="${esc(d)}">${ICON[d] || ''} ${esc(d)}</button>`).join('')}</div>
+                <div class="meta">หน้าต่าง = นับชุดหน้าต่าง · ประตู = นับชุดประตู · มุ้ง = นับบานมุ้ง · จัดเตรียม = นับทุกชุด${S.central ? ' · ส่วนกลาง = ใครมาเบิกก็ได้ นับทุกชุด (เปลี่ยนเป็นเฉพาะชุดที่มีลายได้ที่ ⚙️)' : ''}</div></div>
             <div class="f"><label for="csDq">เบิกครั้งละ *</label><input id="csDq" class="num-in" type="number" inputmode="numeric" min="1" max="500" value="1"></div>
             <div class="meta">ยอดเริ่ม 0 — ฝ่ายสต็อกลงรับเข้าที่หน้าคลังวัสดุก่อนถึงจะเบิกได้</div>
             <div class="dg-err" id="csErr"></div>`,
@@ -520,7 +538,7 @@
         .cs-chips { display:flex; gap:4px; flex-wrap:wrap; }
         .cs-prow .cs-chips { justify-content:flex-end; }
         .cs-chips .chip { padding:4px 9px; font-size:.78rem; }
-        .cs-bar-top .cs-chips .chip, #csDepts .chip { padding:6px 11px; font-size:.86rem; }
+        .cs-bar-top .cs-chips .chip, #csDepts .chip, #csBy .chip { padding:6px 11px; font-size:.86rem; }
     `;
     document.head.appendChild(css);
 
