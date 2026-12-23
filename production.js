@@ -1464,6 +1464,7 @@ async function forceRevertDispatched(order) {
 
     const reason = (prompt('เหตุผลที่ย้อนกลับพิเศษ (จำเป็น) เช่น "ใช้ชุดสำรองแทน จ่ายวัสดุซ้ำ"') || '').trim();
     if (reason.length < 3) { alert('❌ ต้องใส่เหตุผลอย่างน้อย 3 ตัวอักษร — ยังไม่ได้ย้อนกลับ'); return; }
+    if (!(await window.PanelRevertAsk.ask(db, order))) return;   // 🪟 บานเก่าที่หยิบมา ดีหรือเสีย
 
     const { data, error: rpcError } = await db.rpc('rpc_force_revert_dispatched_order', { p_order_id: id, p_reason: reason });
     if (rpcError) {
@@ -2102,10 +2103,11 @@ async function getPanelUseOption(order) {
     if (!layout || !stock) return null;
     if (hasCustomSize(order)) return null;   // บานเก็บเป็นขนาด SKU ใช้กับงานขนาดพิเศษไม่ได้
     if (!panelRecipesByFamily) {
-        const { data, error } = await db.from('panel_recipes').select('family, panel_type, part, qty');
+        const { data, error } = await db.from('panel_recipes').select('*');
         if (error) return null;
         panelRecipesByFamily = {};
         (data || []).forEach(r => {
+            if (r.renew) return;   // ชิ้นที่ใช้ของใหม่เสมอ (กันชนจิ๋ว · เจ้าของสั่ง 23/12/2569) → หยิบบานเก่าก็ไม่ลด ตรงกับฐานข้อมูล
             const f = (panelRecipesByFamily[r.family] = panelRecipesByFamily[r.family] || {});
             (f[r.panel_type] = f[r.panel_type] || {})[r.part] = r.qty;
         });
@@ -3115,7 +3117,8 @@ async function updateStatus(id, newStatus, btnEl) {
                     '• ถ้าจะผลิตต่อ ต้องกด 🔨 เริ่มผลิต ใหม่\n\n' +
                     'กด "ตกลง" = ย้อนกลับ · กด "ยกเลิก" = ไม่ทำอะไร'
                 );
-                if (!okRevert) {
+                // 🪟 ใบที่หยิบบานเก่ามาใช้ → ถามก่อนว่าบานดีหรือเสีย (เสีย = ไม่คืนเข้าสต๊อกบาน · เจ้าของสั่ง 23/12/2569)
+                if (!okRevert || !(await window.PanelRevertAsk.ask(db, order))) {
                     if (card) card.style.opacity = '1';
                     if (btnEl) btnEl.disabled = false;
                     pendingStatusUpdates.delete(id);
