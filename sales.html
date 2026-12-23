@@ -425,7 +425,15 @@
             <div id="tierEdit"></div>
             <button class="btn btn-line btn-sm" id="btnTierAdd" type="button">➕ เพิ่มระดับ</button>
         </div>
-        <div class="card">
+        <div class="card" id="baCard" style="display:none; border-color:#2563eb">
+            <h2>🤖 ราคาเส้นอลูมิเนียมอัตโนมัติ (ทุน + %)</h2>
+            <div class="hint" style="margin-top:-4px; margin-bottom:8px">ใส่ทุนเส้นใหม่ หรือทุนเปลี่ยน → <b>ราคาครบทุกระดับเอง</b> (ต่อเส้นเต็ม · ปัดขึ้นหลัก 5 บาท · ไม่รวม VAT) · อยากตั้งราคาเองบางเส้น พิมพ์ในการ์ด 💲 ด้านล่าง ระบบจะไม่ทับช่องที่พิมพ์เอง · การ์ดนี้เห็นเฉพาะ CEO</div>
+            <div class="tp-grid" id="baPct"></div>
+            <div class="hint" id="baEx"></div>
+            <div class="small" id="baStat" style="margin:8px 0"></div>
+            <button class="btn btn-ok btn-sm" id="btnBaSave" type="button">💾 บันทึก % แล้วคิดราคาใหม่ทุกเส้น</button>
+        </div>
+        <div class="card" id="tpCard">
             <h2>💲 ราคาเป็นบาทตามระดับ <span class="muted small" id="tpCount"></span></h2>
             <div class="hint" style="margin-top:-4px; margin-bottom:8px">ตั้งราคาขายเป็นบาทให้แต่ละระดับ (ไม่รวม VAT) · <b>ช่องที่เว้นว่าง = ลด % ตามระดับเหมือนเดิม</b> (ตัวเลขจาง ๆ ในช่องคือราคาหลังลด %)
                 · ราคาระดับต้องไม่สูงกว่าราคาหน้าร้าน · ใช้ทั้งหน้าขายและแอปสั่งของ · แต่ละแถวกด 💾 บันทึกของตัวเอง</div>
@@ -437,6 +445,8 @@
             <div id="tpRes" style="margin-top:6px"></div>
             <h3 style="margin:14px 0 6px; font-size:.95rem">📋 สินค้าที่ตั้งราคาระดับแล้ว</h3>
             <input id="tpFilter" type="text" placeholder="กรองชื่อ / รหัส" style="width:100%; margin-bottom:6px" autocomplete="off">
+            <div id="baLegend" class="small" style="display:none; margin-bottom:6px">🤖 = ราคาอัตโนมัติ ขยับตามทุน · ✋ = พิมพ์เอง ระบบไม่ทับ · ล้างช่องระดับ = กลับไปอัตโนมัติ
+                <label style="display:flex; gap:6px; align-items:center; margin-top:4px"><input type="checkbox" id="baOnlyManual" style="width:auto"> ดูเฉพาะเส้นที่มีราคาพิมพ์เอง ✋</label></div>
             <div id="tpList"></div>
         </div>
         <div class="card">
@@ -1008,7 +1018,7 @@
                 ? { kind: 'glass', color: l.color, w: l.w, h: l.h, qty: l.qty, list_price: Number(l.list_price) }
                 : l.kind === 'bar'
                 ? { kind: 'bar', item_id: l.item_id, cut_cm: l.cut_cm, qty: l.qty, list_price: Number(l.list_price), src: l.src || '' }
-                : { kind: 'stock', item_id: l.item_id, qty: l.qty, list_price: Number(l.list_price) })
+                : { kind: 'stock', item_id: l.item_id, qty: l.qty, list_price: Number(l.list_price), seen_price: l.orig_price != null ? Number(l.orig_price) : null })
         };
         try {
             const res = await rpc('rpc_sale_create', { p: payload });
@@ -1018,6 +1028,7 @@
             refreshAfterSale();
         } catch (e) {
             toast('❌ ' + errMsg(e), 6000);
+            if (/เพิ่งเปลี่ยนเป็น|ไม่ตรงกับที่ระบบคิด/.test(errMsg(e))) { closeModal('payModal'); refreshCartPrices(); }   // ราคาเพิ่งเปลี่ยน → ใส่ราคาใหม่ให้ ตรวจยอดแล้วกดอีกครั้ง
         } finally {
             saving = false; $('btnConfirmSale').disabled = false; $('btnConfirmSale').textContent = '✅ บันทึกการขาย';
         }
@@ -1422,6 +1433,7 @@
             toast('💾 บันทึกทุนแล้ว' + (r.backfilled ? ' · ใส่ทุนย้อนให้ ' + r.backfilled + ' รายการที่ขายไปแล้ว' : ''));
             await loadCosts();
             renderCart();
+            if (p.item_id) refreshCartPrices(p.item_id);   // ทุนเส้นเปลี่ยน = ราคาขายขยับเอง
             if ($('v-cost').classList.contains('active')) renderCostTab(true);
             return true;
         } catch (e) { toast('❌ ' + errMsg(e), 6000); return false; }
@@ -1506,19 +1518,29 @@
     let tpRows = [], tpFound = [], tpSeq = 0, tpTimer = null, tpLoaded = false;
     function tpTiers() { return tiers.filter(t => t.id && !t.is_default); }
     function tpPct(list, t) { return r2(list * (100 - (Number(t.discount_pct) || 0)) / 100); }
-    function tpTierInputs(tp) {
-        return tpTiers().map(t => '<label>' + esc(t.name) + '<input data-tf="tier" data-tid="' + t.id + '" type="number" min="0" step="0.01" inputmode="decimal" value="' + (tp[t.id] != null ? Number(tp[t.id]) : '') + '"></label>').join('');
+    // 🤖 ราคาเส้นอัตโนมัติ (เจ้าของสั่ง 22/12/2569) — ฐานคิดให้ (_bar_price_apply) หน้าเว็บแค่บอกว่าช่องไหนอัตโนมัติ/พิมพ์เอง
+    // BA = {cells:{item_id:['list','<id ระดับ>',…]}, tiers:[id ที่มี %], ceo, rules, no_cost, stale} · ยังไม่ได้รัน SQL = null ทุกอย่างเหมือนเดิม
+    let BA = null;
+    async function loadBA() { try { BA = await rpc('rpc_bar_price_auto', {}); } catch (e) { BA = null; } }
+    function baCells(id) { return BA && BA.cells && BA.cells[id] || null; }          // null = ไม่ใช่เส้น หรือเส้นยังไม่มีทุน
+    function baKeys() { return ['list'].concat(tpTiers().map(t => String(t.id)).filter(x => (BA.tiers || []).includes(x))); }
+    function baManual(id) { const c = baCells(id); return !!c && baKeys().some(k => !c.includes(k)); }
+    function baMark(c, k) { return !c || !baKeys().includes(k) ? '' : c.includes(k) ? ' <span title="ราคาอัตโนมัติ ขยับตามทุน">🤖</span>' : ' <span title="พิมพ์เอง ระบบไม่ทับ">✋</span>'; }
+    function tpTierInputs(tp, c) {
+        return tpTiers().map(t => '<label><span>' + esc(t.name) + baMark(c, String(t.id)) + '</span><input data-tf="tier" data-tid="' + t.id + '"'
+            + (c && baKeys().includes(String(t.id)) ? ' data-ba="1"' + (c.includes(String(t.id)) ? ' data-auto="1"' : '') : '') + ' type="number" min="0" step="0.01" inputmode="decimal" value="' + (tp[t.id] != null ? Number(tp[t.id]) : '') + '"></label>').join('');
     }
     function tpRowHtml(r) {
-        const tp = r.tier_prices || {};
+        const tp = r.tier_prices || {}, c = baCells(r.id);
         return '<div class="list-row tp-row" data-tp="' + esc(r.id) + '" data-ck="s:' + esc(r.id) + '">'
             + '<div class="main"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code || '')
             + (r.quantity != null ? ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') : '') + (r.unit ? ' · ราคาต่อ ' + esc(r.unit) : '') + '</small></div>'
             + '<div class="tp-grid">'
-            +   '<label>' + esc(defaultTier().name) + '<input data-tf="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (r.price != null ? Number(r.price) : '') + '" placeholder="ราคาหน้าร้าน"></label>'
-            +   tpTierInputs(tp)
+            +   '<label><span>' + esc(defaultTier().name) + baMark(c, 'list') + '</span><input data-tf="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (r.price != null ? Number(r.price) : '') + '" placeholder="ราคาหน้าร้าน"></label>'
+            +   tpTierInputs(tp, c)
             + '</div>'
             + '<button class="btn btn-ok btn-sm" data-tf="save" type="button">💾 บันทึก</button>'
+            + (baManual(r.id) ? '<button class="btn btn-line btn-sm" data-tf="auto" type="button">↩️ ใช้ราคาอัตโนมัติ</button>' : '')
             + '<div class="tp-msg" data-tf="msg"></div></div>';
     }
     // กระจกตัด 1 สี · ราคาหน้าร้านอ่านอย่างเดียว (แก้ในการ์ด 🪟)
@@ -1545,6 +1567,11 @@
         row.querySelectorAll('[data-tf="tier"]').forEach(i => {
             const t = tiers.find(x => String(x.id) === i.dataset.tid); if (!t) return;
             i.placeholder = list ? (Number(t.discount_pct) ? '−' + num(t.discount_pct) + '% ' : '') + baht(tpPct(list, t)) : 'ลด ' + num(t.discount_pct) + '%';
+            if (i.dataset.ba) i.placeholder = 'อัตโนมัติ';
+            if (i.dataset.ba && (i.value.trim() === '' || (i.dataset.auto && i.value === i.defaultValue))) {   // ระบบคิดให้ ไม่ต้องเตือน
+                if (list && Number(i.value) > list) msg.push('🤖 ' + esc(t.name) + ' จะลดลงมาไม่เกินราคาหน้าร้านเอง');
+                return;
+            }
             const v = i.value.trim(), eff = v !== '' && Number(v) > 0 ? r2(Number(v)) : (list ? tpPct(list, t) : null);
             if (v !== '' && list && Number(v) > list) msg.push('<span class="bad-txt">⛔ ' + esc(t.name) + ' แพงกว่าราคาหน้าร้าน</span>');
             else if (cost != null && eff != null && eff < cost) msg.push('<span class="warn-txt">⚠️ ' + esc(t.name) + ' ฿' + baht(eff) + ' ต่ำกว่าทุน (พนักงานขายไม่ได้)</span>');
@@ -1555,11 +1582,12 @@
     function renderTpList() {
         if (!tpLoaded) return;
         const q = ($('tpFilter').value || '').trim().toLowerCase();
-        const rows = tpRows.filter(x => !q || ((x.product_code || '') + ' ' + x.product_name).toLowerCase().includes(q));
+        const onlyM = BA && $('baOnlyManual').checked;
+        const rows = tpRows.filter(x => (!onlyM || baManual(x.id)) && (!q || ((x.product_code || '') + ' ' + x.product_name).toLowerCase().includes(q)));
         $('tpCount').textContent = '(' + tpRows.length + ' รายการ)';
         tpPaint($('tpList'), !tpTiers().length ? '<div class="empty small">มีแค่ระดับค่าเริ่มต้น — เพิ่มระดับในการ์ดด้านบนก่อน</div>'
             : rows.length ? rows.slice(0, 200).map(tpRowHtml).join('') + (rows.length > 200 ? '<div class="hint">แสดง 200 รายการแรก — พิมพ์กรองเพิ่ม</div>' : '')
-            : '<div class="empty small">' + (tpRows.length ? 'ไม่พบ' : 'ยังไม่ได้ตั้งราคาระดับ — ค้นสินค้าด้านบนแล้วใส่ราคา') + '</div>');
+            : '<div class="empty small">' + (onlyM && !q ? 'ไม่มีเส้นที่พิมพ์ราคาเอง — ทุกเส้นใช้ราคาอัตโนมัติ' : tpRows.length ? 'ไม่พบ' : 'ยังไม่ได้ตั้งราคาระดับ — ค้นสินค้าด้านบนแล้วใส่ราคา') + '</div>');
     }
     function renderTpRes() {
         if (($('tpQ').value || '').trim().length < 2) { $('tpRes').innerHTML = ''; return; }
@@ -1568,7 +1596,7 @@
     function renderTpAll() { renderTpGlass(); renderTpList(); renderTpRes(); }
     async function loadTierPrices() {
         if (!tpLoaded) $('tpList').innerHTML = '<div class="empty small">กำลังโหลด...</div>';
-        try { tpRows = await rpc('rpc_sales_tier_prices', {}); tpLoaded = true; renderTpList(); }
+        try { [tpRows] = await Promise.all([rpc('rpc_sales_tier_prices', {}), loadBA()]); tpLoaded = true; renderBA(); renderTpList(); renderTpRes(); }
         catch (e) { $('tpList').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
     }
     async function tpSearch(q) {
@@ -1582,6 +1610,7 @@
     function tpCollect(row, list, noListMsg) {
         const out = {};
         for (const i of row.querySelectorAll('[data-tf="tier"]')) {
+            if (i.dataset.auto && i.value === i.defaultValue) continue;   // 🤖 ช่องอัตโนมัติที่ไม่ได้แตะ ให้ฐานคิดเอง
             const v = i.value.trim(), t = tiers.find(x => String(x.id) === i.dataset.tid) || { name: '' };
             if (v !== '' && !(Number(v) > 0)) { toast('ราคา' + t.name + ' ต้องมากกว่า 0 (เว้นว่าง = ลด % ตามระดับ)'); i.focus(); return null; }
             if (v !== '' && list == null) { toast(noListMsg); return null; }
@@ -1616,6 +1645,22 @@
         try {
             const res = await rpc('rpc_sales_tier_price_save', { p });
             toast(res.changed ? '💾 บันทึกราคา ' + r.product_name + ' แล้ว' : 'ราคาเหมือนเดิม ไม่มีอะไรเปลี่ยน');
+            await tpApplied(id, r, res);
+        } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        finally { b.disabled = false; }
+    }
+    // ↩️ เลิกใช้ราคาที่พิมพ์เอง กลับไปทุน + % ทุกระดับ
+    async function tpAuto(row) {
+        const id = row.dataset.tp, r = tpFound.find(x => x.id === id) || tpRows.find(x => x.id === id); if (!r) return;
+        if (!confirm('กลับไปใช้ราคาอัตโนมัติ (ทุน + %) ทุกระดับของ\n' + r.product_name + ' ?\nราคาที่พิมพ์เองของเส้นนี้จะถูกแทน')) return;
+        const b = row.querySelector('[data-tf="auto"]'); b.disabled = true;
+        try { const res = await rpc('rpc_bar_price_reset', { p_item_id: id }); toast('🤖 ' + r.product_name + ' กลับไปใช้ราคาอัตโนมัติแล้ว'); await tpApplied(id, r, res); }
+        catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        finally { b.disabled = false; }
+    }
+    // ราคาในฐานเปลี่ยนแล้ว → อัปเดตแถว รายการ และตะกร้า
+    async function tpApplied(id, r, res) {
+            if (baCells(id)) { await loadBA(); renderBA(true); }
             const upd = x => { if (x.id === id) { x.price = res.price; x.tier_prices = res.tier_prices || {}; } };
             tpFound.forEach(upd); tpRows.forEach(upd);
             const has = Object.keys(res.tier_prices || {}).length, inList = tpRows.some(x => x.id === id);
@@ -1631,13 +1676,75 @@
             // ตะกร้าที่มีสินค้านี้ → ใช้ราคาใหม่ทันที (ไม่งั้นกดขายแล้วราคาเก่าจะทับราคาที่เพิ่งตั้ง)
             cart.forEach(l => { if (l.kind === 'stock' && l.item_id === id) { l.tp = res.tier_prices || {}; if (res.price != null) { l.list_price = Number(res.price); l.has_price = true; l.orig_price = res.price; } } });
             renderCart();
+    }
+
+    // การ์ด 🤖 % ต่อระดับ (CEO) · keep = ไม่ทับ % ที่กำลังพิมพ์ค้าง
+    function renderBA(keep) {
+        const on = !!(BA && BA.ceo);
+        $('baCard').style.display = on ? '' : 'none';
+        $('baLegend').style.display = BA && Object.keys(BA.cells || {}).length ? '' : 'none';
+        if (!on) return;
+        if (!keep || !$('baPct').children.length) {
+            const d = defaultTier(), tt = [d].concat(tpTiers());
+            $('baPct').innerHTML = tt.map(t => '<label>' + esc(t.name) + ' (+%)<input data-ba-pct="' + t.id + '" type="number" min="0" max="500" step="0.5" inputmode="decimal" value="'
+                + (BA.rules[t.id] != null ? Number(BA.rules[t.id]) : '') + '" placeholder="' + (t.id === d.id ? 'ต้องใส่' : 'ลด ' + num(t.discount_pct) + '%') + '"></label>').join('');
+        }
+        baExample();
+        const ids = Object.keys(BA.cells || {}), man = ids.filter(baManual).length;
+        $('baStat').innerHTML = '🤖 อัตโนมัติทุกระดับ <b>' + num(ids.length - man) + '</b> เส้น'
+            + (man ? ' · ✋ มีราคาพิมพ์เอง <b>' + num(man) + '</b> เส้น <a href="#" id="baShowM">ดู</a>' : ' · ยังไม่มีเส้นที่พิมพ์ราคาเอง')
+            + (Number(BA.no_cost) ? ' · <span class="warn-txt">⏳ มีของแต่ยังไม่มีทุน ' + num(BA.no_cost) + ' เส้น (ใส่ทุนในแท็บ 💵 แล้วราคามาเอง)</span>' : '')
+            + (Number(BA.stale) ? '<div class="bad-txt">⚠️ มี ' + num(BA.stale) + ' เส้นราคาไม่ตรงกับ % ตอนนี้ — กดปุ่มด้านล่างให้คิดใหม่</div>' : '');
+    }
+    function baExample() {
+        const cost = 500, out = [];
+        document.querySelectorAll('[data-ba-pct]').forEach(i => {
+            const t = tiers.find(x => String(x.id) === i.dataset.baPct); if (!t || i.value.trim() === '') return;
+            out.push(esc(t.name) + ' <b>' + num(Math.ceil(r2(cost * (100 + Number(i.value)) / 100) / 5) * 5) + '</b>');
+        });
+        $('baEx').innerHTML = 'ตัวอย่าง ทุน ' + num(cost) + ' บาท → ' + out.join(' · ');
+    }
+    async function baSave() {
+        const rules = {}, d = defaultTier(), list = [...document.querySelectorAll('[data-ba-pct]')];
+        const dv = Number((list.find(i => i.dataset.baPct === String(d.id)) || {}).value);
+        for (const i of list) {
+            const t = tiers.find(x => String(x.id) === i.dataset.baPct) || { name: '' }, v = i.value.trim();
+            if (v === '' && t.id === d.id) { toast('ใส่ % ของ' + t.name + ' ก่อน'); i.focus(); return; }
+            if (v !== '' && !(Number(v) >= 0 && Number(v) <= 500)) { toast('% ของ' + t.name + ' ต้องอยู่ระหว่าง 0–500'); i.focus(); return; }
+            if (v !== '' && Number(v) > dv) { toast(t.name + ' บวกมากกว่า' + d.name + ' ไม่ได้'); i.focus(); return; }
+            if (v === '' && !confirm(t.name + ' เว้นว่างไว้ = ใช้ลด ' + num(t.discount_pct) + '% จากราคาปลีกแทน อาจต่ำกว่าทุน\nใช้แบบนี้ไหม?')) { i.focus(); return; }
+            rules[i.dataset.baPct] = v === '' ? null : String(r2(Number(v)));
+        }
+        if (!confirm('คิดราคาเส้นอัตโนมัติใหม่ทุกเส้นตาม % นี้ ?\nลูกค้าในแอปเห็นราคาใหม่ทันที · ช่องที่พิมพ์เอง ✋ ไม่เปลี่ยน')) return;
+        const b = $('btnBaSave'); b.disabled = true;
+        try {
+            const res = await rpc('rpc_bar_price_rules_save', { p: { rules } });
+            toast('🤖 บันทึกแล้ว · ราคาเปลี่ยน ' + num(res.changed) + ' เส้น');
+            await loadTierPrices(); await refreshCartPrices();
         } catch (e) { toast('❌ ' + errMsg(e), 6000); }
         finally { b.disabled = false; }
+    }
+    // ราคาในฐานขยับเองได้ (ทุนเปลี่ยน) → ดึงราคาล่าสุดมาใส่ตะกร้า · ราคาที่คนขายพิมพ์แก้เองในตะกร้าไม่ทับ
+    async function refreshCartPrices(only) {
+        const ls = cart.filter(l => l.kind === 'stock' && (!only || l.item_id === only)); if (!ls.length) return;
+        await Promise.all(ls.map(async l => {
+            try {
+                const x = (await rpc('rpc_sales_item_search', { p_q: l.code, p_limit: 20 })).find(k => k.id === l.item_id); if (!x || x.price == null) return;
+                if (l.list_price === '' || Number(l.list_price) === Number(l.orig_price)) l.list_price = Number(x.price);
+                l.orig_price = x.price; l.has_price = true; l.tp = x.tier_prices || {}; l.stock = Number(x.quantity) || 0;
+            } catch (e) { /* ดึงไม่ได้ = ฐานตรวจซ้ำตอนกดขายอยู่แล้ว */ }
+        }));
+        renderCart();
     }
     function tpEvents() {
         const v = $('v-settings');
         v.addEventListener('input', e => { const row = e.target.closest('.tp-row'); if (row && e.target.dataset.tf) tpCheck(row); });
-        v.addEventListener('click', e => { const b = e.target.closest('[data-tf="save"]'); if (b) tpSave(b.closest('.tp-row')); });
+        v.addEventListener('click', e => { const b = e.target.closest('[data-tf="save"]'); if (b) tpSave(b.closest('.tp-row'));
+            const a = e.target.closest('[data-tf="auto"]'); if (a) tpAuto(a.closest('.tp-row'));
+            if (e.target.id === 'baShowM') { e.preventDefault(); $('baOnlyManual').checked = true; $('tpFilter').value = ''; renderTpList(); $('baLegend').scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+        $('baPct').addEventListener('input', baExample);
+        $('btnBaSave').onclick = baSave;
+        $('baOnlyManual').addEventListener('change', renderTpList);
         v.addEventListener('keydown', e => {
             if (e.key !== 'Enter' || !e.target.closest('.tp-row') || !e.target.dataset.tf) return;
             e.preventDefault(); const b = e.target.closest('.tp-row').querySelector('[data-tf="save"]'); if (b && !b.disabled) b.click();

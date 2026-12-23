@@ -819,7 +819,7 @@
     // ========== ราคา ==========
     PAGES.price = async ([id]) => {
         const x = item(id); if (!x || !boot.can_price) { go('#/stock', true); return; }
-        put(sumCard(x) + '<div class="card"><p class="muted">ราคาหน้าร้าน ไม่รวม VAT · ลูกค้าแต่ละระดับลดตามที่ตั้งไว้ในหน้าขาย</p>' + field('prM', 'ราคาต่อเมตร (ตัดขาย)', x.meter_price, { unit: 'บาท', mode: 'decimal', max: 11 }) + field('prB', 'ราคาต่อเส้น (ขายเต็มเส้น)', x.bar_price, { unit: 'บาท', mode: 'decimal', max: 11, hint: 'เว้นว่าง = ไม่เปลี่ยน' })
+        put(sumCard(x) + '<div class="card"><p class="muted">ราคาหน้าร้าน ไม่รวม VAT · ราคาต่อเส้นระบบคิดให้จากทุนทุกระดับ ถ้าพิมพ์เองที่นี่ ระบบจะใช้ราคาที่พิมพ์และไม่ปรับตามทุน (กลับไปอัตโนมัติได้ที่ หน้าขาย → ⚙️ ตั้งค่า)</p>' + field('prM', 'ราคาต่อเมตร (ตัดขาย)', x.meter_price, { unit: 'บาท', mode: 'decimal', max: 11 }) + field('prB', 'ราคาต่อเส้น (ขายเต็มเส้น)', x.bar_price, { unit: 'บาท', mode: 'decimal', max: 11, hint: 'เว้นว่าง = ไม่เปลี่ยน' })
             + FERR + '<div class="acts"><button class="cb" type="button" data-a="pricesave" data-id="' + esc(id) + '">บันทึกราคา</button></div></div>');
     };
     async function savePrice(b) {
