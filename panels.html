@@ -337,7 +337,7 @@
             const d = l.new_qty - l.old_qty;
             return '<div class="log-row"><div><b>' + esc(l.product_code) + '</b> · ' + (PANEL_LABEL[l.panel_type] || l.panel_type)
                 + '<div class="meta">' + esc(l.reason || '-') + '<br>' + esc(l.operator || '-') + ' · ' + fmtDate(l.created_at) + '</div></div>'
-                + '<div style="text-align:right;white-space:nowrap;">' + (d ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + d + '</span>' : '<span class="meta">ย้ายช่อง</span>')
+                + '<div style="text-align:right;white-space:nowrap;">' + (d ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + d + '</span>' : '<span class="' + (/^❌ บานเสีย/.test(l.reason || '') ? 'down">บานเสีย ไม่คืน' : 'meta">ย้ายช่อง') + '</span>')
                 + '<div class="meta">' + l.old_qty + ' → ' + l.new_qty + '</div></div></div>';
         }).join('');
     }
