@@ -2102,10 +2102,11 @@ async function getPanelUseOption(order) {
     if (!layout || !stock) return null;
     if (hasCustomSize(order)) return null;   // บานเก็บเป็นขนาด SKU ใช้กับงานขนาดพิเศษไม่ได้
     if (!panelRecipesByFamily) {
-        const { data, error } = await db.from('panel_recipes').select('family, panel_type, part, qty');
+        const { data, error } = await db.from('panel_recipes').select('*');
         if (error) return null;
         panelRecipesByFamily = {};
         (data || []).forEach(r => {
+            if (r.renew) return;   // ชิ้นที่ใช้ของใหม่เสมอ (กันชนจิ๋ว · เจ้าของสั่ง 23/12/2569) → หยิบบานเก่าก็ไม่ลด ตรงกับฐานข้อมูล
             const f = (panelRecipesByFamily[r.family] = panelRecipesByFamily[r.family] || {});
             (f[r.panel_type] = f[r.panel_type] || {})[r.part] = r.qty;
         });
