@@ -231,9 +231,45 @@ function toggleUnitBtn(btn) {
     btn.title = box ? 'ตอนนี้ใส่เป็นกล่อง (กล่องละ ' + btn.dataset.per + ' ชิ้น) — กดเพื่อใส่เป็นชิ้น' : 'ตอนนี้ใส่เป็นชิ้น — กดเพื่อใส่เป็นกล่อง';
 }
 
+// ─── หมวดที่แยกออกจาก "อะไหล่" (เจ้าของสั่ง 23/12/2569) ─────────────────
+// วัสดุแพ็ก · สกรู/รีเวท · ซิลิโคน/กาว · ยาง/สักหลาด/อื่น ๆ
+// ในฐานข้อมูลยังเป็นหมวด general เหมือนเดิม (หน้าเบิก/ต้นทุน/ตรวจนับ ไม่กระทบ) — แยกเฉพาะการแสดงในหน้านี้
+const STOCK_GROUPS = {
+    pack:   { icon: '📦', label: 'วัสดุแพ็ก' },
+    screw:  { icon: '🪛', label: 'สกรู/รีเวท' },
+    seal:   { icon: '🧴', label: 'ซิลิโคน/กาว' },
+    rubber: { icon: '🧵', label: 'ยาง/อื่น ๆ' }
+};
+let consumableIds = new Set();   // ของที่หน้า 🔩 แท็บ 🧵 ใช้เบิกให้แผนก (รหัสขึ้นต้น CON- รู้ได้เองอยู่แล้ว อันนี้เผื่อของเดิมที่ถูกเอาไปผูก)
+async function loadConsumableIds() {
+    try {
+        const { data, error } = await dbSupabase.from('consumable_items').select('item_id');
+        if (error) throw error;
+        consumableIds = new Set((data || []).map(r => r.item_id));
+    } catch (e) {
+        console.warn('อ่านรายการของเบิกให้แผนกไม่ได้ — แยกหมวดจากรหัสอย่างเดียว', e);
+    }
+}
+
+function stockGroup(stock) {
+    const cat = stock.category === 'tools' ? 'general' : stock.category;
+    if (cat !== 'general') return cat;
+    const code = String(stock.product_code || '').toUpperCase();
+    if (code.startsWith('PK-')) return 'pack';
+    if (!code.startsWith('CON-') && !consumableIds.has(stock.id)) return 'general';
+    if (/^CON-(SCR|RIVET)/.test(code)) return 'screw';
+    if (/^CON-(SIL|ACR|PU)/.test(code)) return 'seal';
+    if (/^CON-(RUB|PILE|NET)/.test(code)) return 'rubber';
+    // ของที่ฝ่ายสต็อกเพิ่มเองด้วยปุ่ม ➕ ได้รหัสสุ่ม → ดูจากชื่อ (ตัดช่องว่างก่อน เพราะบิลชอบเขียน "รี เวท")
+    const name = String(stock.product_name || '').replace(/\s+/g, '').toLowerCase();
+    if (/สกรู|สกรุ|น็อต|น๊อต|นอต|รีเวท|รีเว็ท|ตะปู|พุก|screw|rivet/.test(name)) return 'screw';
+    if (/ซิลิโคน|สิลิโคน|ซิลิโคล|อะคริลิ|อคริลิ|ซีลแลน|ซีลเลน|ซิลแลน|ยาแนว|กาว|silicon|sealant|acrylic/.test(name) && !/เทป/.test(name)) return 'seal';
+    return 'rubber';
+}
+
 async function refreshStockList() {
     try {
-        [allStocks] = await Promise.all([fetchAllStocks(), loadPartsBox()]);
+        [allStocks] = await Promise.all([fetchAllStocks(), loadPartsBox(), loadConsumableIds()]);
         currentStockPage = 1;
         renderStockTable();
         updateStatistics();
@@ -276,8 +312,8 @@ function getSorted(stocks) {
         });
     }
     return [...stocks].sort((a, b) => {
-        let va = a[sortField] ?? '';
-        let vb = b[sortField] ?? '';
+        let va = (sortField === 'category' ? stockGroup(a) : a[sortField]) ?? '';
+        let vb = (sortField === 'category' ? stockGroup(b) : b[sortField]) ?? '';
         if (typeof va === 'number') return sortAsc ? va - vb : vb - va;
         return sortAsc
             ? String(va).localeCompare(String(vb), 'th')
@@ -402,16 +438,14 @@ function selectCategoryTab(element, category) {
     renderStockTable();
 }
 
-function getFiltered() {
+function getFiltered(category = selectedCategory) {
     const term = (document.getElementById('searchInput')?.value || '').toLowerCase();
     return allStocks.filter(s => {
         const matchName = s.product_name?.toLowerCase().includes(term) ||
                           (s.product_code || '').toLowerCase().includes(term) ||
                           (s.storage_location || '').toLowerCase().includes(term);
         
-        const matchCat = !selectedCategory || (selectedCategory === 'general'
-            ? s.category === 'general' || s.category === 'tools'
-            : s.category === selectedCategory);
+        const matchCat = !category || stockGroup(s) === category;
         
         const level = getStockLevel(s);
         const isLow = level === 'low';
@@ -437,7 +471,7 @@ function buildRow(stock) {
 
     return `
     <tr class="${rowClass}" data-id="${stock.id}">
-        <td>${getCategoryLabel(stock.category)}</td>
+        <td>${getCategoryLabel(stockGroup(stock))}</td>
         <td>
             <div class="product-name">${stock.product_name}</div>
             ${stock.product_code ? `<div class="product-code">${stock.product_code}</div>` : ''}
@@ -528,7 +562,10 @@ function renderStockTable() {
 
     if (totalRows === 0) {
         tbody.innerHTML = '';
-        if (emptyState) emptyState.style.display = 'block';
+        if (emptyState) {
+            renderEmptyState(emptyState);
+            emptyState.style.display = 'block';
+        }
         if (meta) meta.textContent = 'ไม่พบข้อมูล';
         if (pagination) pagination.innerHTML = '';
         return;
@@ -540,6 +577,24 @@ function renderStockTable() {
         meta.textContent = `แสดง ${startIndex + 1}-${startIndex + visibleRows.length} จาก ${totalRows} รายการ`;
     }
     renderStockPagination(totalPages);
+}
+
+// ค้นแล้วไม่เจอในหมวดที่เลือก แต่มีในหมวดอื่น → บอก + ปุ่มไปดู (เดิมขึ้นว่า "ยังไม่มีสินค้าในระบบ" ทั้งที่มี)
+function renderEmptyState(el) {
+    const p = el.querySelector('p');
+    if (!p || !allStocks.length) return;
+    const others = selectedCategory ? getFiltered('').length : 0;
+    const tab = document.querySelector('.category-tab.active div:last-child');
+    const tabName = tab ? tab.innerHTML.replace(/<br\s*\/?>/gi, '') : 'นี้';
+    p.innerHTML = others
+        ? `ไม่เจอในหมวด <strong>${tabName}</strong> แต่มี <strong>${others.toLocaleString('th-TH')}</strong> รายการในหมวดอื่น<br>
+            <button type="button" class="btn btn-refresh" style="margin-top:0.9rem;" onclick="showAllCategories()">📋 ดูทุกหมวด</button>`
+        : 'ไม่พบรายการที่ตรงกับที่ค้นหา/ตัวกรองที่เลือก';
+}
+
+function showAllCategories() {
+    const tab = document.querySelector('.category-tab[data-category=""]');
+    if (tab) selectCategoryTab(tab, '');
 }
 
 function goToStockPage(page) {
@@ -1284,8 +1339,17 @@ function setAdjustMode(mode) {
     if (label) label.textContent = (mode === 'receive' ? 'จำนวนที่รับเข้า' : 'จำนวนที่จ่ายออก') + ' (เว้นว่าง = ไม่เปลี่ยนยอด)';
 }
 
+// หมวดในฟอร์มยังเก็บเป็น "อะไหล่" ในฐานข้อมูล — ตอนแก้ของที่แยกหมวดแล้ว ให้ชื่อในช่องตรงกับแท็บ จะได้ไม่งง
+function setGeneralOptionLabel(group) {
+    const opt = document.querySelector('#category option[value="general"]');
+    const g = STOCK_GROUPS[group];
+    if (opt) opt.textContent = g ? `${g.icon} ${g.label}` : '🔩 อะไหล่';
+}
+
 function openAddModal() {
     currentEditingId = null;
+    setGeneralOptionLabel('general');
+    document.getElementById('categoryHint').style.display = '';
     adjustMode = 'receive';
     document.getElementById('modalTitle').textContent = '➕ เพิ่มสินค้าใหม่';
     document.getElementById('stockForm').reset();
@@ -1310,6 +1374,8 @@ async function openEditModal(id) {
     document.getElementById('modalTitle').textContent = '✏️ แก้ไขข้อมูลสินค้า';
     document.getElementById('productName').value  = stock.product_name;
     document.getElementById('productCode').value  = stock.product_code || '';
+    setGeneralOptionLabel(stockGroup(stock));
+    document.getElementById('categoryHint').style.display = 'none';
     document.getElementById('category').value     = stock.category === 'tools' ? 'general' : stock.category;
     document.getElementById('reorderPoint').value = getReorderPoint(stock);
     document.getElementById('nearStockPoint').value = getNearStockPoint(stock);
@@ -1493,6 +1559,9 @@ async function deleteStock(id) {
 
 // ─── UTILITIES ────────────────────────────────────────────────────────────
 function getCategoryLabel(cat) {
+    if (STOCK_GROUPS[cat]) {
+        return `<span class="tag-category ${cat}">${STOCK_GROUPS[cat].icon} ${STOCK_GROUPS[cat].label}</span>`;
+    }
     if (cat === 'general') {
         return `<span class="tag-category general">🔩 อะไหล่</span>`;
     }
