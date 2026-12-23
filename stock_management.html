@@ -236,8 +236,8 @@
             display: flex;
             border-bottom: 1px solid var(--border);
             margin-bottom: 1.5rem;
-            gap: 1.5rem;
-            overflow-x: auto;
+            gap: 0.25rem;
+            flex-wrap: wrap;   /* 10 หมวด: จอแคบขึ้นบรรทัดใหม่ ไม่ต้องเลื่อนหา */
         }
 
         .category-tab {
@@ -245,7 +245,9 @@
             flex-direction: column;
             align-items: center;
             gap: 0.25rem;
-            padding: 0.75rem 1.25rem;
+            flex: 1 1 80px;
+            max-width: 130px;
+            padding: 0.75rem 0.3rem;
             font-size: 0.88rem;
             color: var(--muted);
             cursor: pointer;
@@ -255,7 +257,6 @@
             user-select: none;
             line-height: 1.35;
             text-align: center;
-            min-width: 100px;
         }
 
         .category-tab .tab-icon {
@@ -473,6 +474,20 @@
             background: rgba(180, 83, 9, 0.1);
             color: #b45309;
             border-color: rgba(180, 83, 9, 0.25);
+        }
+
+        .tag-category.pack {
+            background: rgba(180, 83, 9, 0.1);
+            color: #b45309;
+            border-color: rgba(180, 83, 9, 0.25);
+        }
+
+        .tag-category.screw,
+        .tag-category.seal,
+        .tag-category.rubber {
+            background: rgba(13, 148, 136, 0.1);
+            color: #0d9488;
+            border-color: rgba(13, 148, 136, 0.25);
         }
 
         .tag-category.general {
@@ -1079,8 +1094,8 @@
             .section-tab.active { border-color: var(--primary-bright); }
             .section-tab.active::after { display: none; }
             .toolbar > .search-input { flex: 1 1 100%; }
-            .category-tabs { gap: 0.25rem; margin-bottom: 0.75rem; }
-            .category-tab { min-width: 76px; padding: 0.6rem 0.4rem; }
+            .category-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.15rem; margin-bottom: 0.75rem; }
+            .category-tab { min-width: 0; max-width: none; padding: 0.5rem 0.1rem; font-size: 0.74rem; }
 
             #panel-stock .table-card { background: transparent; border: 0; }
             #panel-stock .table-responsive { overflow: visible; }
@@ -1259,6 +1274,22 @@
                             <div class="tab-icon">🏗️</div>
                             <div>โครง<br>เหล็ก</div>
                         </div>
+                        <div class="category-tab" data-category="pack" onclick="selectCategoryTab(this, 'pack')" title="กระดาษคราฟ · ฟิล์มยืด · เทป · สายรัด ฯลฯ (เบิกให้แผนกแพ็กที่หน้า 🔩 อะไหล่ QC แท็บ 📦)">
+                            <div class="tab-icon">📦</div>
+                            <div>วัสดุ<br>แพ็ก</div>
+                        </div>
+                        <div class="category-tab" data-category="screw" onclick="selectCategoryTab(this, 'screw')" title="สกรู · รีเวท (เบิกให้แผนกที่หน้า 🔩 อะไหล่ QC แท็บ 🧵)">
+                            <div class="tab-icon">🪛</div>
+                            <div>สกรู<br>รีเวท</div>
+                        </div>
+                        <div class="category-tab" data-category="seal" onclick="selectCategoryTab(this, 'seal')" title="ซิลิโคน · อะคริลิคซีลแลนท์ · PU/MS (เบิกให้แผนกที่หน้า 🔩 อะไหล่ QC แท็บ 🧵)">
+                            <div class="tab-icon">🧴</div>
+                            <div>ซิลิโคน<br>กาว</div>
+                        </div>
+                        <div class="category-tab" data-category="rubber" onclick="selectCategoryTab(this, 'rubber')" title="ยาง · สักหลาด · มุ้งไฟเบอร์ และของเบิกให้แผนกอื่น ๆ (เบิกที่หน้า 🔩 อะไหล่ QC แท็บ 🧵)">
+                            <div class="tab-icon">🧵</div>
+                            <div>ยาง สักหลาด<br>อื่น ๆ</div>
+                        </div>
                     </div>
 
                     <div class="table-responsive">
@@ -1406,6 +1437,7 @@
                         <option value="bar">🧱 เส้น (ความยาว/เศษ ตั้งที่หน้า 🧱 สต็อกเส้น)</option>
                         <option value="steel">🏗️ โครงเหล็ก (สั่งทำ/ส่งซ่อม ทำที่หน้า 🏗️)</option>
                     </select>
+                    <small id="categoryHint" style="color:var(--muted);">สกรู / ซิลิโคน / ยาง ตัวใหม่ ให้เพิ่มที่หน้า 🔩 อะไหล่ QC แท็บ 🧵 ปุ่ม ➕ แทน (ถึงจะเบิกให้แผนกได้)</small>
                 </div>
 
                 <div class="form-group">
@@ -1498,7 +1530,7 @@
     <!-- Toast Notification -->
     <div id="toast"></div>
 
-    <script src="stock_management.js?v=20261216-steel1"></script>
+    <script src="stock_management.js?v=20261223-cat1"></script>
 </body>
 
 </html>
