@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261216-glass1"></script>
-    <script src="bar-picker.js?v=20261223-1"></script>
+    <script src="bar-picker.js?v=20261223-2"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
     <!-- หน้าตาแบบแอปช่วยช่าง (chuaychang-cloud) · เจ้าของขอ 16/12/2569
@@ -374,9 +374,9 @@
     const THIN = 'ต่ำกว่า 1.0';   // บิลเขียนว่า "บาง" ไม่บอกตัวเลข
     const LOCALS = [
         { id: 'smart', name: 'SMART', alias: [], mkt: { 'sl-scr': ['1.0', 6400], 'sl-join': ['1.2', 6400], 'bx-plain': ['1.0', 6400], 'bx-groove': ['1.0', 6400], 'bx-open': ['1.0', 6400], 'sw-side': ['1.0', 6400], 'sw-top': ['1.0', 6400], 'sw-bot': ['1.0', 6400], 'sz-box-1.75-4': ['1.0', 6000], 'ex-F2000': ['1.0', 6100], 'ex-F1125': ['', 6000] }, extra: [] },   // โรงงานเดียวกับสมาร์ทพลัส
-        { id: 'alutop', name: 'ALUTOP', alias: ['อลูทอป'], mkt: { 'sl-top': ['0.65', 6400], 'sl-lock': ['0.65', 6400], 'sl-hook': ['0.65', 6400], 'sl-fix': ['0.65', 6400], 'sl-rtop': ['0.65', 6400], 'sl-rbot': ['0.65', 6400], 'sl-meet': ['0.65', 6400], 'sl-sill': ['0.65', 6400], 'sl-scr': ['0.65', 6100], 'sl-scrm': ['0.65', 6400], 'bx-plain': [THIN, 6400], 'ex-F169': [THIN, 6400], 'ex-F2032': [THIN, 6400] },
+        { id: 'alutop', name: 'ALUTOP', alias: ['อลูทอป'], logo: 'bar-images/alutop-logo.png', mkt: { 'sl-top': ['0.65', 6400], 'sl-lock': ['0.65', 6400], 'sl-hook': ['0.65', 6400], 'sl-fix': ['0.65', 6400], 'sl-rtop': ['0.65', 6400], 'sl-rbot': ['0.65', 6400], 'sl-meet': ['0.65', 6400], 'sl-sill': ['0.65', 6400], 'sl-scr': ['0.65', 6100], 'sl-scrm': ['0.65', 6400], 'bx-plain': [THIN, 6400], 'ex-F169': [THIN, 6400], 'ex-F2032': [THIN, 6400] },
           extra: [['sl-top', '07225', 'เฟรมบนเตี้ย', '0.65', 5900, 'bar-images/alutop-07225.svg'], ['sl-top', '07224', 'เฟรมข้างเตี้ย', '0.65', 6100, 'bar-images/alutop-07224.svg'], ['sl-top', '07223', 'เฟรมล่างเตี้ย', '0.65', 5900, 'bar-images/alutop-07223.svg']] }   // extra: อยู่หมวดเดียวกับโปรไฟล์ไหน, รหัส, ชื่อ, หนา, ยาว, รูป (วาดจากรูปถ่ายของจริง 23/12/2569)
-    ].map(b => Object.assign(b, { logo: '', local: true }));
+    ].map(b => Object.assign({ logo: '' }, b, { local: true }));   // logo ว่าง = ขึ้นตัวอักษรแทน · โลโก้ ALUTOP มาจากเว็บโรงงาน alutopmetal.com (เจ้าของสั่ง 23/12/2569)
     function addLocals(groups) {
         LOCALS.forEach(b => {
             if (groups.some(g => (g.items || []).some(it => it && (it.brands || []).some(e => e.id === b.id)))) return;

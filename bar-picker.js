@@ -54,6 +54,8 @@
   const ALIAS = { 'คิ้วลอยเทบน': 'bx-bead2', 'คิ้วลอยเทล่างใหญ่': 'bx-bead1', 'ฝาตบร่อง': 'bx-cgroove', 'ฝาปิดกล่องเปิด': 'bx-lid', 'p022ฉากข้อต่อ': 'ex-F169', 'ฉากข้อต่อ': 'ex-F169' };
   const OWN = { alutop: [['07223', 'เฟรมล่างเตี้ย'], ['07224', 'เฟรมข้างเตี้ย'], ['07225', 'เฟรมบนเตี้ย']] };   // รูปวาดของเราเอง bar-images/<แบรนด์>-<รหัส>.svg
   OWN['อลูทอป'] = OWN.alutop;
+  const OWN_LOGO = { alutop: 'bar-images/alutop-logo.png' };   // แบรนด์ที่แอปช่วยช่างยังไม่มี · โลโก้จากเว็บโรงงาน alutopmetal.com (เจ้าของสั่ง 23/12/2569)
+  OWN_LOGO['อลูทอป'] = OWN_LOGO.alutop;
   const bare = s => nk(String(s || '').replace(/\s*\(หนา [^()]*\)\s*$/, ''));   // ตัดความหนาท้ายชื่อออก
   let market = null, marketP = null, marketOff = 0;
   function loadMarket() {
@@ -212,7 +214,7 @@
     }
     // โหลดแคตตาล็อกตามหลัง: หน้าแรก = โลโก้ + ชื่อชุด ทุกแบรนด์ที่มีขาย · ข้างใน = แบรนด์ที่เลือก
     function load() {
-      if (!brand) loadBrands().then(bs => { if (el && !brand) el.querySelectorAll('[data-logo]').forEach(e => { const b = bs.find(x => x.key === e.dataset.logo); if (b && !e.querySelector('img')) { e.classList.add('on'); e.innerHTML = img(b.logo); } }); });
+      if (!brand) loadBrands().then(bs => { if (el && !brand) el.querySelectorAll('[data-logo]').forEach(e => { const b = bs.find(x => x.key === e.dataset.logo), u = b ? b.logo : OWN_LOGO[e.dataset.logo]; if (u && !e.querySelector('img')) { e.classList.add('on'); e.innerHTML = img(u); } }); });
       const ks = brand ? [brand] : brandRows().map(b => b.k);
       // มีรุ่นที่แคตตาล็อกของแบรนด์นี้ไม่รู้จัก → ค่อยโหลดชุดตลาดมาเทียบชื่อ
       if (!waitMk && canMarket() && cats[brand] && items.some(x => nk(x.brand) === brand && !matchModel(cats[brand].models, x.model))) {
