@@ -16,6 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261221-bslow1"></script>
+    <script src="bar-picker.js?v=20261222-1"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
     <script src="theme.js" defer></script>
@@ -161,6 +162,12 @@
         .bar-steps { margin:4px 0 0; padding-left:22px; font-size:.8rem; }
         .bar-steps li { margin:1px 0; }
         .res-item.on { background: rgba(180,83,9,.09); }
+        #barRes { max-height:240px; }
+        #barRes.bpk { max-height:min(620px, 72vh); overflow:auto; margin-top:10px; padding-right:2px; }
+        .bpk { --p:#b45309; --ps:#fff7ed; }
+        .bpk .bp-color em small { white-space:nowrap; }
+        .bar-thumb { width:58px; height:48px; flex:none; display:grid; place-items:center; border:1px solid var(--border-strong,#e2e8f0); border-radius:10px; background:#fff; overflow:hidden; }
+        .bar-thumb img { width:100%; height:100%; object-fit:contain; padding:3px; }
         .totals { margin-top:10px; border-top:2px dashed var(--border-strong,#cbd5e1); padding-top:10px; }
         .totals .tr { display:flex; justify-content:space-between; padding:2px 0; }
         .totals .grand { font-size:1.45rem; font-weight:800; color:#4f46e5; margin-top:4px; }
@@ -275,8 +282,8 @@
                 </div>
                 <div class="card bar-card" id="barCard" hidden>
                     <h2>🧱 ขายเส้น <span class="muted small">(ทั้งเส้น คิดราคาต่อเส้น · ตัดขาย คิดเป็นเมตร ตัดจากเศษก่อน)</span></h2>
-                    <input id="barQ" type="text" placeholder="🔍 ค้นยี่ห้อ / รุ่น / สี" autocomplete="off" style="width:100%">
-                    <div class="res" id="barRes" style="max-height:240px"></div>
+                    <input id="barQ" type="text" placeholder="🔍 ค้นยี่ห้อ / รุ่น / สี หรือเลือกจากรูปด้านล่าง" autocomplete="off" style="width:100%">
+                    <div class="res" id="barRes"></div>
                     <div id="barForm" hidden>
                         <div id="barPick" style="margin:10px 0 8px; font-weight:700"></div>
                         <div class="row" style="gap:8px; margin:0 0 10px; flex-wrap:wrap"><button class="btn btn-line btn-sm" id="btnBarWhole" type="button">🧱 ขายทั้งเส้น</button><span class="muted small">ราคาต่อเส้น · ตัดขายเป็นเมตรใช้ช่องด้านล่าง</span></div>
@@ -705,9 +712,19 @@
     // ---------- 🧱 ตัดเส้นขาย (เจ้าของเคาะ 09/12/2569) ----------
     // ราคาต่อเมตร (ลด % ตามระดับลูกค้า · ไม่มีราคาบาทแยกระดับ) · ระบบตัดจากเศษที่สั้นที่สุดที่ยาวพอก่อน ไม่มีค่อยเปิดเส้นใหม่
     // ตอนบันทึกระบบคิดแผนตัดใหม่อีกรอบ (เศษอาจเปลี่ยนระหว่างรอ) → แผนจริงอยู่ในใบขาย "🧱 ใบตัดเส้น"
+    // เลือก แบรนด์ → รุ่น (รูปหน้าตัด) → สี แบบเดียวกับหน้าเพิ่มเส้นเข้าโรงงาน (เจ้าของสั่ง 22/12/2569) · พิมพ์ค้น = รายการแบบเดิม
+    const barOf = x => ({ id: x.item_id, brand: x.brand, model: x.model, color: x.color, len: x.length_cm, x });
+    const barPicker = window.BarPicker ? BarPicker.create({
+        steps: 3,
+        cardInfo: list => { const f = list.reduce((s, i) => s + Number(i.x.full || 0), 0), p = list.reduce((s, i) => s + Number(i.x.pieces_n || 0), 0); return f || p ? 'เต็ม ' + num(f) + ' เส้น' + (p ? ' · เศษ ' + num(p) : '') : 'ไม่มีของ'; },
+        colorInfo: i => '<b class="' + (Number(i.x.full) > 0 ? '' : 'bad-txt') + '">เต็ม ' + num(i.x.full) + ' เส้น</b><small>' + (Number(i.x.pieces_n) ? 'เศษ ' + num(i.x.pieces_n) + ' ท่อน' : 'ไม่มีเศษ') + '</small><small>'
+            + (i.x.bar_price != null ? '฿' + baht(i.x.bar_price) + '/เส้น' : 'ยังไม่มีราคา/เส้น') + '</small>',
+        onPick: i => pickBar(i.id)
+    }) : null;
     async function loadBars() {
         try {
             bars = await rpc('rpc_bar_sale_search', { p_q: '' });
+            if (barPicker) barPicker.setItems(bars.map(barOf));
             $('barCard').hidden = false;
             if (barSel) {
                 barSel = bars.find(x => x.item_id === barSel.item_id) || null;
@@ -718,6 +735,10 @@
     }
     function renderBars() {
         if (!bars) return;
+        if (barPicker) {
+            if (bars.length && !$('barQ').value.trim()) { barPicker.setPicked(barSel && barSel.item_id); barPicker.mount($('barRes')); return; }
+            barPicker.unmount();
+        }
         // ค้นหลายคำได้ (0102 ขาว) · ไม่สนขีด/เว้นวรรค · รุ่นที่มีของขึ้นก่อน — แบบเดียวกับหน้า 🧱 สต็อกเส้น
         const flat = v => String(v || '').toLowerCase().replace(/[\s-]+/g, ''), words = ($('barQ').value || '').split(/[\s-]+/).map(flat).filter(Boolean);
         const hasAny = x => Number(x.full) > 0 || Number(x.pieces_n) > 0;
@@ -725,19 +746,24 @@
         $('barRes').innerHTML = !bars.length ? '<div class="empty small">ยังไม่มีรุ่นเส้น' + (P.bar ? ' — เพิ่มที่หน้า <a href="bar_stock.html">🧱 สต็อกเส้น</a>' : '') + '</div>'
             : !rows.length ? '<div class="empty small">ไม่พบเส้น</div>'
             : rows.slice(0, 30).map(x => '<div class="res-item' + (barSel && barSel.item_id === x.item_id ? ' on' : '') + '" data-bar="' + esc(x.item_id) + '">'
+                + (barPicker ? '<span class="bar-thumb" data-bar-pic="' + esc(x.code) + '">🧱</span>' : '')
                 + '<div class="nm"><b>' + esc(x.name) + '</b><small>เส้นเต็ม ' + num(x.full) + ' เส้น · เศษ ' + num(x.pieces_n) + ' ท่อน'
                 + (x.longest_cm ? ' (ยาวสุด ' + num(x.longest_cm) + ' ซม.)' : '') + ' · รวม ' + num(x.total_m) + ' ม.</small></div>'
                 + '<div class="pr">' + (x.meter_price != null ? '฿' + baht(x.meter_price) + '<small>ต่อเมตร</small>' : '<span class="pill warn">ยังไม่มีราคา/ม.</span>') + '</div></div>').join('')
             + (rows.length > 30 ? '<div class="empty small">อีก ' + num(rows.length - 30) + ' รุ่น · พิมพ์รหัสหรือสีเพื่อค้น</div>' : '');
+        if (barPicker) BarPicker.pics($('barRes'));
     }
     function pickBar(id) {
         barSel = (bars || []).find(x => x.item_id === id) || null;
         if (!barSel) return;
         $('barForm').hidden = false;
         $('barPick').innerHTML = esc(barSel.name) + ' <span class="muted small">เส้นละ ' + num(barSel.length_cm) + ' ซม.</span>';
+        if (barPicker) barPicker.ensure(barSel.brand).then(() => { if (barSel && barSel.item_id === id) $('barPick').innerHTML = '<div class="bpk">' + barPicker.sum(barOf(barSel)) + '</div>'; });
         fillBarSrc();
         renderBars();
-        $('barCut').focus();
+        // มือถือ: เลื่อนไปที่ปุ่มขายทั้งเส้น/ช่องตัด ไม่เด้งแป้นพิมพ์มาบัง · คอม: พิมพ์ความยาวต่อได้เลย
+        if (matchMedia('(pointer:fine)').matches) $('barCut').focus({ preventScroll: true });
+        setTimeout(() => $('barForm').scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60);
         barPreview();
     }
     // ขายทั้งเส้น = รายการสินค้าปกติ (หน่วยเส้น · ราคาต่อเส้นที่ระบบจำ) แบบเดียวกับค้นในช่องค้นสินค้า
