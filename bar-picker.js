@@ -49,10 +49,31 @@
     models.forEach(m => { const c = nk(m.code); if (c.length >= 4 && /\d/.test(c) && k.startsWith(c) && !/[a-z0-9]/.test(k[c.length] || '') && (!best || c.length > nk(best.code).length)) best = m; });
     return best && !models.some(m => nk(m.code) === nk(best.code) && nk(m.name) !== nk(best.name)) ? best : null;   // รหัสเดียวหลายแบบ = ไม่เดา
   }
-  // แบรนด์ในสต็อก → ข้อมูลแคตตาล็อก {models, colors} · null = ไม่มีแบรนด์นี้ในแคตตาล็อก · {off:true} = โหลดไม่ได้ (ลองใหม่ได้)
+  // รุ่นที่ไม่มีรหัสในชื่อ (เช่น สมาร์ทพลัส "ฝาตบร่อง") หรือแบรนด์ที่แอปช่วยช่างยังไม่มี → เทียบชื่อกับ "ชุดตลาด" ใช้รูปหน้าตัดกลางของโปรไฟล์นั้น (เจ้าของแจ้ง 23/12/2569)
+  // ชื่อตรงกัน = จับคู่เอง · สะกดต่างจากชุดตลาด = ใส่ใน ALIAS (ชื่อที่พิมพ์ไว้ → id ในชุดตลาด) · กำกวม = ไม่เดา ปล่อยเป็นตัวอักษร
+  const ALIAS = { 'คิ้วลอยเทบน': 'bx-bead2', 'คิ้วลอยเทล่างใหญ่': 'bx-bead1', 'ฝาตบร่อง': 'bx-cgroove', 'ฝาปิดกล่องเปิด': 'bx-lid', 'p022ฉากข้อต่อ': 'ex-F169', 'ฉากข้อต่อ': 'ex-F169' };
+  const OWN = { alutop: [['07223', 'เฟรมล่างเตี้ย'], ['07224', 'เฟรมข้างเตี้ย'], ['07225', 'เฟรมบนเตี้ย']] };   // รูปวาดของเราเอง bar-images/<แบรนด์>-<รหัส>.svg
+  OWN['อลูทอป'] = OWN.alutop;
+  const bare = s => nk(String(s || '').replace(/\s*\(หนา [^()]*\)\s*$/, ''));   // ตัดความหนาท้ายชื่อออก
+  let market = null, marketP = null, marketOff = 0;
+  function loadMarket() {
+    if (!marketP) marketP = getJson('catalog/market.json').then(j => {
+      market = (j.groups || []).flatMap(g => (g.items || []).filter(it => it && it.id && it.img).map(it => ({ id: it.id, key: nk(it.full || it.name), img: SITE + it.img })));
+      return true;
+    }).catch(() => { marketP = null; marketOff = Date.now(); return false; });
+    return marketP;
+  }
+  const canMarket = () => !market && Date.now() - marketOff > 20000;   // โหลดไม่ได้ = พักแล้วลองใหม่
+  // หารุ่นในแคตตาล็อกของแบรนด์ก่อน → ไม่เจอค่อยดูชุดตลาด (ชื่อที่โชว์ = ชื่อที่พิมพ์ไว้)
+  function findModel(c, s) {
+    const m = c ? matchModel(c.models, s) : null; if (m || !market) return m;
+    const k = bare(s), id = ALIAS[k], i = k ? market.findIndex(x => id ? x.id === id : x.key === k) : -1;
+    return i < 0 ? null : { code: '', name: String(s), series: 'ชุดตลาด', img: market[i].img, at: 1e6 + i };
+  }
+  // แบรนด์ในสต็อก → ข้อมูลแคตตาล็อก {models, colors} · ไม่มีแบรนด์นี้ในแคตตาล็อก = รายการว่าง · {off:true} = โหลดไม่ได้ (ลองใหม่ได้)
   async function catalogOf(brand) {
     const bs = await loadBrands(), b = bs.find(x => x.key === nk(brand));
-    if (!b) return bs.length ? null : { off: true };
+    if (!b) return bs.length ? { models: (OWN[nk(brand)] || []).map(([code, name]) => ({ code, name, series: 'ชุดตลาด', img: 'bar-images/alutop-' + code + '.svg', value: code + ' ' + name })), colors: [] } : { off: true };
     try { const d = await loadBrand(b); return { models: d.models, colors: d.colors }; } catch (e) { return { off: true }; }
   }
 
@@ -108,7 +129,7 @@
      path = [แบรนด์, รุ่น, id]
      item ที่ส่งเข้า setItems: {id, brand, model, color, len, ...} */
   function create(o) {
-    let items = [], groups = new Map(), el = null, brand = '', model = '', picked = '', series = '', cat = null, keepY = 0;
+    let items = [], groups = new Map(), el = null, brand = '', model = '', picked = '', series = '', cat = null, keepY = 0, waitMk = false;
     const busy = new Set();
     const cats = {}, offAt = {};   // แบรนด์ → แคตตาล็อก (undefined = ยังไม่โหลด · null = ไม่มี/โหลดไม่ได้)
 
@@ -119,12 +140,13 @@
       if (groups.has(k)) return groups.get(k);
       const c = cats[k], m = new Map();
       items.filter(x => nk(x.brand) === k).forEach(x => {
-        const hit = c ? matchModel(c.models, x.model) : null, key = hit ? nk(hit.code + hit.name) : nk(x.model);
+        const hit = c ? findModel(c, x.model) : null, key = hit ? nk(hit.code + hit.name) : nk(x.model);
         if (!m.has(key)) m.set(key, { key, hit, title: hit ? hit.code : '', name: hit ? hit.name : x.model, series: hit ? hit.series : '', img: hit ? hit.img : '', items: [] });
         m.get(key).items.push(x);
       });
       const order = c ? new Map(c.models.map((x, i) => [x, i])) : null;
-      const list = [...m.values()].sort((a, b) => (a.hit ? order.get(a.hit) : 1e9) - (b.hit ? order.get(b.hit) : 1e9) || a.name.localeCompare(b.name, 'th'));
+      const at = g => !g.hit ? 1e9 : g.hit.at || order.get(g.hit);   // แคตตาล็อกของแบรนด์ → ชุดตลาด → ที่เหลือ
+      const list = [...m.values()].sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name, 'th'));
       if (c !== undefined) groups.set(k, list);
       return list;
     }
@@ -191,7 +213,12 @@
     // โหลดแคตตาล็อกตามหลัง: หน้าแรก = โลโก้ + ชื่อชุด ทุกแบรนด์ที่มีขาย · ข้างใน = แบรนด์ที่เลือก
     function load() {
       if (!brand) loadBrands().then(bs => { if (el && !brand) el.querySelectorAll('[data-logo]').forEach(e => { const b = bs.find(x => x.key === e.dataset.logo); if (b && !e.querySelector('img')) { e.classList.add('on'); e.innerHTML = img(b.logo); } }); });
-      const need = (brand ? [brand] : brandRows().map(b => b.k)).filter(k => !busy.has(k) && (cats[k] === undefined || (offAt[k] && Date.now() - offAt[k] > 20000)));
+      const ks = brand ? [brand] : brandRows().map(b => b.k);
+      // มีรุ่นที่แคตตาล็อกของแบรนด์นี้ไม่รู้จัก → ค่อยโหลดชุดตลาดมาเทียบชื่อ
+      if (!waitMk && canMarket() && cats[brand] && items.some(x => nk(x.brand) === brand && !matchModel(cats[brand].models, x.model))) {
+        waitMk = true; loadMarket().then(ok => { waitMk = false; if (!ok) return; groups = new Map(); if (o.onLoad) o.onLoad(); paint(); });
+      }
+      const need = ks.filter(k => !busy.has(k) && (cats[k] === undefined || (offAt[k] && Date.now() - offAt[k] > 20000)));
       if (!need.length) return;
       need.forEach(k => busy.add(k));
       Promise.all(need.map(k => catalogOf(k).then(c => { offAt[k] = c && c.off ? Date.now() : 0; cats[k] = c && !c.off ? c : null; }))).then(() => {
@@ -226,10 +253,17 @@
   function pics(root) {
     const by = {};
     root.querySelectorAll('[data-bar-pic]').forEach(e => { const x = parse(e.dataset.barPic); if (x && !e.dataset.done) { e.dataset.done = '1'; (by[nk(x.brand)] = by[nk(x.brand)] || []).push([e, x]); } });
-    Object.keys(by).forEach(k => catalogOf(k).then(c => { if (c && c.models) by[k].forEach(([e, x]) => { const m = matchModel(c.models, x.model); if (m && m.img && e.isConnected) e.innerHTML = img(m.img); }); }));
+    Object.keys(by).forEach(k => catalogOf(k).then(async c => {
+      if (!c || !c.models) return;
+      const put = list => list.filter(([e, x]) => { const m = findModel(c, x.model); if (m && m.img && e.isConnected) e.innerHTML = img(m.img); return !m; });
+      const left = put(by[k]); if (left.length && canMarket() && await loadMarket()) put(left);
+    }));
   }
   // ค้นหลายคำ ไม่สนขีด/เว้นวรรค: "fksl-0101 ขาว" เจอ "เส้น WINPROF FKSL0101 ... ขาว"
   const match = (text, q) => { const h = nk(text); return String(q || '').split(/[\s-]+/).map(nk).filter(Boolean).every(w => h.includes(w)); };
 
-  window.BarPicker = { create, parse, pics, match };
+  // รูปหน้าตัดกลางจากชื่อรุ่น (หน้า 🧱 สต็อกเส้นใช้กับรุ่นที่ไม่มีรหัส) · ไม่รู้จัก = ''
+  const marketPic = async s => { if (!market && canMarket()) await loadMarket(); return (findModel(null, s) || {}).img || ''; };
+
+  window.BarPicker = { create, parse, pics, match, marketPic };
 })();
