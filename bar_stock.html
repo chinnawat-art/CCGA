@@ -16,6 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261221-bslow1"></script>
+    <script src="bar-picker.js?v=20261223-1"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
     <!-- หน้าตาแบบแอปช่วยช่าง (chuaychang-cloud) · เจ้าของขอ 16/12/2569
@@ -452,6 +453,7 @@
                 try {
                     const d = await loadBrand(b);
                     items.filter(x => nk(x.brand) === k).forEach(x => { const m = matchModel(d.models, x.model) || (b.local ? d.models.find(y => y.base === nk(String(x.model).replace(/\s*\(หนา [^()]*\)\s*$/, ''))) : null); if (m && m.img) pics[x.item_id] = m.img; });
+                    for (const x of items) if (nk(x.brand) === k && !pics[x.item_id] && window.BarPicker) { const u = await BarPicker.marketPic(x.model); if (u) pics[x.item_id] = u; }   // รุ่นที่ไม่มีรหัสในชื่อ → รูปกลางของชุดตลาด
                 } catch (e) {}
             }));
         }
