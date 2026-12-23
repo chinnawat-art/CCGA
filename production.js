@@ -1464,6 +1464,7 @@ async function forceRevertDispatched(order) {
 
     const reason = (prompt('เหตุผลที่ย้อนกลับพิเศษ (จำเป็น) เช่น "ใช้ชุดสำรองแทน จ่ายวัสดุซ้ำ"') || '').trim();
     if (reason.length < 3) { alert('❌ ต้องใส่เหตุผลอย่างน้อย 3 ตัวอักษร — ยังไม่ได้ย้อนกลับ'); return; }
+    if (!(await window.PanelRevertAsk.ask(db, order))) return;   // 🪟 บานเก่าที่หยิบมา ดีหรือเสีย
 
     const { data, error: rpcError } = await db.rpc('rpc_force_revert_dispatched_order', { p_order_id: id, p_reason: reason });
     if (rpcError) {
@@ -2277,7 +2278,7 @@ function prebuiltPartGroup(code) {
     const p = bomPartName(code);
     if (p === 'กระจก') return 'glass';
     if (['กรอบมุ้งกว้าง', 'กรอบมุ้งสูง', 'มือจับมุ้ง', 'ล้อมุ้งมุม'].includes(p)) return 'net';
-    if (['กล่องเรียบข้าง', 'กล่องเรียบบน', 'เฟรมบน', 'เฟรมล่าง', 'ชนกลางข้าง', 'ยางกันชนกลม', 'STL'].includes(p)) return 'frame';
+    if (['กล่องเรียบข้าง', 'กล่องเรียบบน', 'เฟรมบน', 'เฟรมล่าง', 'ชนกลางข้าง', 'STL'].includes(p)) return 'frame';
     return 'leaf';
 }
 
@@ -3128,7 +3129,8 @@ async function updateStatus(id, newStatus, btnEl) {
                     '• ถ้าจะผลิตต่อ ต้องกด 🔨 เริ่มผลิต ใหม่\n\n' +
                     'กด "ตกลง" = ย้อนกลับ · กด "ยกเลิก" = ไม่ทำอะไร'
                 );
-                if (!okRevert) {
+                // 🪟 ใบที่หยิบบานเก่ามาใช้ → ถามก่อนว่าบานดีหรือเสีย (เสีย = ไม่คืนเข้าสต๊อกบาน · เจ้าของสั่ง 23/12/2569)
+                if (!okRevert || !(await window.PanelRevertAsk.ask(db, order))) {
                     if (card) card.style.opacity = '1';
                     if (btnEl) btnEl.disabled = false;
                     pendingStatusUpdates.delete(id);
