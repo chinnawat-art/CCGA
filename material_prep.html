@@ -1623,6 +1623,16 @@
             border-radius: 99px; font-size: .8rem; font-weight: 800;
             background: #16a34a; color: #fff;
         }
+        /* สีแยก บาน / มุ้ง (เจ้าของสั่ง 23/12/2569): เขียว = บาน · น้ำเงิน = มุ้ง */
+        .order-panels-badge.is-net { background: #2563eb; }
+        .order-group-card.uses-panels.kind-net {
+            border-color: #3b82f6;
+            box-shadow: 0 10px 28px rgba(37, 99, 235, 0.28);
+            background-image: linear-gradient(rgba(37, 99, 235, 0.08), rgba(37, 99, 235, 0.08));
+        }
+        .order-group-card.uses-panels.kind-net .order-group-header { background: rgba(37, 99, 235, 0.2); }
+        .order-group-card.uses-panels.kind-both { border-color: #22c55e #3b82f6 #3b82f6 #22c55e; }
+        .order-group-card.uses-panels.kind-both .order-group-header { background: linear-gradient(90deg, rgba(22, 163, 74, 0.26), rgba(37, 99, 235, 0.2)); }
         .panel-pick-box {
             flex: 1 1 260px;
             max-width: 520px;
@@ -1640,8 +1650,12 @@
         .panel-pick-label { font-size: .88rem; font-weight: 800; color: #15803d; }
         .panel-pick-loc { font-weight: 800; color: #b91c1c; white-space: nowrap; }
         .panel-pick-note { font-size: .78rem; opacity: .8; margin-top: 3px; }
+        .panel-pick-box.is-net { color: #1e3a8a; background: #dbeafe; border-color: #2563eb; }
+        .panel-pick-box.is-net .panel-pick-label { color: #1d4ed8; }
         .dark-theme .panel-pick-box { color: #dcfce7; background: rgba(22, 163, 74, 0.2); }
         .dark-theme .panel-pick-label { color: #86efac; }
+        .dark-theme .panel-pick-box.is-net { color: #dbeafe; background: rgba(37, 99, 235, 0.22); }
+        .dark-theme .panel-pick-box.is-net .panel-pick-label { color: #93c5fd; }
         .dark-theme .panel-pick-loc { color: #fca5a5; }
         /* งานขนาดพิเศษ (07/11/2569) */
         .order-custom-badge {
@@ -3128,21 +3142,30 @@
         }
         function fmtCm(n) { return String(Math.round(Number(n) * 10) / 10); }
 
-        // กล่องฟ้า: งานนี้ใช้บานเก็บ → ไปหยิบบานจากสต๊อกบาน · วัสดุในการ์ดเป็นแค่กรอบ + บานที่ต้องทำเพิ่ม
+        // งานนี้ใช้บานเก็บ → ไปหยิบจากสต๊อกบาน · กล่องเขียว = บาน · กล่องน้ำเงิน = มุ้ง (เจ้าของสั่งแยกสี 23/12/2569)
+        function groupPanelKinds(group) {
+            const list = group.panels || [];
+            const glass = list.some(p => p.type !== 'net'), net = list.some(p => p.type === 'net');
+            return { glass, net, cls: glass || net ? ' uses-panels' + (net ? (glass ? ' kind-both' : ' kind-net') : '') : '' };
+        }
         function renderPanelPickBox(group) {
             const list = (group.panels || []).slice().sort((a, b) =>
                 PREP_PANEL_ORDER.indexOf(a.type) - PREP_PANEL_ORDER.indexOf(b.type));
-            if (!list.length) return '';
-            const rows = list.map(p => {
+            const rowsOf = items => items.map(p => {
                 const loc = panelLocMap[(p.sku || group.orderSku) + '|' + p.type];
                 return `<li><b>${escHtml(PREP_PANEL_LABEL[p.type] || p.type)} × ${Number(p.qty) || 0}</b>${loc ? ` <span class="panel-pick-loc">📍 ${escHtml(loc)}</span>` : ''}`
                     + (p.sku ? ` <small>(${p.type === 'net' ? 'มุ้งของ ' + escHtml(p.sku) + ' · ใช้แทนกันได้' : 'บานของ ' + escHtml(p.sku) + ' · ต่างแค่มุ้ง'})</small>` : '') + `</li>`;
             }).join('');
-            return `<div class="panel-pick-box">
+            const glass = list.filter(p => p.type !== 'net'), nets = list.filter(p => p.type === 'net');
+            return (glass.length ? `<div class="panel-pick-box">
                 <div class="panel-pick-label">🪟 งานนี้เบิกบานเก็บ — ไปหยิบบานจากชั้นเก็บบาน</div>
-                <ul>${rows}</ul>
+                <ul>${rowsOf(glass)}</ul>
                 <div class="panel-pick-note">วัสดุด้านล่าง = กรอบ + บานที่ต้องทำเพิ่มเท่านั้น</div>
-            </div>`;
+            </div>` : '') + (nets.length ? `<div class="panel-pick-box is-net">
+                <div class="panel-pick-label">🕸️ งานนี้เบิกมุ้งเก็บ — ไปหยิบมุ้งจากชั้นเก็บบาน</div>
+                <ul>${rowsOf(nets)}</ul>
+                <div class="panel-pick-note">วัสดุด้านล่างไม่รวมของมุ้งที่เบิกแล้ว</div>
+            </div>` : '');
         }
 
         function renderGroupCard(group) {
@@ -3219,7 +3242,7 @@
                 : '-';
 
             return `
-                <div class="order-group-card ${isDone ? 'dispatched-card' : ''}${group.panels && group.panels.length ? ' uses-panels' : ''}">
+                <div class="order-group-card ${isDone ? 'dispatched-card' : ''}${groupPanelKinds(group).cls}">
                     <div class="order-group-header">
                         <div class="order-group-title">
                             <button type="button" class="material-product-image is-loading" data-sku="${escHtml(group.orderSku)}" aria-label="รูปสินค้า ${escHtml(group.orderSku)}">📦</button>
@@ -3227,7 +3250,8 @@
                                 <div class="order-title-text">${titleText}</div>
                                 <span class="order-sku-badge"># ${escHtml(group.orderSku)}</span>
                                 ${zoneBadgeHtml(group.orderSku)}
-                                ${group.panels && group.panels.length ? '<span class="order-panels-badge">🪟 เบิกบานเก็บ</span>' : ''}
+                                ${groupPanelKinds(group).glass ? '<span class="order-panels-badge">🪟 เบิกบานเก็บ</span>' : ''}
+                                ${groupPanelKinds(group).net ? '<span class="order-panels-badge is-net">🕸️ เบิกมุ้งเก็บ</span>' : ''}
                                 ${group.customSize ? `<span class="order-custom-badge">📐 ขนาดพิเศษ ${fmtCm(group.customSize.w)} x ${fmtCm(group.customSize.h)}</span>` : ''}
                                 ${group.isTest ? `<span class="order-test-badge">🧪 ใบทดลอง</span>` : ''}
                                 ${group.isRepair ? `<span class="order-repair-badge" title="วัสดุที่เบิกไปซ่อมของตีกลับ — จ่ายเฉพาะรายการในการ์ดนี้">🔧 ซ่อมของตีกลับ</span>` : ''}
