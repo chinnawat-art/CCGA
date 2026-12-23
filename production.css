@@ -1564,6 +1564,57 @@ body::before {
     font-weight: 800;
 }
 
+/* สีแยก บาน / มุ้ง (เจ้าของสั่ง 23/12/2569): เขียว = บาน · น้ำเงิน = มุ้ง · มีทั้งคู่ = 2 แถบซ้อน */
+.badge-panels.is-net { background: #2563eb; border-color: #1d4ed8; }
+.order-card.kind-net {
+    border-color: #3b82f6;
+    background-image: linear-gradient(rgba(37, 99, 235, 0.16), rgba(37, 99, 235, 0.16));
+    box-shadow: 0 14px 38px rgba(37, 99, 235, 0.28), 0 0 14px rgba(37, 99, 235, 0.2);
+}
+.order-card.kind-net:hover {
+    border-color: #2563eb;
+    box-shadow: 0 16px 44px rgba(37, 99, 235, 0.36), 0 0 16px rgba(37, 99, 235, 0.26);
+}
+.order-card.kind-net::before { content: "🕸️ ออเดอร์นี้เบิกมุ้งเก็บได้ — มีมุ้งทำไว้แล้ว"; background: #2563eb; }
+.order-card.used-panels.kind-net::before { content: "🕸️ ออเดอร์นี้ใช้มุ้งเก็บแล้ว — ตัวบาน + กรอบทำตามปกติ"; }
+.order-card.kind-both,
+.order-card.kind-both:hover {
+    border-color: #22c55e #3b82f6 #3b82f6 #22c55e;
+    background-image: linear-gradient(90deg, rgba(22, 163, 74, 0.2), rgba(37, 99, 235, 0.16));
+}
+.order-card.kind-both::before { order: -2; }
+.order-card.kind-both::after {
+    content: "🕸️ มีมุ้งเก็บให้เบิกด้วย";
+    order: -1;
+    display: block;
+    margin: -1rem -1.5rem 0;
+    padding: 10px 16px;
+    background: #2563eb;
+    color: #fff;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: 0.2px;
+}
+.order-card.used-panels.kind-both::after { content: "🕸️ ใช้มุ้งเก็บแล้วด้วย"; }
+
+.card-panels.kind-net { border-color: #2563eb; background: rgba(37, 99, 235, 0.1); }
+.card-panels.kind-net .card-panels-label, .pk-net { color: #2563eb; }
+.card-panels.kind-both { border-color: #16a34a #2563eb #2563eb #16a34a; background: linear-gradient(90deg, rgba(22, 163, 74, 0.1), rgba(37, 99, 235, 0.1)); }
+.pk-row { display: flex; gap: 8px; align-items: baseline; margin: 3px 0; }
+.pk-tag { flex: 0 0 auto; padding: 1px 9px; border-radius: 99px; background: #16a34a; color: #fff; font-weight: 800; font-size: 0.82rem; white-space: nowrap; }
+.pk-row.is-net .pk-tag { background: #2563eb; }
+
+.panel-use.kind-net { border-color: #2563eb; background: rgba(37, 99, 235, 0.1); }
+.panel-use.kind-net .panel-use-head { color: #2563eb; }
+.panel-use.kind-both { border-color: #16a34a #2563eb #2563eb #16a34a; }
+.panel-use-row.is-net { border-top-color: rgba(37, 99, 235, 0.35); color: #2563eb; }
+.panel-use-row.is-net input { border-color: rgba(37, 99, 235, 0.6); }
+.panel-use .pp-tile:not(.off) { border-color: #16a34a; }
+.panel-use .pp-tile.net:not(.off) { border-color: #2563eb; }
+.panel-use .pp-tile.net:not(.off) .pp-name { color: #2563eb; }
+.dark-theme .pk-net, .dark-theme .card-panels.kind-net .card-panels-label, .dark-theme .panel-use.kind-net .panel-use-head,
+.dark-theme .panel-use-row.is-net, .dark-theme .panel-use .pp-tile.net:not(.off) .pp-name { color: #93c5fd; }
+
 /* ขนาดตามลูกค้า (งานสั่งขนาดพิเศษ · 07/11/2569) */
 .badge-custom { background: #7c3aed; color: #fff; border: 1px solid #6d28d9; font-weight: 800; }
 .detail-pill.custom-size { background: #7c3aed; color: #fff; border: 1px solid #6d28d9; font-weight: 800; }

@@ -1107,6 +1107,8 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             }
 
             const panelsN = getPanelsUsed().reduce((s, p) => s + p.qty, 0);
+            const netsN = getPanelsUsed().filter(p => p.type === 'net').reduce((s, p) => s + p.qty, 0);
+            const pTag = panelNetOnly(panelOption) ? ['🕸️', 'มุ้ง'] : ['🪟', 'บาน'];
             const pb = getPrebuiltUsed();
             const pbN = pb.frame + pb.leaf + pb.net + pb.pattern;
             const reduced = panelsN || pb.frame || pb.leaf || pb.net;
@@ -1173,10 +1175,10 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             if (noFrom.length) problems.push(`✂️ ตัดสด — ยังไม่ได้เลือกว่าตัดจากอะไร ${noFrom.length} รายการ (แผ่นใหญ่/เส้นเต็ม · ชิ้นที่ใหญ่กว่า · เศษ)`);
             if (!panelAnswered) {
                 problems.push(!panelSkipOn
-                    ? '🪟 มีบานเก็บ — ใส่จำนวนบานที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" แล้วเลือกเหตุผล'
+                    ? pTag[0] + ' มี' + pTag[1] + 'เก็บ — ใส่จำนวน' + pTag[1] + 'ที่ใช้ หรือติ๊ก "ไม่ใช้' + pTag[1] + 'เก็บ" แล้วเลือกเหตุผล'
                     : (panelSkipReason?.value === 'panel_other'
-                        ? '🪟 พิมพ์หมายเหตุว่าทำไมไม่ใช้บานเก็บ (อย่างน้อย 3 ตัวอักษร)'
-                        : '🪟 เลือกเหตุผลที่ไม่ใช้บานเก็บ'));
+                        ? pTag[0] + ' พิมพ์หมายเหตุว่าทำไมไม่ใช้' + pTag[1] + 'เก็บ (อย่างน้อย 3 ตัวอักษร)'
+                        : pTag[0] + ' เลือกเหตุผลที่ไม่ใช้' + pTag[1] + 'เก็บ'));
             }
             if (gateEl) {
                 gateEl.innerHTML = problems.map(p => `<div>${esc(p)}</div>`).join('');
@@ -1189,7 +1191,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             confirmBtn.title = blocked ? problems.join('\n') : '';
             const skipText = (autoCut ? ` · ตัดสด ${autoCut} รายการ` : '') + (asked.length ? ` · ข้าม ${asked.length} รายการ` : '');
             confirmBtn.textContent = selectedCount > 0
-                ? `ยืนยันและตัด ${reduced ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ` · ใช้บานเก็บ ${panelsN} บาน` : ''}${pbN ? ` · หยิบของประกอบรอ ${pbN}` : ''}${skipText}`
+                ? `ยืนยันและตัด ${reduced ? selectedComponents.filter(c => (parseInt(c.need) || 0) > 0).length : selectedCount} รายการ${panelsN ? ' · ใช้' + [panelsN > netsN ? 'บานเก็บ ' + (panelsN - netsN) : '', netsN ? 'มุ้งเก็บ ' + netsN : ''].filter(Boolean).join(' + ') + ' บาน' : ''}${pbN ? ` · หยิบของประกอบรอ ${pbN}` : ''}${skipText}`
                 : (pbN ? `หยิบของประกอบรอ ${pbN} (ไม่ตัดวัสดุ)${skipText}` : `ยืนยันโดยไม่ตัดวัสดุ${skipText}`);
         };
 
@@ -1664,19 +1666,24 @@ function renderOrderCard(o) {
     const platCls = { Shopee: 'p-shopee', Lazada: 'p-lazada', TikTok: 'p-tiktok' }[o.platform] || 'p-other';
     const cardCls = status === STATUS_QC_DONE ? 'is-qcdone'
         : (status === STATUS_DONE ? 'is-done' : (status === STATUS_PRODUCING ? 'is-producing' : 'is-pending'));
-    const canUsePanels = panelUsableNow(o);
-    const usedPanels = status === STATUS_PRODUCING && Array.isArray(o.panels_used) && o.panels_used.length > 0;
-    const canUsePrebuilt = prebuiltUsableNow(o);
-    const usedPrebuilt = status === STATUS_PRODUCING && Array.isArray(o.prebuilt_used) && o.prebuilt_used.length > 0;
-    const panelCls = (canUsePanels || canUsePrebuilt) ? ' has-panels' : ((usedPanels || usedPrebuilt) ? ' used-panels' : '');
+    // สีแยก บาน / มุ้ง (เจ้าของสั่ง 23/12/2569): เขียว = บาน · น้ำเงิน = มุ้ง · มีทั้งคู่ = 2 แถบ
+    const canPanel = panelKindsUsable(o), canPb = prebuiltKindsUsable(o);
+    const usedPanel = panelKindsUsed(o), usedPb = prebuiltKindsUsed(o);
+    const canAny = canPanel.glass || canPanel.net || canPb.glass || canPb.net;
+    const usedAny = usedPanel.glass || usedPanel.net || usedPb.glass || usedPb.net;
+    const kindsShown = canAny ? [canPanel, canPb] : [usedPanel, usedPb];
+    const panelCls = (canAny ? ' has-panels' : (usedAny ? ' used-panels' : ''))
+        + (canAny || usedAny ? panelKindCls(kindsShown.some(k => k.glass), kindsShown.some(k => k.net)) : '');
 
     let badgeHtml = '';
     let actionsHtml = '';
 
     if (status === STATUS_PENDING) {
         badgeHtml = `<span class="badge badge-pending">⏳ รอผลิต</span>`
-            + (canUsePanels ? '<span class="badge badge-panels">🪟 เบิกบานได้</span>' : '')
-            + (canUsePrebuilt ? '<span class="badge badge-panels">🧰 มีของประกอบรอ</span>' : '');
+            + (canPanel.glass ? '<span class="badge badge-panels">🪟 เบิกบานได้</span>' : '')
+            + (canPanel.net ? '<span class="badge badge-panels is-net">🕸️ เบิกมุ้งได้</span>' : '')
+            + (canPb.glass ? '<span class="badge badge-panels">🧰 มีของประกอบรอ</span>' : '')
+            + (canPb.net ? '<span class="badge badge-panels is-net">🧰 มีมุ้งประกอบรอ</span>' : '');
         const canFinishPending = window.auth?.role === 'Ceo' || window.auth?.hasPermission?.('action_complete_pending_production') === true;
         actionsHtml = `
             ${canCancel ? `<button class="btn btn-outline btn-sm" style="color:#f87171;border-color:rgba(239,68,68,0.35);" onclick="cancelProductionOrder('${o.id}',this)">❌ ยกเลิก</button>` : ''}
@@ -1685,8 +1692,10 @@ function renderOrderCard(o) {
             ${canFinishPending ? `<button class="btn btn-done btn-sm" onclick="updateStatus('${o.id}','${STATUS_DONE}',this)">✅ ผลิตสำเร็จ</button>` : ''}`;
     } else if (status === STATUS_PRODUCING) {
         badgeHtml = `<span class="badge badge-producing">🔨 กำลังผลิต</span>`
-            + (usedPanels ? '<span class="badge badge-panels">🪟 ใช้บานเก็บ</span>' : '')
-            + (usedPrebuilt ? '<span class="badge badge-panels">🧰 หยิบของประกอบรอ</span>' : '')
+            + (usedPanel.glass ? '<span class="badge badge-panels">🪟 ใช้บานเก็บ</span>' : '')
+            + (usedPanel.net ? '<span class="badge badge-panels is-net">🕸️ ใช้มุ้งเก็บ</span>' : '')
+            + (usedPb.glass ? '<span class="badge badge-panels">🧰 หยิบของประกอบรอ</span>' : '')
+            + (usedPb.net ? '<span class="badge badge-panels is-net">🧰 หยิบมุ้งประกอบรอ</span>' : '')
             + (Number(o.qc_reject_count) > 0 ? `<span class="badge badge-qcreject">🔁 QC ตีกลับ</span>` : '');
         // 27/11/2569 เดิมผูกกับ role (Ceo/pdtPerson) → เปลี่ยนเป็นช่องติ๊กสิทธิ์ (ตอนเปลี่ยน ให้ทุกบัญชีฝ่ายผลิตเดิม ยกเว้นโมดูลาร่า)
         const canFinish = canFinishProducing();
@@ -2111,10 +2120,14 @@ async function getPanelUseOption(order) {
              fromNet: types.some(t => t.type === 'net' && stock.net.twinQty > 0), netStock: stock.net || null };
 }
 
+function panelNetOnly(opt) { return !!opt && opt.types.every(t => t.type === 'net'); }   // มีแค่มุ้งให้เบิก
 function renderPanelUseSection(opt) {
     if (!opt) return '';
-    return `<section class="panel-use">
-        <div class="panel-use-head">🪟 มีบานเก็บในสต๊อกบาน — ใช้บานเก็บกี่บาน?
+    const g = opt.types.some(t => t.type !== 'net'), n = opt.types.some(t => t.type === 'net');
+    const head = g && n ? '<span>🪟 มีบาน + <span class="pk-net">🕸️ มีมุ้ง</span> เก็บในสต๊อกบาน — ใช้กี่บาน?</span>'
+        : (n ? '🕸️ มีมุ้งเก็บในสต๊อกบาน — ใช้มุ้งกี่บาน?' : '🪟 มีบานเก็บในสต๊อกบาน — ใช้บานเก็บกี่บาน?');
+    return `<section class="panel-use${panelKindCls(g, n)}">
+        <div class="panel-use-head">${head}
             <button type="button" class="btn btn-sm btn-outline" id="panelUseFill">ใช้ทั้งหมดที่มี</button></div>
         <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุของบานที่ใช้จะลดลงจากรายการด้านล่างทันที · บานจะถูกหักออกจากสต๊อกบาน · <b>ต้องตอบก่อนเริ่มผลิต</b>: ใส่จำนวนที่ใช้ หรือติ๊ก "ไม่ใช้บานเก็บ" ด้านล่าง</div>
         ${opt.fromTwin ? `<div class="panel-use-hint">${panelTwinNote(opt.twin, opt.sku)} · ระบบหักบานของ SKU งานนี้ก่อน ไม่พอค่อยหักจากคู่</div>` : ''}
@@ -2127,12 +2140,12 @@ function renderPanelUseSection(opt) {
                 return `<div class="pp-extra">ในสต๊อก ${t.have}${t.locHtml ? '<br>' + t.locHtml : ''}</div>
                     <input type="number" min="0" max="${t.max}" value="0" data-pu="${t.type}" inputmode="numeric" aria-label="ใช้${PANEL_LABEL[t.type]}">`;
             }, 'มองจากรูปสินค้า ซ้าย → ขวา · ใส่จำนวนบานเก็บที่จะใช้ตรงบานที่ตรงกัน')
-            : opt.types.map(t => `<div class="panel-use-row">
+            : opt.types.map(t => `<div class="panel-use-row${t.type === 'net' ? ' is-net' : ''}">
             <span>${PANEL_LABEL[t.type]} <small>งานนี้ใช้ ${t.need} · ในสต๊อก ${t.have}${t.locHtml ? ' (' + t.locHtml + ')' : ''}</small></span>
             <input type="number" min="0" max="${t.max}" value="0" data-pu="${t.type}" inputmode="numeric" aria-label="ใช้${PANEL_LABEL[t.type]}">
         </div>`).join('')}
         <div class="panel-skip">
-            <label class="panel-skip-toggle"><input type="checkbox" id="panelSkip"> 🚫 ไม่ใช้บานเก็บ</label>
+            <label class="panel-skip-toggle"><input type="checkbox" id="panelSkip"> 🚫 ไม่ใช้${g ? 'บาน' : 'มุ้ง'}เก็บ</label>
             <div class="panel-skip-fields" id="panelSkipFields" hidden>
                 <select id="panelSkipReason" aria-label="เหตุผลที่ไม่ใช้บานเก็บ">${skipReasonOptions(PANEL_SKIP_REASONS)}</select>
                 <input type="text" id="panelSkipNote" maxlength="200" placeholder="พิมพ์หมายเหตุ (อย่างน้อย 3 ตัวอักษร)" hidden>
@@ -2163,15 +2176,26 @@ async function loadPanelStockForHints() {
     } catch (e) { /* เตือนไม่ได้ก็ไม่เป็นไร หน้าผลิตใช้ต่อได้ */ }
 }
 
-// การ์ดงานรอผลิตที่มีบานเก็บพอใช้ → สีฟ้า แยกจากงานที่ต้องทำทั้งชุด (เจ้าของขอ 07/11/2569)
-function panelUsableNow(o) {
-    if (o.tracking_status !== STATUS_PENDING || hasCustomSize(o)) return false;
+// การ์ดงานรอผลิตที่มีบานเก็บพอใช้ → แยกสีจากงานที่ต้องทำทั้งชุด (เจ้าของขอ 07/11/2569)
+// แยกว่ามีบานหรือมุ้ง { glass, net } → เขียว = บาน · น้ำเงิน = มุ้ง (เจ้าของสั่ง 23/12/2569)
+function panelKindsUsable(o) {
+    if (o.tracking_status !== STATUS_PENDING || hasCustomSize(o)) return { glass: false, net: false };
     const pool = panelStockFor(o.product_code);
     const stock = pool && pool.types;
     const layout = panelLayoutOf(o.product_code);
-    return !!(stock && layout && Object.keys(layout).some(t => stock[t] && stock[t].qty > 0));
+    const types = stock && layout ? Object.keys(layout).filter(t => stock[t] && stock[t].qty > 0) : [];
+    return { glass: types.some(t => t !== 'net'), net: types.includes('net') };
 }
+function panelKindsUsed(o) {
+    const used = o.tracking_status === STATUS_PRODUCING && Array.isArray(o.panels_used) ? o.panels_used.filter(p => p && p.type) : [];
+    return { glass: used.some(p => p.type !== 'net'), net: used.some(p => p.type === 'net') };
+}
+function panelKindCls(glass, net) { return net ? (glass ? ' kind-both' : ' kind-net') : ''; }
 
+// 1 บรรทัดในกล่องเตือน: ป้ายเขียว 🪟 บาน / ป้ายน้ำเงิน 🕸️ มุ้ง
+function panelKindRow(isNet, html) {
+    return '<div class="pk-row' + (isNet ? ' is-net' : '') + '"><span class="pk-tag">' + (isNet ? '🕸️ มุ้ง' : '🪟 บาน') + '</span><span>' + html + '</span></div>';
+}
 function panelHintHtml(o) {
     // กำลังผลิต: บอกว่าใบนี้ใช้บานเก็บไปแล้ว (ตัดวัสดุตอนเริ่มผลิตไปแล้ว)
     if (o.tracking_status === STATUS_PRODUCING) {
@@ -2179,15 +2203,19 @@ function panelHintHtml(o) {
         // บานประเภทเดียวกันอาจมาจากหลาย SKU (ของตัวเอง + คู่ที่ต่างแค่มุ้ง / มุ้งรุ่นเดียวกัน) → รวมยอดต่อประเภท
         const byType = {};
         used.forEach(p => { if (p && p.type) byType[p.type] = (byType[p.type] || 0) + (Number(p.qty) || 0); });
+        const usedG = PANEL_ORDER.filter(t => t !== 'net' && byType[t]).concat(Object.keys(byType).filter(t => !PANEL_ORDER.includes(t)));
+        const netNeed = ((panelLayoutOf(o.product_code) || {}).net || 0) * Math.max(1, parseInt(o.quantity, 10) || 1);
         const twinSkus = [...new Set(used.filter(p => p && p.sku && p.type !== 'net').map(p => p.sku))];
         const netSkus = [...new Set(used.filter(p => p && p.sku && p.type === 'net').map(p => p.sku))];
         const myKey = panelNetKeyOf(o.product_code);
         const netSame = netSkus.filter(c => panelNetKeyOf(c) === myKey), netNear = netSkus.filter(c => panelNetKeyOf(c) !== myKey);
         return used.length
-            ? '<div class="card-panels"><div class="card-panels-label">🪟 งานนี้ใช้บานเก็บแล้ว</div><div><b>'
-                + PANEL_ORDER.filter(t => byType[t]).concat(Object.keys(byType).filter(t => !PANEL_ORDER.includes(t)))
-                    .map(t => (PANEL_LABEL[t] || t) + ' ' + byType[t]).join(' · ')
-                + '</b> · ทำกรอบ + บานที่เหลือ</div>'
+            ? '<div class="card-panels' + panelKindCls(usedG.length > 0, !!byType.net) + '"><div class="card-panels-label">'
+                + (usedG.length ? '🪟 งานนี้ใช้บานเก็บแล้ว' : '') + (usedG.length && byType.net ? ' + ' : '')
+                + (byType.net ? '<span class="pk-net">🕸️ ' + (usedG.length ? 'ใช้มุ้งเก็บแล้ว' : 'งานนี้ใช้มุ้งเก็บแล้ว') + '</span>' : '') + '</div>'
+                + (usedG.length ? panelKindRow(false, '<b>' + usedG.map(t => (PANEL_LABEL[t] || t) + ' ' + byType[t]).join(' · ') + '</b>') : '')
+                + (byType.net ? panelKindRow(true, '<b>' + PANEL_LABEL.net + ' ' + byType.net + '</b>') : '')
+                + '<div>🔨 ' + (usedG.length ? 'ทำกรอบ + บานที่เหลือ' : 'ทำตัวบาน + กรอบ' + (byType.net < netNeed ? ' + มุ้งที่เหลือ' : '')) + '</div>'
                 + (twinSkus.length ? '<div class="card-panels-note">🔁 บานกระจกจาก ' + twinSkus.map(esc).join(', ') + ' (ต่างแค่มุ้ง)</div>' : '')
                 + (netSame.length ? '<div class="card-panels-note">🕸️ บานมุ้งจาก ' + netSame.map(esc).join(', ') + ' (มุ้งรุ่นเดียวกัน)</div>' : '')
                 + (netNear.length ? '<div class="card-panels-note">🕸️ บานมุ้งจาก ' + netNear.map(esc).join(', ') + ' (มุ้งขนาดใกล้กัน ใช้แทนกันได้)</div>' : '')
@@ -2200,33 +2228,35 @@ function panelHintHtml(o) {
     const layout = panelLayoutOf(o.product_code);
     if (!stock || !layout) return '';
     const sets = Math.max(1, parseInt(o.quantity, 10) || 1);
-    const use = [], make = [];
+    const useG = [], useN = [], make = [];
     let fromTwin = false, fromNet = false;
     PANEL_ORDER.filter(t => layout[t]).forEach(t => {
         const need = layout[t] * sets;
         const have = Math.min(need, (stock[t] && stock[t].qty) || 0);
         if (have) {
             const loc = panelLocText(stock[t]);
-            use.push(PANEL_LABEL[t] + ' ' + have + (loc ? ' (' + loc + ')' : ''));
+            (t === 'net' ? useN : useG).push(PANEL_LABEL[t] + ' ' + have + (loc ? ' (' + loc + ')' : ''));
             if (stock[t].ownQty < have) { if (t === 'net') fromNet = true; else fromTwin = true; }
         }
         if (need - have) make.push(PANEL_LABEL[t] + ' ' + (need - have));
     });
-    if (!use.length) return '';
+    if (!useG.length && !useN.length) return '';
+    const word = useG.length ? (useN.length ? 'บาน/มุ้ง' : 'บาน') : 'มุ้ง';
     // งานรอผลิตที่ใช้บานกองเดียวกัน (SKU เดียวกัน · SKU คู่ที่ต่างแค่มุ้ง · หรือมุ้งรุ่นเดียวกัน/ขนาดใกล้กันถ้างานนี้ใช้มุ้งจากสต๊อกได้)
     const nkey = stock.net ? panelNetKeyOf(o.product_code) : null;
     const nnear = panelNetNearOf(nkey);
     const sameSku = allOrders.filter(x => x.tracking_status === STATUS_PENDING
         && (x.product_code === o.product_code || (pool.twin && x.product_code === pool.twin)
             || (nkey && (panelNetKeyOf(x.product_code) === nkey || nnear[panelNetKeyOf(x.product_code)] !== undefined)))).length;
-    return `<div class="card-panels">
-        <div class="card-panels-label">🪟 มีบานเก็บในสต๊อกบาน ใช้กับงานนี้ได้</div>
-        <div>✅ ใช้ได้: <b>${use.join(' · ')}</b></div>
+    return `<div class="card-panels${panelKindCls(useG.length > 0, useN.length > 0)}">
+        <div class="card-panels-label">${useG.length ? '🪟 มีบาน' + (useN.length ? ' + <span class="pk-net">🕸️ มีมุ้ง</span> ' : '') : '🕸️ มีมุ้ง'}เก็บในสต๊อกบาน ใช้กับงานนี้ได้</div>
+        ${useG.length ? panelKindRow(false, 'ใช้ได้: <b>' + useG.join(' · ') + '</b>') : ''}
+        ${useN.length ? panelKindRow(true, 'ใช้ได้: <b>' + useN.join(' · ') + '</b>') : ''}
         ${fromTwin ? `<div class="card-panels-note">${panelTwinNote(pool.twin, o.product_code)}</div>` : ''}
         ${fromNet ? `<div class="card-panels-note">${panelNetNote(o.product_code, stock.net)}</div>` : ''}
         <div>🔨 ต้องทำ: <b>${Object.keys(layout).every(t => t === 'net') ? 'ตัวบาน + กรอบ (ยกเว้นมุ้ง)' : 'กรอบ' + (make.length ? ' + ' + make.join(' + ') : 'อย่างเดียว')}</b></div>
-        ${sameSku > 1 ? `<div class="card-panels-warn">⚠️ มีงานที่ใช้บานกองนี้รออยู่ ${sameSku} ใบ ใช้บานชุดเดียวกัน</div>` : ''}
-        <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวนบานเก็บที่จะใช้ · ระบบตัดวัสดุน้อยลงและหักบานจากสต๊อกบานให้เอง</div>
+        ${sameSku > 1 ? `<div class="card-panels-warn">⚠️ มีงานที่ใช้${word}กองนี้รออยู่ ${sameSku} ใบ ใช้${word}ชุดเดียวกัน</div>` : ''}
+        <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวน${word}เก็บที่จะใช้ · ระบบตัดวัสดุน้อยลงและหัก${word}จากสต๊อกบานให้เอง</div>
     </div>`;
 }
 
@@ -2278,9 +2308,15 @@ function prebuiltAvailFor(o) {
     }).filter(Boolean);
 }
 
-function prebuiltUsableNow(o) {
-    return o.tracking_status === STATUS_PENDING && prebuiltAvailFor(o).length > 0;
+function prebuiltKindsUsable(o) {
+    const items = o.tracking_status === STATUS_PENDING ? prebuiltAvailFor(o) : [];
+    return { glass: items.some(t => t.part !== 'net'), net: items.some(t => t.part === 'net') };
 }
+function prebuiltKindsUsed(o) {
+    const used = o.tracking_status === STATUS_PRODUCING && Array.isArray(o.prebuilt_used) ? o.prebuilt_used : [];
+    return { glass: used.some(p => p.kind !== 'door_net'), net: used.some(p => p.kind === 'door_net') };
+}
+function pkNet(isNet, html) { return isNet ? '<span class="pk-net">' + html + '</span>' : html; }   // ข้อความของมุ้ง = สีน้ำเงิน
 
 function getPrebuiltUseOption(order) {
     const items = prebuiltAvailFor(order);
@@ -2290,11 +2326,11 @@ function getPrebuiltUseOption(order) {
 
 function renderPrebuiltUseSection(opt) {
     if (!opt) return '';
-    return `<section class="panel-use">
+    return `<section class="panel-use${panelKindCls(opt.items.some(t => t.part !== 'net'), opt.items.some(t => t.part === 'net'))}">
         <div class="panel-use-head">🧰 มีของประกอบรอรุ่นนี้ — หยิบกี่ชุด?
             <button type="button" class="btn btn-sm btn-outline" id="prebuiltUseFill">หยิบเต็มที่มี</button></div>
         <div class="panel-use-hint">ใส่จำนวนแล้ววัสดุส่วนนั้นจะลดลงจากรายการด้านล่างทันที · ของจะถูกหักออกจากสต็อกประกอบรอ · ไม่ใช้ใส่ 0</div>
-        ${opt.items.map(t => `<div class="panel-use-row">
+        ${opt.items.map(t => `<div class="panel-use-row${t.part === 'net' ? ' is-net' : ''}">
             <span>${t.label} <small>งานนี้ใช้ ${opt.sets} ชุด · มีเก็บ ${t.have}${t.loc ? ' (📍' + esc(t.loc) + ')' : ''}${t.part === 'frame' ? ' · ติดชนกลางข้างก่อนใช้' : t.part === 'leaf' ? ' · ยังไม่ใส่กระจก' : ''}</small></span>
             <input type="number" min="0" max="${t.max}" value="0" data-pb="${t.part}" inputmode="numeric" aria-label="หยิบ${esc(t.label)}">
         </div>`).join('')}
@@ -2306,11 +2342,12 @@ function prebuiltHintHtml(o) {
     if (o.tracking_status === STATUS_PRODUCING) {
         const used = Array.isArray(o.prebuilt_used) ? o.prebuilt_used : [];
         if (!used.length) return '';
-        return '<div class="card-panels"><div class="card-panels-label">🧰 งานนี้หยิบของประกอบรอแล้ว</div><div><b>'
+        const pk = prebuiltKindsUsed(o);
+        return '<div class="card-panels' + panelKindCls(pk.glass, pk.net) + '"><div class="card-panels-label">🧰 งานนี้หยิบของประกอบรอแล้ว</div><div><b>'
             + used.map(p => {
                 const s = prebuiltStock[p.kind + '|' + p.key];
-                return (PREBUILT_LABEL[p.kind] || p.kind) + (p.kind === 'door_pattern' ? ' ' + esc(String(p.key).split('-')[1] || '') : '')
-                    + ' ' + p.qty + (s && s.loc ? ' (📍' + esc(s.loc) + ')' : '');
+                return pkNet(p.kind === 'door_net', (PREBUILT_LABEL[p.kind] || p.kind) + (p.kind === 'door_pattern' ? ' ' + esc(String(p.key).split('-')[1] || '') : '')
+                    + ' ' + p.qty + (s && s.loc ? ' (📍' + esc(s.loc) + ')' : ''));
             }).join(' · ') + '</b>'
             + (used.some(p => p.kind === 'door_body' || p.kind === 'door_leaf') ? ' · ใส่กระจกได้เลย' : '')
             + (used.some(p => p.kind === 'door_frame') ? ' · กรอบกลางติดชนกลางข้างก่อนประกอบ' : '') + '</div></div>';
@@ -2323,9 +2360,9 @@ function prebuiltHintHtml(o) {
     const pend = allOrders.filter(x => x.tracking_status === STATUS_PENDING && !hasCustomSize(x));
     const sameBase = items.some(t => t.part !== 'frame') ? pend.filter(x => prebuiltBase(x.product_code) === base).length : 0;
     const sameFrame = items.some(t => t.part === 'frame') ? pend.filter(x => prebuiltFrameKey(x.product_code) === fkey).length : 0;
-    return `<div class="card-panels">
+    return `<div class="card-panels${panelKindCls(items.some(t => t.part !== 'net'), items.some(t => t.part === 'net'))}">
         <div class="card-panels-label">🧰 มีของประกอบรอรุ่นนี้ หยิบใช้ได้</div>
-        <div>✅ มีเก็บ: <b>${items.map(t => t.label + ' ' + t.have + (t.loc ? ' (📍' + esc(t.loc) + ')' : '')).join(' · ')}</b></div>
+        <div>✅ มีเก็บ: <b>${items.map(t => pkNet(t.part === 'net', t.label + ' ' + t.have + (t.loc ? ' (📍' + esc(t.loc) + ')' : ''))).join(' · ')}</b></div>
         ${sameBase > 1 ? `<div class="card-panels-warn">⚠️ มีงานประตูรุ่นนี้รออยู่ ${sameBase} ใบ ใช้ของชุดเดียวกัน</div>` : ''}
         ${sameFrame > 1 && sameFrame > sameBase ? `<div class="card-panels-warn">⚠️ มีงานประตูขนาด+สีนี้ (ทั้ง 2 บาน/4 บาน) รออยู่ ${sameFrame} ใบ ใช้กรอบกลางชุดเดียวกัน</div>` : ''}
         <div class="card-panels-note">กด "เริ่มผลิต" แล้วใส่จำนวนที่หยิบ · ระบบหักของประกอบรอและตัดวัสดุเฉพาะส่วนที่ขาดให้เอง</div>
