@@ -231,45 +231,13 @@ function toggleUnitBtn(btn) {
     btn.title = box ? 'ตอนนี้ใส่เป็นกล่อง (กล่องละ ' + btn.dataset.per + ' ชิ้น) — กดเพื่อใส่เป็นชิ้น' : 'ตอนนี้ใส่เป็นชิ้น — กดเพื่อใส่เป็นกล่อง';
 }
 
-// ─── หมวดที่แยกออกจาก "อะไหล่" (เจ้าของสั่ง 23/12/2569) ─────────────────
-// วัสดุแพ็ก · สกรู/รีเวท · ซิลิโคน/กาว · ยาง/สักหลาด/อื่น ๆ
-// ในฐานข้อมูลยังเป็นหมวด general เหมือนเดิม (หน้าเบิก/ต้นทุน/ตรวจนับ ไม่กระทบ) — แยกเฉพาะการแสดงในหน้านี้
-const STOCK_GROUPS = {
-    pack:   { icon: '📦', label: 'วัสดุแพ็ก' },
-    screw:  { icon: '🪛', label: 'สกรู/รีเวท' },
-    seal:   { icon: '🧴', label: 'ซิลิโคน/กาว' },
-    rubber: { icon: '🧵', label: 'ยาง/อื่น ๆ' }
-};
-let consumableIds = new Set();   // ของที่หน้า 🔩 แท็บ 🧵 ใช้เบิกให้แผนก (รหัสขึ้นต้น CON- รู้ได้เองอยู่แล้ว อันนี้เผื่อของเดิมที่ถูกเอาไปผูก)
-async function loadConsumableIds() {
-    try {
-        const { data, error } = await dbSupabase.from('consumable_items').select('item_id');
-        if (error) throw error;
-        consumableIds = new Set((data || []).map(r => r.item_id));
-    } catch (e) {
-        console.warn('อ่านรายการของเบิกให้แผนกไม่ได้ — แยกหมวดจากรหัสอย่างเดียว', e);
-    }
-}
-
-function stockGroup(stock) {
-    const cat = stock.category === 'tools' ? 'general' : stock.category;
-    if (cat !== 'general') return cat;
-    const code = String(stock.product_code || '').toUpperCase();
-    if (code.startsWith('PK-')) return 'pack';
-    if (!code.startsWith('CON-') && !consumableIds.has(stock.id)) return 'general';
-    if (/^CON-(SCR|RIVET)/.test(code)) return 'screw';
-    if (/^CON-(SIL|ACR|PU)/.test(code)) return 'seal';
-    if (/^CON-(RUB|PILE|NET)/.test(code)) return 'rubber';
-    // ของที่ฝ่ายสต็อกเพิ่มเองด้วยปุ่ม ➕ ได้รหัสสุ่ม → ดูจากชื่อ (ตัดช่องว่างก่อน เพราะบิลชอบเขียน "รี เวท")
-    const name = String(stock.product_name || '').replace(/\s+/g, '').toLowerCase();
-    if (/สกรู|สกรุ|น็อต|น๊อต|นอต|รีเวท|รีเว็ท|ตะปู|พุก|screw|rivet/.test(name)) return 'screw';
-    if (/ซิลิโคน|สิลิโคน|ซิลิโคล|อะคริลิ|อคริลิ|ซีลแลน|ซีลเลน|ซิลแลน|ยาแนว|กาว|silicon|sealant|acrylic/.test(name) && !/เทป/.test(name)) return 'seal';
-    return 'rubber';
-}
+// ─── หมวดที่แยกออกจาก "อะไหล่" — กติกาอยู่ที่ stock-groups.js (ใช้ร่วมกับหน้าตรวจนับ) ───
+const STOCK_GROUPS = window.StockGroups.GROUPS;
+const stockGroup = stock => window.StockGroups.groupOf(stock);
 
 async function refreshStockList() {
     try {
-        [allStocks] = await Promise.all([fetchAllStocks(), loadPartsBox(), loadConsumableIds()]);
+        [allStocks] = await Promise.all([fetchAllStocks(), loadPartsBox(), window.StockGroups.load(dbSupabase)]);
         currentStockPage = 1;
         renderStockTable();
         updateStatistics();
