@@ -221,6 +221,10 @@
                 <option value="glass">🪟 กระจก</option>
                 <option value="aluminum">📐 อลูมิเนียม</option>
                 <option value="tools">🔩 อะไหล่</option>
+                <option value="pack">📦 วัสดุแพ็ก</option>
+                <option value="screw">🪛 สกรู / รีเวท</option>
+                <option value="seal">🧴 ซิลิโคน / กาว</option>
+                <option value="rubber">🧵 ยาง / สักหลาด / อื่น ๆ</option>
                 <option value="bar">🧱 เส้น (เส้นเต็ม · เศษนับที่หน้า 🧱)</option>
                 <option value="steel">🏗️ โครงเหล็ก (นับเฉพาะตัวดี)</option>
             </select>
@@ -262,6 +266,7 @@
         </div>
     </div>
     <div id="printArea"></div>
+<script src="stock-groups.js?v=20261223-1"></script>
 <script>
     const PAGE_SIZE = 40;
     let db = null, offset = 0, loading = false, countedToday = 0;
@@ -423,10 +428,44 @@
         };
     }
 
+    // ── หมวดที่แยกออกจากอะไหล่: วัสดุแพ็ก · สกรู · ซิลิโคน · ยาง (เจ้าของสั่ง 23/12/2569 · กติกาอยู่ที่ stock-groups.js) ──
+    // ฐานข้อมูลไม่รู้จักหมวดพวกนี้ (เก็บเป็น general) → หาก่อนว่าหมวดไหนมีรายการอะไรบ้าง แล้วค่อยกรองด้วยรายการนั้น
+    const GROUPS = window.StockGroups.GROUPS;
+    const catKey = r => { const g = window.StockGroups.groupOf(r); return g === 'general' ? 'tools' : g; };
+    let groupCache = null;   // { at, ids: { pack: [...], ... }, other: [ของที่ผูกไว้แต่รหัสไม่ใช่ CON-] }
+    async function getGroups(cat) {
+        if (cat !== 'tools' && !GROUPS[cat]) return null;
+        if (groupCache && Date.now() - groupCache.at < 60000) return groupCache;
+        await window.StockGroups.load(db);
+        const linked = window.StockGroups.linkedIds();
+        const { data, error } = await db.from('stock_items').select('id, product_code, product_name, category')
+            .in('category', ['general', 'tools'])
+            .or('product_code.ilike.PK-%,product_code.ilike.CON-%' + (linked.length ? ',id.in.(' + linked.join(',') + ')' : ''))
+            .order('id');
+        if (error) throw error;
+        const ids = {}, other = [];
+        Object.keys(GROUPS).forEach(k => { ids[k] = []; });
+        (data || []).forEach(r => {
+            const g = window.StockGroups.groupOf(r);
+            if (!ids[g]) return;
+            ids[g].push(r.id);
+            if (!/^(PK|CON)-/i.test(r.product_code || '')) other.push(r.id);
+        });
+        return (groupCache = { at: Date.now(), ids, other });
+    }
+
     // ใส่ตัวกรองให้คำสั่งดึงข้อมูล (ฟังก์ชันธรรมดา — ห้ามทำเป็น async เพราะคำสั่งดึงข้อมูลจะถูกยิงทันทีตอน return)
-    function applyFilters(query, f, codes) {
-        // หมวด: ใช้ช่อง category ในฐานข้อมูลตรง ๆ (glass / aluminum / tools ใส่ไว้ครบทุกรายการ)
-        if (f.cat) query = query.eq('category', f.cat);
+    function applyFilters(query, f, codes, groups) {
+        if (GROUPS[f.cat]) {
+            const ids = groups.ids[f.cat];
+            query = query.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+        } else if (f.cat === 'tools') {
+            // อะไหล่: ของที่เพิ่มจากหน้าจัดการสต็อกเก็บเป็น general (ไม่ใช่ tools) → ต้องเอาทั้งสองแบบ แล้วตัดหมวดที่แยกไปแล้วออก
+            query = query.in('category', ['tools', 'general'])
+                .or('product_code.is.null,product_code.not.ilike.PK-%')
+                .or('product_code.is.null,product_code.not.ilike.CON-%');
+            if (groups.other.length) query = query.not('id', 'in', '(' + groups.other.join(',') + ')');
+        } else if (f.cat) query = query.eq('category', f.cat);
 
         // สี: เขียนอยู่ในชื่อวัสดุ เช่น "กระจกสีฟ้า ..." / "เสากุญแจ สีขาว ..."
         // ใช้คำว่า "สี" นำหน้า เพื่อไม่ให้ "ดำ" ไปติด "ชาดำ"
@@ -453,10 +492,10 @@
 
         let data = null, error = null, count = null;
         try {
-            const codes = f.site ? await getSite2Codes() : null;
+            const [codes, groups] = await Promise.all([f.site ? getSite2Codes() : null, getGroups(f.cat)]);
             let query = applyFilters(db.from('stock_items')
                 .select('id, product_code, product_name, quantity, unit, category, reorder_point, last_stock_check, storage_location',
-                        { count: 'exact' }), f, codes);
+                        { count: 'exact' }), f, codes, groups);
 
             if (sortBy === 'name') query = query.order('product_name', { ascending: true });
             else if (sortBy === 'low') query = query.order('quantity', { ascending: true });
@@ -486,6 +525,7 @@
     }
 
     const CAT_LABEL = { glass: 'กระจก', aluminum: 'อลูมิเนียม', tools: 'อะไหล่', bar: 'เส้น', steel: 'โครงเหล็ก' };
+    Object.keys(GROUPS).forEach(k => { CAT_LABEL[k] = GROUPS[k].label; });
 
     function filterParts(f) {
         const parts = [];
@@ -632,8 +672,9 @@
 
     // ── ใบนับสำหรับพิมพ์ (ตามตัวกรองที่เลือก · ทุกรายการ ไม่ใช่แค่ที่โหลดบนจอ) ─────────
     // ค่าเริ่มต้นไม่ใส่ยอดในระบบ → คนนับต้องนับของจริง ไม่ลอกตัวเลข
-    const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3, bar: 4, steel: 5 };
+    const CAT_ORDER = { glass: 1, aluminum: 2, tools: 3, pack: 4, screw: 5, seal: 6, rubber: 7, bar: 8, steel: 9 };
     const CAT_HEAD = { glass: '🪟 กระจก', aluminum: '📐 อลูมิเนียม', tools: '🔩 อะไหล่', bar: '🧱 เส้นเต็ม (เศษนับที่หน้า 🧱 สต็อกเส้น)', steel: '🏗️ โครงเหล็กประตู (นับเฉพาะตัวดี ไม่รวมกองรอซ่อม)' };
+    Object.keys(GROUPS).forEach(k => { CAT_HEAD[k] = GROUPS[k].icon + ' ' + GROUPS[k].label; });
     const coll = new Intl.Collator('th', { numeric: true, sensitivity: 'base' });
 
     // ใบนับ: อะไหล่ที่นับเป็นกล่อง → หน่วยบอกกล่องละกี่ชิ้น · หลังเริ่มใช้ = นับเฉพาะคลังหลัก
@@ -656,8 +697,8 @@
         btn.disabled = true;
         btn.textContent = 'กำลังเตรียมใบนับ...';
         try {
-            const codes = f.site ? await getSite2Codes() : null;
-            const head = await applyFilters(db.from('stock_items').select('id', { count: 'exact', head: true }), f, codes);
+            const [codes, groups] = await Promise.all([f.site ? getSite2Codes() : null, getGroups(f.cat || 'tools')]);
+            const head = await applyFilters(db.from('stock_items').select('id', { count: 'exact', head: true }), f, codes, groups);
             if (head.error) throw head.error;
             const n = head.count || 0;
             if (!n) { toast('ไม่มีรายการตามตัวกรองนี้'); return; }
@@ -667,13 +708,14 @@
             const reqs = [];
             for (let from = 0; from < n; from += 1000)
                 reqs.push(applyFilters(db.from('stock_items')
-                    .select('id, product_code, product_name, unit, category, quantity, storage_location'), f, codes)
+                    .select('id, product_code, product_name, unit, category, quantity, storage_location'), f, codes, groups)
                     .order('id').range(from, from + 999));
             let rows = [];
             (await Promise.all(reqs)).forEach(r => { if (r.error) throw r.error; rows = rows.concat(r.data || []); });
 
             // เรียง: หมวด → ช่องเก็บ (ที่ยังไม่มีช่องไว้ท้าย) → ชื่อ (เลขเรียงแบบคน: 34 ก่อน 187.6)
-            rows.sort((a, b) => (CAT_ORDER[a.category] || 9) - (CAT_ORDER[b.category] || 9)
+            rows.forEach(r => { r.cat = catKey(r); });
+            rows.sort((a, b) => (CAT_ORDER[a.cat] || 99) - (CAT_ORDER[b.cat] || 99)
                 || (!a.storage_location - !b.storage_location)
                 || coll.compare(a.storage_location || '', b.storage_location || '')
                 || coll.compare(a.product_name || '', b.product_name || ''));
@@ -684,9 +726,9 @@
             const now = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short', hour12: false });
             let i = 0, lastCat = null, body = '';
             rows.forEach(r => {
-                if (r.category !== lastCat) {
-                    lastCat = r.category;
-                    const nCat = rows.filter(x => x.category === lastCat).length;
+                if (r.cat !== lastCat) {
+                    lastCat = r.cat;
+                    const nCat = rows.filter(x => x.cat === lastCat).length;
                     body += '<tr class="gh"><td colspan="' + cols + '">' + esc(CAT_HEAD[lastCat] || lastCat || 'อื่น ๆ')
                         + ' · ' + nCat.toLocaleString('th-TH') + ' รายการ</td></tr>';
                 }
@@ -857,7 +899,7 @@
     function dcSorted() {
         return dcItems.slice().sort((a, b) => (!a.storage_location - !b.storage_location)
             || coll.compare(a.storage_location || '', b.storage_location || '')
-            || (CAT_ORDER[a.category] || 9) - (CAT_ORDER[b.category] || 9)
+            || (CAT_ORDER[catKey(a)] || 99) - (CAT_ORDER[catKey(b)] || 99)
             || coll.compare(a.product_name || '', b.product_name || ''));
     }
 
@@ -1063,6 +1105,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-stock_count.js?v=20261208-1"></script>
+<script src="help-stock_count.js?v=20261223-1"></script>
 </body>
 </html>
