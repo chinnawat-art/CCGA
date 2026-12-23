@@ -369,12 +369,12 @@
     // ---------- แบรนด์ / รุ่น / รูป จากแอปช่วยช่าง (โหลดไม่ได้ = พิมพ์เองได้ ไม่กระทบงานอื่น) ----------
     let brandsP = null; const brandData = {};
     // แบรนด์ที่แอปช่วยช่างยังไม่มี (22–23/12/2569) และโรงงานไม่ได้เผยแพร่แค็ตตาล็อก → ใส่เฉพาะโปรไฟล์ที่มีบิลซื้อยืนยัน: id ในชุดตลาด → [ความหนา, ยาวเส้น มม.]
-    // รูป = หน้าตัดกลางของโปรไฟล์นั้น · extra = โปรไฟล์ที่ชุดตลาดไม่มี (ไม่มีรูป) · แอปช่วยช่างมีแบรนด์ไหนเมื่อไหร่ ของแอปใช้แทนเอง
+    // รูป = หน้าตัดกลางของโปรไฟล์นั้น · extra = โปรไฟล์ที่ชุดตลาดไม่มี (รูปอยู่ใน bar-images/ ของเราเอง) · แอปช่วยช่างมีแบรนด์ไหนเมื่อไหร่ ของแอปใช้แทนเอง
     const THIN = 'ต่ำกว่า 1.0';   // บิลเขียนว่า "บาง" ไม่บอกตัวเลข
     const LOCALS = [
         { id: 'smart', name: 'SMART', alias: [], mkt: { 'sl-scr': ['1.0', 6400], 'sl-join': ['1.2', 6400], 'bx-plain': ['1.0', 6400], 'bx-groove': ['1.0', 6400], 'bx-open': ['1.0', 6400], 'sw-side': ['1.0', 6400], 'sw-top': ['1.0', 6400], 'sw-bot': ['1.0', 6400], 'sz-box-1.75-4': ['1.0', 6000], 'ex-F2000': ['1.0', 6100], 'ex-F1125': ['', 6000] }, extra: [] },   // โรงงานเดียวกับสมาร์ทพลัส
         { id: 'alutop', name: 'ALUTOP', alias: ['อลูทอป'], mkt: { 'sl-top': ['0.65', 6400], 'sl-lock': ['0.65', 6400], 'sl-hook': ['0.65', 6400], 'sl-fix': ['0.65', 6400], 'sl-rtop': ['0.65', 6400], 'sl-rbot': ['0.65', 6400], 'sl-meet': ['0.65', 6400], 'sl-sill': ['0.65', 6400], 'sl-scr': ['0.65', 6100], 'sl-scrm': ['0.65', 6400], 'bx-plain': [THIN, 6400], 'ex-F169': [THIN, 6400], 'ex-F2032': [THIN, 6400] },
-          extra: [['sl-top', '07225', 'เฟรมบนเตี้ย', '0.65', 5900], ['sl-top', '07224', 'เฟรมข้างเตี้ย', '0.65', 6100], ['sl-top', '07223', 'เฟรมล่างเตี้ย', '0.65', 5900]] }   // extra: อยู่หมวดเดียวกับโปรไฟล์ไหน, รหัส, ชื่อ, หนา, ยาว
+          extra: [['sl-top', '07225', 'เฟรมบนเตี้ย', '0.65', 5900, 'bar-images/alutop-07225.svg'], ['sl-top', '07224', 'เฟรมข้างเตี้ย', '0.65', 6100, 'bar-images/alutop-07224.svg'], ['sl-top', '07223', 'เฟรมล่างเตี้ย', '0.65', 5900, 'bar-images/alutop-07223.svg']] }   // extra: อยู่หมวดเดียวกับโปรไฟล์ไหน, รหัส, ชื่อ, หนา, ยาว, รูป (วาดจากรูปถ่ายของจริง 23/12/2569)
     ].map(b => Object.assign(b, { logo: '', local: true }));
     function addLocals(groups) {
         LOCALS.forEach(b => {
@@ -383,13 +383,14 @@
             groups.forEach(g => {
                 const more = b.extra.filter(x => (g.items || []).some(it => it && it.id === x[0]));
                 (g.items || []).forEach(it => { const d = it && b.mkt[it.id]; if (d && Array.isArray(it.brands)) it.brands.push(entry('', it.full || it.name, d[0], d[1])); });
-                more.forEach(([, c, name, t, len]) => g.items.push({ id: b.id + '-' + c, name, full: name, img: '', brands: [entry(c, c + ' ' + name, t, len)] }));
+                more.forEach(([, c, name, t, len, pic]) => g.items.push({ id: b.id + '-' + c, name, full: name, img: pic || '', brands: [entry(c, c + ' ' + name, t, len)] }));
             });
         });
     }
+    const picUrl = u => !u ? '' : /^bar-images\//.test(u) ? u : APP_SITE + u;   // รูปของเราเอง / รูปจากแอปช่วยช่าง
     async function localModels(b) {   // ทางเลือกตามแบรนด์: รุ่นชุดเดียวกับในชุดตลาด
         const gs = await loadMarket(); if (!gs.length) throw new Error('โหลดไม่ได้');
-        return { models: gs.flatMap(g => g.items.flatMap(it => it.brands.filter(e => e.id === b.id).flatMap(e => e.opts.map(o => ({ code: o.c, name: o.v.slice(o.c.length).trim(), series: o.s, group: g.name, img: it.img ? APP_SITE + it.img : '', value: clean(o.v, 60), base: nk(e.base), len: o.len }))))), colors: [] };
+        return { models: gs.flatMap(g => g.items.flatMap(it => it.brands.filter(e => e.id === b.id).flatMap(e => e.opts.map(o => ({ code: o.c, name: o.v.slice(o.c.length).trim(), series: o.s, group: g.name, img: picUrl(it.img), value: clean(o.v, 60), base: nk(e.base), len: o.len }))))), colors: [] };
     }
     // มีเส้นแบรนด์นี้ที่พิมพ์ชื่อเองไว้แล้ว (เช่น Alutop / อลูทอป) → ใช้ชื่อที่สะกดไว้เดิม ไม่แยกเป็น 2 ยี่ห้อ
     const isLocal = (b, s) => b.id === nk(s) || b.alias.includes(nk(s));
@@ -679,9 +680,9 @@
             : !m.group || g.name === m.group) })).filter(x => x.list.length);
         if (!gs.length) return '<p class="muted" style="margin-top:12px">ไม่พบโปรไฟล์ที่ค้นหา · กดย้อนกลับแล้วเลือกตามแบรนด์ หรือพิมพ์รุ่นเองได้</p>';
         return gs.map(({ g, gi, list }) => '<p class="glabel">' + esc(g.name) + '</p><div class="pgrid">' + list.map(({ it, ii }) => '<button class="pcard" type="button" data-a="mprof" data-g="' + gi + '" data-i="' + ii + '">'
-            + (it.img ? img(APP_SITE + it.img) : '') + '<b>' + esc(it.name) + '</b><small>' + it.brands.length + ' แบรนด์</small></button>').join('') + '</div>').join('');
+            + (it.img ? img(picUrl(it.img)) : '') + '<b>' + esc(it.name) + '</b><small>' + it.brands.length + ' แบรนด์</small></button>').join('') + '</div>').join('');
     }
-    const mktSum = () => { const f = addF, it = f.mk.item; return '<div class="card psum">' + (it.img ? img(APP_SITE + it.img) : '<span class="th big2">?</span>') + '<div><small class="muted">ชุดตลาด' + (f.brand && f.step === 'thick' ? ' · ' + esc(f.brand.name) : '') + '</small><strong>' + esc(it.full || it.name) + '</strong></div></div>'; };
+    const mktSum = () => { const f = addF, it = f.mk.item; return '<div class="card psum">' + (it.img ? img(picUrl(it.img)) : '<span class="th big2">?</span>') + '<div><small class="muted">ชุดตลาด' + (f.brand && f.step === 'thick' ? ' · ' + esc(f.brand.name) : '') + '</small><strong>' + esc(it.full || it.name) + '</strong></div></div>'; };
     // เลือกแบรนด์แล้ว → โหลดรุ่น/สีของแบรนด์ (ใช้กันลงซ้ำกับเส้นที่เพิ่มทางแบรนด์ + ตารางสี) → ตัวเลือกความหนา
     async function mktBrand(id) {
         const f = addF, m = f.mk, b = f.bs.find(x => x.id === id), e = m.item.brands.find(x => x.id === id);
@@ -693,7 +694,7 @@
         const mod = (o, t) => ({   // ความหนาตามแคตตาล็อก = opt.v · ความหนาที่ใส่เอง = ชื่อ + (หนา …) แบบแอปช่วยช่าง
             value: clean(o && o.t === t ? o.v : (o ? o.v : e.base || it.full || it.name) + (t ? ' (หนา ' + t + ')' : ''), 60),
             code: o ? clean(o.c, 30) : codes.size === 1 ? clean(opts[0].c, 30) : '', was: o && o.was ? clean(o.was, 60) : '',
-            series: (o || opts[0] || {}).s || 'ชุดตลาด', img: (o && o.img) || it.img ? APP_SITE + ((o && o.img) || it.img) : '', len: Number((o || opts[0] || {}).len) || 0 });
+            series: (o || opts[0] || {}).s || 'ชุดตลาด', img: picUrl((o && o.img) || it.img), len: Number((o || opts[0] || {}).len) || 0 });
         const free = !opts.length || (opts.length === 1 && !opts[0].t);   // แคตตาล็อกไม่บอกความหนา: ให้เลือกค่าที่ใช้กันทั่วไป
         const list = opts.filter(o => o.t).map(o => ({ label: thickLabel(o.t), small: codes.size > 1 ? 'รหัส ' + o.c : '', model: mod(o, o.t) }));
         if (free) STD_THICK.forEach(t => list.push({ label: t + ' มม.', small: '', model: mod(opts[0], t) })), list.push({ label: 'ไม่รู้ / ไม่ระบุ', small: '', model: mod(opts[0], '') });
