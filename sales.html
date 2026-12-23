@@ -93,6 +93,12 @@
         /* มือถือ: ปุ่มลอย (หน้าที่เข้าถึง/โหมดสว่าง) ทับปุ่มล่างของป๊อปอัป → เว้นที่ให้เลื่อนปุ่มขึ้นมาพ้น */
         @media (max-width: 640px) { #shopBox { padding-bottom: 120px; } .sh-slip { max-height: 46vh; } }
         .sh-item { align-items:flex-start; }
+        .btn .tb { display:inline-block; min-width:18px; padding:0 5px; margin-left:5px; border-radius:99px; background:#dc2626; color:#fff; font-size:.72rem; line-height:18px; text-align:center; }
+        .btn .tb[hidden] { display:none; }
+        .po-link { border:0; background:none; padding:4px 0; color:#2563eb; font:inherit; font-weight:700; cursor:pointer; text-align:left; }
+        .po-hl { box-shadow:0 0 0 3px rgba(37,99,235,.35); }
+        .po-t td, .po-t th { vertical-align:middle; }
+        .po-t input { width:84px; text-align:right; }
         .sh-item .ed { display:flex; gap:6px; flex-wrap:wrap; align-items:center; flex:1 1 420px; }
         .sh-item .ed input, .sh-item .ed select { padding:6px 8px; font-size:.86rem; }
         .sh-item .ed input[data-f="title"], .sh-item .ed input[data-f="detail"] { flex:1 1 150px; }
@@ -327,6 +333,7 @@
             <div class="row">
                 <button class="btn btn-sm btn-main" data-shscope="open" type="button">ยังไม่จบ</button>
                 <button class="btn btn-sm btn-line" data-shscope="all" type="button">ทั้งหมด 60 วัน</button>
+                <button class="btn btn-sm btn-line" data-shscope="po" id="btnPo" type="button" title="ของที่ลูกค้ายืนยันรอ ต้องสั่งซัพพลายเออร์">🛒 ใบจัดซื้อ<span class="tb" id="poBadge" hidden></span></button>
                 <input id="shQ" class="grow" type="text" placeholder="🔍 เลขออเดอร์ / ชื่อลูกค้า / เลขใบขาย" autocomplete="off">
                 <button class="btn btn-line btn-sm" id="btnShopReload" type="button">↻ โหลดใหม่</button>
             </div>
@@ -1343,7 +1350,7 @@
                 + (P.ceo ? '<div id="profitBox"></div>' : '')
                 + '<div class="grid2"><div class="card"><h2>🏷️ แยกตามระดับลูกค้า</h2>' + tbl(R.by_tier, [{ h: 'ระดับ', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div>'
                 + '<div class="card"><h2>🧑‍💼 แยกตามคนขาย</h2>' + tbl(R.by_staff, [{ h: 'คนขาย', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div></div>'
-                + (R.oversold && R.oversold.length ? '<div class="card" style="border-color:#d97706"><h2>⚠️ ขายเกินยอดในระบบ — ควรนับใหม่</h2>' + tbl(R.oversold, [{ h: 'ใบ', f: r => esc(r.sale_no) }, { h: 'รายการ', f: r => esc(r.name) + '<div class="muted small">' + esc(r.code || '') + '</div>' }, { h: 'เกิน', n: 1, f: r => num(r.short_qty) + ' ' + esc(r.unit || '') }]) + '</div>' : '')
+                + (R.oversold && R.oversold.length ? '<div class="card" style="border-color:#d97706"><h2>⚠️ ขายเกินยอดในระบบ — ควรนับใหม่</h2><div class="hint">ออเดอร์ออนไลน์ที่ลูกค้ายืนยันรอของ ไม่ต้องนับ — ดูที่ 🛍️ → 🛒 ใบจัดซื้อ (กด "ของมาแล้ว" แล้วรายการจะหายเอง)</div>' + tbl(R.oversold, [{ h: 'ใบ', f: r => esc(r.sale_no) }, { h: 'รายการ', f: r => esc(r.name) + '<div class="muted small">' + esc(r.code || '') + '</div>' }, { h: 'เกิน', n: 1, f: r => num(r.short_qty) + ' ' + esc(r.unit || '') }]) + '</div>' : '')
                 + '<div class="card"><h2>📦 ขายมากสุด (ก่อน VAT)</h2>' + tbl(R.top_items, [{ h: 'รายการ', f: r => esc(r.name) }, { h: 'จำนวน', n: 1, f: r => num(r.qty) + ' ' + esc(r.unit || '') }, { h: 'ยอด', n: 1, f: r => baht(r.amount) }]) + '</div>';
             if (P.ceo) loadProfit(from, to);
         } catch (e) { $('reportBody').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
@@ -1774,9 +1781,11 @@
         return true;
     }
     function shBadge(rows) {
-        const n = rows.filter(shHot).length, b = $('shopBadge');
+        const poW = o => (o.purchases || []).filter(p => p.status === 'wait').length, sum = l => l.reduce((a, o) => a + poW(o), 0);
+        const hot = rows.filter(shHot).length, po = sum(rows.filter(o => o.status !== 'pending')), n = hot + po, b = $('shopBadge');
         b.textContent = n; b.hidden = !n;
-        b.title = n ? 'รอยืนยัน/สลิปรอตรวจ ' + n + ' ใบ' : '';
+        b.title = n ? [hot ? 'รอยืนยัน/สลิปรอตรวจ ' + hot + ' ใบ' : '', po ? 'ใบจัดซื้อรอสั่ง ' + po + ' ใบ' : ''].filter(Boolean).join(' · ') : '';
+        const all = sum(rows); $('poBadge').textContent = all; $('poBadge').hidden = !all;
     }
     function shStatus(o) {
         if (o.status === 'accepted') {
@@ -1790,6 +1799,7 @@
     }
     async function loadShop(quiet) {
         if (shOff) return;
+        if (shScope === 'po') return loadPo(quiet);
         if (!quiet) $('shopList').innerHTML = '<div class="card empty">กำลังโหลด...</div>';
         try {
             const scope = shScope, rows = await rpc('rpc_shop_orders', { p_scope: scope });
@@ -1812,6 +1822,7 @@
     }
     function renderShop() {
         document.querySelectorAll('[data-shscope]').forEach(b => { b.className = 'btn btn-sm ' + (b.dataset.shscope === shScope ? 'btn-main' : 'btn-line'); });
+        if (shScope === 'po') return renderPo();
         const q = ($('shQ').value || '').trim().toLowerCase();
         const rows = q ? shRows.filter(o => [o.order_no, o.customer && o.customer.name, o.customer && o.customer.code, o.ref, o.sale && o.sale.sale_no]
                                             .join(' ').toLowerCase().includes(q)) : shRows;
@@ -1847,6 +1858,8 @@
             return '<tr><td>' + esc(l.name) + ' <b>× ' + num(l.qty) + ' ' + esc(l.unit || '') + '</b>'
                 + '<div class="muted small">' + sub + (l.note ? ' · ' + esc(l.note) : '') + '</div>'
                 + (short ? '<div class="small warn-txt">⚠️ ในสต็อกมี ' + num(l.stock_now) + ' — ไม่พอ</div>' : '')
+                + (!closed && Number(l.wait_qty) ? '<div class="small muted">' + (o.wait_ok ? '🙋 ลูกค้ายืนยันรอ ' : 'ตอนสั่งของขาด ') + num(l.wait_qty) + ' ' + esc(l.unit || '') + ' (ตอนสั่งมี ' + num(l.have_qty) + ')'
+                    + ({ wait: ' · 🛒 รอสั่ง', ordered: ' · 🚚 สั่งแล้ว' + (l.wait_eta ? ' เข้า ' + thDate(l.wait_eta) : ''), received: ' · 📥 ของมาแล้ว' }[l.wait_state] || '') + '</div>' : '')
                 + (l.below_cost && !sale && !closed ? '<div class="small bad-txt">⛔ ราคาต่ำกว่าทุน — คนกด' + (o.pay_method === 'credit' ? 'ยืนยัน' : '"เงินเข้าแล้ว"') + 'ต้องมีสิทธิ์ 💸 ขายต่ำกว่าทุน</div>' : '')
                 + '</td><td class="n">฿' + baht(l.amount) + '</td></tr>';
         }).join('') + '</tbody></table>'
@@ -1870,8 +1883,12 @@
             if (o.pay_status === 'paid') h += '<div class="sh-msg warn">💸 ลูกค้าจ่ายแล้ว ฿' + baht(o.total) + ' — ต้องคืนเงินลูกค้า</div>';
             else if (byCust && o.slip_at) h += '<div class="sh-msg warn">⚠️ ลูกค้ายกเลิกหลังเคยแนบสลิป — เช็คบัญชีร้านว่ามีเงินเข้าไหม ถ้ามีต้องคืนเงิน</div>';
         }
+        const pos = (o.purchases || []).filter(p => p.status !== 'cancelled' || !closed);
+        if (pos.length) h += '<div class="small" style="margin-top:6px">' + pos.map(p => '<button class="po-link" type="button" data-sh="po" data-id="' + o.id + '" data-po="' + p.id + '">🛒 ' + esc(p.po_no) + ' · ' + esc(p.supplier) + '</button> '
+            + poPill(p)).join('<br>') + '</div>';
         // ปุ่ม
         let a = '';
+        if (!closed && (o.po_need || []).length) a += b('pomake', '🛒 ทำใบจัดซื้อส่วนที่ขาด', 'btn-blue');
         if (o.status === 'pending') a += b('accept', '✅ ยืนยันออเดอร์', 'btn-ok') + b('reject', '❌ ไม่รับ', 'btn-line');
         if (o.status === 'accepted' && o.pay_method === 'qr' && !sale) {
             if (o.pay_status === 'slip') a += b('slip', '🧾 ดูสลิป', 'btn-blue') + b('paid', '✅ เงินเข้าแล้ว', 'btn-ok') + b('badslip', 'สลิปไม่ผ่าน', 'btn-line');
@@ -1895,7 +1912,157 @@
         }
         return h + '</div>';
     }
-    function shWarn(w) { if (w && w.length) alert('⚠️ เตือน\n' + w.join('\n')); }
+    // ---------- 🛒 ใบจัดซื้อของที่ลูกค้ารอ (เจ้าของสั่ง 23/12/2569) ----------
+    // ลูกค้ายืนยันรอ → ฐานออกใบให้เอง แยกตามร้าน · รอสั่ง → สั่งแล้ว → ของมาแล้ว (รับเข้าสต็อก + ตัดส่วนที่ค้างให้ใบขาย)
+    let poRows = [], poHl = null, poBusy = false;
+    const PO_ST = { wait: ['warn', '⏳ รอสั่ง'], ordered: ['blue', '🚚 สั่งแล้ว'], received: ['ok', '📥 ของมาแล้ว'], cancelled: ['bad', 'ยกเลิก'] };
+    function poPill(p) { const x = PO_ST[p.status] || ['', p.status]; return '<span class="pill ' + x[0] + '">' + x[1] + (p.status === 'ordered' && p.eta ? ' · เข้า ' + thDate(p.eta) : '') + '</span>'; }
+    async function loadPo(quiet) {
+        if (!quiet) $('shopList').innerHTML = '<div class="card empty">กำลังโหลด...</div>';
+        try {
+            const r = await rpc('rpc_shop_po_list', { p_scope: 'all' });
+            if (shScope !== 'po') return;
+            poRows = r || []; shAt = Date.now(); renderShop();
+            const nw = poRows.filter(p => p.status === 'wait').length; $('poBadge').textContent = nw; $('poBadge').hidden = !nw;
+        } catch (e) {
+            if (shScope !== 'po') return;
+            $('shopList').innerHTML = '<div class="card empty' + (shMissing(e) ? '' : ' bad-txt') + '">' + (shMissing(e) ? 'ใบจัดซื้อยังไม่ได้ติดตั้งในฐานข้อมูล' : '❌ ' + esc(errMsg(e))) + '</div>';
+        }
+    }
+    function poOrderSt(o) {
+        if (o.status === 'rejected' || o.status === 'cancelled') return ['bad', 'ออเดอร์ยกเลิกแล้ว'];
+        if (o.status === 'pending') return ['warn', 'CGA ยังไม่ยืนยันออเดอร์'];
+        if (o.pay_method === 'credit') return ['blue', '📒 เครดิต · ยืนยันแล้ว'];
+        return o.pay_status === 'paid' ? ['ok', '💰 ลูกค้าจ่ายแล้ว'] : ['warn', o.pay_status === 'slip' ? '🧾 สลิปรอตรวจ' : '💳 ลูกค้ายังไม่จ่าย'];
+    }
+    function renderPo() {
+        const q = ($('shQ').value || '').trim().toLowerCase();
+        const rows = q ? poRows.filter(p => [p.po_no, p.supplier, p.order.order_no, p.order.customer].concat(p.lines.map(l => l.name + ' ' + (l.code || ''))).join(' ').toLowerCase().includes(q)) : poRows;
+        const open = rows.filter(p => p.status === 'wait' || p.status === 'ordered'), done = rows.filter(p => !open.includes(p)).slice().reverse();
+        const nw = poRows.filter(p => p.status === 'wait').length, no = poRows.filter(p => p.status === 'ordered').length;
+        $('shopInfo').innerHTML = 'ของที่ลูกค้ายืนยันรอ — สั่งซัพพลายเออร์ตามใบนี้ · <b class="warn-txt">รอสั่ง ' + nw + '</b> · สั่งแล้วรอของ ' + no + ' ใบ' + (shAt ? ' · อัปเดต ' + thTime(new Date(shAt).toISOString()) : '');
+        $('shopList').innerHTML = (open.length ? open.map(poCard).join('') : '<div class="card empty">' + (q ? 'ไม่พบใบที่ค้น' : 'ไม่มีของที่ต้องสั่ง 🎉') + '</div>')
+            + (done.length ? '<div class="hint" style="margin:14px 4px 6px"><b>ปิดแล้ว (60 วันล่าสุด)</b></div>' + done.map(poCard).join('') : '');
+        const el = poHl && $('po-' + poHl); if (el) { poHl = null; el.classList.add('po-hl'); el.scrollIntoView({ block: 'center' }); }
+    }
+    function poCard(p) {
+        const o = p.order, os = poOrderSt(o), open = p.status === 'wait' || p.status === 'ordered', dead = o.status === 'rejected' || o.status === 'cancelled';
+        const b = (act, t, k) => '<button class="btn btn-sm ' + k + '" type="button" data-po-act="' + act + '" data-po="' + p.id + '"' + (poBusy ? ' disabled' : '') + '>' + t + '</button>';
+        const got = p.lines.some(l => l.received_qty > 0);
+        let h = '<div class="card sh-card' + (p.status === 'wait' && !dead ? ' sh-hot' : '') + '" id="po-' + p.id + '"><div class="sh-top"><div><b class="sh-no">' + esc(p.po_no) + '</b> ' + poPill(p) + '</div><div class="amt">' + esc(p.supplier) + '</div></div>'
+            + '<div class="muted small">' + shWhen(p.created_at) + ' · ' + esc(o.order_no) + ' · <b style="color:var(--text-main,#0f172a)">' + esc(o.customer || '-') + '</b> <span class="pill ' + os[0] + '">' + os[1] + '</span>'
+            + (o.want_date ? ' · ลูกค้าอยากได้ <b>' + thDate(o.want_date) + '</b>' : '') + '</div>'
+            + (p.note ? '<div class="sh-note">📝 ' + esc(p.note) + '</div>' : '')
+            + '<table class="t sh-lines"><tbody>' + p.lines.map(l => '<tr><td>' + esc(l.name) + '<div class="muted small">' + esc(l.code || '') + (open && l.stock_now != null ? ' · ในสต็อกตอนนี้ ' + num(l.stock_now) : '')
+                + (l.qty !== l.need_qty ? ' · ลูกค้ารอ ' + num(l.need_qty) : '') + '</div></td><td class="n"><b>' + num(l.qty) + ' ' + esc(l.unit || '') + '</b>' + (l.received_qty ? '<div class="small" style="color:#16a34a">มาแล้ว ' + num(l.received_qty) + '</div>' : '') + '</td></tr>').join('') + '</tbody></table>';
+        if (p.status === 'ordered') h += '<div class="sh-msg info">สั่งเมื่อ ' + shWhen(p.ordered_at) + ' · โดย ' + esc(shUser(p.ordered_by)) + (p.eta ? ' · คาดว่าเข้า <b>' + thDate(p.eta) + '</b>' : ' · ยังไม่ได้ใส่วันของเข้า') + '</div>';
+        if (p.status === 'received') h += '<div class="sh-msg ok">ของมาครบ ' + shWhen(p.received_at) + ' · รับโดย ' + esc(shUser(p.received_by)) + '</div>';
+        if (p.status === 'cancelled') h += '<div class="sh-msg bad">ยกเลิก: ' + esc(p.closed_reason || '') + ' · ' + esc(shUser(p.closed_by)) + ' ' + shWhen(p.closed_at) + '</div>';
+        if (open && dead) h += '<div class="sh-msg bad">⚠️ ออเดอร์นี้ยกเลิกไปแล้ว แต่สั่งของไปแล้ว — โทรยกเลิกกับร้าน (แล้วกดยกเลิกใบ) หรือรอรับของเข้าสต็อกไว้ขาย</div>';
+        else if (p.status === 'wait' && os[0] === 'warn') h += '<div class="sh-msg warn">' + (o.status === 'pending' ? 'กดยืนยันออเดอร์ก่อน แล้วค่อยสั่งของ' : 'ลูกค้ายังไม่จ่ายเงิน — ถ้าสั่งของตอนนี้ แล้วลูกค้าไม่จ่าย ของจะค้างสต็อก') + '</div>';
+        let a = '';
+        if (open) a += (p.status === 'wait' ? b('edit', '✅ สั่งแล้ว / ✏️ แก้ใบ', 'btn-ok') : b('edit', '✏️ แก้วันของเข้า / ใบ', 'btn-line')) + b('recv', '📥 ของมาแล้ว', p.status === 'ordered' ? 'btn-ok' : 'btn-line');
+        a += b('print', '🖨️ พิมพ์', 'btn-line') + b('copy', '📋 คัดลอกส่งไลน์', 'btn-line');
+        if (open) a += b('cancel', got ? 'ปิดใบ (ไม่รอที่เหลือ)' : 'ยกเลิกใบ', 'btn-line');
+        return h + '<div class="row sh-acts">' + a + '</div></div>';
+    }
+    const poDead = p => p.order.status === 'rejected' || p.order.status === 'cancelled';
+    const poLeft = l => Math.max(l.qty - l.received_qty, 0);
+    function poEvent(e) {
+        const x = e.target.closest('[data-po-act]'); if (!x || x.disabled || poBusy) return;
+        const p = poRows.find(r => r.id === x.dataset.po); if (!p) return;
+        const act = x.dataset.poAct;
+        if (act === 'print') return poPrint(p);
+        if (act === 'copy') return poCopy(p);
+        if (act === 'edit') return poEdit(p);
+        if (act === 'recv') return poRecv(p);
+        if (act === 'cancel') {
+            const got = p.lines.some(l => l.received_qty > 0), why = prompt((got ? 'ปิดใบ ' : 'ยกเลิกใบ ') + p.po_no + ' (' + p.supplier + ')\nลูกค้าไม่เห็นข้อความนี้ · เหตุผล:');
+            if (why == null) return; if (why.trim().length < 3) { toast('ใส่เหตุผลอย่างน้อย 3 ตัวอักษร'); return; }
+            return poSend('rpc_shop_po_cancel', { p_id: p.id, p_rev: p.rev, p_reason: why.trim() }, () => toast((got ? 'ปิดใบ ' : 'ยกเลิก ') + p.po_no + ' แล้ว'));
+        }
+    }
+    async function poSend(fn, args, ok) {
+        if (poBusy) return; poBusy = true;
+        $('shopBox').querySelectorAll('[data-pm]').forEach(b => { b.disabled = true; });
+        try { const r = await rpc(fn, args); closeModal('shopModal'); if (ok) ok(r || {}); }
+        catch (e) { toast('❌ ' + errMsg(e), 8000); }
+        finally { poBusy = false; $('shopBox').querySelectorAll('[data-pm]').forEach(b => { b.disabled = false; }); await loadShop(true);
+            rpc('rpc_shop_orders', { p_scope: 'open' }).then(r => shBadge(r || [])).catch(() => {}); }
+    }
+    const poVal = id => ($(id) ? $(id).value.trim() : '');
+    function poQtys(min) {   // อ่านช่องจำนวนในหน้าต่าง → [{id, qty}] หรือ null ถ้าใส่ผิด
+        const out = [];
+        for (const i of $('shopBox').querySelectorAll('[data-pl]')) {
+            const v = i.value.trim(); if (!/^\d{1,5}$/.test(v) || +v < min) { toast('จำนวนต้องเป็นตัวเลข ' + min + ' ขึ้นไป'); i.focus(); return null; }
+            out.push({ id: i.dataset.pl, qty: +v });
+        }
+        return out;
+    }
+    const poTable = (p, h2, f) => '<table class="t po-t" style="margin-top:10px"><thead><tr><th style="text-align:left">รายการ</th><th class="n">' + h2 + '</th></tr></thead><tbody>' + p.lines.map(l => '<tr><td>' + esc(l.name) + '<div class="muted small">' + f(l)[0] + '</div></td><td class="n"><input data-pl="' + l.id
+        + '" inputmode="numeric" maxlength="5" aria-label="จำนวน ' + esc(l.name) + '" value="' + f(l)[1] + '"> ' + esc(l.unit || '') + '</td></tr>').join('') + '</tbody></table>';
+    function poEdit(p) {
+        const w = p.status === 'wait';
+        $('shopBox').innerHTML = '<h2>🛒 ' + esc(p.po_no) + '</h2><div class="muted small">' + esc(p.order.order_no) + ' · ' + esc(p.order.customer || '') + '</div>'
+            + '<div class="form-grid" style="margin-top:10px"><label>สั่งกับร้าน / ซัพพลายเออร์<input id="poSup" maxlength="60" value="' + esc(p.supplier === 'ยังไม่ระบุร้าน' ? '' : p.supplier) + '" placeholder="ชื่อร้าน"></label>'
+            + '<label>ของน่าจะเข้าวันที่ (ลูกค้าเห็น · เว้นได้)<input id="poEta" type="date" min="' + bkkDate(0) + '" value="' + esc(p.eta || '') + '"></label>'
+            + '<label style="grid-column:1/-1">หมายเหตุในใบ (ลูกค้าไม่เห็น)<input id="poNote" maxlength="200" value="' + esc(p.note || '') + '"></label></div>'
+            + poTable(p, 'สั่งจำนวน', l => ['ลูกค้ารอ ' + num(l.need_qty) + (l.stock_now != null ? ' · ในสต็อกตอนนี้ ' + num(l.stock_now) : ''), l.qty])
+            + '<div class="hint">สั่งเผื่อได้ (เช่น เต็มมัด) — ส่วนที่เกินเข้าสต็อกไว้ขายตามปกติ</div>'
+            + '<div class="row" style="margin-top:12px; justify-content:flex-end"><button class="btn btn-line" type="button" data-close>ปิด</button><button class="btn ' + (w ? 'btn-line' : 'btn-main') + '" type="button" data-pm="save">💾 บันทึก</button>'
+            + (w ? '<button class="btn btn-ok" type="button" data-pm="ordered">✅ สั่งซัพพลายเออร์แล้ว</button>' : '') + '</div>';
+        $('shopBox').querySelectorAll('[data-pm]').forEach(b => b.onclick = () => {
+            const go = b.dataset.pm === 'ordered', sup = poVal('poSup') || (go ? '' : 'ยังไม่ระบุร้าน'), lines = poQtys(1); if (!lines) return;
+            if (!sup) { toast('ใส่ชื่อร้านที่สั่งก่อน'); $('poSup').focus(); return; }
+            const os = poOrderSt(p.order);
+            if (go && os[0] === 'warn' && !confirm('⚠️ ' + p.order.order_no + ': ' + os[1] + '\nถ้าลูกค้าไม่เอา ของจะค้างสต็อก — ยืนยันว่าสั่งซัพพลายเออร์แล้ว?')) return;
+            poSend('rpc_shop_po_save', { p: { id: p.id, rev: p.rev, supplier: sup, eta: poVal('poEta') || null, note: poVal('poNote') || null, ordered: go, lines } },
+                () => toast(go ? '✅ ' + p.po_no + ' สั่งแล้ว' + (poDead(p) ? '' : ' · แจ้งลูกค้าในแอปแล้ว') : '💾 บันทึก ' + p.po_no + ' แล้ว', 3500));
+        });
+        openModal('shopModal');
+    }
+    function poRecv(p) {
+        $('shopBox').innerHTML = '<h2>📥 ของมาแล้ว · ' + esc(p.po_no) + '</h2><div class="muted small">' + esc(p.supplier) + ' · ' + esc(p.order.order_no) + ' · ' + esc(p.order.customer || '') + '</div>'
+            + poTable(p, 'มาจริงกี่ชิ้น', l => ['สั่ง ' + num(l.qty) + (l.received_qty ? ' · มาแล้ว ' + num(l.received_qty) : '') + (l.stock_now != null ? ' · ในสต็อกตอนนี้ ' + num(l.stock_now) : ''), poLeft(l)])
+            + '<label class="row" style="margin-top:12px; gap:10px; align-items:flex-start; flex-wrap:nowrap"><input id="poStk" type="checkbox" style="width:20px; height:20px; flex:none"' + (P.stockIn ? '' : ' checked disabled') + '><span><b>รับเข้าสต็อกที่หน้าอื่นไปแล้ว</b><br><span class="muted small">'
+            + (P.stockIn ? 'ติ๊กเมื่อลงรับที่หน้า 🧱 สต็อกเส้น / 📦 จัดการสต็อก ไปแล้ว ยอดจะได้ไม่ซ้ำ' : 'บัญชีนี้รับของเข้าสต็อกไม่ได้ — ให้ฝ่ายสต๊อกรับเข้าก่อน แล้วค่อยกดที่นี่') + '</span></span></label>'
+            + '<div class="hint" id="poHint"></div>'
+            + '<div class="row" style="margin-top:12px; justify-content:flex-end"><button class="btn btn-line" type="button" data-close>ปิด</button><button class="btn btn-ok" type="button" data-pm="recv">📥 ยืนยันของมาแล้ว</button></div>';
+        const hint = () => { $('poHint').textContent = ($('poStk').checked ? 'ไม่เพิ่มยอดสต็อก (รับไปแล้ว)' : 'เพิ่มยอดสต็อกตามจำนวนที่ใส่ — ไม่ต้องไปรับเข้าที่หน้าอื่นอีก')
+            + (poDead(p) ? ' · ออเดอร์นี้ยกเลิกแล้ว ของเข้าสต็อกไว้ขายตามปกติ'
+                : p.order.sale_no && p.order.sale_status === 'active' ? ' · ส่วนที่ใบขาย ' + p.order.sale_no + ' ค้างอยู่ จะตัดให้ลูกค้าเลย' : ' · ใบขายยังไม่ออก ระบบจะตัดสต็อกตอนออกใบขาย'); };
+        hint(); $('poStk').onchange = hint;
+        $('shopBox').querySelector('[data-pm]').onclick = () => {
+            const lines = poQtys(0); if (!lines) return;
+            if (!lines.some(l => l.qty)) { toast('ใส่จำนวนที่มาถึงอย่างน้อย 1 รายการ'); return; }
+            const over = lines.some(l => l.qty > poLeft(p.lines.find(x => String(x.id) === String(l.id))));
+            if (over && !confirm('จำนวนที่มามากกว่าที่สั่ง — ถูกต้องไหม?')) return;
+            poSend('rpc_shop_po_receive', { p: { id: p.id, rev: p.rev, stocked: $('poStk').checked, lines } }, r => {
+                toast('📥 ' + p.po_no + (r.done ? ' ของครบแล้ว' : ' ยังขาดบางส่วน') + (r.cut ? ' · ตัดให้ลูกค้า ' + num(r.cut) : '') + (poDead(p) || p.lines.every(l => l.received_qty >= l.need_qty) ? '' : ' · แจ้งลูกค้าแล้ว'), 4500); shWarn(r.warnings); });
+        };
+        openModal('shopModal');
+    }
+    function poPrint(p) {
+        const sel = S.seller || {}, pa = $('printArea');
+        pa.className = 'a4';
+        pa.innerHTML = '<div style="text-align:center"><b style="font-size:17px">' + esc(sel.name || '') + '</b><br>' + esc(sel.address || '') + (sel.phone ? '<br>โทร ' + esc(sel.phone) : '') + (sel.tax_id ? '<br>เลขผู้เสียภาษี ' + esc(sel.tax_id) + ' ' + esc(sel.branch || '') : '') + '</div>'
+            + '<div style="text-align:center; margin:10px 0"><b style="font-size:16px">ใบจัดซื้อ</b>' + (p.status === 'cancelled' ? ' (ยกเลิก)' : '') + '</div>'
+            + '<table><tr><td>เลขที่ <b>' + esc(p.po_no) + '</b></td><td class="r">วันที่ ' + thDate(p.created_at) + '</td></tr><tr><td>สั่งกับ: <b>' + esc(p.supplier === 'ยังไม่ระบุร้าน' ? '........................................' : p.supplier) + '</b></td><td class="r">อ้างอิง ' + esc(p.order.order_no) + '</td></tr></table>'
+            + '<table class="lines" style="margin-top:8px"><thead><tr><th>#</th><th style="text-align:left">รายการ</th><th class="r">จำนวน</th><th>หน่วย</th><th>หมายเหตุ</th></tr></thead><tbody>'
+            + p.lines.map((l, i) => '<tr><td style="text-align:center">' + (i + 1) + '</td><td>' + esc(l.name) + '<div style="font-size:10px">' + esc(l.code || '') + '</div></td><td class="r"><b>' + num(l.qty) + '</b></td><td style="text-align:center">' + esc(l.unit || '') + '</td><td style="width:22%"></td></tr>').join('') + '</tbody></table>'
+            + (p.eta ? '<p>ต้องการของภายใน ' + thDate(p.eta) + '</p>' : '') + (p.note ? '<p>หมายเหตุ: ' + esc(p.note) + '</p>' : '')
+            + '<table style="margin-top:46px"><tr><td style="text-align:center">.............................<br>ผู้สั่งซื้อ</td><td style="text-align:center">.............................<br>ผู้อนุมัติ</td><td style="text-align:center">.............................<br>ผู้รับของ</td></tr></table>';
+        window.print();
+    }
+    async function poCopy(p) {
+        const t = 'ใบสั่งซื้อ ' + p.po_no + ((S.seller || {}).name ? '\n' + S.seller.name : '') + '\n' + p.lines.map((l, i) => (i + 1) + '. ' + l.name + ' × ' + num(l.qty) + ' ' + (l.unit || '')).join('\n')
+            + (p.eta ? '\nต้องการของภายใน ' + thDate(p.eta) : '') + (p.note ? '\nหมายเหตุ: ' + p.note : '');
+        try { await navigator.clipboard.writeText(t); toast('📋 คัดลอกแล้ว — วางส่งไลน์ร้านได้เลย'); } catch (e) { prompt('คัดลอกข้อความนี้ส่งร้าน:', t); }
+    }
+    function shWarn(w, o) {   // ลูกค้ายืนยันรอแล้ว = ของขาดเพราะรอสั่ง ไม่ใช่ยอดนับผิด
+        if (o && o.wait_ok) w = (w || []).map(x => String(x).replace('(จดไว้ให้ฝ่ายสต๊อกนับใหม่)', '· ส่วนที่ขาดอยู่ในใบจัดซื้อ 🛒'));
+        if (w && w.length) alert('⚠️ เตือน\n' + w.join('\n'));
+    }
     function shAsk(msg, def) {
         const v = prompt(msg, def || '');
         if (v == null) return null;
@@ -1917,6 +2084,12 @@
         const act = btn.dataset.sh, cn = (o.customer && o.customer.name) || '';
         if (act === 'hist') { shOpen[o.id] = !shOpen[o.id]; renderShop(); return; }
         if (act === 'bill') { if (o.sale) showBill(o.sale.id); return; }
+        if (act === 'po') { poHl = btn.dataset.po; shScope = 'po'; shAt = 0; $('shQ').value = ''; loadShop(); return; }
+        if (act === 'pomake') {
+            if (!confirm('ทำใบจัดซื้อส่วนที่ขาดของ ' + o.order_no + '\n' + (o.po_need || []).map(x => '• ' + x.name + ' × ' + num(x.wait) + ' ' + (x.unit || '')).join('\n')
+                + (o.wait_ok ? '' : '\n\nลูกค้ายังไม่ได้กดยืนยันว่ารอ — แจ้งลูกค้าด้วย'))) return;
+            return shDo('rpc_shop_po_make', { p_order: o.id }, r => toast('🛒 ออกใบจัดซื้อ ' + (r.po || []).join(', ') + ' แล้ว', 4000));
+        }
         if (act === 'slip') { shSlip(o); return; }
         if (act === 'accept') {
             if (o.now_missing && o.now_missing.length) { toast('❌ ยังไม่ได้ตั้งราคา: ' + o.now_missing.join(', '), 7000); return; }
@@ -1924,10 +2097,10 @@
             const short = (o.lines || []).filter(l => l.kind === 'stock' && l.stock_now != null && Number(l.stock_now) < Number(l.qty)).length;
             if (!confirm('ยืนยันออเดอร์ ' + o.order_no + ' (' + cn + ')\nยอด ฿' + baht(tot)
                 + (changed ? '\n⚠️ ราคาเปลี่ยนจากตอนลูกค้าสั่ง (฿' + baht(o.total) + ') — ลูกค้าจะเห็นยอดใหม่' : '')
-                + (short ? '\n⚠️ ของในสต็อกไม่พอ ' + short + ' รายการ' : '')
+                + (short ? '\n⚠️ ของในสต็อกไม่พอ ' + short + ' รายการ' + (o.wait_ok ? ' (ลูกค้ายืนยันรอแล้ว)' : '') : '')
                 + (o.pay_method === 'credit' ? '\n\nเครดิต → ออกใบขายเชื่อ + ตัดสต็อกทันที' : '\n\nQR → ลูกค้าจะเห็น QR ให้โอน · สต็อกยังไม่ลดจนกว่าจะกด "เงินเข้าแล้ว"'))) return;
             return shDo('rpc_shop_accept', { p_id: o.id, p_total: changed ? tot : null }, r => {
-                toast('✅ ยืนยัน ' + r.order_no + (r.sale_no ? ' · ออกใบขาย ' + r.sale_no : '') + ' แล้ว · แจ้งลูกค้าแล้ว', 4000); shWarn(r.warnings); });
+                toast('✅ ยืนยัน ' + r.order_no + (r.sale_no ? ' · ออกใบขาย ' + r.sale_no : '') + ' แล้ว · แจ้งลูกค้าแล้ว', 4000); shWarn(r.warnings, o); });
         }
         if (act === 'reject') {
             const why = shAsk('ไม่รับออเดอร์ ' + o.order_no + ' (' + cn + ')\nเหตุผล (ลูกค้าจะเห็น) เช่น ของหมด / ขนาดนี้ตัดไม่ได้:');
@@ -1945,7 +2118,7 @@
         if (act === 'paid') {
             if (!confirm('ยืนยันว่าเงินเข้าบัญชีร้านแล้ว ฿' + baht(o.total) + '\n' + o.order_no + ' (' + cn + ')\n\nระบบจะออกใบขาย (โอน/QR) + ตัดสต็อก แล้วแจ้งลูกค้า')) return;
             closeModal('shopModal');
-            return shDo('rpc_shop_paid', { p_id: o.id }, r => { toast('✅ ออกใบขาย ' + r.sale_no + ' แล้ว · แจ้งลูกค้าแล้ว', 4000); shWarn(r.warnings); });
+            return shDo('rpc_shop_paid', { p_id: o.id }, r => { toast('✅ ออกใบขาย ' + r.sale_no + ' แล้ว · แจ้งลูกค้าแล้ว', 4000); shWarn(r.warnings, o); });
         }
         if (act === 'badslip') {
             const why = shAsk('สลิปของ ' + o.order_no + ' ไม่ผ่านเพราะ? (ลูกค้าจะเห็น แล้วแนบใหม่ได้)', 'ยอดเงินยังไม่เข้าบัญชี');
@@ -1953,6 +2126,9 @@
             closeModal('shopModal');
             return shDo('rpc_shop_badslip', { p_id: o.id, p_reason: why }, () => toast('แจ้งลูกค้าให้แนบสลิปใหม่แล้ว'));
         }
+        const poOpen = (o.purchases || []).filter(p => p.waiting);
+        if (act === 'step' && (btn.dataset.to === 'ready' || btn.dataset.to === 'done') && poOpen.length
+            && !confirm('⚠️ ' + o.order_no + ' ยังมีของที่ต้องรอ (' + poOpen.map(p => p.po_no).join(', ') + ')\nแจ้งลูกค้าว่า' + (btn.dataset.to === 'ready' ? 'ของพร้อม' : 'ส่งของแล้ว') + 'เลยไหม?')) return;
         if (act === 'step') return shDo('rpc_shop_step', { p_id: o.id, p_to: btn.dataset.to }, () => toast('อัปเดตสถานะแล้ว · แจ้งลูกค้าแล้ว'));
         if (act === 'back') {
             if (!confirm('ย้อนสถานะ ' + o.order_no + ' กลับ 1 ขั้น? (ลูกค้าไม่ได้รับแจ้ง)')) return;
@@ -2194,6 +2370,7 @@
         P.receive = P.ceo || has('action_sale_receive');
         P.all = P.ceo || has('action_sale_all');
         P.bar = P.ceo || has('bar_stock.html');
+        P.stockIn = P.ceo || has('action_bar_manage') || has('stock_management.html');
         document.querySelectorAll('[data-need]').forEach(el => { if (!P[el.dataset.need]) el.style.display = 'none'; });
 
         try { await loadBoot(); } catch (e) { toast('❌ ' + errMsg(e), 6000); }
@@ -2250,6 +2427,7 @@
         if (P.price) tpEvents();
         // 🛍️ ออเดอร์ออนไลน์
         $('shopList').addEventListener('click', shopEvent);
+        $('shopList').addEventListener('click', poEvent);
         $('shopBox').addEventListener('click', e => { if (e.target.closest('[data-sh]')) shopEvent(e); });
         document.querySelectorAll('[data-shscope]').forEach(b => b.onclick = () => { if (shScope !== b.dataset.shscope) { shScope = b.dataset.shscope; shRows = []; shAt = 0; } loadShop(); });
         $('shQ').addEventListener('input', renderShop);

@@ -149,6 +149,15 @@ label.f input,label.f textarea{border:1px solid var(--line);background:var(--sf)
 .sum{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:14px}
 .cf{background:var(--sf);border:1.5px solid var(--br);border-radius:14px;padding:10px 12px;margin-top:8px}
 .cf p{margin:0 0 8px;font-size:14px}
+.wbox{background:var(--was);border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:14px}
+.wbox>b{display:block;color:var(--wa)}
+.wbox ul{list-style:none;padding:0;margin:6px 0}
+.wbox li{padding:6px 0;border-top:1px solid var(--line)}
+.wbox li span{display:block}
+.wbox label{display:flex;gap:10px;align-items:flex-start;font-weight:600;padding:8px 0;cursor:pointer}
+.wbox input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--br)}
+.pill.wrap{display:inline-block;white-space:normal;border-radius:10px}
+.ol small.wa{color:var(--wa)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row>.btn{flex:1 1 130px}
 .empty{text-align:center;color:var(--mut);padding:40px 12px}
@@ -167,7 +176,7 @@ label.f input,label.f textarea{border:1px solid var(--line);background:var(--sf)
 .dots div.cur{color:var(--ink);font-weight:600}
 .ol{list-style:none;padding:0;margin:8px 0;font-size:14px}
 .ol li{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
-.ol li>span:last-child{white-space:nowrap}
+.ol li>span:first-child{min-width:0;overflow-wrap:anywhere}.ol li>span:last-child{flex:none;white-space:nowrap}
 .ol small{display:block;color:var(--mut);font-size:13px}
 .ot{display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--line);padding-top:6px;font-size:14px}
 .ot b{font-family:Kanit,sans-serif;font-weight:600;font-size:17px;white-space:nowrap}
@@ -292,7 +301,7 @@ function qrSvg(text) {
 const ppMask = id => { const d = String(id || '').replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-xxx-' + d.slice(6) : d.slice(0, 4) + 'x'.repeat(Math.max(d.length - 7, 0)) + d.slice(-3); };
 
 // ---------- เชื่อมฐานข้อมูล (กันค้างตอนพักจอบนมือถือ) ----------
-const READ_RPC = /\/rpc\/rpc_myshop_(boot|orders|unread)\b/;
+const READ_RPC = /\/rpc\/rpc_myshop_(boot|orders|unread|stock)\b/;
 let hiddenAt = 0;
 const pendingReads = new Set();
 function fetchT(input, init) {
@@ -332,7 +341,7 @@ function fresh() {
   return { mode: 'loading', uid: null, boot: null, bootAt: 0, view: 'shop', cat: 'all', q: '', err: '',
     cart: [], ship: 'pickup', want: '', ref: '', note: '', pay: 'qr', cfm: false, cfmErr: '', key: null, busy: false,
     orders: null, ordersAt: 0, olimit: 30, seenAt: null, notiSeen: null, unread: 0, open: {}, hl: null,
-    slip: null, picking: 0, cxl: null, g: { c: null, w: '', h: '', q: '1', n: '' }, bq: '1', bdone: 0 };
+    slip: null, picking: 0, cxl: null, stk: {}, stkT: {}, wok: false, chk: false, g: { c: null, w: '', h: '', q: '1', n: '' }, bq: '1', bdone: 0 };
 }
 const itemById = id => (S.boot && S.boot.items || []).find(x => x.id === id);
 const glassOf = c => (S.boot && S.boot.glass || []).find(x => x.color === c);
@@ -354,7 +363,59 @@ function loadCart() {
   } catch (e) { /* ไม่มีที่เก็บในเครื่อง ก็ใช้ตะกร้าว่าง */ }
 }
 function saveCart() { try { localStorage.setItem(cartKey(), JSON.stringify({ c: S.cart, s: S.ship, p: S.pay })); } catch (e) { /* ข้าม */ } }
-function cartChanged() { S.key = null; S.cfm = false; S.cfmErr = ''; saveCart(); }
+function cartChanged() { S.key = null; S.cfm = false; S.cfmErr = ''; S.wok = false; saveCart(); }
+
+// ---------- สั่งเกินที่มี: บอกว่ามีพร้อมกี่ชิ้น ต้องรอสั่งซัพพลายเออร์กี่ชิ้น แล้วให้ยืนยันว่ารอ (เจ้าของสั่ง 23/12/2569) ----------
+// ฐานยังไม่มีคำสั่งเช็กของ (ยังไม่รัน SQL) = ไม่เตือน ใช้งานได้เหมือนเดิม
+let stkOff = false;
+const stockIds = () => S.cart.filter(l => l.k === 'stock').map(l => l.id);
+function stkWant(ids, force) {
+  if (stkOff || S.mode !== 'app') return Promise.resolve();
+  const now = Date.now(), st = S, need = [...new Set(ids)].filter(id => id && (force || now - (S.stkT[id] || 0) > 55000)).slice(0, 200);
+  if (!need.length) return Promise.resolve();
+  need.forEach(id => { S.stkT[id] = now; });
+  return api('rpc_myshop_stock', { p: { ids: need } }).then(r => {
+    if (S !== st) return;
+    need.forEach(id => { const it = itemById(id); if (r && r[id] !== undefined) { S.stk[id] = r[id] | 0; if (it) it.ready = S.stk[id] > 0; } else delete S.stk[id]; });
+    stkPaint();
+  }).catch(e => {
+    if (/Could not find the function|does not exist|schema cache/i.test(e.message || '')) stkOff = true;
+    need.forEach(id => { st.stkT[id] = now - 45000; });   // ลองใหม่ได้ในอีก 10 วินาที
+  });
+}
+// ของที่มี แบ่งให้บรรทัดบนก่อน (แบบเดียวกับที่ฐานคิด)
+function splitOf(i) {
+  const l = S.cart[i];
+  if (!l || l.k !== 'stock' || S.stk[l.id] === undefined) return null;
+  const before = S.cart.slice(0, i).reduce((n, x) => n + (x.k === 'stock' && x.id === l.id ? x.q : 0), 0);
+  const have = Math.max(0, Math.min(S.stk[l.id] - before, l.q));
+  return { have, wait: l.q - have };
+}
+const waits = () => S.cart.map((l, i) => { const w = splitOf(i), it = w && itemById(l.id); return w && w.wait && it ? { i, id: l.id, it, q: l.q, have: w.have, wait: w.wait } : null; }).filter(Boolean);
+const waitTxt = (have, wait, u) => have ? 'มีพร้อม ' + have + ' · ต้องรอ ' + wait + ' ' + esc(u || '') : 'ยังไม่มีของ · ต้องรอ ' + wait + ' ' + esc(u || '');
+const stkLine = i => { const w = splitOf(i), it = w && itemById(S.cart[i].id); return w && w.wait && it ? '<span class="pill wa wrap">' + waitTxt(w.have, w.wait, it.unit) + '</span>' : ''; };
+const rowPill = it => stkLine(S.cart.findIndex(l => l.k === 'stock' && l.id === it.id)) || readyPill(it);
+function stkPaint() {   // เติมเฉพาะจุด ไม่วาดทั้งหน้า (ช่องที่กำลังพิมพ์ไม่หลุด)
+  document.querySelectorAll('[data-sti]').forEach(e => { e.innerHTML = stkLine(+e.dataset.sti); });
+  document.querySelectorAll('[data-rp]').forEach(e => { const it = itemById(e.dataset.rp); if (it) e.innerHTML = rowPill(it); });
+  const el = $('bRes'), it = el && bars && barItem(); if (it) el.innerHTML = barRes(it);
+}
+async function openConfirm() {
+  if (S.chk) return;
+  const st = S; S.chk = true; S.cfmErr = ''; renderBody();
+  await stkWant(stockIds(), true);
+  if (S !== st) return;
+  S.chk = false; S.wok = false; S.cfm = true;
+  if (S.view === 'cart') renderBody();
+}
+function waitBox() {
+  const W = waits(); if (!W.length) return '';
+  return '<div class="wbox" id="wbox"><b>ของในสต็อกไม่พอ ' + W.length + ' รายการ</b><ul>'
+    + W.map(x => '<li><span>' + esc(x.it.name) + '</span><span>สั่ง ' + x.q + ' · ' + (x.have ? 'มีพร้อม <b>' + x.have + '</b>' : 'ยังไม่มีของ') + ' · ต้องรอ <b>' + x.wait + '</b> ' + esc(x.it.unit || '') + '</span></li>').join('')
+    + '</ul>ส่วนที่ต้องรอ CGA จะสั่งจากซัพพลายเออร์ให้ แล้วแจ้งวันของเข้าในแอป'
+    + '<label><input type="checkbox" id="wok"' + (S.wok ? ' checked' : '') + (S.busy ? ' disabled' : '') + '><span>รับทราบ และยืนยันว่ารอของส่วนที่ขาดได้</span></label>'
+    + '<button class="lnk" data-a="onlyhave"' + (S.busy ? ' disabled' : '') + '>' + (W.some(x => x.have) || S.cart.length > W.length ? 'ไม่รอ — สั่งเฉพาะที่มีตอนนี้' : 'ไม่รอ — ล้างตะกร้า') + '</button></div>';
+}
 
 function glassCheck(w, h, q) {
   w = String(w).trim(); h = String(h).trim(); q = String(q).trim();
@@ -426,7 +487,7 @@ function renderBody() {
   }
   bd.innerHTML = S.view === 'cart' ? cartView() : S.view === 'orders' ? ordersView() : S.view === 'noti' ? notiView() : shopView();
   if (S.view === 'shop' && S.cat === 'glass') gres();
-  if (S.view === 'shop') afterList();
+  if (S.view === 'shop') afterList(); else if (S.view === 'cart') stkWant(stockIds());
 }
 
 // ----- หน้าสินค้า -----
@@ -466,18 +527,26 @@ function barFinal(x, ui) {
 }
 function barUp(p) { S.bdone = 0; S.bq = '1'; goUp(barHash(p)); }
 const barQty = () => { const s = String(S.bq).trim(); return /^\d{1,4}$/.test(s) && +s >= 1 ? +s : 0; };
-const barRes = it => { const n = barQty(); return n ? n + ' ' + esc(it.unit || 'เส้น') + ' = <b>' + money(sat(it.unit_price) * n, 1) + '</b> <span class="mut">(ก่อน VAT)</span>' : '<span style="color:var(--bad)">ใส่จำนวน 1–9,999 เส้น</span>'; };
+function barWait(it, n) {
+  if (S.stk[it.id] === undefined) return '';
+  const had = S.cart.reduce((a, l) => a + (l.k === 'stock' && l.id === it.id ? l.q : 0), 0), have = Math.max(0, Math.min(S.stk[it.id] - had, n)), u = it.unit || 'เส้น';
+  if (n <= have) return '';
+  return '<div style="margin-top:6px"><span class="pill wa wrap">' + waitTxt(have, n - have, u) + '</span></div><div class="mut sm">' + (had ? 'นับรวม ' + had + ' ' + esc(u) + ' ที่อยู่ในตะกร้าแล้ว · ' : '') + 'ส่วนที่ต้องรอ CGA สั่งซัพพลายเออร์ให้ แล้วแจ้งวันของเข้า</div>';
+}
+const barRes = it => { const n = barQty(); return n ? n + ' ' + esc(it.unit || 'เส้น') + ' = <b>' + money(sat(it.unit_price) * n, 1) + '</b> <span class="mut">(ก่อน VAT)</span>' + barWait(it, n) : '<span style="color:var(--bad)">ใส่จำนวน 1–9,999 เส้น</span>'; };
 const barItem = () => itemById(bars.path()[2]);
 function afterList() {
   const el = $('bpk'), pl = $('pl');
   if (bars && el) bars.mount(el);
   if (BP && pl) BP.pics(pl);
+  const it = $('bRes') && bars && barItem();
+  stkWant(stockIds().concat(it ? [it.id] : []));
 }
 function itemRow(it) {
   const i = S.cart.findIndex(l => l.k === 'stock' && l.id === it.id), pct = sat(it.unit_price) < sat(it.list_price);   // ลด % หรือราคาระดับ (บาท)
   return '<article class="it"><div class="it-ic' + (isBar(it) ? ' bar" data-bar-pic="' + esc(it.code) : '') + '">' + (IC[it.cat] || IC.other) + '</div>'
     + '<div class="it-m"><b>' + esc(it.name) + '</b><span class="sub">' + (isBar(it) ? '' : esc(it.code || '') + (it.detail ? ' · ' : '')) + esc(it.detail || '') + '</span>'
-    + (it.ready ? '<span class="pill ok">พร้อมส่ง</span>' : '<span class="pill wa" title="CGA จะแจ้งวันได้ของตอนยืนยันออเดอร์">รอของ</span>') + '</div>'
+    + '<span data-rp="' + esc(it.id) + '">' + rowPill(it) + '</span></div>'
     + '<div class="it-r"><div class="pr"><b>' + money(sat(it.unit_price)) + '</b><span>/' + esc(it.unit || '') + '</span></div>'
     + (pct ? '<s>' + money(sat(it.list_price)) + '</s>' : '')
     + (i >= 0 ? stepper(i, S.cart[i].q) : '<button class="add" data-a="add" data-id="' + it.id + '">ใส่ตะกร้า</button>') + '</div></article>';
@@ -537,7 +606,7 @@ function cartView() {
   h += L.map((l, i) => {
     const x = lineCalc(l);
     if (x.gone) return '<div class="cl gone"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + ' — เอาออกจากตะกร้า</span></div><div></div><button class="x" data-a="rm" data-i="' + i + '" aria-label="เอาออก">×</button></div>';
-    return '<div class="cl"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span></div>'
+    return '<div class="cl"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span>' + (l.k === 'stock' ? '<div data-sti="' + i + '">' + stkLine(i) + '</div>' : '') + '</div>'
       + '<div class="cl-r">' + stepper(i, l.q) + '<b>' + money(x.amt, 1) + '</b></div>'
       + '<button class="x" data-a="rm" data-i="' + i + '" aria-label="เอาออก">×</button></div>';
   }).join('');
@@ -554,11 +623,12 @@ function cartView() {
     + (t.save > 0 ? '<span class="save">ถูกกว่าราคาหน้าร้าน ' + money(t.save, 1) + '</span>' : '') + '</div>';
   const block = !sh.open ? 'ตอนนี้ปิดรับออเดอร์ชั่วคราว' : t.gone ? 'เอารายการที่ปิดขายออกก่อน' : '';
   if (S.cfm && !block) {
-    h += '<div class="cf"><p>ยืนยันสั่ง ' + L.length + ' รายการ ยอด <b>' + money(t.total, 1) + '</b> · ' + (S.ship === 'pickup' ? 'มารับเอง' : 'ให้ CGA ส่ง') + (S.want ? ' ' + thDate(S.want) : '')
+    const wb = waitBox();
+    h += '<div class="cf">' + wb + '<p>ยืนยันสั่ง ' + L.length + ' รายการ ยอด <b>' + money(t.total, 1) + '</b> · ' + (S.ship === 'pickup' ? 'มารับเอง' : 'ให้ CGA ส่ง') + (S.want ? ' ' + thDate(S.want) : '')
       + ' · ' + (S.pay === 'qr' ? 'จ่าย QR หลัง CGA ยืนยัน' : 'เครดิต') + '</p>' + (S.cfmErr ? '<p class="err" role="alert">' + esc(S.cfmErr) + '</p>' : '')
-      + '<div class="row"><button class="btn line" data-a="cfm0"' + (S.busy ? ' disabled' : '') + '>แก้ไข</button><button class="btn ok" data-a="submit"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? '<span class="spin"></span> กำลังส่ง…' : 'ยืนยันสั่ง') + '</button></div></div>';
+      + '<div class="row"><button class="btn line" data-a="cfm0"' + (S.busy ? ' disabled' : '') + '>แก้ไข</button><button class="btn ok" id="cfGo" data-a="submit"' + (S.busy || (wb && !S.wok) ? ' disabled' : '') + '>' + (S.busy ? '<span class="spin"></span> กำลังส่ง…' : wb ? 'ยืนยันสั่ง และรอของ' : 'ยืนยันสั่ง') + '</button></div></div>';
   } else {
-    h += '<button class="btn main wide" style="margin-top:8px" data-a="cfm"' + (block ? ' disabled' : '') + '>' + (block || 'สั่งซื้อ ' + money(t.total, 1)) + '</button>';
+    h += '<button class="btn main wide" style="margin-top:8px" data-a="cfm"' + (block || S.chk ? ' disabled' : '') + '>' + (block || (S.chk ? '<span class="spin"></span> กำลังเช็กของ…' : 'สั่งซื้อ ' + money(t.total, 1))) + '</button>';
   }
   return h + '</div><p class="foot">CGA ตรวจของและยืนยันยอดก่อน แล้วแจ้งในแอป · ยังไม่ตัดเงินจนกว่าคุณจะจ่าย</p>';
 }
@@ -584,10 +654,15 @@ function dots(o) {
   const steps = ['ส่งออเดอร์', 'CGA ยืนยัน', o.pay_method === 'credit' ? 'เครดิต' : 'ชำระเงิน', 'จัดของ', pick ? 'พร้อมรับ' : 'พร้อมส่ง', pick ? 'รับของ' : 'ได้รับของ'];
   return '<div class="dots" aria-label="ขั้นตอน: ' + esc(steps[k]) + '">' + steps.map((s, i) => '<div class="' + (i <= k ? 'on' : '') + (i === k ? ' cur' : '') + '"><b></b>' + s + '</div>').join('') + '</div>';
 }
-function lineLi(l, withSale) {
+function waitSub(l, o) {   // ของที่ต้องรอของออเดอร์นี้ถึงไหนแล้ว
+  if (!(l.wait_qty > 0) || !['pending', 'accepted', 'packing', 'ready'].includes(o.status)) return '';
+  if (l.wait_state === 'received') return '<small>ของที่รอมาถึงแล้ว</small>';
+  return '<small class="wa">' + waitTxt(l.have_qty, l.wait_qty, l.unit) + (l.wait_state === 'ordered' ? ' · สั่งแล้ว' + (l.wait_eta ? ' คาดว่าเข้า ' + thDate(l.wait_eta) : '') : '') + '</small>';
+}
+function lineLi(l, withSale, o) {
   const g = l.kind === 'glass';
   const sub = g ? sq2(sat(l.sqft_each)) + ' ตร.ฟุต/แผ่น' + (withSale && l.cut > 0 ? ' · ตัดแล้ว ' + Math.min(l.cut, l.qty) + '/' + l.qty : '') + (l.note ? ' · ' + esc(l.note) : '') : (l.note ? esc(l.note) : '');
-  return '<li><span>' + esc(l.name) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
+  return '<li><span>' + esc(l.name) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + waitSub(l, o) + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
 }
 function payBox(o) {
   const sh = S.boot.shop, seller = S.boot.seller || {}, tot = sat(o.total);
@@ -624,7 +699,7 @@ function orderCard(o) {
   const canCancel = !o.sale && (o.status === 'pending' || (o.status === 'accepted' && o.pay_status === 'unpaid'));
   let h = '<article class="oc' + (S.hl === o.id ? ' hl' : '') + '" id="o-' + o.id + '"><div class="oc-top"><b>' + esc(o.order_no) + '</b><span class="mut sm">' + thAt(o.created_at) + '</span><span class="pill ' + cls + '">' + label + '</span></div>';
   if (!['rejected', 'cancelled'].includes(o.status)) h += dots(o);
-  h += '<ul class="ol">' + shown.map(l => lineLi(l, withSale)).join('') + '</ul>'
+  h += '<ul class="ol">' + shown.map(l => lineLi(l, withSale, o)).join('') + '</ul>'
     + (L.length > shown.length ? '<button class="lnk" data-a="ox" data-id="' + o.id + '">ดูอีก ' + (L.length - shown.length) + ' รายการ</button>' : '')
     + '<div class="ot"><span>รวม ' + L.length + ' รายการ (รวม VAT ' + Number(o.vat_rate) + '%)</span><b>' + money(sat(o.total), 1) + '</b></div>'
     + '<div class="om">' + meta + '</div>' + payBox(o);
@@ -760,20 +835,27 @@ async function submit() {
   if (S.busy) return;
   const t = totals();
   if (!S.cart.length || t.gone || !S.boot.shop.open) return;
+  const W = waits();
+  if (W.length && !S.wok) return;
   if (!S.key) S.key = newKey();
   const p = { client_key: S.key, pay_method: S.pay, delivery: S.ship, want_date: S.want || null, ref: S.ref.trim() || null, note: S.note.trim() || null,
     expected_total: bahtStr(t.total),
     lines: S.cart.map(l => l.k === 'glass' ? { kind: 'glass', color: l.c, w_mm: l.w, h_mm: l.h, qty: l.q, note: l.n || null } : { kind: 'stock', item_id: l.id, qty: l.q }) };
+  if (!stkOff) { p.wait = {}; W.forEach(x => { p.wait[x.id] = (p.wait[x.id] || 0) + x.wait; }); }   // จำนวนที่ลูกค้ายืนยันว่ารอ · ฐานเทียบกับของจริงอีกครั้ง
   S.busy = true; S.cfmErr = ''; renderBody();
   try {
     const r = await api('rpc_myshop_submit', { p });
     S.cart = []; S.key = null; S.cfm = false; S.want = ''; S.ref = ''; S.note = ''; saveCart();
-    toast((r.duplicate ? 'ออเดอร์นี้ส่งไปแล้ว: ' : 'ส่งออเดอร์ ') + r.order_no + (r.duplicate ? '' : ' แล้ว · รอ CGA ยืนยัน'));
+    toast((r.duplicate ? 'ออเดอร์นี้ส่งไปแล้ว: ' : 'ส่งออเดอร์ ') + r.order_no + (r.duplicate ? '' : ' แล้ว · รอ CGA ยืนยัน' + (r.wait ? ' · รอของ ' + r.wait + ' รายการ' : '')));
     S.busy = false; S.hl = r.id; S.open[r.id] = false; S.ordersAt = 0;
     go('orders');
   } catch (e) {
     const m = e.message || '';
     if (/NETSLOW/.test(m)) S.cfmErr = 'เน็ตช้า ไม่แน่ใจว่าส่งถึง CGA หรือยัง — กด "ยืนยันสั่ง" อีกครั้งได้เลย ระบบกันสั่งซ้ำให้';
+    else if (/ของในสต็อกเพิ่งเปลี่ยน/.test(m)) {
+      await stkWant(stockIds(), true); S.wok = false;
+      S.cfmErr = 'ของในสต็อกเพิ่งเปลี่ยน — ดูจำนวนที่ต้องรอด้านบนอีกครั้ง แล้วติ๊กยืนยันใหม่';
+    }
     else if (/ราคาเพิ่งเปลี่ยน|ยังไม่เปิดขาย|ปิดขาย|ปิดรับออเดอร์/.test(m)) {
       try { await loadBoot(); S.cfmErr = /ราคาเพิ่งเปลี่ยน/.test(m) ? 'ราคาเพิ่งเปลี่ยน — ตรวจยอดใหม่ด้านบน แล้วกดยืนยันอีกครั้ง' : errText(e).replace(/ — กดโหลดหน้าใหม่$/, ''); }
       catch (e2) { S.cfmErr = errText(e); }
@@ -898,7 +980,11 @@ document.addEventListener('click', e => {
       break;
     }
     case 'opt': S[b.dataset.k] = v; cartChanged(); renderBody(); break;
-    case 'cfm': S.cfm = true; S.cfmErr = ''; renderBody(); break;
+    case 'cfm': openConfirm(); break;
+    case 'onlyhave': {
+      waits().reverse().forEach(x => { if (x.have) S.cart[x.i].q = x.have; else S.cart.splice(x.i, 1); });
+      cartChanged(); render(); toast(S.cart.length ? 'ปรับเป็นจำนวนที่มีตอนนี้แล้ว' : 'ล้างตะกร้าแล้ว'); break;
+    }
     case 'cfm0': S.cfm = false; S.cfmErr = ''; renderBody(); break;
     case 'submit': submit(); break;
     case 'reload': S.ordersAt = 0; refreshOrders(S.view === 'noti'); break;
@@ -930,6 +1016,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'wok') { S.wok = t.checked; const b = $('cfGo'); if (b) b.disabled = !S.wok || S.busy; return; }
   if (t.id === 'cWant') { S.want = t.value; S.key = null; if (S.cfm) renderBody(); return; }
   if (t.matches && t.matches('input[data-slip]')) { const f = t.files && t.files[0]; const id = t.dataset.slip; t.value = ''; if (f) prepSlip(id, f); else S.picking = 0; return; }
   if (t.classList && t.classList.contains('qn')) {
