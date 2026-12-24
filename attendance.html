@@ -483,11 +483,12 @@
         if (!addForm.from) addForm.from = L.today;
         const q = (u, r) => '<span class="' + (+u > +r ? 'over' : '') + '">' + num(u) + '</span> <small class="muted">/ ' + num(r) + '</small>';
         let h = missWaitHtml() + '<div class="card"><h2>' + (MS && MS.wait.length ? 'คำขอลาที่รอ ' : 'คำขอที่รอ ') + W.length + ' รายการ</h2>' + (W.length ? W.map(l => '<div class="lv wait"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
-                + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'หน้าเว็บ') + ' ' + when(l.at) + '</span>' + certHtml(l) + '</div>'
+                + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'หน้าเว็บ') + ' ' + when(l.at) + '</span>' + certHtml(l)
+                + (+l.over ? '<br><b class="over">🔴 เกินสิทธิ์ ' + num(l.over) + ' วัน' + (ME.ceo ? ' — ถ้าอนุมัติ วันที่เกินไม่ได้ค่าจ้าง' : '') + '</b>' : '') + '</div>'
                 + (selfReq(l) ? '<span class="pill p-warn">คำขอของคุณเอง รอคนอื่นอนุมัติ</span><button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>'
                   : !ME.approve ? '<span class="pill p-warn">รอ HR / ผู้จัดการฝ่ายผลิต</span>' + (ME.add ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>' : '')
                   : l.kind === 'sick' ? '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">👌 รับทราบ</button>'
-                  : '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">✅ อนุมัติ</button><button class="btn red sm" data-act="lv" data-do="no" data-id="' + l.id + '">❌ ไม่อนุมัติ</button>') + '</div>').join('') : '<div class="empty">ไม่มีคำขอค้าง</div>') + '</div>';
+                  : (+l.over && !ME.ceo ? '<span class="pill p-warn">รอ CEO อนุมัติ</span>' : '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">✅ อนุมัติ</button>') + '<button class="btn red sm" data-act="lv" data-do="no" data-id="' + l.id + '">❌ ไม่อนุมัติ</button>') + '</div>').join('') : '<div class="empty">ไม่มีคำขอค้าง</div>') + '</div>';
         if (ME.add) h += '<div class="card"><h2>ใส่วันลาแทนพนักงาน</h2><div class="form" id="addForm">'
             + '<label>ใคร<select data-f="staff"><option value="">— เลือกชื่อ —</option>' + L.staff.map(s => '<option value="' + s.id + '"' + (String(s.id) === addForm.staff ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>'
             + '<label>เรื่อง<select data-f="kind">' + Object.entries(KIND).map(([k, n]) => '<option value="' + k + '"' + (k === addForm.kind ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>'
@@ -498,7 +499,7 @@
             + '<button class="btn main" data-act="lvadd">' + (okNow(addForm.staff) ? 'บันทึก (อนุมัติแล้ว)' : 'ส่งให้อนุมัติ') + '</button></div></div>';
         h += '<div class="card"><h2>สิทธิวันลาปี ' + (L.year + 543) + ' <span class="small muted">(ใช้ไป / สิทธิ)</span></h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th class="n">ลาป่วย</th><th class="n">ลากิจ</th><th class="n">พักร้อน</th><th class="n">รออนุมัติ</th></tr></thead><tbody>'
             + L.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td class="n">' + q(s.q.sick, s.q.q_sick) + '</td><td class="n">' + q(s.q.personal, s.q.q_personal) + '</td><td class="n">' + (under1y(s.q.start_date, L.today) ? '<small class="p-warn">ยังไม่ครบปี</small> ' : '') + q(s.q.annual, s.q.q_annual) + '</td><td class="n">' + (+s.q.wait ? num(s.q.wait) : '<span class="z">–</span>') + '</td></tr>').join('') + '</tbody></table></div>'
-            + '<p class="small muted" style="margin:8px 0 0">เกินสิทธิขึ้นตัวแดงเตือนเฉย ๆ ระบบไม่บล็อก</p></div>';
+            + '<p class="small muted" style="margin:8px 0 0">เกินสิทธิขึ้นตัวแดง · ลากิจ/พักร้อนที่เกิน อนุมัติได้เฉพาะ CEO และวันที่เกินไม่ได้ค่าจ้าง · ลาป่วยไม่บล็อก</p></div>';
         h += '<div class="card"><div class="nav"><h2 class="grow" style="margin:0">รายการปี ' + (L.year + 543) + '</h2><button class="btn sm" data-act="yr" data-n="-1">◀</button><button class="btn sm" data-act="yr" data-n="1">▶</button></div>'
             + (R.length ? R.map(l => '<div class="lv ' + (l.status === 'ok' ? '' : 'off') + '"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + ' <span class="pill ' + ST[l.status][0] + '">' + ST[l.status][1] + '</span>' + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
                 + '<br><span class="small muted">' + (l.decided_by ? 'โดย ' + who(l.decided_by) + ' ' + when(l.decided_at) : 'บันทึก ' + when(l.at)) + '</span>' + certHtml(l) + '</div>' + (l.status === 'ok' && ME.approve ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ยกเลิก</button>' : '') + '</div>').join('') : '<div class="empty">ยังไม่มีรายการ</div>') + '</div>';
@@ -669,6 +670,7 @@
         }
         if (a === 'lv') {
             const l = L.list.find(x => x.id === id), d = b.dataset.do;
+            if (d === 'ok' && +l.over && !confirm(l.name + ' ลาเกินสิทธิ์ ' + num(l.over) + ' วัน\n' + lvText(l).replace(/<[^>]*>/g, '') + '\n\nอนุมัติไหม? วันที่เกินไม่ได้ค่าจ้าง')) return;
             if (d === 'no' && !confirm('ไม่อนุมัติ ' + l.name + ' — ' + lvText(l) + '?')) return;
             if (d === 'cancel' && !confirm(l.status === 'wait' ? 'ถอนคำขอของ ' + l.name + ' — ' + lvText(l) + '?' : 'ยกเลิกวันลาของ ' + l.name + ' — ' + lvText(l) + '?\nวันนั้นจะกลับเป็นวันทำงานปกติ')) return;
             return act(() => rpc('rpc_att_leave_set', { p_id: id, p_act: d }), { ok: '✅ อนุมัติแล้ว', no: '❌ ตอบว่าไม่อนุมัติแล้ว', cancel: '↩️ ยกเลิกแล้ว' }[d]);
@@ -677,8 +679,10 @@
             const f = addForm, req = ['late', 'early'].includes(f.kind);
             if (!f.staff) return toast('เลือกชื่อพนักงานก่อน'); if (!f.from) return toast('เลือกวันที่ก่อน');
             const many = !req && f.to && f.to !== f.from, now = okNow(f.staff);
-            return act(async () => { await rpc('rpc_att_leave_add', { p_staff: +f.staff, p_kind: f.kind, p_from: f.from, p_to: many ? f.to : null, p_part: req || many ? 'full' : f.part, p_time: req ? f.time : null, p_note: f.note || null });
+            let nid; const saved = await act(async () => { nid = await rpc('rpc_att_leave_add', { p_staff: +f.staff, p_kind: f.kind, p_from: f.from, p_to: many ? f.to : null, p_part: req || many ? 'full' : f.part, p_time: req ? f.time : null, p_note: f.note || null });
                 addForm = { ...addForm, staff: '', to: '', part: 'full', note: '' }; }, now ? '✅ บันทึกแล้ว' : ME.approve ? '📨 ส่งให้ผู้จัดการฝ่ายผลิตอนุมัติแล้ว' : '📨 ส่งให้ HR กับผู้จัดการฝ่ายผลิตอนุมัติแล้ว');
+            const nl = saved && now && L.list.find(x => x.id === nid); if (nl && nl.status === 'wait') toast('📨 เกินสิทธิ์ ' + num(nl.over) + ' วัน — ยังไม่อนุมัติ ส่งให้ CEO แล้ว', 6000);
+            return saved;
         }
         if (a === 'line') {
             const x = C.staff.find(q => q.id === id), d = b.dataset.do;
