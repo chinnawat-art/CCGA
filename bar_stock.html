@@ -1188,7 +1188,7 @@
             const [r, o] = await Promise.all([rpc('rpc_bar_moves', { p_days: movesDays }), otherLogs(items.map(x => x.item_id), movesDays)]); if (!live()) return;
             movesRows = mixMoves(r, o);
             put(seg(mv) + '<div class="gchips" style="padding-top:0">' + [[7, '7 วัน'], [30, '30 วัน'], [90, '90 วัน'], [365, '1 ปี']].map(d => '<button class="gchip" type="button" data-a="mdays" data-v="' + d[0] + '" aria-pressed="' + (d[0] === movesDays) + '">' + d[1] + '</button>').join('') + '</div>'
-                + '<input class="input" type="search" id="mQ" placeholder="ค้นชื่อเส้น เลขใบ หรือชื่อคน" autocomplete="off" style="margin:8px 0 10px"><div id="mList">' + movesHtml(movesRows, true) + '</div>');
+                + '<input class="input" type="search" id="mvQ" placeholder="ค้นชื่อเส้น เลขใบ หรือชื่อคน" autocomplete="off" style="margin:8px 0 10px"><div id="mList">' + movesHtml(movesRows, true) + '</div>');
             return;
         }
         const r = await rpc('rpc_bar_issues', { p_days: 60 }); if (!live()) return;
@@ -1339,7 +1339,10 @@
             else if (id === 'rQty') recvDiff();
             else if (id === 'aVal') adjDiff();
             else if (id === 'eLen') $('eWhy').hidden = cm(t.value) === Number(detail.pieces.find(p => p.id === Number(document.querySelector('[data-a="pieceedit"]').dataset.pid)).length_cm);
-            else if (id === 'mQ') $('mList').innerHTML = movesHtml(movesRows.filter(m => hit([m.item_name, m.ref, m.by_name, m.reason].join('|'), t.value)), true);
+            else if (id === 'mvQ') {
+                const f = movesRows.filter(m => hit([m.item_name, m.ref, m.by_name, m.reason].join('|'), t.value));
+                $('mList').innerHTML = movesRows.length && !f.length ? '<div class="card empty">ไม่พบที่ค้นในช่วงวันที่เลือก</div>' : movesHtml(f, true);
+            }
         });
         $('bs').addEventListener('change', e => {
             const t = e.target;
