@@ -159,7 +159,13 @@
     const custCut = j => (/^[0-9]+(\.[0-9]+)?(x[0-9]+(\.[0-9]+)?)?$/.test(String((j && j.cust_cut) || '')) ? String(j.cust_cut) : '');
     const cutCode = j => { const c = custCut(j), code = String((j && j.item_code) || ''); return c ? code.replace(SIZE_TAIL, '-' + c) : code; };   // รหัสที่แทนขนาดด้วยขนาดลูกค้า (ใช้คิด/วาดเท่านั้น)
     const sizeMm = code => { const m = String(code || '').match(SIZE_TAIL); return m ? m[0].slice(1).split('x').map(v => mmTxt(v)).join('×') : ''; };
-    const nameOf = j => esc(j.item_name || j.item_code) + (custCut(j) ? ' <b class="fcb-cutto">→ ตัด ' + sizeMm(cutCode(j)) + ' มม.</b>' : '');
+    // งานขนาดพิเศษบอกเป็น ซม. (เจ้าของสั่ง 24/12/2569 · ตรงกับเลขในรหัสชิ้น) · งานปกติและรูปที่รวมหลายใบงาน ยังเป็น มม. เหมือนเดิม
+    const cmTxt = cm => String(Math.round(Number(cm) * 100) / 100);
+    const sizeCm = code => { const m = String(code || '').match(SIZE_TAIL); return m ? m[0].slice(1).split('x').map(v => cmTxt(v)).join('×') : ''; };
+    const isCust = j => !!(j && j.cust_size);
+    const lenTxt = (j, cm) => isCust(j) ? cmTxt(cm) + ' ซม.' : mmInt(cm) + ' มม.';
+    const areaTxt = (j, g) => isCust(j) ? cmTxt(g.a) + '×' + cmTxt(g.b) + ' ซม.' : mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.';
+    const nameOf = j => esc(j.item_name || j.item_code) + (custCut(j) ? ' <b class="fcb-cutto">→ ตัด ' + sizeCm(cutCode(j)) + ' ซม.</b>' : '');
     const orderedTxt = s => esc(String(s || '').replace('x', ' × ')) + ' ซม.';
     // แถบม่วงบนการ์ด: บอกขนาดที่ลูกค้าสั่ง + ขนาดที่ต้องตัดชิ้นนี้ · หลายใบงานในการ์ดเดียว = บอกเลขใบงานด้วย
     function custBanner(list) {
@@ -167,7 +173,7 @@
         return js.map(j => {
             const c = custCut(j), who = list.length > 1 ? 'ใบ ' + esc(j.production_number || '-') + ' · ' : '';
             return '<div class="fcb-cust' + (c || j.cust_cut ? '' : ' same') + '">📐 ' + who + 'งานขนาดพิเศษ ลูกค้าสั่ง <b>' + orderedTxt(j.cust_size) + '</b>'
-                + (c ? '<div>✂️ ตัดชิ้นนี้ <b>' + sizeMm(cutCode(j)) + ' มม.</b> <small>(ไม่ใช่ ' + sizeMm(j.item_code) + ' — เลขในรหัสเป็นขนาดของรุ่น)</small></div>'
+                + (c ? '<div>✂️ ตัดชิ้นนี้ <b>' + sizeCm(cutCode(j)) + ' ซม.</b> <small>(ไม่ใช่ ' + sizeCm(j.item_code) + ' — เลขในรหัสเป็นขนาดของรุ่น' + (j._grp ? ' · ในรูปเขียน ' + sizeMm(cutCode(j)) + ' มม.' : '') + ')</small></div>'
                     : j.cust_cut ? '<div>⚠️ ชิ้นนี้ระบบคำนวณขนาดไม่ได้ — <b>วัดเอง/ถามหัวหน้าก่อนตัด</b> อย่าตัดตามเลขในรหัส</div>'
                         : '<div><small>ชิ้นนี้ขนาดเท่าของรุ่น ตัดตามการ์ดได้เลย</small></div>') + '</div>';
         }).join('');
@@ -222,7 +228,7 @@
                     g.a >= t.b && g.b >= t.a ? Math.floor(g.a / t.b + 1e-9) * Math.floor(g.b / t.a + 1e-9) : 0);
                 if (!per) return null;
                 return Object.assign({}, s, { per, area: g.a * g.b, side: Math.max(g.a, g.b), sz: g.a * g.b, tsz: t.a * t.b,
-                    size: mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * t.a * t.b / (g.a * g.b)) * 100) });
+                    size: areaTxt(j, g), waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * t.a * t.b / (g.a * g.b)) * 100) });
             }).filter(Boolean), leftOf(j));
         }
         const t = cutCode(j).match(ALU_RE);
@@ -233,7 +239,7 @@
             if (!m || !sameLine(m[1], t[1]) || !(Number(m[2]) >= minL)) return null;
             const L = Number(m[2]), per = Math.max(1, Math.floor((L + KERF) / (tl + KERF) + 1e-9));
             return Object.assign({}, s, { per, area: L, side: L, sz: L, tsz: tl,
-                size: otherTxt(s.product_code, j.item_code) + 'ยาว ' + mmInt(L) + ' มม.', waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
+                size: otherTxt(s.product_code, j.item_code) + 'ยาว ' + lenTxt(j, L), waste: Math.round((1 - Math.min(per, Math.max(1, leftOf(j))) * tl / L) * 100) });
         }).filter(Boolean), leftOf(j));
     }
 
@@ -270,10 +276,12 @@
         const o = fit(o1) >= fit(o2) ? o1 : o2, cols = Math.max(1, Math.floor(A / o.pw + 1e-9));
         const rects = [];
         for (let i = 0; i < n; i++) rects.push({ x: (i % cols) * o.pw, y: Math.floor(i / cols) * o.ph, w: o.pw, h: o.ph, kind: 'c', key: '' });
-        return sheetSvg({ a: A, b: Bb }, rects, r => mmTxt(r.w) + '×' + mmTxt(r.h));
+        const tx = isCust(j) ? cmTxt : mmTxt;
+        return sheetSvg({ a: A, b: Bb }, rects, r => tx(r.w) + '×' + tx(r.h));
     }
     // เส้นอลู: [หัวเส้น][ท่อน…][เศษ] · เส้นแดง = จุดเลื่อย · หน่วย มม.
-    function barSvg(total, trim, kerf, pieces, note) {
+    function barSvg(total, trim, kerf, pieces, note, cm) {   // cm = เขียนเลขในรูปเป็น ซม. (งานขนาดพิเศษ)
+        const u = v => cm ? cmTxt(v / 10) : v;
         const W = 560, y = 16, h = 36, sc = W / total;
         const p = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 0 ' + (W + 2) + ' ' + (y + h + 22) + '" style="max-width:100%;height:auto;display:block">'];
         p.push('<rect x="0" y="' + y + '" width="' + W + '" height="' + h + '" fill="rgba(148,163,184,.25)" stroke="#64748b" stroke-dasharray="5 3"/>');
@@ -286,14 +294,14 @@
         pieces.forEach((len, i) => {
             const cx = (x + len / 2) * sc, w = len * sc;
             p.push('<rect x="' + (x * sc).toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) + '" height="' + h + '" fill="rgba(234,88,12,.18)" stroke="#ea580c" stroke-width="1.6"/>');
-            if (w > 26) p.push('<text x="' + cx.toFixed(1) + '" y="' + (y + h / 2 + 1) + '" font-size="' + (w > 60 ? 15 : 11) + '" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#c2410c" font-family="Kanit,Tahoma,sans-serif">' + len + '</text>');
+            if (w > 26) p.push('<text x="' + cx.toFixed(1) + '" y="' + (y + h / 2 + 1) + '" font-size="' + (w > 60 ? 15 : 11) + '" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="#c2410c" font-family="Kanit,Tahoma,sans-serif">' + u(len) + '</text>');
             if (w > 34) p.push('<text x="' + cx.toFixed(1) + '" y="' + (y - 4) + '" font-size="10.5" text-anchor="middle" fill="#9a3412" font-family="Kanit,Tahoma,sans-serif">ท่อน ' + (i + 1) + '</text>');
             x += len;
             p.push('<line x1="' + ((x + kerf / 2) * sc).toFixed(1) + '" y1="' + (y - 5) + '" x2="' + ((x + kerf / 2) * sc).toFixed(1) + '" y2="' + (y + h + 5) + '" stroke="#dc2626" stroke-width="2"/>');
             x += kerf;
         });
         const left = Math.max(0, Math.round(total - x));
-        if (left * sc > 30) p.push('<text x="' + ((x + left / 2) * sc).toFixed(1) + '" y="' + (y + h / 2 + 1) + '" font-size="' + (left * sc < 70 ? 11 : 13) + '" text-anchor="middle" dominant-baseline="middle" fill="#475569" font-family="Kanit,Tahoma,sans-serif">เศษ ' + left + '</text>');
+        if (left * sc > 30) p.push('<text x="' + ((x + left / 2) * sc).toFixed(1) + '" y="' + (y + h / 2 + 1) + '" font-size="' + (left * sc < 70 ? 11 : 13) + '" text-anchor="middle" dominant-baseline="middle" fill="#475569" font-family="Kanit,Tahoma,sans-serif">เศษ ' + u(left) + '</text>');
         p.push('<text x="' + W + '" y="' + (y + h + 15) + '" font-size="11" text-anchor="end" fill="#475569" font-family="Kanit,Tahoma,sans-serif">' + esc(note) + '</text>');
         p.push('</svg>');
         return p.join('');
@@ -338,7 +346,7 @@
             if (!pn && !on && !sku) return;
             const k = (pn || '') + '|' + (on || '') + '|' + (sku || '');
             if (!map.has(k)) map.set(k, { pn, on, sku, parts: [] });
-            const pt = part ? esc(part) + (custCut(j) ? ' <span class="fcb-pcut">✂️ ตัดเหลือ ' + sizeMm(cutCode(j)) + ' มม.</span>' : '') : '';
+            const pt = part ? esc(part) + (custCut(j) ? ' <span class="fcb-pcut">✂️ ตัดเหลือ ' + sizeCm(cutCode(j)) + ' ซม.</span>' : '') : '';
             if (pt && !map.get(k).parts.includes(pt)) map.get(k).parts.push(pt);
         });
         const rows = [...map.values()].map(r => '<span class="fcb-chip">' + picHtml(r.sku) + '<span class="fcb-chip-t">📄 ใบงาน <b>' + esc(r.pn || '-') + '</b>'
@@ -419,8 +427,8 @@
         const loc = off ? s.offcut_loc : s.source_loc;
         const custPs = ps.filter(p => /ขนาดลูกค้า [0-9]/.test(String(p.label || '')));
         let h = '<div class="fcb-card fk-gls' + (top.late ? ' late' : '') + '" data-card="bs' + esc(s.id) + '">' + top.html + jobBar(ps)
-            + (custPs.length ? '<div class="fcb-cust">📐 งานขนาดพิเศษ — ' + custPs.map(p => 'ชิ้น <b>' + esc(p.letter) + '</b> ' + mmTxt(p.w) + '×' + mmTxt(p.h) + ' มม.' + (p.production_number ? ' (ใบ ' + esc(p.production_number) + ')' : '')).join(' · ')
-                + '<div><small>รูปด้านล่างเป็นขนาดของลูกค้าแล้ว ตัดตามรูปได้เลย</small></div></div>' : '')
+            + (custPs.length ? '<div class="fcb-cust">📐 งานขนาดพิเศษ — ' + custPs.map(p => 'ชิ้น <b>' + esc(p.letter) + '</b> ' + cmTxt(p.w) + '×' + cmTxt(p.h) + ' ซม.' + (p.production_number ? ' (ใบ ' + esc(p.production_number) + ')' : '')).join(' · ')
+                + '<div><small>รูปด้านล่างเป็นขนาดของลูกค้าแล้ว ตัดตามรูปได้เลย (เลขในรูปเป็น มม.)</small></div></div>' : '')
             + '<div class="fcb-who">' + (cut ? '♻️ ระบบจัดผังลงขนาดให้ (แผ่นเศษเก็บครบ 7 วัน ไม่มีงานใช้) — ขนาดที่สต็อกใกล้หมดก่อน'
                 : '📐 ออฟฟิศจัดผังให้แล้ว' + (s.created_by ? ' (' + esc(String(s.created_by).split('@')[0]) + ')' : '')) + '</div>'
             + '<div class="fcb-take">หยิบ <b>' + what + ' ' + esc(s.color) + ' ' + size + '</b>' + (off ? '' : ' × ' + num(s.sheets) + ' แผ่น')
@@ -484,10 +492,10 @@
         if (glass) pic = glassBiggerSvg(j, s, n);
         else {
             const L = mmInt(String(s.product_code).match(ALU_RE)[2]), tl = mmInt(cutCode(j).match(ALU_RE)[2]);
-            pic = barSvg(L, 0, KERF * 10, Array(n).fill(tl), 'ยาวท่อน ' + L + ' มม. · เส้นแดง = จุดเลื่อย');
+            pic = barSvg(L, 0, KERF * 10, Array(n).fill(tl), 'ยาวท่อน ' + lenTxt(j, L / 10) + ' · เส้นแดง = จุดเลื่อย', isCust(j));
         }
         const t = glass ? glassOf(cutCode(j)) : null;
-        const into = glass ? mmTxt(t.a) + '×' + mmTxt(t.b) + ' มม.' : mmInt(cutCode(j).match(ALU_RE)[2]) + ' มม.';
+        const into = glass ? areaTxt(j, t) : lenTxt(j, cutCode(j).match(ALU_RE)[2]);
         let h = '<div class="fcb-card fk-' + jk.k + (top.late ? ' late' : '') + '" data-card="j' + esc(j.id) + '">' + top.html + jobBar([j])
             + '<div class="fcb-who">⭐ ระบบเลือก' + unit + 'ที่เหลือเศษน้อยที่สุดให้แล้ว' + (pk.skipped ? ' (ข้ามที่ใช้ไม่ได้ ' + pk.skipped + ' อัน)' : '') + '</div>'
             + '<div class="fcb-take">หยิบ <b>' + esc(s.product_name || s.product_code) + '</b> <small>(' + esc(s.size) + ')</small> × ' + num(pk.take) + ' ' + unit
@@ -519,7 +527,7 @@
         const left = leftOf(j), doneN = (Number(j.cut_fresh_qty) || 0) + (Number(j.cut_shelf_qty) || 0);
         const near = Array.isArray(j._near) ? j._near : null;
         const t = glass ? glassOf(cutCode(j)) : null, m = glass ? null : cutCode(j).match(ALU_RE);
-        const size = t ? mmTxt(t.a) + '×' + mmTxt(t.b) + ' มม.' : (m ? 'ยาว ' + mmInt(m[2]) + ' มม.' : '');
+        const size = t ? areaTxt(j, t) : (m ? 'ยาว ' + lenTxt(j, m[2]) : '');
         const hint = near && near.length
             ? '<div class="fcb-take">⭐ ในสต็อกมี' + unit + 'ที่' + (glass ? 'ใหญ่' : 'ยาว') + 'กว่า: '
                 + near.slice(0, 2).map(s => '<b>' + esc(s.size) + '</b> มี ' + num(s.quantity)
@@ -562,7 +570,7 @@
         if (j.is_glass) return ['ออฟฟิศยังไม่จัดผัง ' + num(leftOf(j)) + ' ชิ้น — ออฟฟิศกดจัดผังที่หน้า 📐 แล้วรูปตัดจะขึ้นบนจอนี้เอง'];
         return [
             'หยิบเส้นเต็ม' + (j.bar_profile ? ' <b>' + esc(j.bar_profile) + '</b>' + (j.bar_name ? ' (' + esc(j.bar_name) + ')' : '') : ' รุ่น/สีเดียวกับชิ้นนี้'),
-            'ตัดยาว <b>' + (j.cut_len_cm ? mmInt(j.cut_len_cm) + ' มม.' : 'ตามชิ้น ' + esc(cutCode(j))) + '</b> × ' + num(leftOf(j)) + ' ท่อน ส่งให้ฝ่ายผลิต',
+            'ตัดยาว <b>' + (j.cut_len_cm ? lenTxt(j, j.cut_len_cm) : 'ตามชิ้น ' + esc(cutCode(j))) + '</b> × ' + num(leftOf(j)) + ' ท่อน ส่งให้ฝ่ายผลิต',
             'กด <b>✅ ตัดเสร็จ</b> (ตอนนี้ยังไม่หักยอดเส้นเต็ม — เส้นเต็มยังนับที่โรงงาน)'];
     }
     function card(j, pk) {
@@ -900,7 +908,7 @@
             + (shelfOnly ? '<div class="fcb-info">ไม่ต้องตัดแล้ว (เช่น ชิ้นอยู่ที่ฝ่ายผลิตแล้ว) = ใส่ 0 แล้วเขียนเหตุผลในหมายเหตุ</div>' : '')
             + (shelfOnly ? '' : bigger ? '<div class="fcb-rtitle">ตัดใหม่ — ' + (j.is_glass ? 'แผ่น' : 'ท่อน') + 'ที่หยิบมาตัด <small>(ระบบหักให้ · ไม่ได้ตัดใหม่ ปล่อยว่างไว้)</small></div>' + srcRowsHtml(j.is_glass ? 'แผ่น' : 'ท่อน')
                 : '<label>ตัดใหม่ (ชิ้น)<input type="number" id="fcbFresh" min="0" max="' + leftOf(j) + '" value="' + leftOf(j) + '" inputmode="numeric"></label>')
-            + '<label>' + (custCut(j) ? 'หยิบชิ้นขนาดของรุ่น ' + sizeMm(j.item_code) + ' มม. จากชั้น มาตัดเหลือ ' + sizeMm(cutCode(j)) + ' มม. (ชิ้น)' : 'หยิบชิ้นสำเร็จจากชั้น (ชิ้น)') + ' <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? shelfStart(j) : 0) + '" inputmode="numeric"></label>'
+            + '<label>' + (custCut(j) ? 'หยิบชิ้นขนาดของรุ่น ' + sizeCm(j.item_code) + ' ซม. จากชั้น มาตัดเหลือ ' + sizeCm(cutCode(j)) + ' ซม. (ชิ้น)' : 'หยิบชิ้นสำเร็จจากชั้น (ชิ้น)') + ' <small>— ระบบหักชิ้นนี้ให้ · ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</small><input type="number" id="fcbShelf" min="0" max="' + leftOf(j) + '" value="' + (shelfOnly ? shelfStart(j) : 0) + '" inputmode="numeric"></label>'
             + '<label>ชื่อคนตัด/คนจ่าย <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
             + '<label>หมายเหตุ <small>(ใส่ 0 ชิ้นทั้งหมด = ไม่ต้องตัดแล้ว ต้องบอกเหตุผล)</small><input type="text" id="fcbNote" maxlength="200" autocomplete="off"></label>'
             + '<div class="fcb-err" id="fcbErr" hidden></div>'
