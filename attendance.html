@@ -174,6 +174,7 @@
         leave_cancel: 'ยกเลิกวันลา', config: 'แก้ตั้งค่า', holiday: 'ตั้งวันหยุด', holiday_del: 'เอาวันหยุดออก', staff: 'แก้ข้อมูลพนักงาน', device_removed: 'ยืนยันลบจากเครื่องสแกน', purge: 'ลบข้อมูลเก่าตามกำหนด',
         line_ask: 'ขอผูกไลน์', line_ok: 'ยืนยันไลน์', line_unlink: 'ยกเลิกผูกไลน์', line_clock: 'ลงเวลาทางไลน์ เปิด/ปิด', line_clock_set: 'ยืนยันเวลาจากไลน์',
         phone_ok: 'นับเวลาจากมือถือ', phone_no: 'ไม่นับเวลาจากมือถือ', face_ok: 'ยืนยันหน้าที่ลงทะเบียน', face_no: 'ไม่รับหน้าที่ลงทะเบียน', face_reset: 'ให้ลงหน้าใหม่',
+        miss_new: 'ขอแก้เวลาที่ลืมลง', miss_ok: 'ยืนยันเวลาที่ลืมลง', miss_no: 'ไม่นับเวลาที่ลืมลง', miss_cancel: 'ยกเลิกคำขอลืมลงเวลา', erp_link: 'ระบุเจ้าของบัญชี ERP',
         place: 'ตั้งจุดลงเวลา', place_del: 'เอาจุดลงเวลาออก', phone_cfg: 'ตั้งค่าการเทียบหน้า', phone_purge: 'ลบรูปเก่าตามกำหนด' };
     // เหตุที่เวลาจากมือถือต้องรอตรวจ
     const WHY = { far: 'อยู่นอกพื้นที่', gps: 'ตำแหน่งไม่ชัด/ไม่ได้เปิด', noplace: 'ยังไม่ได้ตั้งจุดลงเวลา', ref: 'ยังไม่ได้ยืนยันหน้าที่ลงทะเบียน', face: 'หน้าไม่ตรง',
@@ -181,7 +182,7 @@
     let db = null, isCeo = false, tab = 'today', busy = false, seq = 0;
     let day = null, month = null, year = null, filter = 'all';
     let person = 0;   // รายเดือน: คนที่เปิดดูรายวันอยู่ (แก้เวลาเสร็จแล้วกลับมาที่คนเดิม)
-    let T = null, M = null, L = null, C = null, LI = null, PH = null;
+    let T = null, M = null, L = null, C = null, LI = null, PH = null, MS = null, AC = null;   // MS = คำขอลืมลงเวลา · AC = บัญชี ERP ที่แก้เวลา/อนุมัติได้ (CEO)
     // ทำอะไรได้บ้าง: clock = แก้เวลา/โอที/ตั้งค่า (⏱) · approve = อนุมัติวันลา (✅) · add = ใส่วันลาแทนพนักงาน (📝) · ฐานข้อมูลกันซ้ำอีกชั้นอยู่แล้ว
     let ME = { ceo: false, clock: false, approve: false, add: false };
     function lockView(root) {
@@ -223,14 +224,14 @@
         if (!silent) $('box').innerHTML = '<div class="card empty">กำลังโหลด...</div>';
         try {
             if (t === 'today') {
-                const [r, ph] = await Promise.all([rpc('rpc_att_today', day ? { p_day: day } : {}), rpc('rpc_att_phone', day ? { p_day: day } : {}).catch(() => null)]);
-                if (my !== seq) return; T = r; PH = ph; day = r.day; badges(r.wait, r.line_wait); drawToday();
+                const [r, ph, ms] = await Promise.all([rpc('rpc_att_today', day ? { p_day: day } : {}), rpc('rpc_att_phone', day ? { p_day: day } : {}).catch(() => null), rpc('rpc_att_misses').catch(() => null)]);
+                if (my !== seq) return; T = r; PH = ph; MS = ms; day = r.day; badges(r.wait + missN(), r.line_wait); drawToday();
             }
             if (t === 'month') { const r = await rpc('rpc_att_month', month ? { p_month: month } : {}); if (my !== seq) return; M = r; month = r.from; drawMonth(); }
-            if (t === 'leave') { const r = await rpc('rpc_att_leaves', year ? { p_year: year } : {}); if (my !== seq) return; L = r; year = r.year; badges(r.list.filter(x => x.status === 'wait').length); drawLeave(); }
+            if (t === 'leave') { const [r, ms] = await Promise.all([rpc('rpc_att_leaves', year ? { p_year: year } : {}), rpc('rpc_att_misses').catch(() => null)]); if (my !== seq) return; L = r; MS = ms; year = r.year; badges(r.list.filter(x => x.status === 'wait').length + missN()); drawLeave(); }
             if (t === 'config') {
-                const [r, li, ph] = await Promise.all([rpc('rpc_att_config'), rpc('rpc_att_line_info').catch(() => null), rpc('rpc_att_phone').catch(() => null)]);
-                if (my !== seq) return; C = r; LI = li; PH = ph; badges(null, r.staff.filter(s => s.line_state === 'pending').length); drawConfig();
+                const [r, li, ph, ac] = await Promise.all([rpc('rpc_att_config'), rpc('rpc_att_line_info').catch(() => null), rpc('rpc_att_phone').catch(() => null), ME.ceo ? rpc('rpc_att_accounts').catch(() => null) : null]);
+                if (my !== seq) return; C = r; LI = li; PH = ph; AC = ac; badges(null, r.staff.filter(s => s.line_state === 'pending').length); drawConfig();
             }
         } catch (e) {
             if (my !== seq) return;
@@ -238,6 +239,7 @@
             else $('box').innerHTML = '<div class="card empty">❌ ' + esc(e.message) + '<br><br><button class="btn" data-act="reload">ลองใหม่</button></div>';
         }
     }
+    const missN = () => MS && MS.can ? MS.wait.filter(m => !m.mine).length : 0;   // ลืมลงเวลาที่รอเราตอบ
     function badges(w, l) {
         if (w != null) { $('nWait').hidden = !w; $('nWait').textContent = w; }
         if (l != null) { $('nLine').hidden = !l; $('nLine').textContent = l; }
@@ -298,7 +300,7 @@
             if (r.line_wait) h += '<div class="note warn needClock">มีพนักงานรอยืนยันไลน์ ' + r.line_wait + ' คน <button class="btn sm" data-act="go" data-tab="config">ไปยืนยัน</button></div>';
             if (r.prev && r.prev.names.length) h += '<div class="note warn">' + dShort(r.prev.day) + ' ลืมลงเวลาออก: <b>' + r.prev.names.map(esc).join(', ') + '</b> <button class="btn sm" data-act="goday" data-d="' + r.prev.day + '">ไปแก้</button></div>';
         }
-        h += phoneWaitHtml();
+        h += missWaitHtml() + phoneWaitHtml();
         if (r.clock_wait && r.clock_wait.length) h += '<div class="note warn"><b>เวลาจากไลน์รอยืนยัน</b> (ยืนยันเฉพาะคนที่เห็นตัวจริงที่โรงงาน)'
             + r.clock_wait.map(c => '<label class="row" style="margin-top:6px"><input type="checkbox" class="lc" value="' + c.id + '" checked> ' + esc(c.name) + ' · ' + dShort(c.day) + ' ' + c.t + '</label>').join('')
             + '<div class="row" style="margin-top:8px"><button class="btn green sm" data-act="lcok" data-ok="1">✅ ยืนยันที่ติ๊ก</button><button class="btn red sm" data-act="lcok" data-ok="0">ไม่นับที่ติ๊ก</button></div></div>';
@@ -309,8 +311,22 @@
             + (G[filter].length ? G[filter].map(p => '<div class="pp"><div class="nm">' + esc(p.name) + '</div><div class="times" style="grid-template-columns:repeat(' + slotsOf(st).length + ',1fr)">' + timesHtml(p.x, p.id, r.day, st) + '</div>'
                 + '<div class="pills">' + pills(p.x, p.outs) + phonePill(p.id) + '</div><label class="otbox"><input type="checkbox" data-ot="' + p.id + '"' + (p.x.tick ? ' checked' : '') + '> อยู่โอที</label></div>').join('')
               : '<div class="empty">ไม่มีใครในกลุ่มนี้</div>')
-            + '<p class="small muted" style="margin:10px 0 0">' + (ME.clock ? 'กดที่ช่องเวลาเพื่อแก้ (ต้องใส่เหตุผล ระบบจดชื่อคนแก้ทุกครั้ง)' : 'ดูได้อย่างเดียว') + ' · ✏️ เส้นประ = เวลาที่แก้มือ · โอทีนับหลัง ' + st.t_out.slice(0, 5) + ' เฉพาะคนที่ติ๊ก</p></div>';
+            + '<p class="small muted" style="margin:10px 0 0">' + (ME.clock ? 'กดที่ช่องเวลาเพื่อแก้ (ต้องใส่เหตุผล ระบบจดชื่อคนแก้ทุกครั้ง)' : 'ดูได้อย่างเดียว') + ' · ✏️ เส้นประ = เวลาที่แก้มือ' + (st.grace_min ? ' · มาถึงไม่เกิน ' + lateFrom(st) + ' ไม่ถือว่าสาย' : '') + ' · โอทีนับหลัง ' + st.t_out.slice(0, 5) + ' เฉพาะคนที่ติ๊ก</p></div>';
         $('box').innerHTML = h; lockView($('box')); fillPhotos($('box'));
+    }
+
+    // เวลาเข้างาน + ผ่อนผัน = ยังไม่สาย
+    const lateFrom = st => { const [h, m] = st.t_in.split(':').map(Number), t = h * 60 + m + (+st.grace_min || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+    const missText = o => ['in', 'lunch_out', 'lunch_in', 'out'].filter(k => o[k]).map(k => SLOT[k] + ' <b>' + esc(o[k]) + '</b>').join(' · ');
+    // คำขอ "ลืมลงเวลา" จากแชทบอท · ของตัวเองตอบไม่ได้
+    function missWaitHtml() {
+        const W = MS && MS.wait || []; if (!W.length) return '';
+        return '<div class="card" style="border-color:rgba(217,119,6,.6)"><h2>⏰ ลืมลงเวลา รอยืนยัน ' + W.length + ' รายการ</h2>'
+            + '<p class="small muted" style="margin-top:0">พนักงานขอมาทางไลน์ · กดยืนยันเมื่อรู้ว่ามาจริงตามเวลานี้ แล้วเวลาจะเข้าระบบเอง</p>'
+            + W.map(m => '<div class="lv wait"><div class="d"><b>' + esc(m.name) + '</b> — ' + dShort(m.day) + ' · ' + missText(m.slots) + '<br><span class="small muted">' + esc(m.reason)
+                + ' · เวลาที่ลงไว้วันนั้น: ' + (m.scans.length ? m.scans.map(esc).join(' · ') : 'ไม่มีเลย') + ' · เดือนนี้ขอแบบนี้ ' + m.n + ' ครั้ง · ส่งมา ' + when(m.at) + '</span></div>'
+                + (m.mine ? '<span class="pill p-warn">คำขอของคุณเอง รอคนอื่นยืนยัน</span>' : !MS.can ? '<span class="pill p-warn">รอ HR / ผู้จัดการฝ่ายผลิต</span>'
+                  : '<button class="btn green sm" data-act="miss" data-do="ok" data-id="' + m.id + '">✅ ถูกต้อง นับเลย</button><button class="btn red sm" data-act="miss" data-do="no" data-id="' + m.id + '">❌ ไม่ถูกต้อง</button>') + '</div>').join('') + '</div>';
     }
 
     // ───────── 📍 เวลาจากมือถือ ─────────
@@ -372,6 +388,7 @@
         const f = findX(id, d); if (!f) return;
         const x = f.x, today = (T && T.today) || (M && M.today);
         if (d > today) { toast('วันนี้ยังมาไม่ถึง แก้เวลาไม่ได้'); return; }
+        if (MS && MS.me === id && !ME.ceo) { toast('แก้เวลาของตัวเองไม่ได้ — กด "ลืมลงเวลา" ในแชทบอทไลน์ แล้วให้ผู้จัดการฝ่ายผลิตยืนยัน', 5000); return; }
         const fx = x.fixed || {};
         openModal('<h3>แก้เวลา: ' + esc(f.name) + '</h3><div class="muted small">' + dLong(d) + '</div>'
             + '<div class="slots" style="' + (f.st && f.st.punches === 2 ? 'grid-template-columns:1fr 1fr' : '') + '">' + slotsOf(f.st).map(k => '<label class="' + (k === slot ? 'on' : '') + '"><input type="radio" name="slot" value="' + k + '"' + (k === slot ? ' checked' : '') + '>' + SLOT[k] + '<b>' + (x[SLOT_KEY[k]] || '–') + '</b></label>').join('') + '</div>'
@@ -459,13 +476,16 @@
         ? '<label class="row small" style="gap:6px;margin-top:4px;cursor:pointer"><input type="checkbox" data-cert="' + l.id + '"' + (l.cert ? ' checked' : '') + '> 📄 มีใบรับรองแพทย์</label>'
         : l.cert ? '<br><span class="small">📄 มีใบรับรองแพทย์</span>' : '';
     let addForm = { staff: '', kind: 'sick', from: '', to: '', part: 'full', time: '09:00', note: '' };
+    const selfReq = l => !!MS && !ME.ceo && MS.me != null && MS.me === l.staff_id;
+    const okNow = staff => ME.approve && !(MS && !ME.ceo && MS.me != null && String(MS.me) === String(staff));   // ใส่ให้ตัวเอง = ต้องรอคนอื่นอนุมัติ
     function drawLeave() {
         const W = L.list.filter(l => l.status === 'wait'), R = L.list.filter(l => l.status !== 'wait'), req = ['late', 'early'].includes(addForm.kind);
         if (!addForm.from) addForm.from = L.today;
         const q = (u, r) => '<span class="' + (+u > +r ? 'over' : '') + '">' + num(u) + '</span> <small class="muted">/ ' + num(r) + '</small>';
-        let h = '<div class="card"><h2>คำขอที่รอ ' + W.length + ' รายการ</h2>' + (W.length ? W.map(l => '<div class="lv wait"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
+        let h = missWaitHtml() + '<div class="card"><h2>' + (MS && MS.wait.length ? 'คำขอลาที่รอ ' : 'คำขอที่รอ ') + W.length + ' รายการ</h2>' + (W.length ? W.map(l => '<div class="lv wait"><div class="d"><b>' + esc(l.name) + '</b> — ' + lvText(l) + (l.note ? '<br><span class="small muted">' + esc(l.note) + '</span>' : '')
                 + '<br><span class="small muted">ส่งทาง' + (l.source === 'line' ? 'ไลน์' : 'หน้าเว็บ') + ' ' + when(l.at) + '</span>' + certHtml(l) + '</div>'
-                + (!ME.approve ? '<span class="pill p-warn">รอ HR / ผู้จัดการฝ่ายผลิต</span>' + (ME.add ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>' : '')
+                + (selfReq(l) ? '<span class="pill p-warn">คำขอของคุณเอง รอคนอื่นอนุมัติ</span><button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>'
+                  : !ME.approve ? '<span class="pill p-warn">รอ HR / ผู้จัดการฝ่ายผลิต</span>' + (ME.add ? '<button class="btn red sm" data-act="lv" data-do="cancel" data-id="' + l.id + '">ถอนคำขอ</button>' : '')
                   : l.kind === 'sick' ? '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">👌 รับทราบ</button>'
                   : '<button class="btn green sm" data-act="lv" data-do="ok" data-id="' + l.id + '">✅ อนุมัติ</button><button class="btn red sm" data-act="lv" data-do="no" data-id="' + l.id + '">❌ ไม่อนุมัติ</button>') + '</div>').join('') : '<div class="empty">ไม่มีคำขอค้าง</div>') + '</div>';
         if (ME.add) h += '<div class="card"><h2>ใส่วันลาแทนพนักงาน</h2><div class="form" id="addForm">'
@@ -475,7 +495,7 @@
             + (req ? '<label>' + (addForm.kind === 'late' ? 'มาถึงกี่โมง' : 'กลับกี่โมง') + '<input type="time" data-f="time" value="' + addForm.time + '"></label>'
               : '<label>ถึงวันที่ (ว่าง = วันเดียว)<input type="date" data-f="to" value="' + addForm.to + '"></label><label>ช่วง<select data-f="part"' + (addForm.to && addForm.to !== addForm.from ? ' disabled' : '') + '>' + Object.entries(PART).map(([k, n]) => '<option value="' + k + '"' + (k === addForm.part ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>')
             + '<label>หมายเหตุ (ไม่ต้องใส่อาการป่วย)<input data-f="note" maxlength="200" value="' + esc(addForm.note) + '"></label>'
-            + '<button class="btn main" data-act="lvadd">' + (ME.approve ? 'บันทึก (อนุมัติแล้ว)' : 'ส่งให้อนุมัติ') + '</button></div></div>';
+            + '<button class="btn main" data-act="lvadd">' + (okNow(addForm.staff) ? 'บันทึก (อนุมัติแล้ว)' : 'ส่งให้อนุมัติ') + '</button></div></div>';
         h += '<div class="card"><h2>สิทธิวันลาปี ' + (L.year + 543) + ' <span class="small muted">(ใช้ไป / สิทธิ)</span></h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th class="n">ลาป่วย</th><th class="n">ลากิจ</th><th class="n">พักร้อน</th><th class="n">รออนุมัติ</th></tr></thead><tbody>'
             + L.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td class="n">' + q(s.q.sick, s.q.q_sick) + '</td><td class="n">' + q(s.q.personal, s.q.q_personal) + '</td><td class="n">' + (under1y(s.q.start_date, L.today) ? '<small class="p-warn">ยังไม่ครบปี</small> ' : '') + q(s.q.annual, s.q.q_annual) + '</td><td class="n">' + (+s.q.wait ? num(s.q.wait) : '<span class="z">–</span>') + '</td></tr>').join('') + '</tbody></table></div>'
             + '<p class="small muted" style="margin:8px 0 0">เกินสิทธิขึ้นตัวแดงเตือนเฉย ๆ ระบบไม่บล็อก</p></div>';
@@ -489,6 +509,7 @@
     function logText(g) {
         const d = g.detail || {}, p = [];
         if (d.day) p.push(dShort(d.day)); if (d.slot) p.push(SLOT[d.slot] + (d.time ? ' → ' + d.time : g.act === 'fix' ? ' → ว่าง' : ''));
+        if (d.slots) p.push(['in', 'lunch_out', 'lunch_in', 'out'].filter(k => d.slots[k]).map(k => SLOT[k] + ' ' + d.slots[k]).join(' '));
         if (d.kind) p.push(KIND[d.kind] + (d.from ? ' ' + dShort(d.from) + (d.to && d.to !== d.from ? '–' + dShort(d.to) : '') : ''));
         if (g.act === 'ot') p.push((d.on ? 'ติ๊ก ' : 'เอาออก ') + (d.staff || []).length + ' คน'); if (d.name) p.push(d.name); if (d.reason) p.push('“' + d.reason + '”');
         return p.map(esc).join(' · ');
@@ -502,12 +523,14 @@
         h += phoneConfigTop();
         if (C.devices.length && C.left_in_device.length) h += '<div class="note warn"><b>คนที่ออกแล้วแต่ยังมีชื่อในเครื่องสแกน</b> — ต้องลบใบหน้า/ลายนิ้วมือที่เครื่องภายใน 7 วันตามใบยินยอม' + C.left_in_device.map(x => '<div class="row" style="margin-top:6px">• ' + esc(x.name) + ' <button class="btn sm" data-act="devdel" data-id="' + x.id + '">ลบที่เครื่องแล้ว</button></div>').join('') + '</div>';
         h += '<div class="card"><h2>เวลาทำงาน' + (C.ceo ? '' : ' <span class="small muted">(CEO แก้ได้คนเดียว)</span>') + '</h2><div class="form" id="cfg">'
-            + [['t_in', 'เข้างาน'], ['t_lunch_out', 'เริ่มพัก'], ['t_lunch_in', 'หมดพัก'], ['t_out', 'เลิกงาน']].map(([k, n]) => '<label>' + n + '<input type="time" data-c="' + k + '" value="' + t5(s[k]) + '"' + dis + '></label>').join('')
+            + [['t_in', 'เข้างาน'], ['t_lunch_out', 'เริ่มพัก'], ['t_lunch_in', 'หมดพัก'], ['t_out', 'เลิกงาน']].map(([k, n]) => '<label>' + n + '<input type="time" data-c="' + k + '" value="' + t5(s[k]) + '"' + dis + '></label>'
+                + (k === 't_in' && s.grace_min != null ? '<label>ผ่อนผันมาสาย (นาที)<input type="number" min="0" max="60" step="1" inputmode="numeric" data-c="grace_min" value="' + (+s.grace_min) + '"' + dis + '></label>' : '')).join('')
             + '<label>ลงเวลาวันละ<select data-c="punches"' + dis + '><option value="4"' + (s.punches === 4 ? ' selected' : '') + '>4 ครั้ง (รวมพักเที่ยง)</option><option value="2"' + (s.punches === 2 ? ' selected' : '') + '>2 ครั้ง (มาถึง / กลับ)</option></select></label>'
             + '<label>วันเริ่มลงเวลาจริง<input type="date" data-c="live_from" value="' + (s.live_from || '') + '"' + dis + '></label>'
             + [['q_sick', 'ลาป่วยได้ค่าจ้าง (วัน/ปี)'], ['q_personal', 'ลากิจ (วัน/ปี)'], ['q_annual', 'พักร้อน (วัน/ปี)']].map(([k, n]) => '<label>' + n + '<input type="number" min="0" max="365" step="0.5" data-c="' + k + '" value="' + (+s[k]) + '"' + dis + '></label>').join('')
             + '</div><div style="margin-top:10px" class="small">วันทำงาน<div class="days">' + [1, 2, 3, 4, 5, 6, 7].map(i => '<label><input type="checkbox" class="wd" value="' + i + '"' + (s.work_days.includes(i) ? ' checked' : '') + dis + '>' + DOWL[i % 7] + '</label>').join('') + '</div></div>'
             + '<label class="row small" style="margin-top:10px"><input type="checkbox" data-c="purge_hold"' + (s.purge_hold ? ' checked' : '') + dis + '> พักการลบข้อมูลเก่าไว้ก่อน (ใช้เมื่อมีเรื่องโต้แย้งเรื่องค่าจ้าง)</label>'
+            + (s.grace_min != null ? '<p class="small muted" style="margin-bottom:0">' + (+s.grace_min ? 'ตอนนี้: มาถึงไม่เกิน <b>' + lateFrom(s) + '</b> ไม่ถือว่าสาย · เกินแล้วนับสายจาก ' + t5(s.t_in) + ' · ' : '') + 'อยากให้สายได้กี่นาที ใส่ที่ช่องผ่อนผัน อย่าเลื่อนเวลาเข้างาน เพราะค่าแรงต่อชั่วโมงกับโอทีคิดจากเวลาเข้างาน</p>' : '')
             + '<p class="small muted">ระบบลบเวลาเข้า-ออกและวันลาที่เก่ากว่า 2 ปีให้เองตามใบยินยอม · ก่อนวันเริ่มลงเวลาจริง ระบบไม่นับใครขาด</p>'
             + (C.ceo ? '<button class="btn main" data-act="cfgsave">บันทึกตั้งค่า</button>' : '') + '</div>';
         h += '<div class="card"><h2>วันหยุดบริษัท</h2>' + (C.holidays.length ? C.holidays.map(x => '<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="grow">' + dLong(x.day) + ' — <b>' + esc(x.name) + '</b></span><button class="btn red sm" data-act="holdel" data-d="' + x.day + '">เอาออก</button></div>').join('') : '<div class="muted small">ยังไม่ได้ใส่วันหยุด — วันหยุดนักขัตฤกษ์ต้องใส่เอง ไม่งั้นระบบจะนับว่าขาด</div>')
@@ -517,12 +540,23 @@
                 + ['q_personal', 'q_annual'].map(k => '<td><input type="number" min="0" max="365" step="0.5" style="width:78px" data-s="' + k + '" data-id="' + x.id + '" value="' + (x[k] == null ? '' : +x[k]) + '" placeholder="' + (+s[k]) + '" aria-label="สิทธิ"></td>').join('')
                 + '<td><input type="checkbox" data-s="approver" data-id="' + x.id + '"' + (x.approver ? ' checked' : '') + dis + ' aria-label="รับคำขอลาทางไลน์"></td><td style="white-space:nowrap">' + (x.line_state === 'ok' ? '<span class="pill p-ok">ผูกแล้ว</span> <button class="btn sm" data-act="line" data-do="unlink" data-id="' + x.id + '">ยกเลิก</button>' : x.line_state === 'pending' ? '<span class="pill p-warn">รอยืนยัน</span>' : '<span class="z">ยังไม่ผูก</span>') + '</td></tr>').join('')
             + '</tbody></table></div><p class="small muted" style="margin:8px 0 0">ช่องสิทธิว่าง = ใช้ค่ากลาง · คนที่ติ๊ก "รับคำขอลาทางไลน์" กดอนุมัติในไลน์ได้ ส่วนการอนุมัติในหน้าเว็บนี้ใช้สิทธิ์ ✅ อนุมัติวันลา ในหน้าจัดการสมาชิก · เพิ่ม/ลบ/เปลี่ยนชื่อพนักงาน ทำที่หน้า 📺 จอโรงงานสด' + (C.devices.length ? ' · "เลขในเครื่อง" คือ PIN ที่ต้องใส่ตอนลงทะเบียนคนในเครื่องสแกน' : '') + '</p></div>';
-        h += phoneConfigCards();
+        h += phoneConfigCards() + accountsHtml();
         h += '<div class="card"><h2>บอทไลน์กลุ่ม HR</h2>' + (LI ? (LI.groups.length ? '<p style="margin:0 0 6px">✅ ผูกกลุ่มแล้ว: ' + LI.groups.map(g => esc(g.name || 'กลุ่ม HR')).join(', ') + '</p>' : '<p style="margin:0 0 6px" class="p-warn">ยังไม่ได้ผูกกลุ่ม — เชิญบอทเข้ากลุ่ม แล้วให้เจ้าของพิมพ์ <b>ผูกกลุ่ม HR</b></p>')
                 + '<p class="small muted" style="margin:0">พนักงานผูกไลน์แล้ว ' + C.staff.filter(x => x.line_state === 'ok').length + ' / ' + C.staff.length + ' คน · คนอนุมัติที่รับแจ้งทางไลน์ ' + LI.approvers + ' คน' + (LI.approvers ? '' : ' (ยังไม่มี → คำขอลาจะเห็นในหน้านี้อย่างเดียว)') + '<br>พนักงานเพิ่มบอทเป็นเพื่อน แล้วพิมพ์ <b>ชื่อ</b> ตามด้วยชื่อในตารางข้างบน · ลงเวลา: พิมพ์ <b>ลงเวลา</b> กับบอท (หรือกด 📍 ในเมนู "ลา") จะได้ลิงก์เปิดหน้าลงเวลา</p>' : '<p class="small muted" style="margin:0">ยังไม่ได้เปิดใช้บอท HR</p>') + '</div>';
         if (C.devices.length) h += '<div class="card"><h2>เครื่องสแกน</h2>' + (C.devices.length ? C.devices.map(d => '<div>' + (d.active ? '🟢' : '⚪') + ' <b>' + esc(d.name || d.sn) + '</b> <span class="small muted">' + esc(d.sn) + ' · ติดต่อล่าสุด ' + when(d.last_seen) + (d.active ? '' : ' · ยังไม่เปิดใช้') + '</span></div>').join('') : '<div class="muted small">ยังไม่มีเครื่องต่อเข้ามา</div>') + '</div>';
         h += '<div class="card"><h2>ประวัติการแก้ล่าสุด</h2><div class="log">' + (C.log.length ? C.log.map(g => '<div>' + when(g.at) + ' · <b>' + who(g.by) + '</b> ' + esc(ACT[g.act] || g.act) + (g.name ? ' — ' + esc(g.name) : '') + (logText(g) ? ' <span class="muted">' + logText(g) + '</span>' : '') + '</div>').join('') : '<span class="muted">ยังไม่มี</span>') + '</div></div>';
         $('box').innerHTML = h; fillPhotos($('box'));
+    }
+
+    // บัญชี ERP ไหนเป็นของใคร → ใช้กันไม่ให้อนุมัติ/แก้เวลาของตัวเอง (CEO ตั้งคนเดียว)
+    const CAN = { action_ot_clock: '⏱ แก้เวลา/โอที', action_leave_approve: '✅ อนุมัติวันลา', action_leave_add: '📝 ใส่วันลาแทน' };
+    function accountsHtml() {
+        if (!AC || !AC.length) return '';
+        const miss = AC.filter(a => !a.staff).length;
+        return '<div class="card"><h2>🔒 บัญชี ERP นี้คือใคร</h2><p class="small muted" style="margin-top:0">ระบบใช้กันไม่ให้อนุมัติวันลา หรือแก้เวลาของตัวเอง ต้องให้คนอื่นทำให้</p>'
+            + (miss ? '<div class="note warn" style="margin:0 0 8px">ยังไม่ได้ระบุ ' + miss + ' บัญชี — บัญชีนั้นยังอนุมัติของตัวเองได้</div>' : '')
+            + AC.map(a => '<div class="fc"><div class="nm"><b>' + esc(a.name) + '</b><br><span class="small muted">' + a.can.map(k => CAN[k] || k).join(' · ') + '</span></div>'
+                + '<select data-acc="' + esc(a.user) + '" aria-label="บัญชี ' + esc(a.name) + ' คือใคร"><option value="">— ยังไม่ระบุ —</option>' + C.staff.map(s => '<option value="' + s.id + '"' + (s.id === a.staff ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></div>').join('') + '</div>';
     }
 
     // ───────── 📍 ตั้งค่าลงเวลาด้วยมือถือ ─────────
@@ -642,9 +676,9 @@
         if (a === 'lvadd') {
             const f = addForm, req = ['late', 'early'].includes(f.kind);
             if (!f.staff) return toast('เลือกชื่อพนักงานก่อน'); if (!f.from) return toast('เลือกวันที่ก่อน');
-            const many = !req && f.to && f.to !== f.from;
+            const many = !req && f.to && f.to !== f.from, now = okNow(f.staff);
             return act(async () => { await rpc('rpc_att_leave_add', { p_staff: +f.staff, p_kind: f.kind, p_from: f.from, p_to: many ? f.to : null, p_part: req || many ? 'full' : f.part, p_time: req ? f.time : null, p_note: f.note || null });
-                addForm = { ...addForm, staff: '', to: '', part: 'full', note: '' }; }, ME.approve ? '✅ บันทึกแล้ว' : '📨 ส่งให้ HR กับผู้จัดการฝ่ายผลิตอนุมัติแล้ว');
+                addForm = { ...addForm, staff: '', to: '', part: 'full', note: '' }; }, now ? '✅ บันทึกแล้ว' : ME.approve ? '📨 ส่งให้ผู้จัดการฝ่ายผลิตอนุมัติแล้ว' : '📨 ส่งให้ HR กับผู้จัดการฝ่ายผลิตอนุมัติแล้ว');
         }
         if (a === 'line') {
             const x = C.staff.find(q => q.id === id), d = b.dataset.do;
@@ -661,6 +695,11 @@
             const w = PH.wait.find(x => x.id === id), learn = !!b.dataset.learn;
             if (a === 'phno' && !confirm('ไม่นับเวลา ' + (w ? w.t + ' ของ ' + w.name : 'นี้') + '?\n(ถ้าเขามาทำงานจริง แก้เวลาเองได้ที่ช่องเวลา)')) return;
             return act(() => rpc('rpc_att_phone_set', { p_ids: [id], p_ok: a === 'phok', p_learn: learn }), a === 'phno' ? 'ไม่นับแล้ว' : learn ? '✅ นับแล้ว + จำหน้านี้' : '✅ นับแล้ว');
+        }
+        if (a === 'miss') {
+            const m = MS.wait.find(x => x.id === id), d = b.dataset.do;
+            if (d === 'no' && !confirm('ไม่นับเวลาที่ ' + m.name + ' ขอมา?\nบอทจะแจ้งเจ้าตัวว่าไม่ถูกต้อง')) return;
+            return act(() => rpc('rpc_att_miss_set', { p_id: id, p_act: d }), d === 'ok' ? '✅ ใส่เวลาให้แล้ว บอทแจ้งเจ้าตัวให้แล้ว' : 'ไม่นับแล้ว');
         }
         if (a === 'phday') return phoneDayDialog(id);
         if (a === 'bigph') { if (!b.src) return; return openModal('<img class="bigph" src="' + esc(b.src) + '" alt="' + esc(b.alt) + '"><div class="row" style="margin-top:10px"><span class="grow small muted">' + esc(b.alt) + '</span><button class="btn" data-act="close">ปิด</button></div>', true); }
@@ -702,9 +741,10 @@
     async function onChange(e) {
         const i = e.target;
         if (i.id === 'pickDay') { if (i.value) { day = i.value; load(); } return; }
+        if (i.dataset.acc) { const ok = await act(() => rpc('rpc_att_account_link', { p_user: i.dataset.acc, p_staff: i.value ? +i.value : null }), '✅ บันทึกแล้ว'); if (!ok) await load(true); return; }
         if (i.dataset.cert) { const ok = await act(() => rpc('rpc_att_leave_cert', { p_id: +i.dataset.cert, p_on: i.checked }), i.checked ? '📄 บันทึกใบรับรองแพทย์แล้ว' : 'เอาออกแล้ว'); if (!ok) i.checked = !i.checked; return; }
         if (i.dataset.ot) { const ok = await act(() => rpc('rpc_att_ot', { p_staffs: [+i.dataset.ot], p_day: T.day, p_on: i.checked })); if (!ok) i.checked = !i.checked; return; }
-        if (i.dataset.f) { addForm[i.dataset.f] = i.value; if (['kind', 'from', 'to'].includes(i.dataset.f)) drawLeave(); return; }
+        if (i.dataset.f) { addForm[i.dataset.f] = i.value; if (['kind', 'from', 'to', 'staff'].includes(i.dataset.f)) drawLeave(); return; }
         if (i.dataset.s) {
             const p = { [i.dataset.s]: i.type === 'checkbox' ? i.checked : i.value };
             const ok = await act(() => rpc('rpc_att_staff_save', { p_staff: +i.dataset.id, p }), '✅ บันทึกแล้ว');
