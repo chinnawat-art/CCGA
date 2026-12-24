@@ -886,6 +886,21 @@
             color: var(--text);
         }
 
+        /* แผนกที่ใช้ (ฟอร์มเพิ่ม สกรู/ซิลิโคน/ยาง) */
+        .con-depts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        .con-depts button {
+            padding: 0.5rem 0.9rem;
+            min-height: 42px;
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            color: var(--text);
+            font-family: 'Kanit', sans-serif;
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .con-depts button.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+
         /* ── ADJUST PANEL ──────────────────────── */
         .current-qty-box {
             background: rgba(245, 158, 11, 0.05);
@@ -1423,21 +1438,41 @@
                     <input type="text" id="productName" required placeholder="เช่น กระจกใส 6 มม">
                 </div>
 
-                <div class="form-group">
+                <div class="form-group" id="productCodeGroup">
                     <label for="productCode">รหัสสินค้า</label>
                     <input type="text" id="productCode" placeholder="เช่น GLASS-001">
                 </div>
 
                 <div class="form-group">
                     <label for="category">หมวดหมู่ *</label>
-                    <select id="category" required>
+                    <select id="category" required onchange="syncCategoryFields()">
                         <option value="general">🔩 อะไหล่</option>
                         <option value="glass">🔷 กระจก</option>
                         <option value="aluminum">🔶 อลูมิเนียม</option>
                         <option value="bar">🧱 เส้น (ความยาว/เศษ ตั้งที่หน้า 🧱 สต็อกเส้น)</option>
                         <option value="steel">🏗️ โครงเหล็ก (สั่งทำ/ส่งซ่อม ทำที่หน้า 🏗️)</option>
                     </select>
-                    <small id="categoryHint" style="color:var(--muted);">สกรู / ซิลิโคน / ยาง ตัวใหม่ ให้เพิ่มที่หน้า 🔩 อะไหล่ QC แท็บ 🧵 ปุ่ม ➕ แทน (ถึงจะเบิกให้แผนกได้)</small>
+                    <small id="categoryHint" style="color:var(--muted);">สกรู / ซิลิโคน / ยาง ให้เลือกหมวดของมัน อย่าลงเป็นอะไหล่ (ถึงจะเบิกให้แผนกได้)</small>
+                </div>
+
+                <!-- 🪛 สกรู · 🧴 ซิลิโคน · 🧵 ยาง ตัวใหม่: ต้องรู้ว่าแผนกไหนใช้ ถึงจะเบิกได้ (เจ้าของสั่ง 24/12/2569) -->
+                <div id="conFields" style="display:none;">
+                    <div class="form-group">
+                        <label>แผนกที่ใช้ * (เลือกได้หลายแผนก)</label>
+                        <div class="con-depts" id="conDepts">
+                            <button type="button" data-dept="หน้าต่าง" aria-pressed="false">🪟 หน้าต่าง</button>
+                            <button type="button" data-dept="ประตู" aria-pressed="false">🚪 ประตู</button>
+                            <button type="button" data-dept="มุ้ง" aria-pressed="false">🕸️ มุ้ง</button>
+                            <button type="button" data-dept="จัดเตรียม" aria-pressed="false">📦 จัดเตรียม</button>
+                            <button type="button" data-dept="ส่วนกลาง" aria-pressed="false">👥 ส่วนกลาง</button>
+                        </div>
+                        <small style="color:var(--muted);">ส่วนกลาง = ใครมาเบิกก็ได้</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="conIssueQty">เบิกครั้งละ *</label>
+                        <input type="number" id="conIssueQty" min="1" max="500" step="1" value="1" inputmode="numeric">
+                        <small style="color:var(--muted);">ยอดที่ขึ้นให้ตอนกดเบิก แก้ทีหลังได้</small>
+                    </div>
                 </div>
 
                 <div class="form-group">
@@ -1461,6 +1496,9 @@
                     <div class="form-group">
                         <label for="unit">หน่วย</label>
                         <input type="text" id="unit" placeholder="เช่น ชิ้น, ม., กม.">
+                        <select id="conUnit" aria-label="หน่วย" style="display:none;">
+                            <option>กล่อง</option><option>ถุง</option><option>ม้วน</option><option>แพ็ก</option><option>ห่อ</option><option>ขวด</option><option>หลอด</option><option>กระป๋อง</option><option>ชิ้น</option><option>กิโล</option><option>ลัง</option>
+                        </select>
                     </div>
                 </div>
 
@@ -1508,7 +1546,7 @@
                     </div>
                 </div>
 
-                <div class="form-row">
+                <div class="form-row" id="sizeRow">
                     <div class="form-group">
                         <label for="width">กว้าง (ซม./นิ้ว)</label>
                         <input type="number" id="width" step="0.01" min="0" placeholder="100">
@@ -1531,7 +1569,7 @@
     <div id="toast"></div>
 
     <script src="stock-groups.js?v=20261223-1"></script>
-    <script src="stock_management.js?v=20261223-cat2"></script>
+    <script src="stock_management.js?v=20261224-addcat1"></script>
 </body>
 
 </html>

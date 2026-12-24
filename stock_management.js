@@ -1314,13 +1314,110 @@ function setGeneralOptionLabel(group) {
     if (opt) opt.textContent = g ? `${g.icon} ${g.label}` : '🔩 อะไหล่';
 }
 
+// ─── 🪛 สกรู · 🧴 ซิลิโคน · 🧵 ยาง ในฟอร์มเพิ่มสินค้า (เจ้าของสั่ง 24/12/2569) ───────
+//   บันทึกผ่าน rpc_consumable_add ตัวเดียวกับปุ่ม ➕ หน้าอะไหล่ → เบิกให้แผนกได้ทันที
+//   แล้วใส่รหัสขึ้นต้นตามหมวดที่เลือก (CON-SCR / CON-SIL / CON-RUB) ของจึงขึ้นถูกแท็บแม้ชื่อไม่มีคำว่าสกรู/ซิลิโคน
+const CONSUMABLE_ADD = {
+    screw:  { prefix: 'CON-SCR-', unit: 'กล่อง', placeholder: 'เช่น สกรูปลายสว่าน 8x1.5 นิ้ว' },
+    seal:   { prefix: 'CON-SIL-', unit: 'หลอด',  placeholder: 'เช่น ซิลิโคน RHINO สีขาว' },
+    rubber: { prefix: 'CON-RUB-', unit: 'ม้วน',  placeholder: 'เช่น ยางหุ้มกระจก เบอร์ 02' }
+};
+
+// ใส่ตัวเลือกเฉพาะตอนเพิ่ม — ตอนแก้ไขต้องไม่มี (ฐานข้อมูลเก็บเป็นหมวด general)
+function setConsumableOptions(show) {
+    const sel = document.getElementById('category');
+    sel.querySelectorAll('option[data-con]').forEach(o => o.remove());
+    if (!show) return;
+    let after = sel.querySelector('option[value="general"]');
+    Object.keys(CONSUMABLE_ADD).forEach(k => {
+        const o = document.createElement('option');
+        o.value = k;
+        o.dataset.con = '1';
+        o.textContent = `${STOCK_GROUPS[k].icon} ${STOCK_GROUPS[k].label}`;
+        after.after(o);
+        after = o;
+    });
+}
+
+function syncCategoryFields() {
+    const con = CONSUMABLE_ADD[document.getElementById('category').value];
+    const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
+    show('conFields', !!con);
+    show('conUnit', !!con);
+    show('unit', !con);
+    show('productCodeGroup', !con);   // ระบบออกรหัสให้เอง
+    show('sizeRow', !con);
+    show('categoryHint', !currentEditingId && !con);
+    // ช่องที่ซ่อนอยู่ต้องปิดไว้ด้วย ไม่งั้นค่าที่พิมพ์ค้างผิด ๆ ทำให้กดบันทึกไม่ไปโดยไม่บอกเหตุผล
+    document.getElementById('conIssueQty').disabled = !con;
+    ['width', 'height'].forEach(id => { document.getElementById(id).disabled = !!con; });
+    document.getElementById('productName').placeholder = con ? con.placeholder : 'เช่น กระจกใส 6 มม';
+    if (con) document.getElementById('conUnit').value = con.unit;
+}
+
+function resetConsumableFields() {
+    document.querySelectorAll('#conDepts button').forEach(b => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+    syncCategoryFields();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const box = document.getElementById('conDepts');
+    if (box) box.addEventListener('click', e => {
+        const b = e.target.closest('button[data-dept]');
+        if (b) b.setAttribute('aria-pressed', String(b.classList.toggle('on')));
+    });
+});
+
+// เพิ่มของเบิกให้แผนก → คืนแถวในคลัง (ยอด 0) ให้ลงยอดเริ่มต้นต่อ
+async function addConsumableItem(group, reorderPoint, nearStockPoint) {
+    const con = CONSUMABLE_ADD[group];
+    const name = document.getElementById('productName').value.trim().replace(/\s+/g, ' ');
+    const unit = document.getElementById('conUnit').value;
+    const depts = [...document.querySelectorAll('#conDepts button.on')].map(b => b.dataset.dept);
+    const issueQty = Number(document.getElementById('conIssueQty').value);
+    if (name.length < 2 || name.length > 80) throw new Error('ชื่อสินค้าต้องยาว 2–80 ตัวอักษร');
+    if (!depts.length) throw new Error('เลือกแผนกที่ใช้อย่างน้อย 1 แผนก');
+    if (!Number.isInteger(issueQty) || issueQty < 1 || issueQty > 500) throw new Error('เบิกครั้งละต้องเป็นเลข 1–500');
+
+    const same = allStocks.find(s => (s.product_name || '').trim().replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase());
+    if (same && STOCK_GROUPS[stockGroup(same)]) {
+        const g = STOCK_GROUPS[stockGroup(same)];
+        throw new Error(`มี "${same.product_name}" อยู่แล้วในแท็บ ${g.icon} ${g.label} (เหลือ ${same.quantity} ${normalizeUnit(same.unit, 'ชิ้น')}) — ถ้าของเข้า ให้ใส่จำนวนในตารางแล้วกด ✓`);
+    }
+
+    const { data, error } = await dbSupabase.rpc('rpc_consumable_add', { p_name: name, p_unit: unit, p_depts: depts, p_qty: issueQty });
+    if (error) throw error;
+
+    // ของเดิมที่เคยลงเป็นอะไหล่ (ชื่อเดียวกัน) → ใช้ตัวเดิม ไม่แตะรหัส/จุดเตือนของเขา
+    const patch = data.created
+        ? { product_code: String(data.code || '').replace(/^CON-/, con.prefix), reorder_point: reorderPoint, near_stock_point: nearStockPoint, updated_at: new Date().toISOString() }
+        : null;
+    let row = null;
+    if (patch) {
+        const up = await dbSupabase.from(STOCK_TABLE_NAME).update(patch).eq('id', data.item_id).select().maybeSingle();
+        row = up.data;
+        if (up.error || !row) {
+            console.warn('ตั้งรหัส/จุดเตือนของใหม่ไม่ได้', up.error);
+            showToast('⚠️ เพิ่มสินค้าแล้ว แต่ตั้งจุดแจ้งเตือนไม่ได้ — กด ✏️ ตั้งอีกครั้ง', 'warning');
+        }
+    }
+    if (!row) {
+        const r = await dbSupabase.from(STOCK_TABLE_NAME).select('*').eq('id', data.item_id).single();
+        if (r.error) throw r.error;
+        row = r.data;
+    }
+    return { row, created: !!data.created };
+}
+
 function openAddModal() {
     currentEditingId = null;
     setGeneralOptionLabel('general');
-    document.getElementById('categoryHint').style.display = '';
+    setConsumableOptions(true);
     adjustMode = 'receive';
     document.getElementById('modalTitle').textContent = '➕ เพิ่มสินค้าใหม่';
     document.getElementById('stockForm').reset();
+    document.getElementById('category').value = CONSUMABLE_ADD[selectedCategory] ? selectedCategory : 'general';   // เปิดจากแท็บสกรู = เลือกสกรูให้เลย
+    resetConsumableFields();
     document.getElementById('reorderPoint').value = 10;
     document.getElementById('nearStockPoint').value = 20;
     
@@ -1343,8 +1440,9 @@ async function openEditModal(id) {
     document.getElementById('productName').value  = stock.product_name;
     document.getElementById('productCode').value  = stock.product_code || '';
     setGeneralOptionLabel(stockGroup(stock));
-    document.getElementById('categoryHint').style.display = 'none';
+    setConsumableOptions(false);
     document.getElementById('category').value     = stock.category === 'tools' ? 'general' : stock.category;
+    resetConsumableFields();
     document.getElementById('reorderPoint').value = getReorderPoint(stock);
     document.getElementById('nearStockPoint').value = getNearStockPoint(stock);
     document.getElementById('width').value        = stock.width || '';
@@ -1471,10 +1569,30 @@ async function handleFormSubmit(e) {
             if (isNaN(qtyVal) || qtyVal < 0 || qtyVal > 100000) {
                 throw new Error('จำนวนเริ่มต้นต้องเป็นตัวเลข 0 – 100,000');
             }
+            const pickedCategory = document.getElementById('category').value;
+            if (CONSUMABLE_ADD[pickedCategory]) {
+                const { row, created } = await addConsumableItem(pickedCategory, reorderPoint, nearStockPoint);
+                await window.StockGroups.load(dbSupabase);
+                const g = STOCK_GROUPS[stockGroup(row)] || STOCK_GROUPS[pickedCategory];
+                const where = `อยู่แท็บ ${g.icon} ${g.label}`;
+                const u = normalizeUnit(row.unit, 'ชิ้น');
+                if (!created) {
+                    showToast(`✅ ชื่อนี้มีในคลังอยู่แล้ว (เหลือ ${row.quantity} ${u}) — ย้ายมาเป็นของเบิกให้แผนก ${where} · ยอดไม่เปลี่ยน`, 'success');
+                } else if (qtyVal > 0) {
+                    const adjRes = await openAdjDialog(row, qtyVal, { defaultType: 'receive', defaultNote: 'ยอดเริ่มต้น (สินค้าใหม่)' });
+                    if (adjRes) showToast(`✅ เพิ่ม "${row.product_name}" แล้ว ยอดเริ่มต้น ${adjRes.quantity ?? adjRes.new_qty} ${u} · ${where}`, 'success');
+                    else showToast(`⚠️ เพิ่ม "${row.product_name}" แล้ว แต่ยังไม่ได้ลงยอด (ยอด = 0) · ${where} — ใส่จำนวนในตารางแล้วกด ✓`, 'warning');
+                } else {
+                    showToast(`✅ เพิ่ม "${row.product_name}" แล้ว · ${where}`, 'success');
+                }
+                closeModal();
+                await refreshStockList();
+                return;
+            }
             const formData = {
                 product_name: document.getElementById('productName').value.trim(),
                 product_code: document.getElementById('productCode').value.trim() || null,
-                category:     document.getElementById('category').value,
+                category:     pickedCategory,
                 reorder_point: reorderPoint,
                 near_stock_point: nearStockPoint,
                 quantity:     0,
