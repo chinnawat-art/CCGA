@@ -18,6 +18,7 @@
 // วาดรูป: big-sheet-engine.js (BigSheet.svg) + alu-cut-plan.js (AluCutPlan.plan) — โหลดก่อนไฟล์นี้
 (function () {
     const LATE_H = 4;
+    let listed = false;   // โหลดรายการการ์ดได้แล้ว (มีสิทธิ์ + รัน SQL แล้ว)
     let jobs = [], sheets = [], groups = [], fixes = [], fixOpen = false, busy = false, again = false, srcCache = {};
     const SRC_TTL = 5 * 60e3;   // รายการชิ้นในสต็อกสำหรับ 🔽 จำไว้ 5 นาที (เปิดหน้าต่างตัดเสร็จ = โหลดใหม่เสมอ)
 
@@ -607,16 +608,22 @@
         return out.sort((a, b) => (isPw(b) - isPw(a)) || (new Date(a.t) - new Date(b.t)));   // 🚨 ฝ่ายผลิตรออยู่ ขึ้นก่อน
     }
 
+    // 📜 ดูการ์ดที่ปิดแล้วย้อนหลัง (เจ้าของสั่ง 24/12/2569 · fresh-cut-history.js) · ไม่มีงานค้าง = เหลือแถบเล็กไว้ให้กดดูได้
+    const histBtn = t => (window.FreshCutHistory ? '<button type="button" class="fcb-btn sm fcb-hist" data-fch="open">' + t + '</button>' : '');
+    const idleHtml = () => (listed && window.FreshCutHistory ? '<div class="fcb-idle"><span>✂️ งานตัดสด — ไม่มีงานค้าง</span>' + histBtn('📜 ดูประวัติย้อนหลัง') + '</div>' : '');
+
     function render() {
         const box = document.getElementById('freshCutBoard');
         if (!box) return;
         groups = buildGroups();
         const cards = cardsAll(), fx = fixHtml();
-        box.hidden = cards.length === 0 && !fx;
-        if (!cards.length && !fx) { box.innerHTML = ''; return; }
+        const none = !cards.length && !fx;
+        box.classList.toggle('idle', none);
+        if (none) { box.innerHTML = idleHtml(); box.hidden = !box.innerHTML; return; }
+        box.hidden = false;
         const late = cards.filter(c => hoursAgo(c.t) >= LATE_H).length;
         const pw = cards.filter(isPw).length;
-        box.innerHTML = (cards.length ? '<div class="fcb-head">✂️ งานตัดสด — ดูรูปบนจอแล้วตัดตามได้เลย <span class="fcb-n">' + cards.length + '</span>'
+        box.innerHTML = (cards.length ? '<div class="fcb-head">' + histBtn('📜 ประวัติ') + '✂️ งานตัดสด — ดูรูปบนจอแล้วตัดตามได้เลย <span class="fcb-n">' + cards.length + '</span>'
             + (late ? ' <span class="fcb-n late">🟥 ค้างเกิน ' + LATE_H + ' ชม. ' + late + '</span>' : '')
             + (pw ? ' <span class="fcb-n pw">🚨 ฝ่ายผลิตรออยู่ ' + pw + ' การ์ด — ทำก่อน</span>' : '')
             + '<div class="fcb-legend fcb-legk">สีการ์ด = ชนิดชิ้น <span class="fcb-kind fk-gls">กระจก</span><span class="fcb-kind fk-post">เสาเกี่ยว · เสากุญแจ · เสาตาย</span><span class="fcb-kind fk-net">กรอบมุ้ง</span><span class="fcb-kind fk-frm">เฟรมบน · ล่าง · ข้าง</span><span class="fcb-kind fk-oth">ชิ้นอื่น</span></div>'
@@ -634,6 +641,7 @@
             const [r1, r2, r3] = await Promise.all([c.rpc('rpc_fresh_cut_list'), c.rpc('rpc_fresh_cut_sheets'),
                 canFix() ? c.rpc('rpc_fresh_cut_fix_list') : Promise.resolve({ data: [] })]);
             if (r1.error) throw r1.error;
+            listed = true;
             jobs = (r1.data || []).filter(j => mineSku(j.product_code))
                 .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
             sheets = !r2.error && Array.isArray(r2.data) && seesSite1() ? r2.data : [];
@@ -643,7 +651,7 @@
                 try { j._near = nearest(j, await sourceOptions(j)); } catch (e) { j._near = null; }
             }
         } catch (e) {
-            jobs = []; sheets = []; fixes = [];   // ยังไม่รัน SQL / ไม่มีสิทธิ์ = ไม่โชว์
+            listed = false; jobs = []; sheets = []; fixes = [];   // ยังไม่รัน SQL / ไม่มีสิทธิ์ = ไม่โชว์
             if (!/rpc_fresh_cut_list|function|schema cache/i.test(String(e?.message || ''))) console.warn('fresh cut board:', e);
         } finally {
             busy = false;
@@ -1393,7 +1401,7 @@ html.dark-theme .fk-gls { --kt: #93c5fd; } html.dark-theme .fk-post { --kt: #fde
     css.textContent = CSS;
     document.head.appendChild(css);
 
-    window.FreshCutBoard = { load, render, get jobs() { return jobs; }, get sheets() { return sheets; }, get groups() { return groups; }, get fixes() { return fixes; } };
+    window.FreshCutBoard = { load, render, ui: { kindOf, kindPill, picHtml, picLoad }, get jobs() { return jobs; }, get sheets() { return sheets; }, get groups() { return groups; }, get fixes() { return fixes; } };
     document.addEventListener('toggle', ev => { if (ev.target?.classList?.contains('fcb-fix')) fixOpen = ev.target.open; }, true);
     window.addEventListener('auth-ready', load);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
