@@ -967,7 +967,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
 
         normalizedComps.forEach(c => {
             const nameHtml = c.component_product_name 
-                ? `<div style="font-size:0.75rem; color:#94a3b8; font-weight:normal; margin-top:2px;">${esc(c.component_product_name)}</div>`
+                ? `<div style="font-size:0.75rem; color:var(--muted); font-weight:normal; margin-top:2px;">${esc(c.component_product_name)}</div>`
                 : '';
             const isInsufficient = (parseInt(c.have) || 0) < (parseInt(c.need) || 0);
             const short = `<label class="component-select-row ${isInsufficient ? 'is-insufficient' : ''}">
@@ -975,18 +975,15 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                             <input type="checkbox" class="component-checkbox" data-row-key="${esc(c.row_key)}" checked${c.steel_locked ? ' disabled' : ''}>
                         </div>
                         <div style="flex:1; min-width:0; text-align:left;">
-                            <div style="font-weight:600; font-size:0.88rem; color:#f1f5f9; word-break:break-all;">${esc(c.component_product_code)}</div>
+                            <div class="component-code">${esc(c.component_product_code)}</div>
                             ${nameHtml}
                             ${c.never_stocked && isInsufficient ? '<div class="component-never-tag">✂️ ไม่เคยมีในสต็อก · ตัดสด</div>' : ''}
                             ${isSteelComponent(c) ? `<div class="component-never-tag">${isInsufficient ? '⛔ ต้องรอรับโครงเข้า' : '🏗️ ประตูทุกใบต้องใช้'}${c.steel_locked ? ' · ติ๊กออกไม่ได้' : ''}</div>` : ''}
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;font-size:0.82rem;white-space:nowrap;">
-                            <span style="color:var(--muted);">ต้องการ <strong style="color:#fff;" data-need-key="${esc(c.row_key)}">${c.need}</strong></span>
-                            <span style="color:rgba(255,255,255,0.15)">|</span>
-                            <span style="background:${isInsufficient ? 'rgba(239,68,68,0.12)' : 'rgba(16,185,129,0.12)'}; 
-                                         color:${isInsufficient ? '#f87171' : '#34d399'}; 
-                                         border:1px solid ${isInsufficient ? 'rgba(239,68,68,0.22)' : 'rgba(16,185,129,0.22)'}; 
-                                         padding:2px 8px; border-radius:6px; font-weight:500; font-size:0.78rem;">
+                            <span style="color:var(--muted);">ต้องการ <strong class="component-need" data-need-key="${esc(c.row_key)}">${c.need}</strong></span>
+                            <span class="component-sep">|</span>
+                            <span class="component-have${isInsufficient ? ' is-low' : ''}">
                                 มี ${c.have}
                             </span>
                         </div>

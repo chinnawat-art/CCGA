@@ -305,7 +305,7 @@
         h += '<div class="kpis">' + K.map(([k, n]) => '<button class="kpi' + (filter === k ? ' on' : '') + '" data-act="filter" data-k="' + k + '"><b>' + G[k].length + '</b><span>' + n + '</span></button>').join('') + '</div>';
         h += '<div class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">' + K.find(x => x[0] === filter)[1] + ' ' + G[filter].length + ' คน</h2>'
             + '<button class="btn sm" data-act="otdef">ติ๊กโอทีคนประจำ</button>'
-            + (isToday && r.line_clock ? '<button class="btn sm main" data-act="lineclock">📱 เปิดลงเวลาทางไลน์อยู่ (กดปิด)</button>' : '') + '</div>'
+            + (isToday ? '<button class="btn sm' + (r.line_clock ? ' main' : '') + '" data-act="lineclock">' + (r.line_clock ? '📱 เปิดลงเวลาทางไลน์อยู่ (กดปิด)' : '📱 หน้าลงเวลาใช้ไม่ได้?') + '</button>' : '') + '</div>'
             + (G[filter].length ? G[filter].map(p => '<div class="pp"><div class="nm">' + esc(p.name) + '</div><div class="times" style="grid-template-columns:repeat(' + slotsOf(st).length + ',1fr)">' + timesHtml(p.x, p.id, r.day, st) + '</div>'
                 + '<div class="pills">' + pills(p.x, p.outs) + phonePill(p.id) + '</div><label class="otbox"><input type="checkbox" data-ot="' + p.id + '"' + (p.x.tick ? ' checked' : '') + '> อยู่โอที</label></div>').join('')
               : '<div class="empty">ไม่มีใครในกลุ่มนี้</div>')
@@ -618,8 +618,8 @@
         }
         if (a === 'lineclock') {
             const on = !T.line_clock;
-            if (on && !confirm('เปิดให้พนักงานลงเวลาทางไลน์เฉพาะวันนี้?\nเวลาที่กดมาจะยังไม่นับ จนกว่าคุณจะยืนยันในหน้านี้')) return;
-            return act(() => rpc('rpc_att_line_clock', { p_on: on }), on ? '📱 เปิดแล้ว พนักงานพิมพ์ "ลา" กับบอท จะเห็นปุ่มลงเวลา' : 'ปิดแล้ว');
+            if (on && !confirm('ใช้เฉพาะตอนหน้าลงเวลาในมือถือใช้ไม่ได้\n\nเปิดให้พนักงานกดลงเวลาในแชทบอทไลน์ เฉพาะวันนี้ (พรุ่งนี้ปิดเอง)\nแบบนี้ไม่มีรูปและตำแหน่ง เวลาที่กดมาจะยังไม่นับ จนกว่าคุณจะยืนยันในหน้านี้')) return;
+            return act(() => rpc('rpc_att_line_clock', { p_on: on }), on ? '📱 เปิดแล้ว พนักงานกด แจ้งลา (หรือพิมพ์ ลา) ในแชทบอท จะเห็นปุ่ม ⏱ ลงเวลาตอนนี้' : 'ปิดแล้ว');
         }
         if (a === 'lcok') {
             const ids = [...document.querySelectorAll('.lc:checked')].map(i => +i.value), ok = b.dataset.ok === '1';
