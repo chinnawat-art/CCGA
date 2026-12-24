@@ -586,12 +586,15 @@
         return '<div class="row st">' + thumb(x) + '<span class="g"><strong>' + esc(x.length_cm ? typeName(x) : l.name) + '</strong><small>' + (x.length_cm ? esc(x.brand) + ' · ยาว ' + num(x.length_cm) + ' ซม.' : '') + (place ? ' · เก็บที่ <b>' + esc(place) + '</b>' : '') + '</small></span>'
             + '<span class="qty"><b>' + num(n) + '</b><small>' + lineUnit(l) + '</small></span></div>';
     }
+    // เส้นเข้ามาเพิ่มหลังหยิบรอบแรกไปแล้ว → แผนตัดต้องมีแต่ท่อนรอบใหม่ (ระบบต่อท่อนใหม่ไว้ท้ายแผนเสมอ · 1 ขั้น = 1 ท่อน) ไม่งั้นตัดซ้ำ
+    const newSteps = l => Number(l.picked) > 0 && Array.isArray(l.steps) && l.steps.length > l.can ? l.steps.slice(-l.can) : l.steps;
+    const againHtml = l => Number(l.picked) > 0 ? '<p class="hint">รอบก่อนหยิบไปแล้ว ' + num(l.picked) + ' ท่อน รอบนี้ตัดเพิ่มแค่ ' + num(l.can) + ' ท่อน</p>' : '';
     function pickCard(b) {
         const m = canM(), said = [b.note].concat(b.lines.filter(l => l.kind !== 'bar').map(l => l.note)).filter(Boolean), whole = b.lines.some(l => l.kind !== 'bar' && l.can > 0);
         return '<div class="card pkc"><div class="pkh"><div><strong>' + esc(b.customer) + '</strong><small>' + esc([b.order_no, b.sale_no].filter(Boolean).join(' · ')) + '</small><small>' + esc([b.seller, fmtDate(b.at)].filter(Boolean).join(' · ')) + '</small></div>'
             + '<span class="bdg ok">' + (!b.order_no ? 'หน้าร้าน' : b.delivery === 'deliver' ? 'จัดส่ง' : 'มารับเอง') + '</span></div>'
             + b.lines.filter(l => l.can > 0).map(l => pickLine(l, l.can)
-                + (l.kind === 'bar' ? '<p style="margin:0"><b>ตัด ' + num(l.cut_cm) + ' ซม. × ' + num(l.can) + ' ท่อน</b></p>' + (l.note ? '<div class="said" style="margin:6px 0"><b>ลูกค้าเขียนว่า</b> ' + esc(l.note) + '</div>' : '') + barsHtml(l.steps, l.locs) : '<p style="margin:0"><b>ขายทั้งเส้น' + (said.length ? ' · อ่านข้อความด้านล่างก่อนหยิบ' : ' ไม่ต้องตัด') + '</b></p>')
+                + (l.kind === 'bar' ? '<p style="margin:0"><b>ตัด ' + num(l.cut_cm) + ' ซม. × ' + num(l.can) + ' ท่อน</b></p>' + (l.note ? '<div class="said" style="margin:6px 0"><b>ลูกค้าเขียนว่า</b> ' + esc(l.note) + '</div>' : '') + againHtml(l) + barsHtml(newSteps(l), l.locs) : '<p style="margin:0"><b>ขายทั้งเส้น' + (said.length ? ' · อ่านข้อความด้านล่างก่อนหยิบ' : ' ไม่ต้องตัด') + '</b></p>')
                 + (l.wait > 0 ? '<p class="hint">อีก ' + num(l.wait) + ' ' + lineUnit(l) + ' รอของเข้า ยังไม่ต้องหยิบ ของเข้าแล้วการ์ดขึ้นมาเอง</p>' : '')
                 + (!b.order_no && l.short > 0 ? '<p class="hint">ขายเกินยอดในระบบ ' + num(l.short) + ' ' + lineUnit(l) + ' ถ้าของจริงไม่พอ บอกคนขายก่อน</p>' : '')).join('')
             + (said.length ? '<div class="said"><b>' + (b.order_no ? 'ลูกค้าเขียนว่า' : 'หมายเหตุในใบขาย') + '</b> ' + said.map(esc).join(' · ') + (whole ? '<small>ใบนี้คิดเงินเต็มเส้น ถ้าตัดให้ ส่วนที่เหลือเป็นของลูกค้าด้วย</small>' : '') + '</div>' : '')
