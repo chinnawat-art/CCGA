@@ -595,7 +595,8 @@
         return '<div class="row' + (st.on ? '' : ' off') + '" data-prod="' + esc(x.skip_id) + '">'
             + '<input type="checkbox" class="chk" data-on ' + (st.on ? 'checked' : '') + '>'
             + '<div class="grow"><span class="size">' + f2(x.w) + ' × ' + f2(x.h) + ' มม.</span> <span class="pill gry">' + esc(x.color) + '</span>'
-            + '<div class="meta">ใบงาน ' + esc(x.production_number || '-') + ' · #' + esc(x.order_number || '-') + ' · ' + esc(x.item_code) + '</div></div>'
+            + '<div class="meta">ใบงาน ' + esc(x.production_number || '-') + ' · #' + esc(x.order_number || '-') + ' · ' + esc(x.item_code)
+                + (x.cust_size ? '<br><b style="color:#6d28d9">📐 งานขนาดพิเศษ ลูกค้าสั่ง ' + esc(String(x.cust_size).replace('x', ' × ')) + ' ซม.' + (x.cust_cut ? (/^[0-9]/.test(x.cust_cut) ? ' — ขนาดด้านบนเป็นขนาดของลูกค้าแล้ว' : ' — ⚠️ ขนาดด้านบนเป็นของรุ่น วัดเองก่อนจัดผัง') : '') + '</b>' : '') + '</div></div>'
             + '<label class="meta">ตัด <input type="number" class="num" data-qty min="1" max="' + left + '" value="' + st.qty + '" inputmode="numeric"> / ' + left + ' ชิ้น</label>'
             + '</div>';
     }
