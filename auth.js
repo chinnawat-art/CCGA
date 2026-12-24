@@ -732,7 +732,8 @@ const MENU_BADGE_PAGES = {
     'alu_recut.html': ['ใบสั่งตัดอลูมิเนียมรอตัด', 'ใบ'],
     'big_sheet.html': ['ใบตัดแผ่นใหญ่รอตัด', 'ใบ'],
     'glass_order.html': ['ใบสั่งกระจกรออนุมัติ', 'ใบ'],
-    'alu_order.html': ['ใบสั่งตัดที่รอของ', 'ใบ']
+    'alu_order.html': ['ใบสั่งตัดที่รอของ', 'ใบ'],
+    'bar_stock.html': ['เส้นที่ขายแล้ว รอหยิบให้ลูกค้า / รอเก็บคืน', 'ใบ']
 };
 function paintMenuBadges(res) {
     let total = 0;
@@ -764,12 +765,83 @@ function paintMenuBadges(res) {
         alert.title = total ? 'งานรอรวม ' + total.toLocaleString('th-TH') + ' รายการ' : '';
     }
 }
+// ─── 🛍️ ป้ายเด้ง + เสียง "เส้นรอหยิบให้ลูกค้า" (เจ้าของสั่ง 24/12/2569 · bar-pick-20261224.sql) ───
+// ฐานข้อมูลส่ง bar_pick มากับตัวเลขเมนู เฉพาะบัญชีที่ติ๊ก 🔔 notify_bar_pick + เข้าหน้า 🧱 ได้ (ถามรอบเดียวกับตัวเลขเมนู ไม่ถามเพิ่ม)
+// keys = ใบไหน กี่ชิ้น → มีใบใหม่เท่านั้นถึงส่งเสียง (หลายแท็บดังครั้งเดียว) · กดซ่อน = เงียบ 1 ชม. หรือจนกว่าจะมีใบใหม่
+const BAR_PICK_HEARD = 'ccga.barPick.heard', BAR_PICK_HIDE = 'ccga.barPick.hide';
+function readLocalJson(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+function writeLocalJson(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+function showBarPickAlert(res) {
+    const p = res && res.bar_pick, keys = p && Array.isArray(p.keys) ? p.keys : [];
+    const old = document.getElementById('bar-pick-alert');
+    const heard = readLocalJson(BAR_PICK_HEARD) || [];
+    if (!keys.length) { if (old) old.remove(); if (heard.length && res) writeLocalJson(BAR_PICK_HEARD, []); return; }
+    if (keys.some(k => heard.indexOf(k) < 0)) playBarPickSound(keys);
+    else if (keys.length !== heard.length) writeLocalJson(BAR_PICK_HEARD, keys);   // หยิบไปบ้างแล้ว → จำเท่าที่เหลือ
+    if ((window.location.pathname.split('/').pop() || '') === 'bar_stock.html') return;   // หน้านี้มีการ์ดอยู่แล้ว
+    const hide = readLocalJson(BAR_PICK_HIDE);
+    if (hide && Date.now() - hide.t < 60 * 60 * 1000 && keys.every(k => (hide.keys || []).indexOf(k) >= 0)) { if (old) old.remove(); return; }
+    const sig = keys.join('|');
+    if (old && old.dataset.sig === sig) return;
+    if (old) old.remove();
+    const n = Number(p.n) || 0, back = Number(p.back) || 0;
+    const bar = document.createElement('div');
+    bar.id = 'bar-pick-alert';
+    bar.dataset.sig = sig;
+    bar.setAttribute('role', 'status');
+    bar.style.cssText = 'box-sizing:border-box;pointer-events:auto;'
+        + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;padding:12px 14px;border-radius:14px;'
+        + 'background:#a21caf;color:#fff;font-family:Kanit,sans-serif;font-size:1rem;line-height:1.45;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.35);';
+    bar.innerHTML = '<span></span><a href="bar_stock.html#/home" style="background:#fff;color:#a21caf;font-weight:700;padding:6px 14px;border-radius:9px;text-decoration:none;">🧱 ไปดูการ์ด</a>'
+        + '<button type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:9px;padding:5px 10px;cursor:pointer;font:inherit;">✕ ซ่อน 1 ชม.</button>';
+    const head = document.createElement('b');
+    head.textContent = '🛍️ ' + (n ? 'เส้นรอหยิบให้ลูกค้า ' + n.toLocaleString('th-TH') + ' ใบ' : '') + (n && back ? ' · ' : '') + (back ? 'ใบยกเลิก ต้องเก็บเส้นคืนที่ ' + back.toLocaleString('th-TH') + ' ใบ' : '');
+    bar.firstChild.append(head, p.txt ? ' — ' + p.txt + (n > 1 ? ' และอีก ' + (n - 1).toLocaleString('th-TH') + ' ใบ' : '') : '');   // ชื่อลูกค้ามาจากคนพิมพ์ → ใส่เป็นข้อความล้วน
+    bar.querySelector('button').addEventListener('click', () => { writeLocalJson(BAR_PICK_HIDE, { t: Date.now(), keys: keys }); bar.remove(); });
+    alertHost().appendChild(bar);
+}
+// เบราว์เซอร์ห้ามเล่นเสียงจนกว่าจะแตะหน้าจอ 1 ครั้ง → ยังเล่นไม่ได้ก็รอไว้ แตะเมื่อไหร่ดังตอนนั้น
+function playBarPickSound(keys) {
+    try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = window.__ccgaBarPickAudio || (window.__ccgaBarPickAudio = new AC());
+        const beep = () => {
+            const heard = readLocalJson(BAR_PICK_HEARD) || [];
+            if (keys.every(k => heard.indexOf(k) >= 0)) return;   // แท็บอื่นดังไปแล้ว
+            writeLocalJson(BAR_PICK_HEARD, keys);
+            [0, 0.22, 0.44, 1.0, 1.22, 1.44].forEach((at, i) => {
+                const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+                o.type = 'triangle'; o.frequency.value = [659, 784, 988][i % 3];
+                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+                o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.22);
+            });
+        };
+        if (ctx.state === 'running') { beep(); return; }
+        if (window.__ccgaBarPickWait) { window.__ccgaBarPickWait = beep; return; }
+        window.__ccgaBarPickWait = beep;
+        const go = () => ctx.resume().then(() => {
+            if (ctx.state !== 'running' || !window.__ccgaBarPickWait) return;
+            const f = window.__ccgaBarPickWait; window.__ccgaBarPickWait = null;
+            ['pointerdown', 'keydown'].forEach(n => document.removeEventListener(n, go, true));
+            f();
+        }).catch(() => {});
+        ['pointerdown', 'keydown'].forEach(n => document.addEventListener(n, go, true));
+        go();
+    } catch (e) { console.warn('bar pick sound:', e); }
+}
 async function refreshMenuBadges() {
     try {
         const wanted = Object.keys(MENU_BADGE_PAGES).some(k => document.querySelector('.permission-nav-link[data-page="' + k + '"]'));
         if (!wanted) return;
         if (!window.__ccgaMenuBadgeTimer) {
-            window.__ccgaMenuBadgeTimer = setInterval(() => { if (!document.hidden) refreshMenuBadges(); }, 30 * 1000);
+            let hiddenAt = Date.now();
+            window.__ccgaMenuBadgeTimer = setInterval(() => {
+                if (!document.hidden) { refreshMenuBadges(); return; }
+                // คนที่ต้องได้ยินเสียงเรียกหยิบเส้น: เปิดแท็บค้างไว้แต่ไปทำอย่างอื่น ก็ยังถามทุก 2 นาที
+                const need = (window.auth?.pagePermissions || []).some(p => p.page_key === 'notify_bar_pick' && p.can_access === true);
+                if (need && Date.now() - hiddenAt >= 2 * 60 * 1000 - 5000) { hiddenAt = Date.now(); refreshMenuBadges(); }
+            }, 30 * 1000);
             document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshMenuBadges(); });
         }
         const CACHE = 'ccga.menuBadges.cache';
@@ -785,6 +857,8 @@ async function refreshMenuBadges() {
             try { sessionStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), res: res })); } catch (e) {}
         }
         paintMenuBadges(res);
+        showBarPickAlert(res);
+        window.dispatchEvent(new CustomEvent('ccga-menu-badges', { detail: res }));   // หน้า 🧱 ใช้โหลดการ์ดใหม่เอง
     } catch (e) {
         console.warn('menu badges:', e);
     }
