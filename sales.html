@@ -575,11 +575,53 @@
     function bkkDate(off) { return new Date(Date.now() + (off || 0) * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' }); }
     function thDate(d) { if (!d) return '-'; const x = new Date(String(d).length <= 10 ? d + 'T00:00:00+07:00' : d); return x.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'Asia/Bangkok' }); }
     function thTime(d) { return d ? new Date(d).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' }) : ''; }
-    function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
+    // รหัสสีโรงงานหน้าชื่อสีของเส้น (5 ขาว · 17 ดำ) ไม่โชว์ — เจ้าของสั่ง 24/12/2569 (แบบเดียวกับ shop.html / bar_stock.html)
+    // ชื่อจริงในฐานไม่เปลี่ยน เก็บไว้ที่ raw_name · ใบจัดซื้อที่พิมพ์/คัดลอกส่งโรงงานใช้ชื่อจริง (โรงงานดูสีจากรหัส)
+    const plainColor = c => String(c || '').replace(/^(\d{1,5}[A-Z]?|E&A)\s+(?=.*[ก-๙])/, '');
+    let codeRe = null, codeRaw = new Set(), codeKeep = [], codeKeepId = new Set();
+    const noCode = s => { s = String(s == null ? '' : s); return codeRe && !codeKeep.some(k => s.includes(k)) ? s.replace(codeRe, (m, c) => ' ' + plainColor(c)) : s; };
+    const showCode = c => { const p = String(c || '').split('-'); return p.length === 5 && p[0] === 'BAR' && codeRaw.has(p[3]) && !codeKeepId.has(c) ? '' : String(c || ''); };   // รหัสสินค้าของเส้นมีรหัสสีอยู่ในตัว → ไม่โชว์ (ชื่อบอกครบแล้ว)
+    const codeDot = (c, rest) => (esc(showCode(c)) + rest).replace(/^ · /, '');
+    const realName = x => x.raw_name || x.name || x.product_name || x.stock_name || '';
+    function hideCodes(list) {   // ซ่อนแล้วซ้ำกับอีกสีของรุ่นเดียวกัน (มีทั้ง "ขาว" และ "5 ขาว") = คงรหัสไว้ให้แยกออก
+        const flat = v => String(v || '').toLowerCase().replace(/[\s-]+/g, ''), key = x => flat([x.brand, x.model, Number(x.length_cm), plainColor(x.color)].join('|')), n = {};
+        list.forEach(x => { n[key(x)] = (n[key(x)] || 0) + 1; });
+        const has = list.filter(x => plainColor(x.color) !== x.color), hit = has.filter(x => n[key(x)] === 1), keep = has.filter(x => n[key(x)] > 1);
+        codeKeep = keep.map(x => x.name); codeKeepId = new Set(keep.map(x => x.code)); codeRaw = new Set(hit.map(x => x.color));
+        codeRe = codeRaw.size ? new RegExp(' (' + [...codeRaw].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?= [\\d.]+ ม\\.)', 'g') : null;
+        hit.forEach(x => { x.raw_name = x.name; x.name = noCode(x.name); x.color = plainColor(x.color); });
+        return list;
+    }
+    const NAME_KEYS = { name: 1, product_name: 1, stock_name: 1, msg: 1 };
+    function hideNames(v) {   // ทุกผลจากฐาน: ช่องชื่อสินค้า + ข้อความ/คำเตือนที่มีชื่อเส้น
+        if (!codeRe || !v || typeof v !== 'object') return v;
+        if (Array.isArray(v)) { v.forEach(hideNames); return v; }
+        Object.keys(v).forEach(k => {
+            const x = v[k];
+            if (typeof x === 'string') { if (NAME_KEYS[k]) { const s = noCode(x); if (s !== x) { v[k] = s; v.raw_name = x; } } }
+            else if (k === 'warnings' && Array.isArray(x)) v[k] = x.map(t => typeof t === 'string' ? noCode(t) : t);
+            else hideNames(x);
+        });
+        return v;
+    }
+    function errMsg(e) { return noCode((e && (e.message || e.error_description)) || String(e)); }
     async function rpc(fn, args) {
         const { data, error } = await db.rpc(fn, args || {});
         if (error) throw new Error(errMsg(error));
-        return data;
+        return fn === 'rpc_bar_sale_search' ? data : hideNames(data);
+    }
+    // ค้นสินค้า: พิมพ์ชื่อตามที่เห็น (ไม่มีรหัสสี) ก็เจอเส้นที่ชื่อจริงมีรหัส
+    async function findItems(q, limit) {
+        const more = new Set(), real = (bars || []).map(x => realName(x).toLowerCase());
+        for (let i = q.indexOf(' '); i > 0; i = q.indexOf(' ', i + 1)) {
+            const rest = q.slice(i + 1); if (!rest) continue;
+            codeRaw.forEach(c => {
+                const p = plainColor(c), v = q.slice(0, i + 1) + c.slice(0, c.length - p.length) + rest;
+                if (((rest + ' ').startsWith(p + ' ') || p.startsWith(rest)) && real.some(n => n.includes(v.toLowerCase()))) more.add(v);
+            });
+        }
+        const rs = await Promise.all([q, ...more].slice(0, 8).map(v => rpc('rpc_sales_item_search', { p_q: v, p_limit: limit }))), seen = new Set();
+        return rs.flat().filter(r => !seen.has(r.id) && seen.add(r.id)).slice(0, limit);
     }
     function openModal(id) { $(id).classList.add('show'); }
     function closeModal(id) { $(id).classList.remove('show'); }
@@ -696,7 +738,7 @@
         if (q.length < 2) { $('itemRes').innerHTML = '<div class="empty small">พิมพ์อย่างน้อย 2 ตัวอักษร</div>'; return; }
         $('itemRes').innerHTML = '<div class="empty small">กำลังค้น...</div>';
         try {
-            const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 40 });
+            const rows = await findItems(q, 40);
             if (seq !== itemSeq) return;
             lastItems = rows;
             if (exactAdd) {
@@ -704,7 +746,7 @@
                 if (ex) { addItem(ex); $('itemQ').value = ''; $('itemRes').innerHTML = '<div class="empty small">✅ ใส่ ' + esc(ex.product_name) + ' แล้ว</div>'; return; }
             }
             $('itemRes').innerHTML = rows.length ? rows.map((r, i) => '<div class="res-item" data-i="' + i + '">'
-                + '<div class="nm"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code) + ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') + '</small></div>'
+                + '<div class="nm"><b>' + esc(r.product_name) + '</b><small>' + codeDot(r.product_code, ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '')) + '</small></div>'
                 + '<div class="pr">' + (r.price != null ? '฿' + baht(r.price) + '<small>ต่อ ' + esc(r.unit || 'ชิ้น') + '</small>' : '<span class="pill warn">ยังไม่มีราคา</span>') + '</div></div>').join('')
                 : '<div class="empty small">ไม่พบสินค้า</div>';
         } catch (e) { $('itemRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
@@ -750,9 +792,12 @@
             + (i.x.bar_price != null ? '฿' + baht(i.x.bar_price) + '/เส้น' : 'ยังไม่มีราคา/เส้น') + '</small>',
         onPick: i => pickBar(i.id)
     }) : null;
+    const fetchBars = async () => hideCodes(await rpc('rpc_bar_sale_search', { p_q: '' }));
+    let barsFirst = null;   // รายการเส้นที่ดึงไว้ตอนเปิดหน้า
     async function loadBars() {
         try {
-            bars = await rpc('rpc_bar_sale_search', { p_q: '' });
+            const first = barsFirst; barsFirst = null;
+            bars = await (first || fetchBars());
             if (barPicker) barPicker.setItems(bars.map(barOf));
             $('barCard').hidden = false;
             if (barSel) {
@@ -780,7 +825,7 @@
         // ค้นหลายคำได้ (0102 ขาว) · ไม่สนขีด/เว้นวรรค · รุ่นที่มีของขึ้นก่อน — แบบเดียวกับหน้า 🧱 สต็อกเส้น
         const flat = v => String(v || '').toLowerCase().replace(/[\s-]+/g, ''), words = ($('barQ').value || '').split(/[\s-]+/).map(flat).filter(Boolean);
         const hasAny = x => Number(x.full) > 0 || Number(x.pieces_n) > 0;
-        const rows = bars.filter(x => { const h = flat([x.name, x.code, x.brand, x.model, x.color].join('|')); return words.every(w => h.includes(w)); }).sort((a, b) => hasAny(b) - hasAny(a));
+        const rows = bars.filter(x => { const h = flat([x.name, x.raw_name, x.code, x.brand, x.model, x.color].join('|')); return words.every(w => h.includes(w)); }).sort((a, b) => hasAny(b) - hasAny(a));
         $('barRes').innerHTML = !bars.length ? '<div class="empty small">ยังไม่มีรุ่นเส้น' + (P.bar ? ' — เพิ่มที่หน้า <a href="bar_stock.html">🧱 สต็อกเส้น</a>' : '') + '</div>'
             : !rows.length ? '<div class="empty small">ไม่พบเส้น</div>'
             : rows.slice(0, 30).map(x => '<div class="res-item' + (barSel && barSel.item_id === x.item_id ? ' on' : '') + '" data-bar="' + esc(x.item_id) + '">'
@@ -904,7 +949,7 @@
                     ? 'แผ่นละ ' + num(sqftEach(l)) + ' ตร.ฟุต · รวม ' + num(c.units) + ' ตร.ฟุต'
                     : l.kind === 'bar'
                     ? 'ตัด ' + num(l.cut_cm) + ' ซม. × ' + num(l.qty) + ' ท่อน = <b>' + num(c.units) + ' ม.</b> · ตัดจาก ' + esc(barSrcText(l))
-                    : esc(l.code) + ' · ในระบบมี ' + num(l.stock) + ' ' + esc(l.unit) + (over ? ' <span class="bad-txt">· เกินยอดในระบบ</span>' : '');
+                    : codeDot(l.code, ' · ในระบบมี ' + num(l.stock) + ' ' + esc(l.unit)) + (over ? ' <span class="bad-txt">· เกินยอดในระบบ</span>' : '');
                 return '<div class="cart-line" data-i="' + i + '">'
                     + '<span class="cl-no">' + (i + 1) + '</span>'
                     + '<div class="cl-name">' + esc(l.name) + '<small>' + sub + '</small></div>'
@@ -1382,7 +1427,7 @@
                 + (P.ceo ? '<div id="profitBox"></div>' : '')
                 + '<div class="grid2"><div class="card"><h2>🏷️ แยกตามระดับลูกค้า</h2>' + tbl(R.by_tier, [{ h: 'ระดับ', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div>'
                 + '<div class="card"><h2>🧑‍💼 แยกตามคนขาย</h2>' + tbl(R.by_staff, [{ h: 'คนขาย', f: r => esc(r.name) }, { h: 'ใบ', n: 1, f: r => num(r.bills) }, { h: 'ยอด (รวม VAT)', n: 1, f: r => baht(r.total) }]) + '</div></div>'
-                + (R.oversold && R.oversold.length ? '<div class="card" style="border-color:#d97706"><h2>⚠️ ขายเกินยอดในระบบ — ควรนับใหม่</h2><div class="hint">ออเดอร์ออนไลน์ที่ลูกค้ายืนยันรอของ ไม่ต้องนับ — ดูที่ 🛍️ → 🛒 ใบจัดซื้อ (กด "ของมาแล้ว" แล้วรายการจะหายเอง)</div>' + tbl(R.oversold, [{ h: 'ใบ', f: r => esc(r.sale_no) }, { h: 'รายการ', f: r => esc(r.name) + '<div class="muted small">' + esc(r.code || '') + '</div>' }, { h: 'เกิน', n: 1, f: r => num(r.short_qty) + ' ' + esc(r.unit || '') }]) + '</div>' : '')
+                + (R.oversold && R.oversold.length ? '<div class="card" style="border-color:#d97706"><h2>⚠️ ขายเกินยอดในระบบ — ควรนับใหม่</h2><div class="hint">ออเดอร์ออนไลน์ที่ลูกค้ายืนยันรอของ ไม่ต้องนับ — ดูที่ 🛍️ → 🛒 ใบจัดซื้อ (กด "ของมาแล้ว" แล้วรายการจะหายเอง)</div>' + tbl(R.oversold, [{ h: 'ใบ', f: r => esc(r.sale_no) }, { h: 'รายการ', f: r => esc(r.name) + '<div class="muted small">' + esc(showCode(r.code)) + '</div>' }, { h: 'เกิน', n: 1, f: r => num(r.short_qty) + ' ' + esc(r.unit || '') }]) + '</div>' : '')
                 + '<div class="card"><h2>📦 ขายมากสุด (ก่อน VAT)</h2>' + tbl(R.top_items, [{ h: 'รายการ', f: r => esc(r.name) }, { h: 'จำนวน', n: 1, f: r => num(r.qty) + ' ' + esc(r.unit || '') }, { h: 'ยอด', n: 1, f: r => baht(r.amount) }]) + '</div>';
             if (P.ceo) loadProfit(from, to);
         } catch (e) { $('reportBody').innerHTML = '<div class="empty bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
@@ -1411,7 +1456,7 @@
         costRows[key] = r;
         const cur = costMap[key], u = r.kind === 'glass' ? 'ตร.ฟุต' : (r.unit || 'ชิ้น');
         return '<div class="list-row" data-ck="' + esc(key) + '">'
-            + '<div class="main"><b>' + esc(r.name) + '</b><small>' + (r.code ? esc(r.code) + ' · ' : '')
+            + '<div class="main"><b>' + esc(r.name) + '</b><small>' + (showCode(r.code) ? esc(r.code) + ' · ' : '')
             + (r.price != null && Number(r.price) > 0 ? 'ขายหน้าร้าน ฿' + baht(r.price) + '/' + esc(u) : 'ยังไม่มีราคาขาย') + (r.extra ? ' · ' + r.extra : '') + '</small></div>'
             + '<input data-cf="cost" type="number" min="0" step="0.01" inputmode="decimal" value="' + (cur == null ? '' : cur) + '" placeholder="ทุน/' + esc(u) + '" style="width:110px; text-align:right">'
             + '<input data-cf="note" maxlength="120" value="' + esc(costNote[key] || '') + '" placeholder="เลขบิลซื้อ / หมายเหตุ" style="width:170px">'
@@ -1434,7 +1479,7 @@
     }
     function renderCostList() {
         const q = ($('costFilter').value || '').trim().toLowerCase(), all = (costData && costData.items) || [];
-        const rows = all.filter(x => !q || ((x.code || '') + ' ' + x.name).toLowerCase().includes(q));
+        const rows = all.filter(x => !q || ((x.code || '') + ' ' + x.name + ' ' + realName(x)).toLowerCase().includes(q));
         $('costCount').textContent = '(' + all.length + ' รายการ)';
         $('costList').innerHTML = rows.length
             ? rows.slice(0, 300).map(x => costRowHtml({ kind: 'stock', item_id: x.item_id, code: x.code, name: x.name, unit: x.unit, price: x.price,
@@ -1457,7 +1502,7 @@
         if (q.length < 2) { lastCostSearch = []; $('costRes').innerHTML = ''; return; }
         $('costRes').innerHTML = '<div class="empty small">กำลังค้น...</div>';
         try {
-            const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 });
+            const rows = await findItems(q, 20);
             if (seq !== costSearchSeq) return;
             lastCostSearch = rows; renderCostSearch();
         } catch (e) { $('costRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
@@ -1572,8 +1617,8 @@
     function tpRowHtml(r) {
         const tp = r.tier_prices || {}, c = baCells(r.id);
         return '<div class="list-row tp-row" data-tp="' + esc(r.id) + '" data-ck="s:' + esc(r.id) + '">'
-            + '<div class="main"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code || '')
-            + (r.quantity != null ? ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') : '') + (r.unit ? ' · ราคาต่อ ' + esc(r.unit) : '') + '</small></div>'
+            + '<div class="main"><b>' + esc(r.product_name) + '</b><small>' + codeDot(r.product_code,
+              (r.quantity != null ? ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') : '') + (r.unit ? ' · ราคาต่อ ' + esc(r.unit) : '')) + '</small></div>'
             + '<div class="tp-grid">'
             +   '<label><span>' + esc(defaultTier().name) + baMark(c, 'list') + '</span><input data-tf="price" type="number" min="0" step="0.01" inputmode="decimal" value="' + (r.price != null ? Number(r.price) : '') + '" placeholder="ราคาหน้าร้าน"></label>'
             +   tpTierInputs(tp, c)
@@ -1622,7 +1667,7 @@
         if (!tpLoaded) return;
         const q = ($('tpFilter').value || '').trim().toLowerCase();
         const onlyM = BA && $('baOnlyManual').checked;
-        const rows = tpRows.filter(x => (!onlyM || baManual(x.id)) && (!q || ((x.product_code || '') + ' ' + x.product_name).toLowerCase().includes(q)));
+        const rows = tpRows.filter(x => (!onlyM || baManual(x.id)) && (!q || ((x.product_code || '') + ' ' + x.product_name + ' ' + realName(x)).toLowerCase().includes(q)));
         $('tpCount').textContent = '(' + tpRows.length + ' รายการ)';
         tpPaint($('tpList'), !tpTiers().length ? '<div class="empty small">มีแค่ระดับค่าเริ่มต้น — เพิ่มระดับในการ์ดด้านบนก่อน</div>'
             : rows.length ? rows.slice(0, 200).map(tpRowHtml).join('') + (rows.length > 200 ? '<div class="hint">แสดง 200 รายการแรก — พิมพ์กรองเพิ่ม</div>' : '')
@@ -1642,7 +1687,7 @@
         const seq = ++tpSeq; q = q.trim();
         if (q.length < 2) { tpFound = []; $('tpRes').innerHTML = ''; return; }
         $('tpRes').innerHTML = '<div class="empty small">กำลังค้น...</div>';
-        try { const rows = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 }); if (seq !== tpSeq) return; tpFound = rows; renderTpRes(); }
+        try { const rows = await findItems(q, 20); if (seq !== tpSeq) return; tpFound = rows; renderTpRes(); }
         catch (e) { $('tpRes').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
     }
     // อ่านช่องราคาระดับในแถว → {id ระดับ: ราคา | null} · ผิด = เตือนแล้วคืน null
@@ -1889,7 +1934,7 @@
                                 + (sale ? ' · ตัดแล้ว ' + num(l.cut) + '/' + num(l.qty) : '')
                               : bar ? '✂️ ตัด <b>' + num(l.cut_mm) + ' มม.</b> · รวม ' + num(l.meters) + ' ม. · ฿' + baht(l.unit_price) + '/ม.'
                                 + (sale && !closed ? ' · ตัดได้แล้ว ' + num(l.qty - (l.cut_wait || 0)) + '/' + num(l.qty) + ' ท่อน (ใบตัดอยู่ใน 🧾 ใบขาย)' : '')
-                              : esc(l.code || '') + ' · ฿' + baht(l.unit_price) + '/' + esc(l.unit || '');
+                              : codeDot(l.code, ' · ฿' + baht(l.unit_price) + '/' + esc(l.unit || ''));
             const short = !glass && !sale && !closed && l.stock_now != null && Number(l.stock_now) < Number(l.qty);
             return '<tr><td>' + esc(l.name) + ' <b>× ' + num(l.qty) + ' ' + esc(l.unit || '') + '</b>'
                 + '<div class="muted small">' + sub + (l.note ? ' · ' + esc(l.note) : '') + '</div>'
@@ -1973,7 +2018,7 @@
     }
     function renderPo() {
         const q = ($('shQ').value || '').trim().toLowerCase();
-        const rows = q ? poRows.filter(p => [p.po_no, p.supplier, p.order.order_no, p.order.customer].concat(p.lines.map(l => l.name + ' ' + (l.code || ''))).join(' ').toLowerCase().includes(q)) : poRows;
+        const rows = q ? poRows.filter(p => [p.po_no, p.supplier, p.order.order_no, p.order.customer].concat(p.lines.map(l => l.name + ' ' + realName(l) + ' ' + (l.code || ''))).join(' ').toLowerCase().includes(q)) : poRows;
         const open = rows.filter(p => p.status === 'wait' || p.status === 'ordered'), done = rows.filter(p => !open.includes(p)).slice().reverse();
         const nw = poRows.filter(p => p.status === 'wait').length, no = poRows.filter(p => p.status === 'ordered').length;
         $('shopInfo').innerHTML = 'ของที่ลูกค้ายืนยันรอ — สั่งซัพพลายเออร์ตามใบนี้ · <b class="warn-txt">รอสั่ง ' + nw + '</b> · สั่งแล้วรอของ ' + no + ' ใบ' + (shAt ? ' · อัปเดต ' + thTime(new Date(shAt).toISOString()) : '');
@@ -1989,8 +2034,8 @@
             + '<div class="muted small">' + shWhen(p.created_at) + ' · ' + esc(o.order_no) + ' · <b style="color:var(--text-main,#0f172a)">' + esc(o.customer || '-') + '</b> <span class="pill ' + os[0] + '">' + os[1] + '</span>'
             + (o.want_date ? ' · ลูกค้าอยากได้ <b>' + thDate(o.want_date) + '</b>' : '') + '</div>'
             + (p.note ? '<div class="sh-note">📝 ' + esc(p.note) + '</div>' : '')
-            + '<table class="t sh-lines"><tbody>' + p.lines.map(l => '<tr><td>' + esc(l.name) + '<div class="muted small">' + esc(l.code || '') + (open && l.stock_now != null ? ' · ในสต็อกตอนนี้ ' + num(l.stock_now) : '')
-                + (l.qty !== l.need_qty ? ' · ลูกค้ารอ ' + num(l.need_qty) : '') + '</div></td><td class="n"><b>' + num(l.qty) + ' ' + esc(l.unit || '') + '</b>' + (l.received_qty ? '<div class="small" style="color:#16a34a">มาแล้ว ' + num(l.received_qty) + '</div>' : '') + '</td></tr>').join('') + '</tbody></table>';
+            + '<table class="t sh-lines"><tbody>' + p.lines.map(l => '<tr><td>' + esc(l.name) + '<div class="muted small">' + codeDot(l.code, (open && l.stock_now != null ? ' · ในสต็อกตอนนี้ ' + num(l.stock_now) : '')
+                + (l.qty !== l.need_qty ? ' · ลูกค้ารอ ' + num(l.need_qty) : '')) + '</div></td><td class="n"><b>' + num(l.qty) + ' ' + esc(l.unit || '') + '</b>' + (l.received_qty ? '<div class="small" style="color:#16a34a">มาแล้ว ' + num(l.received_qty) + '</div>' : '') + '</td></tr>').join('') + '</tbody></table>';
         if (p.status === 'ordered') h += '<div class="sh-msg info">สั่งเมื่อ ' + shWhen(p.ordered_at) + ' · โดย ' + esc(shUser(p.ordered_by)) + (p.eta ? ' · คาดว่าเข้า <b>' + thDate(p.eta) + '</b>' : ' · ยังไม่ได้ใส่วันของเข้า') + '</div>';
         if (p.status === 'received') h += '<div class="sh-msg ok">ของมาครบ ' + shWhen(p.received_at) + ' · รับโดย ' + esc(shUser(p.received_by)) + '</div>';
         if (p.status === 'cancelled') h += '<div class="sh-msg bad">ยกเลิก: ' + esc(p.closed_reason || '') + ' · ' + esc(shUser(p.closed_by)) + ' ' + shWhen(p.closed_at) + '</div>';
@@ -2085,13 +2130,13 @@
             + '<div style="text-align:center; margin:10px 0"><b style="font-size:16px">ใบจัดซื้อ</b>' + (p.status === 'cancelled' ? ' (ยกเลิก)' : '') + '</div>'
             + '<table><tr><td>เลขที่ <b>' + esc(p.po_no) + '</b></td><td class="r">วันที่ ' + thDate(p.created_at) + '</td></tr><tr><td>สั่งกับ: <b>' + esc(p.supplier === 'ยังไม่ระบุร้าน' ? '........................................' : p.supplier) + '</b></td><td class="r">อ้างอิง ' + esc(p.order.order_no) + '</td></tr></table>'
             + '<table class="lines" style="margin-top:8px"><thead><tr><th>#</th><th style="text-align:left">รายการ</th><th class="r">จำนวน</th><th>หน่วย</th><th>หมายเหตุ</th></tr></thead><tbody>'
-            + p.lines.map((l, i) => '<tr><td style="text-align:center">' + (i + 1) + '</td><td>' + esc(l.name) + '<div style="font-size:10px">' + esc(l.code || '') + '</div></td><td class="r"><b>' + num(l.qty) + '</b></td><td style="text-align:center">' + esc(l.unit || '') + '</td><td style="width:22%"></td></tr>').join('') + '</tbody></table>'
+            + p.lines.map((l, i) => '<tr><td style="text-align:center">' + (i + 1) + '</td><td>' + esc(realName(l)) + '<div style="font-size:10px">' + esc(l.code || '') + '</div></td><td class="r"><b>' + num(l.qty) + '</b></td><td style="text-align:center">' + esc(l.unit || '') + '</td><td style="width:22%"></td></tr>').join('') + '</tbody></table>'
             + (p.eta ? '<p>ต้องการของภายใน ' + thDate(p.eta) + '</p>' : '') + (p.note ? '<p>หมายเหตุ: ' + esc(p.note) + '</p>' : '')
             + '<table style="margin-top:46px"><tr><td style="text-align:center">.............................<br>ผู้สั่งซื้อ</td><td style="text-align:center">.............................<br>ผู้อนุมัติ</td><td style="text-align:center">.............................<br>ผู้รับของ</td></tr></table>';
         window.print();
     }
     async function poCopy(p) {
-        const t = 'ใบสั่งซื้อ ' + p.po_no + ((S.seller || {}).name ? '\n' + S.seller.name : '') + '\n' + p.lines.map((l, i) => (i + 1) + '. ' + l.name + ' × ' + num(l.qty) + ' ' + (l.unit || '')).join('\n')
+        const t = 'ใบสั่งซื้อ ' + p.po_no + ((S.seller || {}).name ? '\n' + S.seller.name : '') + '\n' + p.lines.map((l, i) => (i + 1) + '. ' + realName(l) + ' × ' + num(l.qty) + ' ' + (l.unit || '')).join('\n')
             + (p.eta ? '\nต้องการของภายใน ' + thDate(p.eta) : '') + (p.note ? '\nหมายเหตุ: ' + p.note : '');
         try { await navigator.clipboard.writeText(t); toast('📋 คัดลอกแล้ว — วางส่งไลน์ร้านได้เลย'); } catch (e) { prompt('คัดลอกข้อความนี้ส่งร้าน:', t); }
     }
@@ -2247,13 +2292,13 @@
     function shGuessCat(n) { n = String(n || ''); return /กระจก/.test(n) ? 'glass' : /อลู|ราง|เสา|กรอบ|ธรณี|ท่อน|เส้น|ฉาก|โปรไฟล์/.test(n) ? 'alu' : /ซิลิโคน|กาว|สกรู|น็อต|พุก/.test(n) ? 'other' : 'part'; }
     function renderShopItems() {
         const rows = shItems || [], f = (($('siFilter') && $('siFilter').value) || '').trim().toLowerCase();
-        const list = f ? rows.filter(r => [r.code, r.stock_name, r.title].join(' ').toLowerCase().includes(f)) : rows;
+        const list = f ? rows.filter(r => [r.code, r.stock_name, r.raw_name, r.title].join(' ').toLowerCase().includes(f)) : rows;
         const shown = rows.filter(r => r.active && r.price != null).length;
         $('shopItems').innerHTML = '<div class="row" style="margin-top:10px"><input id="siAdd" class="grow" placeholder="➕ เพิ่มสินค้า: ค้นชื่อ / รหัสในสต็อก" autocomplete="off"></div><div id="siFound"></div>'
             + '<div class="row" style="margin-top:10px"><input id="siFilter" class="grow" placeholder="กรองรายการที่อยู่ในแอป" value="' + esc(f) + '" autocomplete="off">'
             + '<span class="muted small">ในแอป ' + rows.length + ' รายการ · ลูกค้าเห็น ' + shown + '</span></div>'
             + (list.length ? list.map(r => '<div class="list-row sh-item" data-item="' + r.item_id + '">'
-                + '<div class="main"><b>' + esc(r.stock_name) + '</b><small>' + esc(r.code) + ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '')
+                + '<div class="main"><b>' + esc(r.stock_name) + '</b><small>' + codeDot(r.code, ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || ''))
                 + (r.price != null ? ' · ราคาหน้าร้าน ฿' + baht(r.price) : ' · <span class="bad-txt">ยังไม่มีราคาหน้าร้าน — ลูกค้าไม่เห็น</span>') + (!r.active ? ' · <span class="warn-txt">ซ่อนอยู่</span>' : '') + '</small></div>'
                 + '<div class="ed">' + shCatSel(r.category)
                 + '<input data-f="title" maxlength="80" placeholder="ชื่อในแอป (ว่าง = ชื่อสต็อก)" value="' + esc(r.title || '') + '">'
@@ -2272,11 +2317,11 @@
         q = q.trim();
         if (q.length < 2) { $('siFound').innerHTML = ''; return; }
         try {
-            shFound = await rpc('rpc_sales_item_search', { p_q: q, p_limit: 20 });
+            shFound = await findItems(q, 20);
             if (($('siAdd').value || '').trim() !== q) return;
             const have = new Set((shItems || []).map(r => r.item_id));
-            $('siFound').innerHTML = shFound.length ? shFound.map((r, i) => '<div class="list-row sh-item" data-found="' + i + '"><div class="main"><b>' + esc(r.product_name) + '</b><small>' + esc(r.product_code)
-                + ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '') + (r.price != null ? ' · ฿' + baht(r.price) : ' · <span class="bad-txt">ยังไม่มีราคา</span>') + '</small></div>'
+            $('siFound').innerHTML = shFound.length ? shFound.map((r, i) => '<div class="list-row sh-item" data-found="' + i + '"><div class="main"><b>' + esc(r.product_name) + '</b><small>' + codeDot(r.product_code,
+                  ' · มี ' + num(r.quantity) + ' ' + esc(r.unit || '')) + (r.price != null ? ' · ฿' + baht(r.price) : ' · <span class="bad-txt">ยังไม่มีราคา</span>') + '</small></div>'
                 + (have.has(r.id) ? '<span class="pill ok">อยู่ในแอปแล้ว</span>' : '<div class="ed">' + shCatSel(shGuessCat(r.product_name)) + '<button class="btn btn-ok btn-sm" type="button" data-si="add">➕ ใส่ในแอป</button></div>') + '</div>').join('')
                 : '<div class="empty small">ไม่พบสินค้า</div>';
         } catch (e) { $('siFound').innerHTML = '<div class="empty small bad-txt">❌ ' + esc(errMsg(e)) + '</div>'; }
@@ -2412,7 +2457,11 @@
         P.stockIn = P.ceo || has('action_bar_manage') || has('stock_management.html');
         document.querySelectorAll('[data-need]').forEach(el => { if (!P[el.dataset.need]) el.style.display = 'none'; });
 
+        // ต้องรู้ชื่อสีของเส้นก่อนโชว์ชื่อสินค้าที่ไหนก็ตาม → ดึงพร้อมกัน (เกิน 5 วินาที/ไม่ได้ = ไม่รอ หน้าใช้ได้ปกติ)
+        barsFirst = fetchBars();
+        const namesReady = Promise.race([barsFirst.catch(() => {}), new Promise(r => setTimeout(r, 5000))]);
         try { await loadBoot(); } catch (e) { toast('❌ ' + errMsg(e), 6000); }
+        await namesReady;
         if (P.ceo) {
             try { showCost = localStorage.getItem('ccga_sales_show_cost') !== '0'; } catch (e) {}
             try { await loadCosts(); } catch (e) { /* ยังไม่ได้รันฐานส่วนทุน → ไม่โชว์ทุน */ }
