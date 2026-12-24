@@ -73,7 +73,7 @@
             + (r.order_number ? ' <span>ออเดอร์ #' + esc(r.order_number) + '</span>' : '') + '</div>'
             + '<div class="fch-item"><b>' + esc(r.item_name || r.item_code) + '</b></div>'
             + (r.cust_size ? '<div class="fch-item">📐 ขนาดพิเศษ ลูกค้าสั่ง ' + esc(String(r.cust_size).replace('x', ' × ')) + ' ซม.'
-                + (/^[0-9]/.test(r.cust_cut || '') ? ' → ชิ้นนี้ตัด <b>' + esc(String(r.cust_cut).split('x').map(v => Math.round(Number(v) * 100) / 10).join('×')) + ' มม.</b>' : r.cust_cut ? ' → ชิ้นนี้วัดเอง' : '') + '</div>' : '')
+                + (/^[0-9]/.test(r.cust_cut || '') ? ' → ชิ้นนี้ตัด <b>' + esc(String(r.cust_cut).split('x').map(v => Math.round(Number(v) * 100) / 100).join('×')) + ' ซม.</b>' : r.cust_cut ? ' → ชิ้นนี้วัดเอง' : '') + '</div>' : '')
             + '<div class="fch-code">' + esc(r.item_code) + (r.product_code ? ' <span>· สินค้า ' + esc(r.product_code) + '</span>' : '') + '</div></div></div>'
             + '<div class="fch-res">ต้องการ <b>' + num(r.need) + '</b> · ' + (f || r.st === 'done' ? 'ตัดใหม่ <b>' + num(f) + '</b>' : 'ไม่ได้ตัด') + (s ? ' · หยิบจากชั้น <b>' + num(s) + '</b>' : '')
             + (src && f ? ' · จาก ' + esc(src) + (r.cut_from === 'raw' && !r.is_glass && r.bar_profile ? ' <b>' + esc(r.bar_profile) + '</b>' + (r.bar_name ? ' ' + esc(r.bar_name) : '') : '') : '')
