@@ -88,6 +88,16 @@ main.wrap{padding-top:12px;padding-bottom:calc(var(--navh) + 28px + env(safe-are
 .bst input{border:1.5px solid var(--line);border-radius:12px;text-align:center;font-size:24px;font-weight:600;min-height:56px;width:100%}
 .bdone{width:64px;height:64px;margin:12px auto 8px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;font-size:34px;font-weight:700}
 .acts{display:grid;gap:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px}
+.seg .gcol{padding:9px 6px;min-height:64px;justify-content:center}
+.seg .gcol em{font-style:normal;font-weight:600}
+.cutl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.cutl input{border:1.5px solid var(--line);border-radius:12px;text-align:center;font-size:24px;font-weight:600;min-height:56px;width:100%}
+.cutl b{font-size:16px;font-weight:600}
+.ct{font-style:normal;font-weight:700;color:var(--brh);white-space:nowrap}
+.cl-m .ct{display:block}
+.lab{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+.cutgo{border:1px solid var(--br);background:none;color:var(--br);border-radius:10px;padding:5px 10px;font-size:13px;font-weight:600;min-height:36px;white-space:nowrap;margin-top:4px}
 .it-m b{display:block;font-size:15px;font-weight:600;line-height:1.35}
 .it-m .sub{display:block;font-size:13px;color:var(--mut);line-height:1.35;margin:1px 0 4px;overflow-wrap:anywhere}
 .it-r{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}
@@ -301,7 +311,7 @@ function qrSvg(text) {
 const ppMask = id => { const d = String(id || '').replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-xxx-' + d.slice(6) : d.slice(0, 4) + 'x'.repeat(Math.max(d.length - 7, 0)) + d.slice(-3); };
 
 // ---------- เชื่อมฐานข้อมูล (กันค้างตอนพักจอบนมือถือ) ----------
-const READ_RPC = /\/rpc\/rpc_myshop_(boot|orders|unread|stock)\b/;
+const READ_RPC = /\/rpc\/rpc_myshop_(boot|orders|unread|stock|check)\b/;
 let hiddenAt = 0;
 const pendingReads = new Set();
 function fetchT(input, init) {
@@ -341,7 +351,7 @@ function fresh() {
   return { mode: 'loading', uid: null, boot: null, bootAt: 0, view: 'shop', cat: 'all', q: '', err: '',
     cart: [], ship: 'pickup', want: '', ref: '', note: '', pay: 'qr', cfm: false, cfmErr: '', key: null, busy: false,
     orders: null, ordersAt: 0, olimit: 30, seenAt: null, notiSeen: null, unread: 0, open: {}, hl: null,
-    slip: null, picking: 0, cxl: null, stk: {}, stkT: {}, wok: false, chk: false, g: { c: null, w: '', h: '', q: '1', n: '' }, bq: '1', bdone: 0 };
+    slip: null, picking: 0, cxl: null, stk: {}, stkT: {}, wok: false, chk: false, g: { c: null, w: '', h: '', q: '1', n: '' }, bq: '1', bdone: '', bm: '', bl: '', bn: '', ck: {} };
 }
 const itemById = id => (S.boot && S.boot.items || []).find(x => x.id === id);
 const glassOf = c => (S.boot && S.boot.glass || []).find(x => x.color === c);
@@ -353,6 +363,7 @@ const cartKey = () => 'ccga-shop-cart:' + S.uid;
 function validLine(l) {
   if (!l || typeof l !== 'object') return false;
   if (l.k === 'stock') return UUID.test(l.id) && Number.isInteger(l.q) && l.q >= 1 && l.q <= 9999;
+  if (l.k === 'cut') return UUID.test(l.id) && Number.isInteger(l.mm) && l.mm >= 100 && l.mm <= 15000 && Number.isInteger(l.q) && l.q >= 1 && l.q <= 200 && (!l.n || String(l.n).length <= 80);
   if (l.k === 'glass') return typeof l.c === 'string' && MM.test(l.w) && MM.test(l.h) && Number.isInteger(l.q) && l.q >= 1 && l.q <= 500 && (!l.n || String(l.n).length <= 80);
   return false;
 }
@@ -383,17 +394,57 @@ function stkWant(ids, force) {
     need.forEach(id => { st.stkT[id] = now - 45000; });   // ลองใหม่ได้ในอีก 10 วินาที
   });
 }
+// ---------- เส้นสั่งตัดเป็นท่อน (เจ้าของสั่ง 24/12/2569): จ่ายเป็นเมตรเฉพาะที่สั่ง เศษเป็นของ CGA ----------
+const maxQ = l => l.k === 'glass' ? 500 : l.k === 'cut' ? 200 : 9999;
+const mm0 = n => Number(n).toLocaleString('en-US');
+// ความยาวที่ตัดได้ — กติกาเดียวกับฐาน: รุ่นที่ต้องเหลือเส้นขั้นต่ำ เศษหลังตัดต้องไม่สั้นกว่าที่กำหนด (หรือใช้หมดเส้นพอดี)
+function cutCheck(it, mm, q) {
+  const c = it && it.cut, B = S.boot.bar_cut || {}; if (!c) return { err: 'รุ่นนี้ขายทั้งเส้น สั่งตัดไม่ได้' };
+  const s = String(mm).trim().replace(/,/g, ''), min = B.min_mm || 100, maxN = B.max_qty || 200;
+  if (!s) return { empty: true };
+  if (!/^\d{1,5}$/.test(s)) return { err: 'ใส่ความยาวเป็นเลขเต็ม มม. เช่น 1500 = 1.5 เมตร' };
+  const L = +s, left = c.len_mm - L <= 0 ? 0 : Math.max(Math.round(c.len_mm - L - B.kerf_mm), 0);
+  if (L < min) return { err: 'สั้นเกินไป (อย่างน้อย ' + min + ' มม.) — ใส่เป็นมิลลิเมตร' };
+  if (L > c.len_mm) return { err: 'ยาวกว่าเส้น (เส้นยาว ' + mm0(c.len_mm) + ' มม.)' };
+  if (c.min_left_mm && c.len_mm >= c.min_left_mm && left < c.min_left_mm && left >= B.min_piece_mm) return { err: 'รุ่นนี้ตัดแล้วต้องเหลือเส้นอย่างน้อย ' + c.min_left_mm / 1000 + ' เมตร — ตัดได้ยาวไม่เกิน ' + mm0(cutMax(it)) + ' มม. หรือซื้อทั้งเส้น' };
+  if (!/^\d{1,3}$/.test(String(q).trim()) || +q < 1 || +q > maxN) return { err: 'จำนวน 1–' + maxN + ' ท่อน' };
+  return { mm: L, q: +q };
+}
+const cutMax = it => it.cut.min_left_mm && it.cut.len_mm >= it.cut.min_left_mm ? Math.floor(it.cut.len_mm - it.cut.min_left_mm - S.boot.bar_cut.kerf_mm) : it.cut.len_mm;
+const linePay = l => l.k === 'glass' ? { kind: 'glass', color: l.c, w_mm: l.w, h_mm: l.h, qty: l.q, note: l.n || null }
+  : l.k === 'cut' ? { kind: 'bar', item_id: l.id, cut_mm: l.mm, qty: l.q, note: l.n || null } : { kind: 'stock', item_id: l.id, qty: l.q };
+// ตะกร้าที่มีของตัด: ถามฐานทั้งตะกร้า (ตัดหลายขนาดใช้เส้น/เศษร่วมกัน คิดในเครื่องเองไม่ได้) · จำคำตอบ 55 วินาที
+const hasCut = () => S.cart.some(l => l.k === 'cut');
+const ckSig = L => JSON.stringify(L.map(l => [l.k, l.id || '', l.mm || 0, l.q]));
+const ckOf = L => { const c = S.ck[ckSig(L)]; return c && c.w ? c : null; };
+function ckWant(L, force) {
+  const sig = ckSig(L), st = S, c = S.ck[sig], now = Date.now();
+  if (S.mode !== 'app' || !L.length) return Promise.resolve();
+  if (!force && c && (c.p || now - c.t < 55000)) return c.p || Promise.resolve();
+  const keep = Object.keys(S.ck); if (keep.length > 40) keep.slice(0, 20).forEach(k => { delete S.ck[k]; });
+  const p = api('rpc_myshop_check', { p: { lines: L.map(linePay) } }).then(r => {
+    if (S !== st) return;
+    const w = {}; (r.wait || []).forEach(x => { w[x.line_no - 1] = x; });
+    S.ck[sig] = { t: Date.now(), w }; stkPaint();
+  }).catch(() => { if (S === st) S.ck[sig] = Object.assign({}, c, { t: now - 45000, p: null }); });   // ลองใหม่ได้ในอีก 10 วินาที
+  S.ck[sig] = Object.assign({}, c, { t: now, p });
+  return p;
+}
+const cartWant = force => hasCut() ? ckWant(S.cart, force) : stkWant(stockIds(), force);
 // ของที่มี แบ่งให้บรรทัดบนก่อน (แบบเดียวกับที่ฐานคิด)
 function splitOf(i) {
   const l = S.cart[i];
+  if (l && l.k !== 'glass' && hasCut()) { const c = ckOf(S.cart), w = c && c.w[i]; return !c ? null : w ? { have: w.have, wait: w.wait, key: w.key } : { have: l.q, wait: 0 }; }
   if (!l || l.k !== 'stock' || S.stk[l.id] === undefined) return null;
   const before = S.cart.slice(0, i).reduce((n, x) => n + (x.k === 'stock' && x.id === l.id ? x.q : 0), 0);
   const have = Math.max(0, Math.min(S.stk[l.id] - before, l.q));
   return { have, wait: l.q - have };
 }
-const waits = () => S.cart.map((l, i) => { const w = splitOf(i), it = w && itemById(l.id); return w && w.wait && it ? { i, id: l.id, it, q: l.q, have: w.have, wait: w.wait } : null; }).filter(Boolean);
+const waits = () => S.cart.map((l, i) => { const w = splitOf(i), it = w && itemById(l.id); return w && w.wait && it ? { i, id: w.key || l.id, name: l.k === 'cut' ? cutName(it, l.mm) : it.name, unit: l.k === 'cut' ? 'ท่อน' : it.unit, q: l.q, have: w.have, wait: w.wait } : null; }).filter(Boolean);
 const waitTxt = (have, wait, u) => have ? 'มีพร้อม ' + have + ' · ต้องรอ ' + wait + ' ' + esc(u || '') : 'ยังไม่มีของ · ต้องรอ ' + wait + ' ' + esc(u || '');
-const stkLine = i => { const w = splitOf(i), it = w && itemById(S.cart[i].id); return w && w.wait && it ? '<span class="pill wa wrap">' + waitTxt(w.have, w.wait, it.unit) + '</span>' : ''; };
+const cutName = (it, mm) => it.name + ' ตัด ' + mm + ' มม.';
+const nmHtml = s => { const m = /^(.*) ตัด ([\d.]+) มม\.$/.exec(s || ''); return m ? esc(m[1]) + ' <em class="ct">ตัด ' + mm0(m[2]) + ' มม.</em>' : esc(s); };   // ขนาดตัดต้องเด่น
+const stkLine = i => { const w = splitOf(i), it = w && itemById(S.cart[i].id); return w && w.wait && it ? '<span class="pill wa wrap">' + waitTxt(w.have, w.wait, S.cart[i].k === 'cut' ? 'ท่อน' : it.unit) + '</span>' : ''; };
 const rowPill = it => stkLine(S.cart.findIndex(l => l.k === 'stock' && l.id === it.id)) || readyPill(it);
 function stkPaint() {   // เติมเฉพาะจุด ไม่วาดทั้งหน้า (ช่องที่กำลังพิมพ์ไม่หลุด)
   document.querySelectorAll('[data-sti]').forEach(e => { e.innerHTML = stkLine(+e.dataset.sti); });
@@ -403,7 +454,7 @@ function stkPaint() {   // เติมเฉพาะจุด ไม่วา�
 async function openConfirm() {
   if (S.chk) return;
   const st = S; S.chk = true; S.cfmErr = ''; renderBody();
-  await stkWant(stockIds(), true);
+  await cartWant(true);
   if (S !== st) return;
   S.chk = false; S.wok = false; S.cfm = true;
   if (S.view === 'cart') renderBody();
@@ -411,7 +462,7 @@ async function openConfirm() {
 function waitBox() {
   const W = waits(); if (!W.length) return '';
   return '<div class="wbox" id="wbox"><b>ของในสต็อกไม่พอ ' + W.length + ' รายการ</b><ul>'
-    + W.map(x => '<li><span>' + esc(x.it.name) + '</span><span>สั่ง ' + x.q + ' · ' + (x.have ? 'มีพร้อม <b>' + x.have + '</b>' : 'ยังไม่มีของ') + ' · ต้องรอ <b>' + x.wait + '</b> ' + esc(x.it.unit || '') + '</span></li>').join('')
+    + W.map(x => '<li><span>' + nmHtml(x.name) + '</span><span>สั่ง ' + x.q + ' · ' + (x.have ? 'มีพร้อม <b>' + x.have + '</b>' : 'ยังไม่มีของ') + ' · ต้องรอ <b>' + x.wait + '</b> ' + esc(x.unit || '') + '</span></li>').join('')
     + '</ul>ส่วนที่ต้องรอ CGA จะสั่งจากซัพพลายเออร์ให้ แล้วแจ้งวันของเข้าในแอป'
     + '<label><input type="checkbox" id="wok"' + (S.wok ? ' checked' : '') + (S.busy ? ' disabled' : '') + '><span>รับทราบ และยืนยันว่ารอของส่วนที่ขาดได้</span></label>'
     + '<button class="lnk" data-a="onlyhave"' + (S.busy ? ' disabled' : '') + '>' + (W.some(x => x.have) || S.cart.length > W.length ? 'ไม่รอ — สั่งเฉพาะที่มีตอนนี้' : 'ไม่รอ — ล้างตะกร้า') + '</button></div>';
@@ -438,6 +489,11 @@ function lineCalc(l) {
   }
   const it = itemById(l.id);
   if (!it) return { gone: true, name: l.name || 'สินค้านี้', sub: 'ปิดขายแล้ว' };
+  if (l.k === 'cut') {   // เมตร = ยาว × ท่อน (2 ตำแหน่ง) × ราคาต่อเมตร — สูตรเดียวกับฐาน
+    const v = cutCheck(it, l.mm, l.q); if (v.err) return { gone: true, name: cutName(it, l.mm), sub: v.err };
+    const m = rdiv(l.mm * l.q, 10), u = sat(it.cut.unit_price);
+    return { name: cutName(it, l.mm), sub: sq2(m) + ' เมตร · ' + money(u) + '/เมตร' + (l.n ? ' · ' + l.n : ''), amt: rdiv(u * m, 100), full: rdiv(sat(it.cut.list_price) * m, 100), m, max: 200 };
+  }
   const uC = sat(it.unit_price), lC = sat(it.list_price);
   return { name: it.name, sub: money(uC) + ' / ' + it.unit, amt: uC * l.q, full: lC * l.q, max: 9999 };
 }
@@ -487,7 +543,7 @@ function renderBody() {
   }
   bd.innerHTML = S.view === 'cart' ? cartView() : S.view === 'orders' ? ordersView() : S.view === 'noti' ? notiView() : shopView();
   if (S.view === 'shop' && S.cat === 'glass') gres();
-  if (S.view === 'shop') afterList(); else if (S.view === 'cart') stkWant(stockIds());
+  if (S.view === 'shop') afterList(); else if (S.view === 'cart') cartWant();
 }
 
 // ----- หน้าสินค้า -----
@@ -512,28 +568,72 @@ const bars = BP && BP.create({
   cardInfo: list => { const p = list.map(x => sat(x.it.unit_price)), a = Math.min(...p), b = Math.max(...p); return (a === b ? '' : 'เริ่ม ') + money(a); },
   colorInfo: x => '<b>' + money(sat(x.it.unit_price)) + '</b>' + (sat(x.it.unit_price) < sat(x.it.list_price) ? '<s>' + money(sat(x.it.list_price)) + '</s>' : '') + readyPill(x.it),
   final: barFinal,
-  onNav: p => { S.bq = '1'; S.bdone = 0; location.hash = barHash(p); },
+  onNav: p => { barReset(); location.hash = barHash(p); },
   onBack: p => barUp(p)
 });
+function barReset() { S.bq = '1'; S.bl = ''; S.bn = ''; S.bdone = ''; }
+const cutOn = it => !!(it && it.cut && S.bm === 'cut');
 function barFinal(x, ui) {
-  const it = x.it, had = S.cart.find(l => l.k === 'stock' && l.id === it.id);
-  if (S.bdone) return '<div class="bdone" aria-hidden="true">✓</div><h2 class="center" style="margin:0 0 10px">ใส่ตะกร้าแล้ว ' + S.bdone + ' ' + esc(it.unit || 'เส้น') + '</h2>' + ui.sum(x)
-    + '<div class="acts"><button class="btn main wide" data-a="barnav" data-n="1">+ เลือกอีกรุ่น · ' + esc(x.brand) + '</button><button class="btn line wide" data-a="barnav" data-n="2">เลือกสีอื่นของรุ่นนี้</button><button class="btn line wide" data-a="go" data-v="cart">ไปที่ตะกร้า (' + S.cart.length + ' รายการ)</button></div>';
+  const it = x.it, cut = cutOn(it), had = S.cart.find(l => l.k === 'stock' && l.id === it.id), hadCut = S.cart.filter(l => l.k === 'cut' && l.id === it.id);
+  if (S.bdone) return '<div class="bdone" aria-hidden="true">✓</div><h2 class="center" style="margin:0 0 10px">ใส่ตะกร้าแล้ว ' + esc(S.bdone) + '</h2>' + ui.sum(x)
+    + '<div class="acts">' + (cut ? '<button class="btn main wide" data-a="bmore">+ ตัดขนาดอื่นอีก (เส้นนี้ สีนี้)</button>' : '')
+    + '<button class="btn ' + (cut ? 'line' : 'main') + ' wide" data-a="barnav" data-n="1">+ เลือกอีกรุ่น · ' + esc(x.brand) + '</button><button class="btn line wide" data-a="barnav" data-n="2">เลือกสีอื่นของรุ่นนี้</button><button class="btn line wide" data-a="go" data-v="cart">ไปที่ตะกร้า (' + S.cart.length + ' รายการ)</button></div>';
+  // เลือกว่าเอาทั้งเส้น หรือให้ตัดเป็นท่อน
+  const seg = !it.cut ? '' : '<div class="seg">' + [['', 'ทั้งเส้น', it.unit_price, '/เส้น'], ['cut', 'สั่งตัดเป็นท่อน', it.cut.unit_price, '/เมตร']]
+    .map(([v, t, p, u]) => '<button class="gcol' + ((v === 'cut') === cut ? ' on' : '') + '" data-a="bmode" data-v="' + v + '" aria-pressed="' + ((v === 'cut') === cut) + '"><em>' + t + '</em><b>' + money(sat(p)) + '</b><span>' + u + '</span></button>').join('') + '</div>';
+  if (cut) return ui.head(4, 'ตัดยาวเท่าไหร่ กี่ท่อน', '') + ui.sum(x) + '<section class="box">' + seg
+    + '<div class="mut sm">ยังไม่รวม VAT · ไม่คิดค่าตัด · จ่ายเฉพาะความยาวที่สั่ง</div>'
+    + '<label class="lab" for="bL">ยาวท่อนละ</label><div class="cutl"><input id="bL" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="เช่น 1500" value="' + esc(S.bl) + '"><b>มม.</b></div>'
+    + '<div class="mut sm" style="margin-top:4px">1,000 มม. = 1 เมตร · ' + (it.cut.min_left_mm ? 'รุ่นนี้ตัดแล้วต้องเหลือเส้นอย่างน้อย ' + it.cut.min_left_mm / 1000 + ' เมตร จึงตัดได้ยาวไม่เกิน ' + mm0(cutMax(it)) + ' มม.' : 'ยาวสุด ' + mm0(cutMax(it)) + ' มม.') + ' · ตัดตรง</div>'
+    + '<label class="lab" for="bQ">กี่ท่อน</label>' + barStep('จำนวนท่อน', 3)
+    + '<label class="f">หมายเหตุท่อนนี้ (ไม่บังคับ)<input id="bN" maxlength="80" autocomplete="off" placeholder="เช่น วงกบซ้าย / บ้านคุณเอ" value="' + esc(S.bn) + '"></label>'
+    + '<div class="gres" id="bRes" aria-live="polite">' + barRes(it) + '</div>' + (hadCut.length ? '<p class="mut sm" style="margin:0 0 8px">ในตะกร้ามีแล้ว ' + hadCut.map(l => mm0(l.mm) + ' มม. × ' + l.q).join(' · ') + '</p>' : '')
+    + '<button class="btn main wide" data-a="badd" data-id="' + esc(it.id) + '">ใส่ตะกร้า</button></section>';
   return ui.head(4, 'เอากี่เส้น', '') + ui.sum(x)
-    + '<section class="box"><div class="tt"><span>ราคาต่อเส้น</span><span class="pr"><b>' + money(sat(it.unit_price)) + '</b></span></div><div class="mut sm">ยังไม่รวม VAT ' + (sat(it.unit_price) < sat(it.list_price) ? '· หน้าร้าน <s>' + money(sat(it.list_price)) + '</s> ' : '') + readyPill(it) + (it.ready ? '' : ' CGA จะแจ้งวันได้ของตอนยืนยันออเดอร์') + '</div>'
-    + '<div class="bst"><button data-a="bq" data-d="-1" aria-label="ลด">−</button><input id="bQ" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="จำนวนเส้น" value="' + esc(S.bq) + '"><button data-a="bq" data-d="1" aria-label="เพิ่ม">+</button></div>'
+    + '<section class="box">' + (seg || '<div class="tt"><span>ราคาต่อเส้น</span><span class="pr"><b>' + money(sat(it.unit_price)) + '</b></span></div>') + '<div class="mut sm">ยังไม่รวม VAT ' + (sat(it.unit_price) < sat(it.list_price) ? '· หน้าร้าน <s>' + money(sat(it.list_price)) + '</s> ' : '') + readyPill(it) + (it.ready ? '' : ' CGA จะแจ้งวันได้ของตอนยืนยันออเดอร์') + '</div>'
+    + barStep('จำนวนเส้น', 4)
     + '<div class="gres" id="bRes" aria-live="polite">' + barRes(it) + '</div>' + (had ? '<p class="mut sm" style="margin:0 0 8px">ในตะกร้ามีแล้ว ' + had.q + ' เส้น · จำนวนที่ใส่จะบวกเพิ่ม</p>' : '')
     + '<button class="btn main wide" data-a="badd" data-id="' + esc(it.id) + '">ใส่ตะกร้า</button></section>';
 }
-function barUp(p) { S.bdone = 0; S.bq = '1'; goUp(barHash(p)); }
+const barStep = (t, n) => '<div class="bst"><button data-a="bq" data-d="-1" aria-label="ลด">−</button><input id="bQ" inputmode="numeric" autocomplete="off" maxlength="' + n + '" aria-label="' + t + '" value="' + esc(S.bq) + '"><button data-a="bq" data-d="1" aria-label="เพิ่ม">+</button></div>';
+function barUp(p) { barReset(); goUp(barHash(p)); }
 const barQty = () => { const s = String(S.bq).trim(); return /^\d{1,4}$/.test(s) && +s >= 1 ? +s : 0; };
+// บรรทัดที่กำลังจะใส่ตะกร้า · ใช้ถามฐานว่าถ้าใส่เพิ่มแล้วพอไหม
+function barLine(it) {
+  const n = barQty(); if (!n) return null;
+  if (!cutOn(it)) return { k: 'stock', id: it.id, q: n };
+  const v = cutCheck(it, S.bl, n); return v.mm ? { k: 'cut', id: it.id, mm: v.mm, q: n } : null;
+}
+let askT = 0;
+function barAsk() {
+  clearTimeout(askT);
+  askT = setTimeout(() => { const it = $('bRes') && bars && barItem(), l = it && (cutOn(it) || hasCut()) && barLine(it); if (l) ckWant(S.cart.concat(l)); }, 450);
+}
 function barWait(it, n) {
+  if (cutOn(it) || hasCut()) {
+    const l = barLine(it), c = l && ckOf(S.cart.concat(l)), w = c && c.w[S.cart.length];
+    return !w ? '' : '<div style="margin-top:6px"><span class="pill wa wrap">' + waitTxt(w.have, w.wait, l.k === 'cut' ? 'ท่อน' : it.unit || 'เส้น') + '</span></div><div class="mut sm">ส่วนที่ต้องรอ CGA สั่งซัพพลายเออร์ให้ แล้วแจ้งวันของเข้า</div>';
+  }
   if (S.stk[it.id] === undefined) return '';
   const had = S.cart.reduce((a, l) => a + (l.k === 'stock' && l.id === it.id ? l.q : 0), 0), have = Math.max(0, Math.min(S.stk[it.id] - had, n)), u = it.unit || 'เส้น';
   if (n <= have) return '';
   return '<div style="margin-top:6px"><span class="pill wa wrap">' + waitTxt(have, n - have, u) + '</span></div><div class="mut sm">' + (had ? 'นับรวม ' + had + ' ' + esc(u) + ' ที่อยู่ในตะกร้าแล้ว · ' : '') + 'ส่วนที่ต้องรอ CGA สั่งซัพพลายเออร์ให้ แล้วแจ้งวันของเข้า</div>';
 }
-const barRes = it => { const n = barQty(); return n ? n + ' ' + esc(it.unit || 'เส้น') + ' = <b>' + money(sat(it.unit_price) * n, 1) + '</b> <span class="mut">(ก่อน VAT)</span>' + barWait(it, n) : '<span style="color:var(--bad)">ใส่จำนวน 1–9,999 เส้น</span>'; };
+// ตัดหลายท่อนจนราคาเท่าหรือแพงกว่าซื้อทั้งเส้น → บอกลูกค้า
+function wholeHint(it, mm, q, amt) {
+  const B = S.boot.bar_cut, c = it.cut; let k = 0, cur = c.len_mm;
+  while (k < q && cur >= mm) { k++; cur = Math.max(Math.round(cur - mm - B.kerf_mm), 0); }
+  const n = Math.ceil(q / k), w = sat(it.unit_price) * n;
+  return w > amt ? '' : '<div class="mut sm" style="margin-top:6px">ซื้อทั้งเส้น ' + n + ' ' + esc(it.unit || 'เส้น') + ' = <b>' + money(w, 1) + '</b> ' + (w < amt ? 'ถูกกว่า' : 'ราคาเท่ากัน') + ' และได้เศษไปด้วย (ตัดเอง)</div><button class="lnk" data-a="bwhole" data-n="' + n + '">เปลี่ยนเป็นทั้งเส้น ' + n + ' ' + esc(it.unit || 'เส้น') + '</button>';
+}
+function cutRes(it) {
+  const v = cutCheck(it, S.bl, S.bq);
+  if (v.empty) return '<span class="mut">ใส่ความยาวแล้วจะเห็นราคาทันที</span>';
+  if (v.err) return '<span style="color:var(--bad)">' + esc(v.err) + '</span>';
+  const x = lineCalc({ k: 'cut', id: it.id, mm: v.mm, q: v.q });
+  return mm0(v.mm) + ' มม. (' + v.mm / 1000 + ' เมตร) × ' + v.q + ' ท่อน = ' + sq2(x.m) + ' เมตร<br><b>' + money(x.amt, 1) + '</b> <span class="mut">(ก่อน VAT)</span>' + barWait(it, v.q) + wholeHint(it, v.mm, v.q, x.amt);
+}
+const barRes = it => { if (cutOn(it)) return cutRes(it); const n = barQty(); return n ? n + ' ' + esc(it.unit || 'เส้น') + ' = <b>' + money(sat(it.unit_price) * n, 1) + '</b> <span class="mut">(ก่อน VAT)</span>' + barWait(it, n) : '<span style="color:var(--bad)">ใส่จำนวน 1–9,999 เส้น</span>'; };
 const barItem = () => itemById(bars.path()[2]);
 function afterList() {
   const el = $('bpk'), pl = $('pl');
@@ -541,7 +641,11 @@ function afterList() {
   if (BP && pl) BP.pics(pl);
   const it = $('bRes') && bars && barItem();
   stkWant(stockIds().concat(it ? [it.id] : []));
+  if (hasCut()) ckWant(S.cart);
+  if (it) barAsk();
 }
+// ค้นเจอเส้นที่ตัดได้ → ปุ่มพาไปหน้าใส่ความยาวเลย
+const nk1 = s => String(s || '').toLowerCase().replace(/[\s-]+/g, '');   // แบบเดียวกับ bar-picker.js
 function itemRow(it) {
   const i = S.cart.findIndex(l => l.k === 'stock' && l.id === it.id), pct = sat(it.unit_price) < sat(it.list_price);   // ลด % หรือราคาระดับ (บาท)
   return '<article class="it"><div class="it-ic' + (isBar(it) ? ' bar" data-bar-pic="' + esc(it.code) : '') + '">' + (IC[it.cat] || IC.other) + '</div>'
@@ -549,7 +653,8 @@ function itemRow(it) {
     + '<span data-rp="' + esc(it.id) + '">' + rowPill(it) + '</span></div>'
     + '<div class="it-r"><div class="pr"><b>' + money(sat(it.unit_price)) + '</b><span>/' + esc(it.unit || '') + '</span></div>'
     + (pct ? '<s>' + money(sat(it.list_price)) + '</s>' : '')
-    + (i >= 0 ? stepper(i, S.cart[i].q) : '<button class="add" data-a="add" data-id="' + it.id + '">ใส่ตะกร้า</button>') + '</div></article>';
+    + (i >= 0 ? stepper(i, S.cart[i].q) : '<button class="add" data-a="add" data-id="' + it.id + '">ใส่ตะกร้า</button>')
+    + (isBar(it) && it.cut ? '<button class="cutgo" data-a="cutgo" data-id="' + esc(it.id) + '">สั่งตัด ' + money(sat(it.cut.unit_price)) + '/ม.</button>' : '') + '</div></article>';
 }
 const stepper = (i, q) => '<div class="stp"><button data-a="q" data-i="' + i + '" data-d="-1" aria-label="ลด">−</button><input class="qn" data-qi="' + i + '" inputmode="numeric" value="' + q + '" aria-label="จำนวน"><button data-a="q" data-i="' + i + '" data-d="1" aria-label="เพิ่ม">+</button></div>';
 function plist() {
@@ -584,7 +689,7 @@ function shopView() {
   let h = shopNotes() + '<input id="sq" class="search" type="search" enterkeyhint="search" placeholder="ค้นหาชื่อสินค้า หรือรหัส" value="' + esc(S.q) + '" aria-label="ค้นหาสินค้า">'
     + '<div class="chips">' + cats().map(([k, t]) => '<button class="chip' + (S.cat === k ? ' on' : '') + '" data-a="cat" data-v="' + k + '" aria-pressed="' + (S.cat === k) + '">' + t + '</button>').join('') + '</div>';
   const nb = S.cat === 'all' && !S.q ? S.boot.items.filter(isBar) : [];
-  if (nb.length) h += '<button class="promo" data-a="cat" data-v="alu"><span class="it-ic">' + IC.alu + '</span><span><b>เส้นอลูมิเนียม</b><span>เลือกแบรนด์ → รุ่น มีรูปหน้าตัด → สี · ' + [...new Set(nb.map(x => x.bar.brand))].length + ' แบรนด์</span></span></button>';
+  if (nb.length) h += '<button class="promo" data-a="cat" data-v="alu"><span class="it-ic">' + IC.alu + '</span><span><b>เส้นอลูมิเนียม</b><span>เลือกแบรนด์ → รุ่น มีรูปหน้าตัด → สี · ' + (nb.some(x => x.cut) ? 'ทั้งเส้นหรือสั่งตัดตามยาว · ' : '') + [...new Set(nb.map(x => x.bar.brand))].length + ' แบรนด์</span></span></button>';
   if (S.cat === 'glass') h += glassBox();
   else if (S.cat === 'all' && !S.q && S.boot.glass.length) {
     const g0 = S.boot.glass[0];
@@ -606,11 +711,11 @@ function cartView() {
   h += L.map((l, i) => {
     const x = lineCalc(l);
     if (x.gone) return '<div class="cl gone"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + ' — เอาออกจากตะกร้า</span></div><div></div><button class="x" data-a="rm" data-i="' + i + '" aria-label="เอาออก">×</button></div>';
-    return '<div class="cl"><div class="cl-m"><b>' + esc(x.name) + '</b><span>' + esc(x.sub) + '</span>' + (l.k === 'stock' ? '<div data-sti="' + i + '">' + stkLine(i) + '</div>' : '') + '</div>'
+    return '<div class="cl"><div class="cl-m"><b>' + nmHtml(x.name) + '</b><span>' + esc(x.sub) + '</span>' + (l.k !== 'glass' ? '<div data-sti="' + i + '">' + stkLine(i) + '</div>' : '') + '</div>'
       + '<div class="cl-r">' + stepper(i, l.q) + '<b>' + money(x.amt, 1) + '</b></div>'
       + '<button class="x" data-a="rm" data-i="' + i + '" aria-label="เอาออก">×</button></div>';
   }).join('');
-  if (t.gone) h += '<p class="err">มี ' + t.gone + ' รายการที่ปิดขายแล้ว — กด × เอาออกก่อนสั่ง</p>';
+  if (t.gone) h += '<p class="err">มี ' + t.gone + ' รายการที่สั่งไม่ได้แล้ว — กด × เอาออกก่อนสั่ง</p>';
   h += '<div class="sec">รับของ</div><div class="opt">' + opt('ship', 'pickup', 'มารับที่ CGA', 'จัดของเสร็จแล้วแจ้งในแอป') + opt('ship', 'deliver', 'ให้ CGA ไปส่ง', 'ค่าส่งแจ้งแยก CGA จะติดต่อกลับ') + '</div>'
     + '<label class="f">อยากได้วันที่ (ไม่บังคับ)<input id="cWant" type="date" min="' + today + '" max="' + addDays(today, 180) + '" value="' + esc(S.want) + '"></label>'
     + '<label class="f">เลขอ้างอิงของคุณ (ไม่บังคับ)<input id="cRef" maxlength="60" placeholder="เช่น เลขงาน / เลข PO" value="' + esc(S.ref) + '"></label>'
@@ -621,7 +726,7 @@ function cartView() {
   const rate = Number(S.boot.vat_rate);
   h += '<div class="sum"><div class="tt"><span>ราคาก่อน VAT</span><span>' + money(t.net, 1) + '</span><span>VAT ' + rate + '%</span><span>' + money(t.vat, 1) + '</span><b>รวมทั้งสิ้น</b><b class="g">' + money(t.total, 1) + '</b>'
     + (t.save > 0 ? '<span class="save">ถูกกว่าราคาหน้าร้าน ' + money(t.save, 1) + '</span>' : '') + '</div>';
-  const block = !sh.open ? 'ตอนนี้ปิดรับออเดอร์ชั่วคราว' : t.gone ? 'เอารายการที่ปิดขายออกก่อน' : '';
+  const block = !sh.open ? 'ตอนนี้ปิดรับออเดอร์ชั่วคราว' : t.gone ? 'เอารายการที่สั่งไม่ได้ออกก่อน' : '';
   if (S.cfm && !block) {
     const wb = waitBox();
     h += '<div class="cf">' + wb + '<p>ยืนยันสั่ง ' + L.length + ' รายการ ยอด <b>' + money(t.total, 1) + '</b> · ' + (S.ship === 'pickup' ? 'มารับเอง' : 'ให้ CGA ส่ง') + (S.want ? ' ' + thDate(S.want) : '')
@@ -661,8 +766,8 @@ function waitSub(l, o) {   // ของที่ต้องรอของอ�
 }
 function lineLi(l, withSale, o) {
   const g = l.kind === 'glass';
-  const sub = g ? sq2(sat(l.sqft_each)) + ' ตร.ฟุต/แผ่น' + (withSale && l.cut > 0 ? ' · ตัดแล้ว ' + Math.min(l.cut, l.qty) + '/' + l.qty : '') + (l.note ? ' · ' + esc(l.note) : '') : (l.note ? esc(l.note) : '');
-  return '<li><span>' + esc(l.name) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + waitSub(l, o) + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
+  const sub = g ? sq2(sat(l.sqft_each)) + ' ตร.ฟุต/แผ่น' + (withSale && l.cut > 0 ? ' · ตัดแล้ว ' + Math.min(l.cut, l.qty) + '/' + l.qty : '') + (l.note ? ' · ' + esc(l.note) : '') : l.kind === 'bar' ? sq2(sat(l.meters)) + ' เมตร · ' + money(sat(l.unit_price)) + '/เมตร' + (l.note ? ' · ' + esc(l.note) : '') : (l.note ? esc(l.note) : '');
+  return '<li><span>' + (l.kind === 'bar' ? nmHtml(l.name) : esc(l.name)) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + waitSub(l, o) + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
 }
 function payBox(o) {
   const sh = S.boot.shop, seller = S.boot.seller || {}, tot = sat(o.total);
@@ -775,7 +880,7 @@ function show(v) {
   if (bars) {
     let p = []; if (sub[0] === 'shop' && sub[1] === 'alu') { try { p = sub.slice(2, 5).map(decodeURIComponent); } catch (e) { p = []; } S.cat = 'alu'; S.q = ''; }
     if (v === 'shop') bars.setPath(p);
-    if (p.length < 3) S.bdone = 0;
+    if (p.length < 3) S.bdone = '';
   }
   S.view = v; S.cxl = null;
   if (v !== 'orders') S.hl = null;
@@ -840,8 +945,8 @@ async function submit() {
   if (!S.key) S.key = newKey();
   const p = { client_key: S.key, pay_method: S.pay, delivery: S.ship, want_date: S.want || null, ref: S.ref.trim() || null, note: S.note.trim() || null,
     expected_total: bahtStr(t.total),
-    lines: S.cart.map(l => l.k === 'glass' ? { kind: 'glass', color: l.c, w_mm: l.w, h_mm: l.h, qty: l.q, note: l.n || null } : { kind: 'stock', item_id: l.id, qty: l.q }) };
-  if (!stkOff) { p.wait = {}; W.forEach(x => { p.wait[x.id] = (p.wait[x.id] || 0) + x.wait; }); }   // จำนวนที่ลูกค้ายืนยันว่ารอ · ฐานเทียบกับของจริงอีกครั้ง
+    lines: S.cart.map(linePay) };
+  if (!stkOff || hasCut()) { p.wait = {}; W.forEach(x => { p.wait[x.id] = (p.wait[x.id] || 0) + x.wait; }); }   // จำนวนที่ลูกค้ายืนยันว่ารอ · ฐานเทียบกับของจริงอีกครั้ง
   S.busy = true; S.cfmErr = ''; renderBody();
   try {
     const r = await api('rpc_myshop_submit', { p });
@@ -853,7 +958,7 @@ async function submit() {
     const m = e.message || '';
     if (/NETSLOW/.test(m)) S.cfmErr = 'เน็ตช้า ไม่แน่ใจว่าส่งถึง CGA หรือยัง — กด "ยืนยันสั่ง" อีกครั้งได้เลย ระบบกันสั่งซ้ำให้';
     else if (/ของในสต็อกเพิ่งเปลี่ยน/.test(m)) {
-      await stkWant(stockIds(), true); S.wok = false;
+      await cartWant(true); S.wok = false;
       S.cfmErr = 'ของในสต็อกเพิ่งเปลี่ยน — ดูจำนวนที่ต้องรอด้านบนอีกครั้ง แล้วติ๊กยืนยันใหม่';
     }
     else if (/ราคาเพิ่งเปลี่ยน|ยังไม่เปิดขาย|ปิดขาย|ปิดรับออเดอร์/.test(m)) {
@@ -951,18 +1056,30 @@ document.addEventListener('click', e => {
       const it = itemById(b.dataset.id); if (!it) return;
       S.cart.push({ k: 'stock', id: it.id, q: 1 }); cartChanged(); renderChrome(); swapList(); toast('ใส่ตะกร้าแล้ว: ' + it.name); break;
     }
-    case 'bq': { S.bq = String(Math.min(9999, Math.max(1, barQty() + (+b.dataset.d)))); const e1 = $('bQ'), it = barItem(); if (e1) e1.value = S.bq; if (it && $('bRes')) $('bRes').innerHTML = barRes(it); break; }
+    case 'bq': { const it = barItem(), e1 = $('bQ'); S.bq = String(Math.min(cutOn(it) ? 200 : 9999, Math.max(1, barQty() + (+b.dataset.d)))); if (e1) e1.value = S.bq; barShow(it); break; }
+    case 'bmode': S.bm = v; if (cutOn(barItem()) && barQty() > 200) S.bq = '1'; renderBody(); if (v === 'cut' && $('bL')) $('bL').focus({ preventScroll: true }); break;
+    case 'bwhole': S.bm = ''; S.bq = b.dataset.n; renderBody(); break;
+    case 'bmore': barReset(); renderBody(); window.scrollTo(0, 0); if ($('bL')) $('bL').focus({ preventScroll: true }); break;
+    case 'cutgo': { const it = itemById(b.dataset.id); if (!it || !it.bar) return; barReset(); S.bm = 'cut'; go('shop/alu/' + [nk1(it.bar.brand), nk1(it.bar.model), it.id].map(encodeURIComponent).join('/')); break; }
     case 'badd': {
       const it = itemById(b.dataset.id), n = barQty(); if (!it) return;
+      if (cutOn(it)) {
+        const v = cutCheck(it, S.bl, S.bq), nt = S.bn.trim().slice(0, 80), e1 = $(v.empty || (v.err && n && n <= 200) ? 'bL' : 'bQ');
+        if (!v.mm) { barShow(it); if (e1) e1.focus(); return; }
+        const same = S.cart.find(l => l.k === 'cut' && l.id === it.id && l.mm === v.mm && (l.n || '') === nt);
+        if (same && same.q + v.q > 200) { toast('ขนาดนี้ในตะกร้ามี ' + same.q + ' ท่อนแล้ว — ใส่ได้ไม่เกิน 200 ท่อนต่อรายการ'); return; }
+        if (same) same.q += v.q; else S.cart.push({ k: 'cut', id: it.id, mm: v.mm, q: v.q, n: nt || undefined });
+        cartChanged(); barReset(); S.bdone = mm0(v.mm) + ' มม. × ' + v.q + ' ท่อน'; render(); window.scrollTo(0, 0); break;
+      }
       if (!n) { const e1 = $('bQ'); if (e1) e1.focus(); return; }
       const same = S.cart.find(l => l.k === 'stock' && l.id === it.id);
       if (same) same.q = Math.min(9999, same.q + n); else S.cart.push({ k: 'stock', id: it.id, q: n });
-      cartChanged(); S.bdone = n; S.bq = '1'; render(); window.scrollTo(0, 0); break;
+      cartChanged(); S.bdone = n + ' ' + (it.unit || 'เส้น'); S.bq = '1'; render(); window.scrollTo(0, 0); break;
     }
     case 'barnav': barUp(bars.path().slice(0, +b.dataset.n)); break;
     case 'q': {
       const i = +b.dataset.i, l = S.cart[i]; if (!l) return;
-      const nq = l.q + (+b.dataset.d), max = l.k === 'glass' ? 500 : 9999;
+      const nq = l.q + (+b.dataset.d), max = maxQ(l);
       if (nq < 1) S.cart.splice(i, 1); else l.q = Math.min(nq, max);
       cartChanged(); renderChrome(); if (S.view === 'shop') swapList(); else renderBody(); break;
     }
@@ -1002,6 +1119,7 @@ document.addEventListener('click', e => {
 // กดเลือกรูปสลิป: ระหว่างเลือกไฟล์ ห้ามวาดหน้าออเดอร์ใหม่ (ไม่งั้นปุ่มเลือกไฟล์หายกลางทาง)
 document.addEventListener('pointerdown', e => { if (e.target.closest('.slipbtn')) S.picking = Date.now(); });
 setInterval(() => { if (S.picking && Date.now() - S.picking > 180000) S.picking = 0; }, 30000);
+function barShow(it) { if (it && $('bRes')) { $('bRes').innerHTML = barRes(it); barAsk(); } }
 function swapList() { const pl = $('pl'); if (pl) { pl.innerHTML = plist(); afterList(); } }
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1010,7 +1128,8 @@ document.addEventListener('input', e => {
   if (t.id === 'gH') { S.g.h = t.value; gres(); return; }
   if (t.id === 'gQ') { S.g.q = t.value; gres(); return; }
   if (t.id === 'gN') { S.g.n = t.value; return; }
-  if (t.id === 'bQ') { S.bq = t.value; const it = barItem(); if (it && $('bRes')) $('bRes').innerHTML = barRes(it); return; }
+  if (t.id === 'bQ' || t.id === 'bL') { S[t.id === 'bQ' ? 'bq' : 'bl'] = t.value; barShow(barItem()); return; }
+  if (t.id === 'bN') { S.bn = t.value; return; }
   if (t.id === 'cRef') { S.ref = t.value; S.key = null; return; }
   if (t.id === 'cNote') { S.note = t.value; S.key = null; return; }
 });
@@ -1021,7 +1140,7 @@ document.addEventListener('change', e => {
   if (t.matches && t.matches('input[data-slip]')) { const f = t.files && t.files[0]; const id = t.dataset.slip; t.value = ''; if (f) prepSlip(id, f); else S.picking = 0; return; }
   if (t.classList && t.classList.contains('qn')) {
     const i = +t.dataset.qi, l = S.cart[i]; if (!l) return;
-    const s = String(t.value).trim(), max = l.k === 'glass' ? 500 : 9999;
+    const s = String(t.value).trim(), max = maxQ(l);
     if (/^\d{1,4}$/.test(s)) { const n = +s; if (n === 0) S.cart.splice(i, 1); else l.q = Math.min(n, max); cartChanged(); }
     renderChrome(); if (S.view === 'shop') swapList(); else renderBody();
   }

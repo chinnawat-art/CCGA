@@ -180,7 +180,7 @@
         #bs .seg a[aria-current], #bs .seg button[aria-current] { background:var(--b-card); color:var(--b-ink); box-shadow:0 1px 2px rgba(0,0,0,.12); }
         #bs .yn { flex:none; display:flex; gap:6px; } #bs .yn button { min-height:44px; padding:4px 12px; border:1.5px solid var(--b-line); border-radius:12px; background:#fff; color:var(--b-ink); font:600 15px/1.3 'Noto Sans Thai','Kanit',sans-serif; cursor:pointer; }
         #bs .yn button.on[data-v="y"] { background:var(--b-ok); border-color:var(--b-ok); color:#fff; } #bs .yn button.on[data-v="n"] { background:var(--b-danger); border-color:var(--b-danger); color:#fff; }
-        #bs .chk { display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; } #bs input[type=checkbox] { width:26px; height:26px; margin:0; flex:none; accent-color:var(--b-brand); }
+        #bs .chk { display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; } #bs input[type=checkbox], #bs .chk input[type=radio] { width:26px; height:26px; margin:0; flex:none; accent-color:var(--b-brand); }
         #bs .sfoot { position:sticky; bottom:calc(var(--b-tab) + env(safe-area-inset-bottom)); z-index:5; margin:0 -16px 12px; padding:12px 16px; background:var(--b-bg); border-top:1px solid var(--b-line); }
         #bs .sfoot p { text-align:center; font-weight:600; }
         #bs .pkc { border:2px solid var(--b-warn); } #bs .pkc.back { border-color:var(--b-danger); }
@@ -587,11 +587,11 @@
             + '<span class="qty"><b>' + num(n) + '</b><small>' + lineUnit(l) + '</small></span></div>';
     }
     function pickCard(b) {
-        const m = canM(), said = [b.note].concat(b.lines.map(l => l.note)).filter(Boolean), whole = b.lines.some(l => l.kind !== 'bar' && l.can > 0);
+        const m = canM(), said = [b.note].concat(b.lines.filter(l => l.kind !== 'bar').map(l => l.note)).filter(Boolean), whole = b.lines.some(l => l.kind !== 'bar' && l.can > 0);
         return '<div class="card pkc"><div class="pkh"><div><strong>' + esc(b.customer) + '</strong><small>' + esc([b.order_no, b.sale_no].filter(Boolean).join(' · ')) + '</small><small>' + esc([b.seller, fmtDate(b.at)].filter(Boolean).join(' · ')) + '</small></div>'
             + '<span class="bdg ok">' + (!b.order_no ? 'หน้าร้าน' : b.delivery === 'deliver' ? 'จัดส่ง' : 'มารับเอง') + '</span></div>'
             + b.lines.filter(l => l.can > 0).map(l => pickLine(l, l.can)
-                + (l.kind === 'bar' ? '<p style="margin:0"><b>ตัด ' + num(l.cut_cm) + ' ซม. × ' + num(l.can) + ' ท่อน</b></p>' + barsHtml(l.steps, l.locs) : '<p style="margin:0"><b>ขายทั้งเส้น' + (said.length ? ' · อ่านข้อความด้านล่างก่อนหยิบ' : ' ไม่ต้องตัด') + '</b></p>')
+                + (l.kind === 'bar' ? '<p style="margin:0"><b>ตัด ' + num(l.cut_cm) + ' ซม. × ' + num(l.can) + ' ท่อน</b></p>' + (l.note ? '<div class="said" style="margin:6px 0"><b>ลูกค้าเขียนว่า</b> ' + esc(l.note) + '</div>' : '') + barsHtml(l.steps, l.locs) : '<p style="margin:0"><b>ขายทั้งเส้น' + (said.length ? ' · อ่านข้อความด้านล่างก่อนหยิบ' : ' ไม่ต้องตัด') + '</b></p>')
                 + (l.wait > 0 ? '<p class="hint">อีก ' + num(l.wait) + ' ' + lineUnit(l) + ' รอของเข้า ยังไม่ต้องหยิบ ของเข้าแล้วการ์ดขึ้นมาเอง</p>' : '')
                 + (!b.order_no && l.short > 0 ? '<p class="hint">ขายเกินยอดในระบบ ' + num(l.short) + ' ' + lineUnit(l) + ' ถ้าของจริงไม่พอ บอกคนขายก่อน</p>' : '')).join('')
             + (said.length ? '<div class="said"><b>' + (b.order_no ? 'ลูกค้าเขียนว่า' : 'หมายเหตุในใบขาย') + '</b> ' + said.map(esc).join(' · ') + (whole ? '<small>ใบนี้คิดเงินเต็มเส้น ถ้าตัดให้ ส่วนที่เหลือเป็นของลูกค้าด้วย</small>' : '') + '</div>' : '')
@@ -690,7 +690,8 @@
             + (sel ? '<div class="sfoot"><p id="selN">เลือก ' + sel.size + ' ท่อน</p><div class="three"><button class="cb sec" type="button" data-a="lblsel">พิมพ์ป้าย</button><button class="cb dng" type="button" data-a="closesel" data-st="lost">หาไม่เจอ</button><button class="cb dng" type="button" data-a="closesel" data-st="scrap">ทิ้ง</button></div></div>' : '')
             + '<h3 class="sect">ข้อมูลรุ่น</h3><div class="card">'
             + kv('รหัสในสต็อก', esc(x.code)) + kv('เตือนเมื่อเหลือ', num(x.reorder_point) + ' เส้น') + kv('เศษยาวสุด', x.longest_cm ? num(x.longest_cm) + ' ซม.' : '-') + kv('รวมทั้งหมด', num(x.total_m) + ' เมตร')
-            + kv('ราคาต่อเมตร', pr(x.meter_price)) + kv('ราคาต่อเส้น', pr(x.bar_price)) + (x.note ? kv('หมายเหตุ', esc(x.note)) : '')
+            + kv('ราคาต่อเมตร', x.meter_list === undefined ? pr(x.meter_price) : pr(x.meter_list) + (x.meter_price == null && x.meter_list != null ? ' <small class="muted">ระบบคิดให้</small>' : ''))
+            + (x.cut_sell === undefined ? '' : kv('ลูกค้าสั่งตัดในแอป', cutRule(x) === 'whole' ? 'ไม่ได้ · ขายทั้งเส้น' : cutRule(x) === 'left2' ? 'ได้ · ต้องเหลือเส้นอย่างน้อย 2 เมตร' : 'ได้ตามปกติ')) + kv('ราคาต่อเส้น', pr(x.bar_price)) + (x.note ? kv('หมายเหตุ', esc(x.note)) : '')
             + (m || boot.can_price ? '<div class="' + (m && boot.can_price ? 'pair' : 'acts') + '" style="margin-top:12px">' + (m ? '<a class="cb sec" href="#/edit/' + u + '">แก้ข้อมูลรุ่น</a>' : '') + (boot.can_price ? '<a class="cb sec" href="#/price/' + u + '">ตั้งราคา</a>' : '') + '</div>' : '') + '</div>'
             + ((detail.closed || []).length ? '<details class="card"><summary>เศษที่ใช้หรือทิ้งไปแล้ว (60 วัน) · ' + detail.closed.length + ' ท่อน</summary>' + detail.closed.map(c => '<div class="row st"><span class="ct">#' + c.id + '</span><span class="g"><strong>' + num(c.length_cm) + ' ซม. · ' + esc(CLOSED[c.status] || c.status) + '</strong><small>' + fmtDate(c.closed_at) + ' · ' + esc(c.closed_by_name || '') + (c.closed_ref ? ' · ' + esc(c.closed_ref) : '') + (c.closed_reason ? ' · ' + esc(c.closed_reason) : '') + '</small></span></div>').join('') + '</details>' : '')
             + '<h3 class="sect">ความเคลื่อนไหว</h3>' + movesHtml(detail.moves || [], false), keep);
@@ -900,6 +901,15 @@
     }
 
     // ========== แก้ข้อมูลรุ่น / ตั้งความยาวของรายการเดิม ==========
+    // ลูกค้าสั่งตัดในแอปได้แบบไหน (เจ้าของสั่ง 24/12/2569): บางรุ่นตัดแล้วเหลือเส้นสั้นกว่า 2 เมตรไม่ได้ → คนดูแลเส้นติ๊กเองทีละรุ่น
+    const cutRule = x => x.cut_sell === false ? 'whole' : x.min_left_cm != null ? 'left2' : 'normal';
+    const cutPeers = x => items.filter(y => nk(y.brand) === nk(x.brand) && nk(y.model) === nk(x.model));
+    function cutBox(x) {
+        const n = cutPeers(x).length, rows = [['normal', 'ตัดได้ตามปกติ', 'เหลือสั้นแค่ไหนก็ได้'], ['left2', 'ตัดแล้วต้องเหลือเส้นอย่างน้อย 2 เมตร', 'สั่งยาวจนเหลือสั้นกว่านี้ แอปไม่รับ ให้ซื้อทั้งเส้นแทน'], ['whole', 'ไม่ให้สั่งตัด', 'ลูกค้าซื้อได้ทั้งเส้นอย่างเดียว']];
+        return '<div class="field"><span class="label">ลูกค้าสั่งตัดในแอป</span>'
+            + rows.map(r => '<label class="chk"><input type="radio" name="tCut" value="' + r[0] + '"' + (cutRule(x) === r[0] ? ' checked' : '') + '> <span>' + r[1] + '<small class="hint" style="margin:0">' + r[2] + '</small></span></label>').join('')
+            + (n > 1 ? '<label class="chk" style="margin-top:6px; border-top:1px solid var(--b-line,#e2e8f0); padding-top:8px"><input type="checkbox" id="tCutAll" checked> <span>ใช้กับทุกสีของรุ่นนี้ (' + n + ' รายการ)</span></label>' : '') + '</div>';
+    }
     function typeForm(x, o) {
         const v = k => x && x[k] != null ? x[k] : '';
         put((o ? '<div class="card"><small class="muted">รายการเดิมในสต็อก</small><h2>' + esc(o.name) + '</h2><span class="muted">' + num(o.full) + ' ' + esc(o.unit || '') + '</span></div>' : sumCard(x))
@@ -907,6 +917,7 @@
             + field('tLen', 'ความยาวเส้นเต็ม', v('length_cm'), { unit: 'ซม.', mode: 'decimal', max: 6, hint: x ? 'เปลี่ยนได้เฉพาะตอนไม่มีเส้นเต็มและเศษเหลือ · เส้นยาวอื่นให้เพิ่มเป็นรุ่นใหม่' : 'เส้น 6 เมตร = 600' })
             + (o ? '' : field('tLoc', 'ที่เก็บ', v('location'), { ph: 'เช่น ชั้น B' }))
             + field('tRp', 'เตือนเมื่อเหลือ', o ? '' : v('reorder_point'), { unit: 'เส้น', mode: 'numeric', max: 4 }) + field('tNote', 'หมายเหตุ', v('note'), { max: 200 })
+            + (x && x.cut_sell !== undefined ? cutBox(x) : '')
             + (x ? '<label class="chk" style="margin-top:14px"><input type="checkbox" id="tActive"' + (x.active ? ' checked' : '') + '> <span>ใช้งานอยู่<small class="hint" style="margin:0">ไม่ติ๊ก = ซ่อนจากหน้าขายและหน้าตัด</small></span></label>' : '')
             + FERR + '<div class="acts"><button class="cb" type="button" data-a="typesave" data-id="' + esc(x ? x.item_id : o.item_id) + '" data-mode="' + (x ? 'edit' : 'adopt') + '">บันทึก</button></div></div>');
     }
@@ -916,6 +927,12 @@
         const p = { item_id: b.dataset.id, brand: clean($('tBrand').value, 40), model: clean($('tModel').value, 60), color: clean($('tColor').value, 30), length_cm: String(cm($('tLen').value) || ''), reorder_point: $('tRp').value.trim(), note: $('tNote').value.trim() };
         if ($('tLoc')) p.location = $('tLoc').value.trim();
         if ($('tActive')) p.active = $('tActive').checked;
+        // ส่งเฉพาะตอนเปลี่ยน หรือสีอื่นของรุ่นนี้ยังตั้งไม่เหมือนกัน
+        const cr = document.querySelector('#bs input[name=tCut]:checked'), x0 = item(b.dataset.id);
+        if (cr && x0) {
+            const all = !!($('tCutAll') && $('tCutAll').checked);
+            if (cr.value !== cutRule(x0) || (all && cutPeers(x0).some(y => cutRule(y) !== cr.value))) { p.cut_rule = cr.value; p.cut_rule_all = all; }
+        }
         const r = await rpc('rpc_bar_item_save', { p });
         delete pics[b.dataset.id];
         await loadBoot();
@@ -925,12 +942,12 @@
     // ========== ราคา ==========
     PAGES.price = async ([id]) => {
         const x = item(id); if (!x || !boot.can_price) { go('#/stock', true); return; }
-        put(sumCard(x) + '<div class="card"><p class="muted">ราคาหน้าร้าน ไม่รวม VAT · ราคาต่อเส้นระบบคิดให้จากทุนทุกระดับ ถ้าพิมพ์เองที่นี่ ระบบจะใช้ราคาที่พิมพ์และไม่ปรับตามทุน (กลับไปอัตโนมัติได้ที่ หน้าขาย → ⚙️ ตั้งค่า)</p>' + field('prM', 'ราคาต่อเมตร (ตัดขาย)', x.meter_price, { unit: 'บาท', mode: 'decimal', max: 11 }) + field('prB', 'ราคาต่อเส้น (ขายเต็มเส้น)', x.bar_price, { unit: 'บาท', mode: 'decimal', max: 11, hint: 'เว้นว่าง = ไม่เปลี่ยน' })
+        put(sumCard(x) + '<div class="card"><p class="muted">ราคาหน้าร้าน ไม่รวม VAT · ราคาต่อเส้นระบบคิดให้จากทุนทุกระดับ ถ้าพิมพ์เองที่นี่ ระบบจะใช้ราคาที่พิมพ์และไม่ปรับตามทุน (กลับไปอัตโนมัติได้ที่ หน้าขาย → ⚙️ ตั้งค่า)</p>' + field('prM', 'ราคาต่อเมตร (ตัดขาย)', x.meter_price, { unit: 'บาท', mode: 'decimal', max: 11, ph: x.meter_list !== undefined && x.bar_price != null ? 'ระบบคิดให้ ' + num(Math.ceil(Number(x.bar_price) * (100 + Number(x.cut_pct)) / Number(x.length_cm) - 1e-7)) : '', hint: x.meter_list !== undefined ? 'เว้นว่าง = ระบบคิดให้จากราคาทั้งเส้น ÷ ความยาว บวก ' + num(x.cut_pct) + '% · ลูกค้าในแอปได้ราคาตามระดับของตัวเอง' : '' }) + field('prB', 'ราคาต่อเส้น (ขายเต็มเส้น)', x.bar_price, { unit: 'บาท', mode: 'decimal', max: 11, hint: 'เว้นว่าง = ไม่เปลี่ยน' })
             + FERR + '<div class="acts"><button class="cb" type="button" data-a="pricesave" data-id="' + esc(id) + '">บันทึกราคา</button></div></div>');
     };
     async function savePrice(b) {
         const g = id => $(id).value.replace(/,/g, '').trim();
-        await rpc('rpc_bar_price_save', { p: { item_id: b.dataset.id, meter_price: g('prM'), bar_price: g('prB') } });
+        await rpc('rpc_bar_price_save', { p: { item_id: b.dataset.id, meter_price: g('prM'), bar_price: g('prB'), meter_auto: true } });
         await loadBoot(); toast('บันทึกราคาแล้ว');
         leave('#/item/' + b.dataset.id);
     }
@@ -1323,13 +1340,14 @@
     PAGES.settings = async () => {
         const s = boot.settings, dis = !canM();
         put('<div class="card">' + field('sMin', 'เศษขั้นต่ำที่เก็บ', s.min_piece_cm, { unit: 'ซม.', mode: 'decimal', max: 5, dis, hint: 'ตัดแล้วเหลือสั้นกว่านี้ = ทิ้ง ไม่ลงเป็นเศษ' }) + field('sKerf', 'ร่องเลื่อย', s.kerf_cm, { unit: 'ซม.', mode: 'decimal', max: 4, dis, hint: 'เนื้อที่เสียไปกับใบเลื่อยต่อ 1 รอยตัด' })
+            + (s.cut_markup_pct === undefined ? '' : field('sPct', 'บวกราคาเมื่อตัดขายเป็นท่อน', s.cut_markup_pct, { unit: '%', mode: 'numeric', max: 3, dis: dis || !boot.can_price, hint: 'ราคาต่อเมตร = ราคาทั้งเส้น ÷ ความยาว บวกเปอร์เซ็นต์นี้ · ใช้กับแอปลูกค้าและหน้าขาย' + (boot.can_price ? '' : ' · เปลี่ยนได้เฉพาะคนที่มีสิทธิ์แก้ราคา') }))
             + '<p class="diff">เศษ 150 ตัด 100 → เหลือ ' + num(Math.round((50 - Number(s.kerf_cm)) * 10) / 10) + ' ซม.</p>' + FERR + (dis ? '<p class="hint">บัญชีนี้ดูได้อย่างเดียว</p>' : '<div class="acts"><button class="cb" type="button" data-a="setsave">บันทึก</button></div>') + '</div>');
     };
 
     const HELP = {
         home: ['รอหยิบให้ลูกค้า = เส้นที่ขายแล้วจากหน้า 🛒 ขาย ระบบลดสต็อกให้แล้ว ไปหยิบของแล้วกด ✅ หยิบแล้ว · กดผิดแก้ได้ที่ หยิบให้ลูกค้าแล้ว 3 วันล่าสุด', 'มีงานเข้า = ใส่ขนาดที่ต้องตัด ระบบเลือกเศษที่สั้นที่สุดที่ยังยาวพอให้ก่อน ไม่มีค่อยเปิดเส้นใหม่', 'เส้นในโรงงาน = ดูเส้นเต็มกับเศษทุกรุ่น', 'ลงเศษ = เศษที่มีอยู่ก่อน หรือเจอเพิ่มตอนนับ (เศษจากการตัด ระบบลงให้เอง)', 'ตัดขายให้ลูกค้า ทำในหน้า 🛒 ขาย'],
         stock: ['เพิ่มเส้นเข้าโรงงาน = รุ่นใหม่ที่ยังไม่มีในรายการ เลือกแบรนด์ รุ่น สี จำนวน', 'รับเส้นเข้า = รุ่นที่มีอยู่แล้ว เติมจำนวน', 'ตัวเลขสีแดง = เส้นเต็มใกล้หมด', 'กดที่รายการเพื่อดูเศษทีละท่อน'],
-        item: ['ตัวเลขใหญ่ = เส้นเต็มที่มีอยู่', 'ปรับยอด = นับได้ไม่ตรง เสีย หาย หรือเคยลงผิด', 'กดเศษเพื่อย้ายที่เก็บ วัดใหม่ ทิ้ง หรือพิมพ์ป้าย', 'เลือกหลายท่อน = ทิ้งหรือพิมพ์ป้ายทีเดียวหลายท่อน'],
+        item: ['ตัวเลขใหญ่ = เส้นเต็มที่มีอยู่', 'ปรับยอด = นับได้ไม่ตรง เสีย หาย หรือเคยลงผิด', 'กดเศษเพื่อย้ายที่เก็บ วัดใหม่ ทิ้ง หรือพิมพ์ป้าย', 'เลือกหลายท่อน = ทิ้งหรือพิมพ์ป้ายทีเดียวหลายท่อน', 'รุ่นที่ตัดแล้วเหลือเส้นสั้นกว่า 2 เมตรไม่ได้ ไปที่ แก้ข้อมูลรุ่น แล้วเลือก ตัดแล้วต้องเหลือเส้นอย่างน้อย 2 เมตร แอปลูกค้าจะไม่รับขนาดที่ตัดไม่ได้'],
         'new': ['เลือกแบรนด์ แล้วแตะรูปหน้าตัดของรุ่น เลือกสี แล้วใส่จำนวนเส้นเต็ม', 'ไม่เจอแบรนด์หรือรุ่น พิมพ์เองได้ที่ช่องด้านล่าง', 'รุ่นที่มีอยู่แล้ว ระบบบวกจำนวนเพิ่มให้ ไม่สร้างซ้ำ', 'แบรนด์กับรูปมาจากแอปช่วยช่าง เพิ่มที่แอปแล้วหน้านี้เห็นด้วย'],
         cut: ['ใส่ความยาว จำนวน และงานที่เอาไปทำ แล้วกดหาเศษที่ใช้ได้', 'ใบเขียว = ที่ระบบแนะนำ ใช้เศษสั้นที่สุดที่ยังยาวพอ', 'เลือกเศษชิ้นอื่นหรือเปิดเส้นใหม่เองได้', 'กดยืนยันแล้วสต็อกลดทันที ยกเลิกได้ที่ ฉัน → ใบเบิก'],
         count: ['กด เจอ หรือ ไม่เจอ ทีละท่อน', 'ไม่เจอ = เศษถูกปิดเป็นหาไม่เจอ ต้องใส่หมายเหตุ', 'ใส่จำนวนเส้นเต็มที่นับได้ ไม่ตรงระบบจะปรับยอดให้', 'ปล่อยช่องเส้นเต็มว่าง = ไม่ได้นับ'],
@@ -1403,7 +1421,7 @@
         mdays: b => { movesDays = Number(b.dataset.v); route(); },
         issuecancel: b => run(b, () => cancelIssue(Number(b.dataset.id))),
         mesave: () => { const v = $('meName').value.replace(/\s+/g, ' ').trim(); if (v.length < 2) { toast('ใส่ชื่ออย่างน้อย 2 ตัวอักษร'); return; } setName(v); toast('จำชื่อ ' + v + ' ไว้ในเครื่องนี้แล้ว'); },
-        setsave: b => run(b, async () => { await rpc('rpc_bar_settings_save', { p: { min_piece_cm: $('sMin').value.trim(), kerf_cm: $('sKerf').value.trim() } }); await loadBoot(); toast('บันทึกแล้ว'); route(); })
+        setsave: b => run(b, async () => { await rpc('rpc_bar_settings_save', { p: Object.assign({ min_piece_cm: $('sMin').value.trim(), kerf_cm: $('sKerf').value.trim() }, $('sPct') && !$('sPct').disabled ? { cut_markup_pct: $('sPct').value.trim() } : {}) }); await loadBoot(); toast('บันทึกแล้ว'); route(); })
     };
     function wire() {
         $('bs').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled && ACT[b.dataset.a]) ACT[b.dataset.a](b, e); });
