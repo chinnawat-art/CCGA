@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ผู้ช่วย AI | CCGA</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261216-glass1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display:none !important; }
+        body { margin:0; font-family:'Kanit',sans-serif; background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:900px; margin:0 auto; padding:16px 14px 110px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0; }
+        .sub, .meta { color: var(--muted-strong,#64748b); line-height:1.6; }
+        .sub { font-size:.88rem; margin:0 0 14px; }
+        .meta { font-size:.82rem; margin:6px 0 0; }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .card-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+        .btn { padding:8px 13px; min-height:38px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; cursor:pointer;
+               font:600 .88rem 'Kanit',sans-serif; background:transparent; color: var(--text-main,#0f172a); }
+        .btn:disabled { opacity:.5; cursor:not-allowed; }
+        .btn-main { background:#2563eb; border-color:#2563eb; color:#fff; }
+        .btn-go { background:#15803d; border-color:#15803d; color:#fff; }
+        .state { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+        .state b { font-size:1.05rem; display:block; }
+        .state.on { border-color:#16a34a; } .state.off { border-color:#d97706; }
+        .steps { margin:12px 0 0; padding:0; list-style:none; width:100%; display:grid; gap:6px; font-size:.9rem; }
+        .steps li { display:flex; gap:8px; line-height:1.5; }
+        .kpis { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:9px; margin-bottom:12px; }
+        @media (max-width:520px) { .kpis { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:11px 8px; text-align:center; }
+        .kpi b { display:block; font-size:1.2rem; line-height:1.35; font-variant-numeric:tabular-nums; }
+        .kpi span { font-size:.78rem; color: var(--muted-strong,#64748b); }
+        .chips { display:flex; gap:6px; flex-wrap:wrap; }
+        .chips .btn[aria-pressed=true] { background:rgba(37,99,235,.12); border-color:#2563eb; color:#1d4ed8; }
+        .dark-theme .chips .btn[aria-pressed=true] { color:#93c5fd; }
+        input, select { font:400 1rem 'Kanit',sans-serif; min-height:42px; padding:8px 11px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px;
+               background: var(--surface,#fff); color: var(--text-main,#0f172a); min-width:0; }
+        #q { width:100%; margin:10px 0; }
+        .item { border:1px solid var(--border-strong,#e2e8f0); border-radius:12px; margin-bottom:8px; }
+        .item summary { cursor:pointer; padding:10px 12px; list-style:none; }
+        .item summary::-webkit-details-marker { display:none; }
+        .item .top { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; font-size:.8rem; color: var(--muted-strong,#64748b); }
+        .item .ask { font-weight:500; line-height:1.5; overflow-wrap:anywhere; margin-top:3px; }
+        .item .body { padding:0 12px 12px; line-height:1.6; font-size:.94rem; overflow-wrap:anywhere; }
+        .item .ans { border-left:3px solid #2563eb; padding-left:11px; }
+        .item .ans p { margin:0 0 6px; } .item .ans ol, .item .ans ul { margin:0 0 6px; padding-left:22px; }
+        .tag { display:inline-block; padding:1px 9px; border-radius:99px; font-size:.76rem; font-weight:600; }
+        .t-no { background:#fef3c7; color:#92400e; } .t-bad { background:#fee2e2; color:#991b1b; } .t-ok { background:#dcfce7; color:#166534; }
+        .note { background:#fef3c7; color:#78350f; border-radius:8px; padding:6px 10px; margin-top:8px; }
+        .form { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:10px 14px; }
+        .form label { display:grid; gap:4px; font-size:.86rem; font-weight:500; }
+        .form .wide { grid-column:1 / -1; }
+        @media (max-width:520px) { .form { grid-template-columns:minmax(0,1fr); } }
+        .empty { text-align:center; padding:20px 12px; color: var(--muted-strong,#64748b); }
+        .chapters { columns:2; column-gap:24px; margin:10px 0 0; padding-left:26px; font-size:.86rem; line-height:1.7; }
+        @media (max-width:640px) { .chapters { columns:1; } }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
+                font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3); max-width:calc(100vw - 32px); text-align:center; }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="index.html" class="back">← หน้าหลัก</a>
+        <h1>💬 ผู้ช่วย AI</h1>
+        <p class="sub">พนักงานกดปุ่ม 💬 มุมล่างซ้ายของทุกหน้า แล้วพิมพ์ถามวิธีใช้ระบบ · AI ตอบจากคู่มือที่ใส่ไว้ในหน้านี้เท่านั้น มองไม่เห็นยอดสต็อก ออเดอร์ หรือชื่อลูกค้า</p>
+        <div id="user-display-area"></div>
+        <div id="top"><div class="card empty">กำลังโหลด…</div></div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>📨 คำถามจากพนักงาน</h2>
+                <button class="btn" type="button" id="btnCopy">📋 คัดลอกข้อที่ควรแก้</button>
+            </div>
+            <div class="chips" id="filters">
+                <button class="btn" type="button" data-f="all" aria-pressed="true">ทั้งหมด</button>
+                <button class="btn" type="button" data-f="fix" aria-pressed="false">ควรแก้คู่มือ</button>
+                <button class="btn" type="button" data-f="error" aria-pressed="false">AI ขัดข้อง</button>
+            </div>
+            <input type="search" id="q" placeholder="ค้นคำถาม คำตอบ หรือชื่อคน" autocomplete="off" aria-label="ค้นคำถาม">
+            <div id="list"><div class="empty">กำลังโหลด…</div></div>
+            <button class="btn" type="button" id="btnMore" hidden style="width:100%">ดูเพิ่ม</button>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>📚 คู่มือที่ AI อ่าน</h2>
+                <button class="btn" type="button" id="btnManual">ใส่คู่มือฉบับใหม่</button>
+                <input type="file" id="fileManual" accept=".json,application/json" hidden>
+            </div>
+            <div id="manual"></div>
+        </div>
+
+        <div class="card">
+            <h2 style="margin-bottom:10px">⚙️ ตั้งค่า</h2>
+            <form class="form" id="form">
+                <label>ถามได้ต่อคน (ข้อ/วัน)<input type="number" id="setUser" min="1" max="300" required inputmode="numeric"></label>
+                <label>รวมทั้งโรงงาน (ข้อ/วัน)<input type="number" id="setTotal" min="1" max="3000" required inputmode="numeric"></label>
+                <label class="wide">รุ่น AI<select id="setModel">
+                    <option value="claude-haiku-5-5">Haiku 5.5 — เร็ว ถูก</option>
+                    <option value="claude-sonnet-5-6">Sonnet 5.6 — เก่งกว่า แพงกว่าประมาณ 20 เท่า</option>
+                </select></label>
+                <div class="wide"><button class="btn btn-main" type="submit">บันทึกการตั้งค่า</button></div>
+            </form>
+            <p class="meta">ค่าใช้จ่ายตัดจากเครดิตในบัญชี Claude Console ของบริษัท · ตั้งเพดานเงินต่อเดือนที่นั่นได้อีกชั้น</p>
+        </div>
+    </div>
+
+<script>
+    const $ = id => document.getElementById(id);
+    const THB = 35;                                  // ใช้แปลงให้ดูคร่าว ๆ เท่านั้น
+    let db = null, boot = null, rows = [], filter = 'all', seq = 0;
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+    const num = n => Number(n || 0).toLocaleString('th-TH');
+    const baht = usd => { const b = Number(usd || 0) * THB; return '฿' + b.toLocaleString('th-TH', { minimumFractionDigits: b < 100 ? 2 : 0, maximumFractionDigits: b < 100 ? 2 : 0 }); };
+    const when = v => v ? new Date(v).toLocaleString('th-TH', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit', hour12:false, timeZone:'Asia/Bangkok' }) : '-';
+    const pageName = p => { const c = (window.auth.pageCatalog || []).find(x => x[0] === p); return c ? c[2] + ' ' + c[1] : (p || ''); };
+    function toast(msg, ms) {
+        const t = document.createElement('div');
+        t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+        document.body.appendChild(t);
+        setTimeout(() => t.remove(), ms || 3200);
+    }
+    async function rpc(name, args) {
+        const { data, error } = await db.rpc(name, args || {});
+        if (error) throw new Error(error.code === 'PGRST202' ? 'ฐานข้อมูลยังไม่มีห้องแชท — ต้องรันไฟล์ ai-chat-20261224.sql ก่อน' : error.message);
+        return data;
+    }
+
+    // ---------- สถานะ + ตัวเลข ----------
+    async function load() {
+        try { boot = await rpc('rpc_ai_admin_boot'); }
+        catch (e) { $('top').innerHTML = '<div class="card empty">❌ ' + esc(e.message) + '</div>'; return false; }
+        const s = boot.settings, m = boot.month, has = boot.manual.length > 0, tried = m.n > 0;
+        $('top').innerHTML = '<div class="card state ' + (s.enabled ? 'on' : 'off') + '"><div><b>' + (s.enabled ? '🟢 เปิดให้พนักงานใช้แล้ว' : '🔒 ยังไม่เปิดให้พนักงาน — ปุ่ม 💬 เห็นเฉพาะ CEO') + '</b>'
+            + (s.updated_by ? '<span class="meta">ตั้งค่าล่าสุดโดย ' + esc(s.updated_by) + ' · ' + when(s.updated_at) + '</span>' : '') + '</div>'
+            + '<button class="btn ' + (s.enabled ? '' : 'btn-go') + '" type="button" id="btnToggle"' + (has ? '' : ' disabled') + '>' + (s.enabled ? '⏸ ปิดไว้ก่อน' : '▶️ เปิดให้พนักงานใช้') + '</button>'
+            + (s.enabled ? '' : '<ul class="steps"><li>' + (has ? '✅' : '①') + '<span>ใส่คู่มือให้ AI (กล่อง 📚 ด้านล่าง)</span></li><li>' + (tried ? '✅' : '②') + '<span>กดปุ่ม 💬 มุมล่างซ้าย ลองถามเองสัก 5–10 ข้อ</span></li><li>③<span>คำตอบใช้ได้ → กด ▶️ เปิดให้พนักงานใช้</span></li></ul>') + '</div>'
+            + '<div class="kpis"><div class="kpi"><b>' + num(boot.today) + '</b><span>คำถามวันนี้</span></div>'
+            + '<div class="kpi"><b>' + num(m.n) + '</b><span>คำถามเดือนนี้</span></div>'
+            + '<div class="kpi"><b>' + num(m.people) + '</b><span>คนที่ถามเดือนนี้</span></div>'
+            + '<div class="kpi"><b>' + num(m.no_answer) + '</b><span>คู่มือไม่มีคำตอบ</span></div>'
+            + '<div class="kpi"><b>👍 ' + num(m.up) + ' · 👎 ' + num(m.down) + '</b><span>พนักงานให้คะแนน</span></div>'
+            + '<div class="kpi" title="' + Number(m.usd).toFixed(4) + ' ดอลลาร์ × ' + THB + ' บาท"><b>' + baht(m.usd) + '</b><span>ค่า AI เดือนนี้ (ประมาณ)</span></div></div>'
+            + (m.error ? '<div class="card"><span class="tag t-bad">AI ขัดข้อง ' + num(m.error) + ' ครั้งเดือนนี้</span> <span class="meta">กด "AI ขัดข้อง" ในกล่องคำถามเพื่อดูสาเหตุ</span></div>' : '');
+        $('btnToggle').addEventListener('click', toggle);
+        $('setUser').value = s.user_daily; $('setTotal').value = s.total_daily; $('setModel').value = s.model;
+        $('manual').innerHTML = has
+            ? '<div>ฉบับ <b>' + esc(s.manual_edition || '-') + '</b> · ' + num(boot.manual.length) + ' บท</div><p class="meta">ใส่โดย ' + esc(s.manual_by) + ' · ' + when(s.manual_at) + '</p>'
+              + '<details style="margin-top:8px"><summary style="cursor:pointer">ดูชื่อบททั้งหมด</summary><ol class="chapters">' + boot.manual.map(c => '<li>' + esc(c.title) + (c.locked ? ' 🔒' : '') + '</li>').join('') + '</ol><p class="meta">🔒 = AI ตอบเรื่องนี้เฉพาะคนที่มีสิทธิ์เข้าหน้านั้น</p></details>'
+            : '<div class="empty">ยังไม่มีคู่มือ — กด "ใส่คู่มือฉบับใหม่" แล้วเลือกไฟล์ <b>คู่มือสำหรับห้องแชท AI.json</b></div>';
+        return true;
+    }
+    const forget = () => window.AiChat && window.AiChat.forget();       // ให้ปุ่ม 💬 อ่านค่าใหม่ตอนเปิดหน้าถัดไป
+    async function toggle(e) {
+        const on = !boot.settings.enabled;
+        if (!confirm(on ? 'เปิดให้พนักงานทุกคนใช้ห้องแชท?\n\nปุ่ม 💬 จะขึ้นทุกหน้า · ถามได้คนละ ' + boot.settings.user_daily + ' ข้อ/วัน' : 'ปิดห้องแชทของพนักงาน?\n\nคำถามที่เก็บไว้ไม่หาย เปิดใหม่ได้ทุกเมื่อ')) return;
+        e.target.disabled = true;
+        try { await rpc('rpc_ai_admin_settings', { p: { enabled: on } }); toast(on ? '✅ เปิดแล้ว — พนักงานเปิดหน้าใหม่จะเห็นปุ่ม 💬' : 'ปิดแล้ว'); forget(); await load(); }
+        catch (x) { toast('❌ ' + x.message, 6000); e.target.disabled = false; }
+    }
+
+    // ---------- คำถาม ----------
+    const STATUS = { no_answer: ['t-no', 'คู่มือไม่มีคำตอบ'], refused: ['t-no', 'AI ไม่ตอบ'], error: ['t-bad', 'AI ขัดข้อง'], asking: ['t-no', 'กำลังตอบ'] };
+    function itemHtml(r) {
+        const st = STATUS[r.status];
+        return '<details class="item"><summary><div class="top"><b>' + esc(r.who) + '</b><span>' + when(r.at) + '</span>' + (r.page ? '<span>' + esc(pageName(r.page)) + '</span>' : '')
+            + (st ? '<span class="tag ' + st[0] + '">' + st[1] + '</span>' : '') + (r.rating === 1 ? '<span class="tag t-ok">👍 ตรง</span>' : r.rating === -1 ? '<span class="tag t-bad">👎 ไม่ตรง</span>' : '')
+            + '</div><div class="ask">' + esc(r.q) + '</div></summary><div class="body">'
+            + (r.a ? '<div class="ans">' + (window.AiChat ? AiChat.md(r.a) : '<p>' + esc(r.a).replace(/\n/g, '<br>') + '</p>') + '</div>' : '')
+            + (r.note ? '<div class="note">👎 พนักงานบอกว่า: ' + esc(r.note) + '</div>' : '')
+            + (r.err ? '<div class="note">สาเหตุ: ' + esc(r.err) + '</div>' : '')
+            + '<p class="meta">' + ((r.ch || []).length ? 'อ่านจาก: ' + r.ch.map(esc).join(' · ') + '<br>' : '') + (r.ms ? 'ใช้เวลา ' + (r.ms / 1000).toFixed(1) + ' วินาที' : '') + (r.usd != null ? ' · ค่า AI ' + baht(r.usd) : '') + '</p></div></details>';
+    }
+    async function loadList(more) {
+        const my = ++seq;
+        try {
+            const r = await rpc('rpc_ai_admin_list', { p_filter: filter, p_search: $('q').value, p_before: more && rows.length ? rows[rows.length - 1].id : null });
+            if (my !== seq) return;
+            rows = more ? rows.concat(r) : r;
+            $('list').innerHTML = rows.length ? rows.map(itemHtml).join('') : '<div class="empty">' + ($('q').value.trim() ? 'ไม่พบคำที่ค้น' : filter === 'all' ? 'ยังไม่มีคำถาม' : 'ไม่มีรายการ 👍') + '</div>';
+            $('btnMore').hidden = r.length < 50;
+        } catch (e) { if (my === seq) $('list').innerHTML = '<div class="empty">❌ ' + esc(e.message) + '</div>'; }
+    }
+    async function copyFix(btn) {
+        btn.disabled = true;
+        try {
+            const r = await rpc('rpc_ai_admin_list', { p_filter: 'fix', p_search: null, p_before: null });
+            if (!r.length) { toast('ไม่มีข้อที่ควรแก้ 👍'); return; }
+            const text = 'คำถามในห้องแชทที่ควรแก้คู่มือ (' + r.length + ' ข้อล่าสุด)\n\n' + r.map((x, i) => (i + 1) + '. ถาม: ' + x.q + (x.page ? '\n   หน้า: ' + pageName(x.page) : '') + (x.a ? '\n   AI ตอบ: ' + x.a.replace(/\s+/g, ' ').slice(0, 400) : '') + (x.note ? '\n   พนักงานบอกว่า: ' + x.note : '')).join('\n\n');
+            await navigator.clipboard.writeText(text);
+            toast('📋 คัดลอก ' + r.length + ' ข้อแล้ว — วางส่งให้คนเติมคู่มือได้เลย (ไม่มีชื่อพนักงาน)');
+        } catch (e) { toast('❌ คัดลอกไม่ได้: ' + e.message, 6000); }
+        finally { btn.disabled = false; }
+    }
+
+    // ---------- คู่มือ ----------
+    async function putManual(file) {
+        let m;
+        try { m = JSON.parse(await file.text()); } catch (e) { m = null; }
+        if (!m || m.kind !== 'ccga-ai-manual' || !Array.isArray(m.chapters) || !m.chapters.length) { toast('❌ ไม่ใช่ไฟล์คู่มือของห้องแชท — เลือกไฟล์ชื่อ "คู่มือสำหรับห้องแชท AI.json"', 7000); return; }
+        const old = new Set(boot.manual.map(c => c.title)), now = new Set(m.chapters.map(c => c.title));
+        const add = [...now].filter(t => !old.has(t)), gone = [...old].filter(t => !now.has(t));
+        const names = a => a.slice(0, 8).join(' · ') + (a.length > 8 ? ' และอีก ' + (a.length - 8) + ' บท' : '');
+        if (!confirm('ใส่คู่มือฉบับ ' + m.edition + ' (' + m.chapters.length + ' บท) แทนฉบับเดิม?'
+            + (old.size ? '\n\nบทใหม่: ' + (add.length ? names(add) : 'ไม่มี') + '\nบทที่หายไป: ' + (gone.length ? names(gone) : 'ไม่มี') : ''))) return;
+        const btn = $('btnManual');
+        btn.disabled = true; btn.textContent = 'กำลังใส่…';
+        try { const n = await rpc('rpc_ai_manual_replace', { p_edition: m.edition, p_chapters: m.chapters }); toast('✅ ใส่คู่มือแล้ว ' + n + ' บท'); forget(); await load(); }
+        catch (e) { toast('❌ ' + e.message, 7000); }
+        finally { btn.disabled = false; btn.textContent = 'ใส่คู่มือฉบับใหม่'; }
+    }
+
+    window.addEventListener('auth-ready', async () => {
+        db = window.auth.supabase;
+        if (!await load()) { $('list').innerHTML = '<div class="empty">-</div>'; return; }
+        loadList();
+        document.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => {
+            filter = b.dataset.f;
+            document.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+            loadList();
+        }));
+        let t = null;
+        $('q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => loadList(), 350); });
+        $('btnMore').addEventListener('click', () => loadList(true));
+        $('btnCopy').addEventListener('click', e => copyFix(e.currentTarget));
+        $('btnManual').addEventListener('click', () => $('fileManual').click());
+        $('fileManual').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) putManual(f); });
+        $('form').addEventListener('submit', async e => {
+            e.preventDefault();
+            const btn = e.submitter; if (btn) btn.disabled = true;
+            try { await rpc('rpc_ai_admin_settings', { p: { user_daily: Number($('setUser').value), total_daily: Number($('setTotal').value), model: $('setModel').value } }); toast('✅ บันทึกแล้ว'); forget(); await load(); }
+            catch (x) { toast('❌ ' + x.message, 6000); }
+            finally { if (btn) btn.disabled = false; }
+        });
+    });
+</script>
+</body>
+</html>

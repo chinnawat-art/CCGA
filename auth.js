@@ -124,6 +124,7 @@ const PERMISSION_PAGE_CATALOG = [
     ['damage_report.html', 'วัสดุเสียหาย', '⚠️'],
     ['attendance.html', 'เวลาทำงาน / วันลา', '⏱'],
     ['payroll.html', 'เงินเดือน', '💵'],
+    ['ai_chat.html', 'ผู้ช่วย AI', '💬'],
     ['user_management.html', 'จัดการสมาชิกและสิทธิ์', '🔐']
 ];
 // หมวดของเมนู (เจ้าของขอ 11/12/2569 · แบ่งหัวข้อแบบรูปตัวอย่าง) — หน้าที่ไม่อยู่ในหมวดไหน ไปอยู่ "อื่น ๆ" ท้ายสุด
@@ -135,7 +136,7 @@ const PERMISSION_PAGE_GROUPS = [
     ['คลังวัสดุ', ['stock_management.html', 'stock_count.html', 'stock_audit.html', 'backup_stock.html', 'bar_stock.html', 'steel_frame.html', 'tools.html', 'damage_report.html']],
     ['ตัด & สั่งวัสดุ', ['glass_recut.html', 'alu_recut.html', 'big_sheet.html', 'glass_order.html', 'alu_order.html']],
     ['พนักงาน', ['attendance.html', 'payroll.html']],
-    ['ตั้งค่าระบบ', ['sku_manage.html', 'stock_bom_manage.html', 'user_management.html']]
+    ['ตั้งค่าระบบ', ['sku_manage.html', 'stock_bom_manage.html', 'ai_chat.html', 'user_management.html']]
 ];
 
 async function checkAuth() {
@@ -217,6 +218,16 @@ async function checkAuth() {
     showAluLowAlert(userRole, pagePermissions, currentPage);
     showDailyCountAlert(userRole, pagePermissions, currentPage);
     showShopOrderAlert(userRole, pagePermissions, currentPage);
+    loadAiChat(currentPage);
+}
+
+// 💬 ห้องแชทถามวิธีใช้ระบบ (เจ้าของสั่ง 24/12/2569) — โค้ดอยู่ ai-chat.js · โหลดหลังล็อกอินผ่านแล้วเท่านั้น
+// ปุ่มจะโชว์ไหมฐานข้อมูลเป็นคนบอก (ยังไม่เปิดให้พนักงาน = เห็นเฉพาะ CEO)
+function loadAiChat(currentPage) {
+    if (currentPage === 'factory_screen.html') return;      // จอทีวีโรงงาน ไม่มีคนพิมพ์
+    const s = document.createElement('script');
+    s.src = 'ai-chat.js?v=20261224-1';
+    document.body.appendChild(s);
 }
 
 // บัญชีลูกค้าแอปสั่งของ (shop.html · 02/12/2569) ถูกฐานข้อมูลกันไม่ให้อ่านข้อมูล ERP
@@ -1036,6 +1047,7 @@ window.auth = {
     hasPermission: hasPermission,
     canAccessPage: canAccessPage,
     changePassword: openChangePassword,
+    pageCatalog: PERMISSION_PAGE_CATALOG,
     role: null, // Will be set after checkAuth
     pagePermissions: []
 };
