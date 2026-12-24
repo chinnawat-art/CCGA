@@ -329,8 +329,22 @@ function fetchT(input, init) {
     .catch(e => { if (why && !(outer && outer.aborted)) throw new Error(isRead ? 'เน็ตช้าหรือหลุด — ลองใหม่อีกครั้ง' : 'NETSLOW'); throw e; })
     .finally(() => { clearTimeout(timer); pendingReads.delete(ent); });
 }
+// ----- รหัสสีโรงงานหน้าชื่อสี (5 ขาว · 17 ดำ) ลูกค้าไม่ต้องเห็น — เจ้าของสั่ง 24/12/2569 · หน้า 🧱 และหน้าขายยังเห็นไว้สั่งของ -----
+const plainColor = c => String(c || '').replace(/^(\d{1,5}[A-Z]?|E&A)\s+(?=.*[ก-๙])/, '');
+let codeRe = null, codeKeep = [];
+// ซ่อนแล้วซ้ำกับอีกสีของรุ่นเดียวกัน (มีทั้ง "ขาว" และ "5 ขาว") = คงรหัสไว้ ไม่งั้นลูกค้าแยกไม่ออก
+function hideCodes(list) {
+  const key = (x, c) => nk1([x.bar.brand, x.bar.model, x.bar.len, c].join('|')), n = {}, raw = new Set();
+  list.forEach(x => { const k = key(x, plainColor(x.bar.color)); n[k] = (n[k] || 0) + 1; });
+  const hit = list.filter(x => plainColor(x.bar.color) !== x.bar.color);
+  codeKeep = hit.filter(x => n[key(x, plainColor(x.bar.color))] > 1).map(x => x.name);
+  hit.forEach(x => { if (!codeKeep.includes(x.name)) raw.add(x.bar.color); });
+  codeRe = raw.size ? new RegExp(' (' + [...raw].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?= [\\d.]+ ม\\.)', 'g') : null;
+  hit.forEach(x => { if (codeKeep.includes(x.name)) return; x.name = noCode(x.name); x.bar.color = plainColor(x.bar.color); });
+}
+const noCode = s => { s = String(s == null ? '' : s); return codeRe && !codeKeep.some(k => s.includes(k)) ? s.replace(codeRe, (m, c) => ' ' + plainColor(c)) : s; };
 function errText(e) {
-  const m = String((e && (e.message || e.error_description || e.error)) || e || '');
+  const m = noCode((e && (e.message || e.error_description || e.error)) || e || '');
   if (/NETSLOW/.test(m)) return 'เน็ตช้า ไม่แน่ใจว่าสำเร็จหรือยัง — กดอัปเดตดูสถานะก่อนทำซ้ำ';
   if (/Failed to fetch|NetworkError|Load failed|network error/i.test(m)) return 'เชื่อมต่อไม่ได้ — ตรวจสัญญาณเน็ตแล้วลองใหม่';
   if (/JWT|refresh token|not authenticated/i.test(m)) return 'หมดเวลาเข้าสู่ระบบ — กรุณาเข้าสู่ระบบใหม่';
@@ -767,7 +781,7 @@ function waitSub(l, o) {   // ของที่ต้องรอของอ�
 function lineLi(l, withSale, o) {
   const g = l.kind === 'glass';
   const sub = g ? sq2(sat(l.sqft_each)) + ' ตร.ฟุต/แผ่น' + (withSale && l.cut > 0 ? ' · ตัดแล้ว ' + Math.min(l.cut, l.qty) + '/' + l.qty : '') + (l.note ? ' · ' + esc(l.note) : '') : l.kind === 'bar' ? sq2(sat(l.meters)) + ' เมตร · ' + money(sat(l.unit_price)) + '/เมตร' + (l.note ? ' · ' + esc(l.note) : '') : (l.note ? esc(l.note) : '');
-  return '<li><span>' + (l.kind === 'bar' ? nmHtml(l.name) : esc(l.name)) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + waitSub(l, o) + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
+  return '<li><span>' + (l.kind === 'bar' ? nmHtml(noCode(l.name)) : esc(noCode(l.name))) + ' × ' + l.qty + ' ' + esc(l.unit || '') + (sub ? '<small>' + sub + '</small>' : '') + waitSub(l, o) + '</span><span>' + money(sat(l.amount), 1) + '</span></li>';
 }
 function payBox(o) {
   const sh = S.boot.shop, seller = S.boot.seller || {}, tot = sat(o.total);
@@ -813,7 +827,7 @@ function orderCard(o) {
   }
   if (open) {
     const ev = (o.events || []).slice().reverse();
-    h += '<ul class="tl" aria-label="ความเคลื่อนไหว">' + ev.map(e => '<li class="' + (e.mine ? '' : 'cga') + '"><span>' + thAt(e.at) + ' · ' + esc(e.mine ? 'คุณ' : 'CGA') + '</span>' + esc(e.msg) + '</li>').join('') + '</ul>';
+    h += '<ul class="tl" aria-label="ความเคลื่อนไหว">' + ev.map(e => '<li class="' + (e.mine ? '' : 'cga') + '"><span>' + thAt(e.at) + ' · ' + esc(e.mine ? 'คุณ' : 'CGA') + '</span>' + esc(noCode(e.msg)) + '</li>').join('') + '</ul>';
   }
   h += '<div class="oa">' + (canCancel && S.cxl !== o.id ? '<button class="btn line" data-a="cxl" data-id="' + o.id + '">ยกเลิกออเดอร์</button>' : '')
     + '<button class="lnk" data-a="ox" data-id="' + o.id + '">' + (open ? 'ย่อ' : 'ดูความเคลื่อนไหว') + '</button></div>';
@@ -836,7 +850,7 @@ function notiView() {
   for (const o of S.orders) for (const e of o.events || []) if (!e.mine) list.push({ o, e, t: tparse(e.at) });
   list.sort((a, b) => b.t - a.t);
   if (!list.length) return h + '<p class="empty">ยังไม่มีแจ้งเตือนจาก CGA</p>';
-  return h + list.slice(0, 80).map(x => '<button class="nt' + (x.t > seen ? ' new' : '') + '" data-a="openo" data-id="' + x.o.id + '"><span>' + thAt(x.e.at) + ' · ' + esc(x.o.order_no) + '</span><p>' + esc(x.e.msg) + '</p></button>').join('');
+  return h + list.slice(0, 80).map(x => '<button class="nt' + (x.t > seen ? ' new' : '') + '" data-a="openo" data-id="' + x.o.id + '"><span>' + thAt(x.e.at) + ' · ' + esc(x.o.order_no) + '</span><p>' + esc(noCode(x.e.msg)) + '</p></button>').join('');
 }
 
 // ---------- โหลดข้อมูล ----------
@@ -845,7 +859,7 @@ async function loadBoot() {
   const ord = { alu: 1, part: 2, glass: 3, other: 4 };
   b.items = (b.items || []).map((x, i) => Object.assign(x, { _i: i })).sort((a, c) => (ord[a.cat] || 9) - (ord[c.cat] || 9) || a._i - c._i);
   b.glass = b.glass || []; b.shop = b.shop || { open: true }; b.sheet = b.sheet || { long_mm: 2438, short_mm: 1828 };
-  if (BP) { b.items.forEach(x => { x.bar = BP.parse(x.code); }); bars.setItems(b.items.filter(x => x.bar).map(x => Object.assign({ id: x.id, it: x }, x.bar))); }
+  if (BP) { b.items.forEach(x => { x.bar = BP.parse(x.code); }); hideCodes(b.items.filter(x => x.bar)); bars.setItems(b.items.filter(x => x.bar).map(x => Object.assign({ id: x.id, it: x }, x.bar))); }
   S.boot = b; S.bootAt = Date.now(); S.unread = b.unread | 0;
   if (!glassOf(S.g.c)) S.g.c = b.glass.length ? b.glass[0].color : null;
 }
