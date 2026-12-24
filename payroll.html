@@ -166,7 +166,7 @@
     const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     const MONL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
     const ST = { draft: ['p-mut', 'ร่าง'], sent: ['p-warn', 'รอ CFO อนุมัติ'], ok: ['p-ok', 'อนุมัติแล้ว รอจ่าย'], paid: ['p-ok', '✅ จ่ายแล้ว'] };
-    const ACT = { create: 'สร้างงวด', row: 'แก้ตัวเลขในงวด', send: 'ส่งให้ CFO', back: 'ตีกลับ / ดึงกลับ', ok: 'อนุมัติจ่าย', paid: 'กดจ่ายแล้ว', delete: 'ลบงวดร่าง', staff: 'ตั้งค่าจ้าง', config: 'แก้กติกา' };
+    const ACT = { create: 'สร้างงวด', row: 'แก้ตัวเลขในงวด', send: 'ส่งให้ CFO', back: 'ตีกลับ / ดึงกลับ', ok: 'อนุมัติจ่าย', paid: 'กดจ่ายแล้ว', delete: 'ลบงวดร่าง', staff: 'ตั้งค่าจ้าง', name: 'ใส่ชื่อจริง', config: 'แก้กติกา' };
     const LVN = { sick: 'ลาป่วย (ไม่มีใบรับรองแพทย์)', personal: 'ลากิจ', annual: 'ลาพักร้อน', other: 'ลาอื่น ๆ' };
     // ช่องที่แก้มือได้: [ชื่อ, หน่วย, ใช้กับ]
     const ADJ = { work: ['วันทำงาน', 'วัน', 'day'], leave: ['วันลาที่ได้ค่าจ้าง', 'วัน', 'day'], hol: ['วันหยุดที่ได้ค่าจ้าง', 'วัน', 'day'], absent: ['ขาดงาน', 'วัน', 'month'], unpaid: ['ลาไม่ได้ค่าจ้าง', 'วัน', 'month'],
@@ -189,6 +189,7 @@
     const perName = p => { const a = P(p.from), b = P(p.to); return (p.kind === 'month' ? 'รายเดือน ' + MONL[a.getMonth()] : 'รายวัน ' + a.getDate() + '–' + b.getDate() + ' ' + MONL[a.getMonth()]) + ' ' + (a.getFullYear() + 543); };
     const isLast = p => { const b = P(p.to); return new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getMonth() !== b.getMonth(); };
     const qtyTxt = l => l.qty == null ? '' : l.u === 'นาที' ? hm(l.qty) : num(l.qty) + ' ' + l.u;
+    const fullOf = y => y.full || y.name;   // ใบเงินเดือน/ไฟล์บัญชีใช้ชื่อจริง ยังไม่ใส่ = ชื่อเล่น
     const sum = (a, k) => Math.round(a.reduce((t, x) => t + Number(x[k] || 0) * 100, 0)) / 100;
     function toast(msg, ms) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms || 3200); }
     async function rpc(name, args) {
@@ -366,7 +367,7 @@
         const tb = (ttl, a, tot) => '<table class="ln"><tr class="h"><td>' + ttl + '</td><td>บาท</td></tr>' + a.concat(Array(Math.max(0, n - a.length)).fill(null)).map(r => r ? '<tr><td>' + esc(r[0]) + (r[1] ? ' (' + r[1] + ')' : '') + '</td><td>' + B(r[2]) + '</td></tr>' : '<tr><td>&nbsp;</td><td></td></tr>').join('') + '<tr class="s"><td>รวม</td><td>' + B(tot) + '</td></tr></table>';
         let grid = '';
         for (let i = 0; i < D.length; i += cols) { const c = D.slice(i, i + cols); grid += '<tr>' + c.map(x => '<td><b>' + P(x.d).getDate() + '</b><br>' + dayTxt(x) + '</td>').join('') + '<td style="border:0"></td>'.repeat(cols - c.length) + '</tr>'; }
-        return '<div class="slip"><div class="hd"><div><b>' + esc(R.company) + '</b>' + (R.address ? '<br>' + esc(R.address) : '') + '<br>ใบรายละเอียดค่าจ้าง' + (['ok', 'paid'].includes(R.status) ? '' : ' (ร่าง ยังไม่อนุมัติ)') + '</div><div class="r"><b>' + esc(y.name) + '</b><br>งวด ' + dS(R.from) + ' – ' + dS(R.to) + '<br>วันที่จ่าย ' + dS(R.pay) + ' · ' + (y.type === 'day' ? 'รายวัน ' + num(y.rate) + ' บาท/วัน' : 'รายเดือน ' + num(y.rate) + ' บาท') + '</div></div>'
+        return '<div class="slip"><div class="hd"><div><b>' + esc(R.company) + '</b>' + (R.address ? '<br>' + esc(R.address) : '') + '<br>ใบรายละเอียดค่าจ้าง' + (['ok', 'paid'].includes(R.status) ? '' : ' (ร่าง ยังไม่อนุมัติ)') + '</div><div class="r"><b>' + esc(fullOf(y)) + '</b>' + (y.full ? ' (' + esc(y.name) + ')' : '') + '<br>งวด ' + dS(R.from) + ' – ' + dS(R.to) + '<br>วันที่จ่าย ' + dS(R.pay) + ' · ' + (y.type === 'day' ? 'รายวัน ' + num(y.rate) + ' บาท/วัน' : 'รายเดือน ' + num(y.rate) + ' บาท') + '</div></div>'
             + '<div class="cols">' + tb('รายได้', s.add, y.income) + tb('รายการหัก', s.cut, s.cutSum) + '</div><div class="nt"><span>รับสุทธิ</span><span>' + B(y.net) + ' บาท</span></div>'
             + (bonusTxt(y) ? '<div style="font-size:8.5pt">' + esc(bonusTxt(y)) + '</div>' : '')
             + '<table class="gd">' + grid + '</table>'
@@ -374,6 +375,8 @@
             + '<div class="sg"><span>ผู้จ่าย ..........................................</span><span>ผู้รับเงิน ..........................................</span><span>วันที่ ......./......./.......</span></div></div>';
     }
     function printSlips(rows) {
+        const miss = rows.filter(y => !y.full);
+        if (miss.length && !confirm('ยังไม่ได้ใส่ชื่อจริง ' + miss.length + ' คน: ' + miss.map(y => y.name).join(', ') + '\nใส่ได้ที่แท็บ ค่าจ้างพนักงาน → 📝 ใส่ชื่อจริง\n\nพิมพ์ด้วยชื่อเล่นไปก่อนไหม?')) return;
         $('print').innerHTML = rows.map(slipHtml).join('');
         const old = document.title; document.title = 'ใบรายละเอียดเงินเดือน-' + R.from + (rows.length === 1 ? '-' + rows[0].name : '');
         setTimeout(() => { window.print(); document.title = old; }, 60);
@@ -390,25 +393,33 @@
         } catch (e) { toast('❌ ' + e.message, 5000); }
     }
     function xlsPeriod() {
-        const X = R.rows, a = [[perName(R) + ' · จ่าย ' + dS(R.pay) + ' · ' + ST[R.status][1].replace('✅ ', '')], ['ชื่อ', 'แบบ', 'อัตรา', 'รายได้รวม', 'หักขาด/สาย/ลา', 'ค่าจ้างคิดประกันสังคม', 'ประกันสังคม', 'เงินได้คิดภาษี', 'ภาษี', 'หักอื่น', 'รับสุทธิ', 'แก้มือ', 'หมายเหตุ']];
-        X.forEach(y => a.push([y.name, y.type === 'day' ? 'รายวัน' : 'รายเดือน', +y.rate, +y.income, +y.wage_cut, +y.sso_base, +y.sso, +y.taxable, +y.tax, +y.other_cut, +y.net, adjTxt(y), y.note || '']));
-        a.push(['รวม', '', '', ...['income', 'wage_cut', 'sso_base', 'sso', 'taxable', 'tax', 'other_cut', 'net'].map(k => sum(X, k))]);
+        const X = R.rows, a = [[perName(R) + ' · จ่าย ' + dS(R.pay) + ' · ' + ST[R.status][1].replace('✅ ', '')], ['ชื่อ', 'ชื่อ-นามสกุล', 'แบบ', 'อัตรา', 'รายได้รวม', 'หักขาด/สาย/ลา', 'ค่าจ้างคิดประกันสังคม', 'ประกันสังคม', 'เงินได้คิดภาษี', 'ภาษี', 'หักอื่น', 'รับสุทธิ', 'แก้มือ', 'หมายเหตุ']];
+        X.forEach(y => a.push([y.name, y.full || '', y.type === 'day' ? 'รายวัน' : 'รายเดือน', +y.rate, +y.income, +y.wage_cut, +y.sso_base, +y.sso, +y.taxable, +y.tax, +y.other_cut, +y.net, adjTxt(y), y.note || '']));
+        a.push(['รวม', '', '', '', ...['income', 'wage_cut', 'sso_base', 'sso', 'taxable', 'tax', 'other_cut', 'net'].map(k => sum(X, k))]);
         const b = [['ชื่อ', 'เพิ่ม/หัก', 'รายการ', 'จำนวน', 'หน่วย', 'บาท']];
         X.forEach(y => { y.r.lines.forEach(l => b.push([y.name, l.t === 'add' ? 'เพิ่ม' : 'หัก', l.label, l.qty ?? '', l.u || '', +l.amt])); if (+y.sso) b.push([y.name, 'หัก', 'ประกันสังคม', '', '', +y.sso]); if (+y.tax) b.push([y.name, 'หัก', 'ภาษีหัก ณ ที่จ่าย', '', '', +y.tax]); });
-        return xls([['สรุป', a, [20, 9, 10, 12, 13, 18, 11, 13, 10, 10, 12, 36, 30]], ['รายการ', b, [20, 9, 30, 10, 8, 12]]], 'เงินเดือน-' + (R.kind === 'month' ? 'รายเดือน' : 'รายวัน') + '-' + R.from);
+        return xls([['สรุป', a, [14, 26, 9, 10, 12, 13, 18, 11, 13, 10, 10, 12, 36, 30]], ['รายการ', b, [20, 9, 30, 10, 8, 12]]], 'เงินเดือน-' + (R.kind === 'month' ? 'รายเดือน' : 'รายวัน') + '-' + R.from);
     }
 
     // ───────── ค่าจ้างพนักงาน ─────────
     function drawStaff() {
         const on = S.filter(s => s.w && s.w.active), miss = S.filter(s => !s.w && s.slot !== 'ceo' && s.on);
         let h = '<div class="note">' + (ME.rate ? 'กดที่ชื่อเพื่อตั้งหรือแก้ค่าจ้าง · แก้แล้วมีผลกับงวดที่ยังเป็นร่างและงวดต่อไป · งวดที่ส่งมาแล้วไม่ขยับ ถ้าต้องใช้ค่าจ้างใหม่ ให้ตีกลับงวดนั้นก่อน' : 'ดูได้อย่างเดียว — CFO เป็นคนตั้งค่าจ้าง') + '</div>';
+        const need = S.filter(s => s.on && s.slot !== 'ceo' && !s.full);
+        if (ME.make || ME.rate) h += '<div class="note' + (need.length ? ' warn' : '') + '">' + (need.length ? 'ยังไม่ได้ใส่ชื่อจริง ' + need.length + ' คน ใบเงินเดือนจะขึ้นชื่อเล่นแทน' : 'ชื่อจริงบนใบเงินเดือน แก้ได้ทุกเมื่อ') + ' <button class="btn sm" data-act="names">📝 ใส่ชื่อจริง</button></div>';
         h += '<div class="card"><h2>ตั้งแล้ว ' + on.length + ' คน' + (miss.length ? ' · ยังไม่ตั้ง ' + miss.length + ' คน' : '') + '</h2><div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th><th>แบบ</th><th class="n">ค่าจ้าง</th><th class="n">เบี้ยขยัน/เดือน</th><th>ประกันสังคม</th><th>ภาษี</th><th>รายการประจำ</th><th>เริ่มงาน</th></tr></thead><tbody>'
-            + S.map(s => { const w = s.w; return '<tr class="' + (ME.rate ? 'click' : '') + '"' + (ME.rate ? ' tabindex="0" data-act="staff" data-id="' + s.id + '"' : '') + '><td><b>' + esc(s.name) + '</b>' + (!s.on ? ' <span class="pill p-mut">ออกแล้ว</span>' : '') + (w && !w.active ? ' <span class="pill p-mut">ไม่ทำเงินเดือน</span>' : '') + '</td>'
+            + S.map(s => { const w = s.w; return '<tr class="' + (ME.rate ? 'click' : '') + '"' + (ME.rate ? ' tabindex="0" data-act="staff" data-id="' + s.id + '"' : '') + '><td><b>' + esc(s.name) + '</b>' + (!s.on ? ' <span class="pill p-mut">ออกแล้ว</span>' : '') + (w && !w.active ? ' <span class="pill p-mut">ไม่ทำเงินเดือน</span>' : '') + (s.full ? '<br><small class="muted">' + esc(s.full) + '</small>' : '') + '</td>'
                 + (w ? '<td>' + (w.pay_type === 'day' ? 'รายวัน' : 'รายเดือน') + '</td><td class="n">' + B(w.rate) + '</td><td class="n">' + z(w.bonus) + '</td><td>' + (w.sso ? 'หัก' : '<span class="p-warn">ไม่หัก</span>') + '</td><td>' + ({ auto: 'คิดให้', none: 'ไม่หัก', fix: 'คงที่ ' + B(w.tax_fix) }[w.tax_mode]) + '</td><td class="small">' + (w.items.map(i => (i.t === 'add' ? '➕ ' : '➖ ') + esc(i.label) + ' ' + num(i.amt)).join('<br>') || '<span class="z">–</span>') + '</td>'
                   : '<td colspan="6">' + (s.slot === 'ceo' ? '<span class="z">ไม่ต้องตั้งก็ได้</span>' : '<span class="p-warn">ยังไม่ได้ตั้ง</span>') + '</td>')
                 + '<td class="small" style="white-space:nowrap">' + (s.start ? dS(s.start) : '<span class="p-warn">ยังไม่ใส่</span>') + (w && w.end_date ? '<br>ออก ' + dS(w.end_date) : '') + '</td></tr>'; }).join('')
             + '</tbody></table></div></div>';
         $('box').innerHTML = h;
+    }
+    function namesDialog() {
+        const L = S.filter(s => s.on || s.w);
+        openModal('<h3>ชื่อจริงพนักงาน</h3><p class="small muted" style="margin:4px 0 12px">ใส่คำนำหน้า ชื่อ และนามสกุล ให้ตรงบัตรประชาชน เช่น นายสมชาย ใจดี · ใช้บนใบเงินเดือนและไฟล์ส่งบัญชี · หน้าอื่นยังใช้ชื่อเล่นเหมือนเดิม</p><div class="form">'
+            + L.map(s => '<label>' + esc(s.name) + (s.on ? '' : ' <small>(ออกแล้ว)</small>') + '<input type="text" maxlength="100" autocomplete="off" data-nm="' + s.id + '" value="' + esc(s.full || '') + '" placeholder="ยังไม่ใส่"></label>').join('')
+            + '</div><div class="row" style="margin-top:16px"><button class="btn main grow" data-act="namesave">บันทึก</button><button class="btn" data-act="close">ปิด</button></div>');
     }
     function staffDialog(id) {
         const s = S.find(x => x.id === id), w = s.w || { pay_type: 'month', rate: '', bonus: '', sso: true, tax_mode: 'auto', tax_fix: '', tax_allow: '', items: [], end_date: '', active: true };
@@ -441,7 +452,7 @@
         const X = Q.rows, K = [['income', 'รายได้'], ['wage_cut', 'หักขาด/สาย'], ['sso_base', 'ค่าจ้างคิด ปกส.'], ['sso', 'ปกส.'], ['taxable', 'เงินได้คิดภาษี'], ['tax', 'ภาษี'], ['other_cut', 'หักอื่น'], ['net', 'รับสุทธิ']];
         let h = '<div class="nav"><button class="btn" data-act="sy" data-n="-1" aria-label="ก่อนหน้า">◀</button><span class="ttl">' + (sm ? MONL[sm - 1] + ' ' : 'ทั้งปี ') + (sy + 543) + '</span><button class="btn" data-act="sy" data-n="1" aria-label="ถัดไป">▶</button><select id="pickM" aria-label="เลือกเดือน"><option value="0">ทั้งปี</option>' + MONL.map((m, i) => '<option value="' + (i + 1) + '"' + (sm === i + 1 ? ' selected' : '') + '>' + m + '</option>').join('') + '</select><span class="grow"></span><button class="btn green" data-act="xlssum">⬇️ Excel</button></div>';
         if (Q.open) h += '<div class="note warn">ยังมี ' + Q.open + ' งวดที่ยังไม่อนุมัติ ตัวเลขด้านล่างยังไม่รวม</div>';
-        h += '<div class="card">' + (X.length ? '<div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th>' + K.map(k => '<th class="n">' + k[1] + '</th>').join('') + '</tr></thead><tbody>' + X.map(x => '<tr><td><b>' + esc(x.name) + '</b> <small class="muted">' + x.n + ' งวด</small></td>' + K.map(k => '<td class="n">' + z(x[k[0]]) + '</td>').join('') + '</tr>').join('')
+        h += '<div class="card">' + (X.length ? '<div class="tblWrap"><table class="t"><thead><tr><th>ชื่อ</th>' + K.map(k => '<th class="n">' + k[1] + '</th>').join('') + '</tr></thead><tbody>' + X.map(x => '<tr><td><b>' + esc(x.name) + '</b>' + (x.full ? ' ' + esc(x.full) : '') + ' <small class="muted">' + x.n + ' งวด</small></td>' + K.map(k => '<td class="n">' + z(x[k[0]]) + '</td>').join('') + '</tr>').join('')
                 + '</tbody><tfoot><tr><td>รวม ' + X.length + ' คน</td>' + K.map(k => '<td class="n">' + B(sum(X, k[0])) + '</td>').join('') + '</tr></tfoot></table></div>' : '<div class="empty">ยังไม่มีงวดที่อนุมัติแล้วในช่วงนี้</div>')
             + '<p class="small muted" style="margin:10px 0 0">บวกจากงวดที่ CFO อนุมัติแล้วจริงทุกงวด (รวมคนที่ลาออกไปแล้ว) ใช้เตรียมยื่นประกันสังคม ภ.ง.ด.1 และใบ 50 ทวิ · เดือน = เดือนของค่าจ้าง ถ้านักบัญชียื่นตามวันที่จ่ายเงิน งวด 16–สิ้นเดือนที่จ่ายวันที่ 1 จะไปอยู่เดือนถัดไป</p></div>';
         $('box').innerHTML = h;
@@ -469,6 +480,7 @@
         const from = g.from || d.from, kind = g.kind || d.kind;
         if (from) { const a = P(from); p.push(kind === 'month' ? 'รายเดือน ' + MON[a.getMonth()] : 'รายวัน ' + (a.getDate() === 1 ? '1–15 ' : '16–สิ้นเดือน ') + MON[a.getMonth()]); }
         if (g.act === 'staff' && d.new) p.push((d.old ? rt(d.old) + ' → ' : '') + rt(d.new));
+        if (g.act === 'name') p.push((d.old_name ? d.old_name + ' → ' : '') + (d.new_name || 'เอาชื่อออก'));
         if (d.adj) p.push('แก้ ' + Object.entries(d.adj).map(([k, v]) => ADJ[k][0] + ' = ' + num(v)).join(', '));
         if (d.items) p.push(d.items.map(i => i.label + ' ' + num(i.amt)).join(', '));
         if (d.note || d.reason) p.push('“' + (d.note || d.reason) + '”');
@@ -489,12 +501,13 @@
         if (a === 'sy') { const n = +b.dataset.n; if (sm) { sm += n; if (sm < 1) { sm = 12; sy--; } else if (sm > 12) { sm = 1; sy++; } } else sy += n; return load(); }
         if (a === 'row') return rowDialog(id);
         if (a === 'staff') return staffDialog(id);
+        if (a === 'names') return namesDialog();
         if (a === 'slip') return printSlips(R.rows.filter(y => y.id === id));
         if (a === 'slips') return R.rows.length ? printSlips(R.rows) : toast('ยังไม่มีใครในงวดนี้');
         if (a === 'xls') return xlsPeriod();
         if (a === 'xlssum') {
             const K = ['income', 'wage_cut', 'sso_base', 'sso', 'taxable', 'tax', 'other_cut', 'net'], t = (sm ? MONL[sm - 1] + ' ' : 'ทั้งปี ') + (sy + 543);
-            return xls([['สรุป', [['สรุปเงินเดือน ' + t], ['ชื่อ', 'จำนวนงวด', 'รายได้', 'หักขาด/สาย/ลา', 'ค่าจ้างคิดประกันสังคม', 'ประกันสังคม', 'เงินได้คิดภาษี', 'ภาษี', 'หักอื่น', 'รับสุทธิ'], ...Q.rows.map(x => [x.name, +x.n, ...K.map(k => +x[k])]), ['รวม', '', ...K.map(k => sum(Q.rows, k))]], [20, 10, 12, 13, 19, 12, 14, 11, 11, 13]]], 'สรุปเงินเดือน-' + (sy + 543) + (sm ? '-' + String(sm).padStart(2, '0') : ''));
+            return xls([['สรุป', [['สรุปเงินเดือน ' + t], ['ชื่อ', 'ชื่อ-นามสกุล', 'จำนวนงวด', 'รายได้', 'หักขาด/สาย/ลา', 'ค่าจ้างคิดประกันสังคม', 'ประกันสังคม', 'เงินได้คิดภาษี', 'ภาษี', 'หักอื่น', 'รับสุทธิ'], ...Q.rows.map(x => [x.name, x.full || '', +x.n, ...K.map(k => +x[k])]), ['รวม', '', '', ...K.map(k => sum(Q.rows, k))]], [14, 26, 10, 12, 13, 19, 12, 14, 11, 11, 13]]], 'สรุปเงินเดือน-' + (sy + 543) + (sm ? '-' + String(sm).padStart(2, '0') : ''));
         }
         if (a === 'create') return act(async () => { pid = await rpc('rpc_pay_create', { p_kind: b.dataset.kind, p_from: b.dataset.from }); }, '✅ สร้างงวดแล้ว ตรวจทีละคนก่อนส่ง CFO').then(() => window.scrollTo({ top: 0 }));
         if (a === 'recalc') return act(() => rpc('rpc_pay_recalc', { p_id: pid }), '🔄 คิดใหม่จากเวลาล่าสุดแล้ว');
@@ -521,6 +534,11 @@
             if (Object.keys(adj).length && note.length < 2) { $('rNote').focus(); return toast('แก้ตัวเลขเอง ต้องใส่เหตุผลในช่องหมายเหตุ'); }
             const skip = [...document.querySelectorAll('.rk:not(:checked)')].map(i => i.value), f = rowForm;
             return act(() => rpc('rpc_pay_row_save', { p_id: pid, p_staff: f.id, p_adj: adj, p_items: cleanItems(f.items), p_skip: skip, p_note: note || null }), '✅ บันทึกแล้ว');
+        }
+        if (a === 'namesave') {
+            const p = [...document.querySelectorAll('[data-nm]')].map(i => ({ id: +i.dataset.nm, full: i.value.trim() })).filter(x => x.full !== (S.find(s => s.id === x.id).full || ''));
+            if (!p.length) return closeModal();
+            return act(() => rpc('rpc_pay_names_save', { p }), '✅ บันทึกชื่อจริงแล้ว ' + p.length + ' คน');
         }
         if (a === 'staffsave') {
             const f = staffForm, p = { items: cleanItems(f.items) }; document.querySelectorAll('[data-w]').forEach(i => { p[i.dataset.w] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? +(i.value || 0) : i.value; });
