@@ -277,13 +277,33 @@
     function num(n) { return Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 }); }
     function baht(n) { return Number(n || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function fmtDate(v) { return v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'; }
-    function errMsg(e) { return (e && (e.message || e.error_description)) || String(e); }
+    function errMsg(e) { return noCode((e && (e.message || e.error_description)) || String(e)); }
     function newKey(p) { return p + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10); }
     function cm(v) { const n = Number(String(v == null ? '' : v).replace(/,/g, '').trim()); return n > 0 ? Math.round(n * 10) / 10 : 0; }
     function int(v) { const s = String(v == null ? '' : v).replace(/,/g, '').trim(); return /^-?\d{1,5}$/.test(s) ? Number(s) : null; }
     const nk = s => String(s || '').toLowerCase().replace(/[\s-]+/g, '');
     // ในฐานห้ามมีขีด "-" ในยี่ห้อ/รุ่น/สี (รหัส BAR- ใช้ขีดคั่น) → เปลี่ยนเป็นเว้นวรรค
     const clean = (s, max) => String(s || '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 60).trim();
+    // รหัสสีโรงงานหน้าชื่อสี (5 ขาว · 17 ดำ) ไม่โชว์ — เจ้าของสั่ง 24/12/2569 · x.color = ที่โชว์ · x.color_raw = ชื่อจริงในสต็อก (ส่งกลับฐานต้องใช้ตัวนี้) · ดูรหัสได้ที่ "รหัสในสต็อก"
+    const plainColor = c => String(c || '').replace(/^(\d{1,5}[A-Z]?|E&A)\s+(?=.*[ก-๙])/, '');
+    let codeRe = null, codeKeep = [];
+    const noCode = s => { s = String(s == null ? '' : s); return codeRe && !codeKeep.some(k => s.includes(k)) ? s.replace(codeRe, (m, c) => ' ' + plainColor(c)) : s; };
+    function hideCodes(list) {   // ซ่อนแล้วซ้ำกับอีกสีของรุ่นเดียวกัน (มีทั้ง "ขาว" และ "5 ขาว") = คงรหัสไว้ ไม่งั้นแยกไม่ออก
+        const key = x => nk([x.brand, x.model, Number(x.length_cm), plainColor(x.color_raw)].join('|')), n = {}, raw = new Set();
+        list.forEach(x => { x.color_raw = x.color; n[key(x)] = (n[key(x)] || 0) + 1; });
+        const has = list.filter(x => plainColor(x.color_raw) !== x.color_raw), hit = has.filter(x => n[key(x)] === 1);
+        codeKeep = has.filter(x => n[key(x)] > 1).map(x => x.name);
+        hit.forEach(x => raw.add(x.color_raw));
+        codeRe = raw.size ? new RegExp(' (' + [...raw].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?= [\\d.]+ ม\\.)', 'g') : null;
+        hit.forEach(x => { x.color = plainColor(x.color_raw); x.name = noCode(x.name); });
+    }
+    // ชื่อสีที่พิมพ์/เห็นบนจอ → ชื่อจริงที่แบรนด์นี้ใช้อยู่ (ขาว → 5 ขาว) ไม่งั้นรหัสหายหรือได้รุ่นซ้ำ
+    function rawColor(brand, v, x) {
+        if (x && nk(v) === nk(x.color)) return x.color_raw;
+        if (!v) return v;
+        const n = {}; items.forEach(y => { if (nk(y.brand) === nk(brand) && nk(plainColor(y.color_raw)) === nk(v)) n[y.color_raw] = (n[y.color_raw] || 0) + 1; });
+        return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || v;
+    }
     let toastT = null;
     function toast(msg, ms) { const t = $('bs-toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 3400); }
     async function rpc(fn, args) {
@@ -470,9 +490,9 @@
     // ---------- โหลด ----------
     async function loadBoot() {
         boot = await rpc('rpc_bar_boot');
-        items = boot.items || []; bootAt = Date.now();
+        items = boot.items || []; hideCodes(items); bootAt = Date.now();
     }
-    const getDetail = id => rpc('rpc_bar_detail', { p_item: id });
+    const getDetail = async id => { const d = await rpc('rpc_bar_detail', { p_item: id }), x = item(id); if (d && d.item) Object.assign(d.item, { color_raw: d.item.color }, x && x.color_raw === d.item.color ? { color: x.color } : {}, { name: noCode(d.item.name) }); return d; };
 
     // ---------- เส้นทาง ----------
     const PARENT = { item: '#/stock', 'new': '#/stock', edit: '#/stock', adopt: '#/stock', receive: '#/stock', adjust: '#/stock', addpiece: '#/stock', piece: '#/stock', price: '#/stock', cut: '#/home', count: '#/home', history: '#/me', settings: '#/me' };
@@ -577,13 +597,13 @@
         catch (e) { const m = errMsg(e); picksErr = /rpc_bar_picks|does not exist|schema cache/i.test(m) ? '' : m; if (!picksErr) picks = null; }   // ยังไม่ได้รัน SQL = ไม่มีการ์ด หน้าอื่นใช้ได้ตามเดิม
     }
     function paintPicks() { const el = $('picks'); if (el) { el.innerHTML = picksHtml(); loadPics(); } }
-    const barOf = l => item(l.item_id) || { item_id: l.item_id || '', brand: l.name, model: l.name };
+    const barOf = l => item(l.item_id) || { item_id: l.item_id || '', brand: noCode(l.name), model: noCode(l.name) };
     const lineSize = l => l.kind === 'bar' ? 'ตัด ' + num(l.cut_cm) + ' ซม.' : 'ทั้งเส้น';
     const lineUnit = l => l.kind === 'bar' ? 'ท่อน' : 'เส้น';
-    const lineText = l => { const x = barOf(l); return (x.length_cm ? x.brand + ' ' + typeName(x) : l.name) + ' ' + lineSize(l) + ' ' + num(l.qty) + ' ' + lineUnit(l); };
+    const lineText = l => { const x = barOf(l); return (x.length_cm ? x.brand + ' ' + typeName(x) : noCode(l.name)) + ' ' + lineSize(l) + ' ' + num(l.qty) + ' ' + lineUnit(l); };
     function pickLine(l, n) {
         const x = barOf(l), place = l.location || x.location;
-        return '<div class="row st">' + thumb(x) + '<span class="g"><strong>' + esc(x.length_cm ? typeName(x) : l.name) + '</strong><small>' + (x.length_cm ? esc(x.brand) + ' · ยาว ' + num(x.length_cm) + ' ซม.' : '') + (place ? ' · เก็บที่ <b>' + esc(place) + '</b>' : '') + '</small></span>'
+        return '<div class="row st">' + thumb(x) + '<span class="g"><strong>' + esc(x.length_cm ? typeName(x) : noCode(l.name)) + '</strong><small>' + (x.length_cm ? esc(x.brand) + ' · ยาว ' + num(x.length_cm) + ' ซม.' : '') + (place ? ' · เก็บที่ <b>' + esc(place) + '</b>' : '') + '</small></span>'
             + '<span class="qty"><b>' + num(n) + '</b><small>' + lineUnit(l) + '</small></span></div>';
     }
     // เส้นเข้ามาเพิ่มหลังหยิบรอบแรกไปแล้ว → แผนตัดต้องมีแต่ท่อนรอบใหม่ (ระบบต่อท่อนใหม่ไว้ท้ายแผนเสมอ · 1 ขั้น = 1 ท่อน) ไม่งั้นตัดซ้ำ
@@ -731,8 +751,8 @@
         }
         paintNew();
     };
-    const usedColors = () => { const n = new Map(); items.filter(x => nk(x.brand) === nk(addF.brand.name) && x.color).forEach(x => n.set(x.color, (n.get(x.color) || 0) + 1)); return [...n].sort((p, q) => q[1] - p[1]).map(p => p[0]); };
-    const colorBtn = c => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(c.v) + '">' + (/^#[0-9a-f]{3,8}$/i.test(c.hex || '') ? '<i style="background:' + c.hex + '"></i>' : '') + '<span>' + esc(c.v) + '</span></button>';
+    const usedColors = () => { const n = new Map(); items.filter(x => nk(x.brand) === nk(addF.brand.name) && x.color_raw).forEach(x => n.set(x.color_raw, (n.get(x.color_raw) || 0) + 1)); return [...n].sort((p, q) => q[1] - p[1]).map(p => p[0]); };
+    const colorBtn = c => '<button class="cbtn" type="button" data-a="ncolor" data-v="' + esc(c.v) + '">' + (/^#[0-9a-f]{3,8}$/i.test(c.hex || '') ? '<i style="background:' + c.hex + '"></i>' : '') + '<span>' + esc(c.t || c.v) + '</span></button>';
     const lines = () => [...new Set(addF.models.map(m => m.series).filter(Boolean))];
     function wizHead(n, title, sub) {   // ทางแบรนด์ 4 ขั้น · ทางชุดตลาด 5 ขั้น (โปรไฟล์ แบรนด์ ความหนา สี จำนวน)
         const mk = addF.mode === MKT, all = mk ? 5 : 4;
@@ -845,8 +865,9 @@
         } else if (f.step === 3) {
             let cs = f.colors.length ? f.colors.map(c => ({ v: colorValue(c), hex: c.hex, type: c.type || '' })) : COLORS0.map(c => ({ v: c[0], hex: c[1], type: '' }));
             // สีที่ใช้อยู่ขึ้นก่อน · สีทั่วไปที่เป็นสีเดียวกัน (ขาว = อบขาว) ไม่โชว์ซ้ำ กันลงแยกเป็น 2 รุ่น
-            const used = usedColors().filter(v => !cs.some(c => nk(c.v) === nk(v)) || !f.colors.length).map(v => ({ v, hex: (cs.find(c => nc(c.v) === nc(v)) || {}).hex }));
-            if (!f.colors.length) cs = cs.filter(c => !used.some(u => nc(u.v) === nc(c.v)));
+            const used = usedColors().filter(v => !cs.some(c => nk(plainColor(c.v)) === nk(plainColor(v))) || !f.colors.length).map(v => ({ v, hex: (cs.find(c => nc(c.v) === nc(v)) || {}).hex }));
+            if (!f.colors.length) cs = cs.filter(c => !used.some(u => nc(u.v) === nc(c.v) || nc(plainColor(u.v)) === nc(c.v)));
+            const shown = used.concat(cs); shown.forEach(c => { const t = plainColor(c.v); c.t = shown.some(y => y !== c && nk(plainColor(y.v)) === nk(t)) ? c.v : t; });   // โชว์ไม่มีรหัส แต่บันทึกชื่อเต็ม
             put(wizHead(stepNo(3), 'เลือกสี', b.name + ' · ' + f.model.value)
                 + (f.colors.length ? '' : '<p class="muted">ยังไม่มีตารางสีของ ' + esc(b.name) + ' ใช้สีทั่วไปไปก่อน</p>')
                 + (used.length ? '<p class="glabel">สีที่ใช้อยู่</p><div class="cgrid">' + used.map(colorBtn).join('') + '</div>' + (f.colors.length || !cs.length ? '' : '<p class="glabel">สีอื่น</p>') : '')
@@ -868,7 +889,7 @@
         }
     }
     const brandSub = x => '<small data-bsub="' + esc(x.id) + '">' + esc(x.sub || 'แตะเพื่อดูรุ่น') + '</small>';
-    const newSum = extra => { const f = addF; return '<div class="card psum">' + (f.model.img ? img(f.model.img) : '<span class="th big2">' + initial(f.brand.name) + '</span>') + '<div><small class="muted">' + esc(f.brand.name) + (f.model.series ? ' · ' + esc(f.model.series) : '') + '</small><strong>' + esc(f.model.value) + '</strong><span>สี ' + esc(f.color) + '</span>' + (extra || '') + '</div></div>'; };
+    const newSum = extra => { const f = addF; return '<div class="card psum">' + (f.model.img ? img(f.model.img) : '<span class="th big2">' + initial(f.brand.name) + '</span>') + '<div><small class="muted">' + esc(f.brand.name) + (f.model.series ? ' · ' + esc(f.model.series) : '') + '</small><strong>' + esc(f.model.value) + '</strong><span>สี ' + esc(plainColor(f.color)) + '</span>' + (extra || '') + '</div></div>'; };
     // เส้นเดียวกัน = ยี่ห้อ+สีตรง และรุ่นตรง: ชื่อตรง · ชื่อเดิมก่อนแคตตาล็อกเปลี่ยน (was) · หรือจับคู่ด้วยรหัสแล้วได้รุ่นแคตตาล็อกที่ชื่อเดียวกัน (พิมพ์ต่างกันนิดหน่อย)
     function sameModel(x) {
         const m = addF.model;
@@ -877,7 +898,8 @@
         const c = matchModel(addF.models, x.model);
         return !!c && (c === m || nk(c.value) === nk(m.value));
     }
-    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && sameModel(x) && nk(x.color) === nk(addF.color)).sort((a, b) => b.active - a.active);
+    const sameItems = () => items.filter(x => nk(x.brand) === nk(addF.brand.name) && sameModel(x) && nk(plainColor(x.color_raw)) === nk(plainColor(addF.color)))
+        .sort((a, b) => (nk(b.color_raw) === nk(addF.color)) - (nk(a.color_raw) === nk(addF.color)) || b.active - a.active);
     function commonLen() { const c = {}; items.forEach(x => { c[x.length_cm] = (c[x.length_cm] || 0) + 1; }); const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? Number(t[0]) : 640; }
     function newHint() {
         const ex = sameItems().find(x => Number(x.length_cm) === cm($('nLen').value)), h = $('nHint');
@@ -896,7 +918,7 @@
             ex = await rpc('rpc_bar_item_save', { p: { brand: (items.find(x => nk(x.brand) === nk(f.brand.name)) || {}).brand || f.brand.name, model: f.model.value, color: f.color, length_cm: String(len), location: $('nLoc').value.trim(), reorder_point: String(rp), note: '' } });
             items.push(ex);   // ถ้าขั้นรับเข้าพลาด กดใหม่จะเจอรุ่นนี้ ไม่สร้างซ้ำ
         } else if (!ex.active) {
-            ex = await rpc('rpc_bar_item_save', { p: { item_id: ex.item_id, brand: ex.brand, model: ex.model, color: ex.color, length_cm: String(ex.length_cm), location: ex.location || '', reorder_point: String(ex.reorder_point), note: ex.note || '', active: true } });
+            ex = await rpc('rpc_bar_item_save', { p: { item_id: ex.item_id, brand: ex.brand, model: ex.model, color: ex.color_raw, length_cm: String(ex.length_cm), location: ex.location || '', reorder_point: String(ex.reorder_point), note: ex.note || '', active: true } });
         }
         if (qty > 0) await rpc('rpc_bar_full_adjust', { p: { item_id: ex.item_id, delta: qty, type: 'receive', note: 'เพิ่มเส้นเข้าโรงงาน', name, key: f.key } });
         await loadBoot();
@@ -927,7 +949,9 @@
     PAGES.edit = async ([id]) => { const x = item(id); if (!x) { go('#/stock', true); return; } typeForm(x); };
     PAGES.adopt = async ([id]) => { const o = ((boot && boot.orphans) || []).find(y => y.item_id === id); if (!o) { go('#/stock', true); return; } typeForm(null, o); };
     async function saveType(b) {
-        const p = { item_id: b.dataset.id, brand: clean($('tBrand').value, 40), model: clean($('tModel').value, 60), color: clean($('tColor').value, 30), length_cm: String(cm($('tLen').value) || ''), reorder_point: $('tRp').value.trim(), note: $('tNote').value.trim() };
+        const p = { item_id: b.dataset.id, brand: clean($('tBrand').value, 40), model: clean($('tModel').value, 60), color: rawColor(clean($('tBrand').value, 40), clean($('tColor').value, 30), item(b.dataset.id)), length_cm: String(cm($('tLen').value) || ''), reorder_point: $('tRp').value.trim(), note: $('tNote').value.trim() };
+        // ตั้งความยาวรายการเดิม: ฐานไม่เปลี่ยนชื่อให้ → เติมรหัสสีเฉพาะเมื่อชื่อเดิมมีรหัสนั้นอยู่แล้ว
+        if (b.dataset.mode === 'adopt' && !String((((boot && boot.orphans) || []).find(y => y.item_id === b.dataset.id) || {}).name || '').includes(' ' + p.color)) p.color = clean($('tColor').value, 30);
         if ($('tLoc')) p.location = $('tLoc').value.trim();
         if ($('tActive')) p.active = $('tActive').checked;
         // ส่งเฉพาะตอนเปลี่ยน หรือสีอื่นของรุ่นนี้ยังตั้งไม่เหมือนกัน
@@ -939,7 +963,7 @@
         const r = await rpc('rpc_bar_item_save', { p });
         delete pics[b.dataset.id];
         await loadBoot();
-        toast((b.dataset.mode === 'edit' ? 'แก้ ' : 'ตั้งความยาว ') + r.name + ' แล้ว');
+        toast((b.dataset.mode === 'edit' ? 'แก้ ' : 'ตั้งความยาว ') + noCode(r.name) + ' แล้ว');
         leave('#/item/' + b.dataset.id);
     }
     // ========== ราคา ==========
@@ -1287,7 +1311,7 @@
         put(seg(mv) + (!r.length ? '<div class="card empty">ยังไม่มีใบเบิกใน 60 วันนี้</div>' : r.map(i => {
             const x = item(i.item_id), off = i.status === 'cancelled';
             return '<div class="card"><div class="wh"><b>' + esc(i.issue_no) + '</b>' + (off ? '<span class="bdg bad">ยกเลิกแล้ว</span>' : '<span class="muted" style="font-size:14px">' + fmtDate(i.created_at) + '</span>') + '</div>'
-                + '<div style="margin-top:4px">' + esc(x ? x.brand + ' · ' + typeName(x) : i.item_name || '') + '</div><div><b>' + (isWhole(x, i.cut_cm) ? 'เบิก' : '') + cutLine(x, i.cut_cm, i.qty) + '</b> · งาน ' + esc(i.job) + '</div>'
+                + '<div style="margin-top:4px">' + esc(x ? x.brand + ' · ' + typeName(x) : noCode(i.item_name || '')) + '</div><div><b>' + (isWhole(x, i.cut_cm) ? 'เบิก' : '') + cutLine(x, i.cut_cm, i.qty) + '</b> · งาน ' + esc(i.job) + '</div>'
                 + '<div class="hint">' + (off ? fmtDate(i.created_at) + ' · ' : '') + 'ลงโดย ' + esc(i.created_by_name) + ' · รวม ' + num(i.meters) + ' เมตร' + (i.note ? ' · ' + esc(i.note) : '') + '</div>'
                 + (off ? '<div class="hint">ยกเลิก ' + fmtDate(i.cancelled_at) + ' โดย ' + esc(i.cancelled_by_name || '') + ' (' + (i.cancel_mode === 'exact' ? 'ยังไม่ได้ตัด' : 'ตัดแล้ว ของคืน') + ') · ' + esc(i.cancel_reason || '') + '</div>' : '')
                 + '<details><summary>ดูแผนตัด</summary>' + barsHtml(i.cut_plan && i.cut_plan.steps) + '</details>'
@@ -1316,7 +1340,7 @@
         if (m.kind === 'piece_edit') return '#' + esc(d.id) + (Number(d.from_cm) !== Number(d.to_cm) ? ' · ' + num(d.from_cm) + ' → ' + num(d.to_cm) + ' ซม.' : '') + ((d.from_loc || '') !== (d.to_loc || '') ? ' · ที่เก็บ ' + esc(d.from_loc || '-') + ' → ' + esc(d.to_loc || '-') : '');
         if (m.kind === 'count') return 'เจอ ' + (d.found || []).length + ' · ไม่เจอ ' + (d.lost || []).length + (d.full != null ? ' · เส้นเต็มนับได้ ' + num(d.full) + ' (ระบบ ' + num(d.full_before) + ')' : '');
         if (m.kind === 'full_adjust' || m.kind === 'other') return 'เส้นเต็ม ' + num(d.old) + ' → ' + num(d.new);
-        if (m.kind === 'type_new' || m.kind === 'type_edit') return esc([d.brand, d.model, d.color].filter(Boolean).join(' ')) + (d.length_cm ? ' · ยาว ' + num(d.length_cm) + ' ซม.' : '');
+        if (m.kind === 'type_new' || m.kind === 'type_edit') return esc([d.brand, d.model, plainColor(d.color)].filter(Boolean).join(' ')) + (d.length_cm ? ' · ยาว ' + num(d.length_cm) + ' ซม.' : '');
         return '';
     }
     function moveDelta(m) {   // ตัวเลขขวามือ = เส้นเต็มเพิ่ม/ลดกี่เส้น
@@ -1327,7 +1351,7 @@
     const why = m => String(m.reason || '').replace(m.ref ? (KIND[m.kind] || '') + ' ' + m.ref : '\u0000', '').replace(/^[\s·]+/, '');
     function movesHtml(rows, withItem) {
         if (!rows.length) return '<div class="card empty">ยังไม่มีความเคลื่อนไหว</div>';
-        return '<div class="list">' + rows.map(m => '<div class="move"><div><b>' + esc(KIND[m.kind] || m.kind) + '</b>' + (m.ref ? ' <span class="muted">' + esc(m.ref) + '</span>' : '') + (withItem ? '<br>' + esc((m.item_name || '').replace(/^เส้น\s+/, '')) : '') + '<br>' + moveDetail(m)
+        return '<div class="list">' + rows.map(m => '<div class="move"><div><b>' + esc(KIND[m.kind] || m.kind) + '</b>' + (m.ref ? ' <span class="muted">' + esc(m.ref) + '</span>' : '') + (withItem ? '<br>' + esc(noCode(m.item_name).replace(/^เส้น\s+/, '')) : '') + '<br>' + moveDetail(m)
             + '<small>' + fmtDate(m.at) + (m.by_name ? ' · ' + esc(m.by_name) : '') + (why(m) ? ' · ' + esc(why(m)) : '') + '</small></div>' + moveDelta(m) + '</div>').join('') + '</div>';
     }
 
@@ -1408,7 +1432,7 @@
         ntyped: b => { addF.thick = null; addF.model = { value: b.dataset.v }; addF.step = 3; paintNew(); },
         nmodelown: () => { const v = clean($('nModel').value, 60); if (!v) { $('nModel').focus(); return; } const m = matchModel(addF.models, v); addF.thick = m ? longThick(m) : null; addF.model = m || { value: v }; addF.step = addF.thick ? 'thick' : 3; paintNew(); },
         ncolor: b => { addF.color = b.dataset.v; addF.step = 4; paintNew(); },
-        ncolorown: () => { const v = clean($('nColor').value, 30); if (!v) { $('nColor').focus(); return; } addF.color = usedColors().find(u => nc(u) === nc(v)) || v; addF.step = 4; paintNew(); },
+        ncolorown: () => { const v = clean($('nColor').value, 30); if (!v) { $('nColor').focus(); return; } addF.color = usedColors().concat(addF.colors.map(colorValue)).find(u => nc(u) === nc(v) || nc(plainColor(u)) === nc(v)) || v; addF.step = 4; paintNew(); },
         nsave: b => run(b, saveNew), nagain: (b, e) => { e.preventDefault(); go(b.getAttribute('href')); },
         typesave: b => run(b, () => saveType(b)), pricesave: b => run(b, () => savePrice(b)), recvsave: b => run(b, () => saveRecv(b)),
         adjtype: b => { adj.type = b.dataset.v; adj.note = $('aNote').value; adj.val = adj.type === 'damage' ? 1 : adj.full; paintAdj(true); }, adjsave: b => run(b, saveAdj),
