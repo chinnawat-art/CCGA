@@ -1314,13 +1314,16 @@ function setGeneralOptionLabel(group) {
     if (opt) opt.textContent = g ? `${g.icon} ${g.label}` : '🔩 อะไหล่';
 }
 
-// ─── 🪛 สกรู · 🧴 ซิลิโคน · 🧵 ยาง ในฟอร์มเพิ่มสินค้า (เจ้าของสั่ง 24/12/2569) ───────
-//   บันทึกผ่าน rpc_consumable_add ตัวเดียวกับปุ่ม ➕ หน้าอะไหล่ → เบิกให้แผนกได้ทันที
-//   แล้วใส่รหัสขึ้นต้นตามหมวดที่เลือก (CON-SCR / CON-SIL / CON-RUB) ของจึงขึ้นถูกแท็บแม้ชื่อไม่มีคำว่าสกรู/ซิลิโคน
+// ─── 📦 วัสดุแพ็ก · 🪛 สกรู · 🧴 ซิลิโคน · 🧵 ยาง ในฟอร์มเพิ่มสินค้า (เจ้าของสั่ง 24/12/2569) ───────
+//   สกรู/ซิลิโคน/ยาง: บันทึกผ่าน rpc_consumable_add ตัวเดียวกับปุ่ม ➕ หน้าอะไหล่ → เบิกให้แผนกได้ทันที
+//     แล้วใส่รหัสขึ้นต้นตามหมวดที่เลือก (CON-SCR / CON-SIL / CON-RUB) ของจึงขึ้นถูกแท็บแม้ชื่อไม่มีคำว่าสกรู/ซิลิโคน
+//   วัสดุแพ็ก: rpc_pack_add (packing-add-20261224.sql) → รหัส PK- · เบิกให้แผนกแพ็กที่เดียว จึงไม่ต้องเลือกแผนก
+const CON_UNITS = ['กล่อง', 'ถุง', 'ม้วน', 'แพ็ก', 'ห่อ', 'ขวด', 'หลอด', 'กระป๋อง', 'ชิ้น', 'กิโล', 'ลัง'];
 const CONSUMABLE_ADD = {
-    screw:  { prefix: 'CON-SCR-', unit: 'กล่อง', placeholder: 'เช่น สกรูปลายสว่าน 8x1.5 นิ้ว' },
-    seal:   { prefix: 'CON-SIL-', unit: 'หลอด',  placeholder: 'เช่น ซิลิโคน RHINO สีขาว' },
-    rubber: { prefix: 'CON-RUB-', unit: 'ม้วน',  placeholder: 'เช่น ยางหุ้มกระจก เบอร์ 02' }
+    pack:   { pack: true, maxQty: 1000, unit: 'ม้วน', units: ['ม้วน', 'แผ่น', 'ชิ้น', 'ใบ', 'แพ็ก', 'ห่อ', 'กล่อง', 'ถุง', 'ลัง', 'กิโล'], placeholder: 'เช่น เทปติดกล่อง' },
+    screw:  { prefix: 'CON-SCR-', maxQty: 500, unit: 'กล่อง', units: CON_UNITS, placeholder: 'เช่น สกรูปลายสว่าน 8x1.5 นิ้ว' },
+    seal:   { prefix: 'CON-SIL-', maxQty: 500, unit: 'หลอด',  units: CON_UNITS, placeholder: 'เช่น ซิลิโคน RHINO สีขาว' },
+    rubber: { prefix: 'CON-RUB-', maxQty: 500, unit: 'ม้วน',  units: CON_UNITS, placeholder: 'เช่น ยางหุ้มกระจก เบอร์ 02' }
 };
 
 // ใส่ตัวเลือกเฉพาะตอนเพิ่ม — ตอนแก้ไขต้องไม่มี (ฐานข้อมูลเก็บเป็นหมวด general)
@@ -1343,6 +1346,8 @@ function syncCategoryFields() {
     const con = CONSUMABLE_ADD[document.getElementById('category').value];
     const show = (id, on) => { document.getElementById(id).style.display = on ? '' : 'none'; };
     show('conFields', !!con);
+    show('conDeptGroup', !!con && !con.pack);   // วัสดุแพ็กมีแผนกเดียว
+    show('packHint', !!con && !!con.pack);
     show('conUnit', !!con);
     show('unit', !con);
     show('productCodeGroup', !con);   // ระบบออกรหัสให้เอง
@@ -1352,7 +1357,12 @@ function syncCategoryFields() {
     document.getElementById('conIssueQty').disabled = !con;
     ['width', 'height'].forEach(id => { document.getElementById(id).disabled = !!con; });
     document.getElementById('productName').placeholder = con ? con.placeholder : 'เช่น กระจกใส 6 มม';
-    if (con) document.getElementById('conUnit').value = con.unit;
+    if (con) {
+        const u = document.getElementById('conUnit');
+        u.replaceChildren(...con.units.map(x => new Option(x, x)));
+        u.value = con.unit;
+        document.getElementById('conIssueQty').max = con.maxQty;
+    }
 }
 
 function resetConsumableFields() {
@@ -1376,13 +1386,22 @@ async function addConsumableItem(group, reorderPoint, nearStockPoint) {
     const depts = [...document.querySelectorAll('#conDepts button.on')].map(b => b.dataset.dept);
     const issueQty = Number(document.getElementById('conIssueQty').value);
     if (name.length < 2 || name.length > 80) throw new Error('ชื่อสินค้าต้องยาว 2–80 ตัวอักษร');
-    if (!depts.length) throw new Error('เลือกแผนกที่ใช้อย่างน้อย 1 แผนก');
-    if (!Number.isInteger(issueQty) || issueQty < 1 || issueQty > 500) throw new Error('เบิกครั้งละต้องเป็นเลข 1–500');
+    if (!con.pack && !depts.length) throw new Error('เลือกแผนกที่ใช้อย่างน้อย 1 แผนก');
+    if (!Number.isInteger(issueQty) || issueQty < 1 || issueQty > con.maxQty) throw new Error(`เบิกครั้งละต้องเป็นเลข 1–${con.maxQty.toLocaleString('th-TH')}`);
 
     const same = allStocks.find(s => (s.product_name || '').trim().replace(/\s+/g, ' ').toLowerCase() === name.toLowerCase());
-    if (same && STOCK_GROUPS[stockGroup(same)]) {
+    // วัสดุแพ็กชื่อซ้ำกันเอง ให้ฐานข้อมูลตอบ (รู้ว่าลงทะเบียนเบิกแล้วหรือแค่รหัสขึ้นต้น PK-)
+    if (same && STOCK_GROUPS[stockGroup(same)] && !(con.pack && stockGroup(same) === 'pack')) {
         const g = STOCK_GROUPS[stockGroup(same)];
         throw new Error(`มี "${same.product_name}" อยู่แล้วในแท็บ ${g.icon} ${g.label} (เหลือ ${same.quantity} ${normalizeUnit(same.unit, 'ชิ้น')}) — ถ้าของเข้า ให้ใส่จำนวนในตารางแล้วกด ✓`);
+    }
+
+    if (con.pack) {
+        const { data, error } = await dbSupabase.rpc('rpc_pack_add', { p_name: name, p_unit: unit, p_qty: issueQty, p_reorder: reorderPoint, p_near: nearStockPoint });
+        if (error) throw /rpc_pack_add|schema cache|does not exist/i.test(error.message) ? new Error('ฐานข้อมูลยังเพิ่มวัสดุแพ็กไม่ได้ (ต้องรัน SQL ก่อน)') : error;
+        const r = await dbSupabase.from(STOCK_TABLE_NAME).select('*').eq('id', data.item_id).single();
+        if (r.error) throw r.error;
+        return { row: r.data, created: !!data.created };
     }
 
     const { data, error } = await dbSupabase.rpc('rpc_consumable_add', { p_name: name, p_unit: unit, p_depts: depts, p_qty: issueQty });
@@ -1577,7 +1596,7 @@ async function handleFormSubmit(e) {
                 const where = `อยู่แท็บ ${g.icon} ${g.label}`;
                 const u = normalizeUnit(row.unit, 'ชิ้น');
                 if (!created) {
-                    showToast(`✅ ชื่อนี้มีในคลังอยู่แล้ว (เหลือ ${row.quantity} ${u}) — ย้ายมาเป็นของเบิกให้แผนก ${where} · ยอดไม่เปลี่ยน`, 'success');
+                    showToast(`✅ ชื่อนี้มีในคลังอยู่แล้ว (เหลือ ${row.quantity} ${u}) — ย้ายมาเป็นของเบิกให้แผนก${pickedCategory === 'pack' ? 'แพ็ก' : ''} ${where} · ยอดไม่เปลี่ยน`, 'success');
                 } else if (qtyVal > 0) {
                     const adjRes = await openAdjDialog(row, qtyVal, { defaultType: 'receive', defaultNote: 'ยอดเริ่มต้น (สินค้าใหม่)' });
                     if (adjRes) showToast(`✅ เพิ่ม "${row.product_name}" แล้ว ยอดเริ่มต้น ${adjRes.quantity ?? adjRes.new_qty} ${u} · ${where}`, 'success');
