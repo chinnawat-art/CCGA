@@ -67,12 +67,12 @@
 
         .toast {
             min-width: 280px;
-            background: rgba(255, 255, 255, 0.95);
+            background: var(--toast-bg, #fff);
             border: 1px solid var(--border);
             backdrop-filter: blur(12px);
             padding: 12px 16px;
             border-radius: 12px;
-            color: #fff;
+            color: var(--text, #0f172a);
             display: flex;
             align-items: center;
             gap: 12px;
@@ -1064,6 +1064,25 @@
             border: 1px solid rgba(100, 116, 139, 0.3);
             color: var(--muted);
         }
+
+        /* 🔒 การ์ดตัดยังไม่เคลียร์ = จ่ายวัสดุไม่ได้ (เจ้าของสั่ง 25/12/2569) */
+        .btn-cutlock { background: #b91c1c; color: #fff; white-space: normal; text-align: left; }
+        .btn-cutlock:hover { background: #991b1b; }
+        .cutlock-box {
+            flex-basis: 100%;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 8px;
+            padding: 8px 12px;
+            border-radius: 10px;
+            border: 2px solid #dc2626;
+            background: #fee2e2;
+            color: #7f1d1d;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+        .cutlock-box small { display: block; font-weight: 500; font-size: 0.8rem; margin-top: 2px; }
+        .fcb-card.cutlock-flash { outline: 4px solid #dc2626; outline-offset: 3px; }
 
         .dispatch-info {
             font-size: 0.78rem;
@@ -2081,6 +2100,7 @@
             setupZoneFilter();
             await loadData();
             startRealtime();
+            watchCutBoard();
             // Load damage badge count in background (no need to wait)
             dmgLoadBadgeCount();
         });
@@ -2331,6 +2351,48 @@
         }
         function isQcPart(log) { return partsStarted && partsItemIds.has(log.item_id); }
 
+        // ─── 🔒 การ์ดตัดยังไม่เคลียร์ = จ่ายวัสดุไม่ได้ (เจ้าของสั่ง 25/12/2569) ─────
+        // ฐานข้อมูลกันจริงที่ trg_block_dispatch_cut_wait · ตรงนี้แค่เปลี่ยนปุ่มให้เห็นก่อนกด
+        let cutLocks = {};   // order_id → { cards, items }
+        async function loadCutLocks() {
+            if (!db) return false;
+            try {
+                const { data, error } = await db.rpc('rpc_dispatch_cut_locks');
+                if (error) throw error;
+                const next = {};
+                (data || []).forEach(r => { next[r.order_id] = { cards: Number(r.cards) || 0, items: r.items || '' }; });
+                const changed = JSON.stringify(next) !== JSON.stringify(cutLocks);
+                cutLocks = next;
+                return changed;
+            } catch (e) { console.warn('rpc_dispatch_cut_locks', e); return false; }   // โหลดไม่ได้ = ปุ่มเดิม ฐานข้อมูลยังกันอยู่
+        }
+        // ปิดการ์ดเสร็จ จอการ์ดวาดใหม่ → เช็คล็อกแล้วเปลี่ยนปุ่มให้เอง
+        let cutLockTimer = null;
+        function watchCutBoard() {
+            const board = document.getElementById('freshCutBoard');
+            if (!board || typeof MutationObserver !== 'function') return;
+            new MutationObserver(() => {
+                clearTimeout(cutLockTimer);
+                cutLockTimer = setTimeout(async () => {
+                    if (!document.hidden && await loadCutLocks()) renderContent();
+                }, 500);
+            }).observe(board, { childList: true });
+        }
+        async function openCutLock(groupKey) {
+            if (await loadCutLocks()) renderContent();
+            const group = pendingGroups[groupKey];
+            if (!group) return;
+            if (!cutLocks[groupKey]) { openDispatchModal(groupKey, group.orderSku); return; }   // เพิ่งปิดการ์ดครบ
+            const no = group.productionNumber || group.orderNo || '';
+            showToast(`🔒 ใบ ${escHtml(no || '-')} ยังจ่ายวัสดุไม่ได้ — ปิดการ์ดตัดให้ครบก่อน`, 'warn');
+            const card = no && [...document.querySelectorAll('#freshCutBoard .fcb-card')]
+                .find(c => [...c.querySelectorAll('b')].some(b => b.textContent.trim() === no));
+            if (!card) return;
+            card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            card.classList.add('cutlock-flash');
+            setTimeout(() => card.classList.remove('cutlock-flash'), 4000);
+        }
+
         // ─── LOAD DATA ───────────────────────────────────────────────────────
         // ── ดึงรายการตัดสต็อก (08/12/2569) ──
         // เดิมดึง 1,000 แถวล่าสุดรวมกัน = ย้อนได้แค่ ~4 วัน → ใบรอจ่ายที่ค้างนานกว่านั้นหายจากหน้า
@@ -2418,7 +2480,7 @@
                     ? (delete dispatchDayCache[dispatchDateFilter], await fetchDispatchDay(dispatchDateFilter))
                     : [];
                 allLogs = mergeLogs(pendingRows, doneRows, dayRows);
-                await Promise.all([fetchOrderProductNames(), fetchMaterialCodes(), loadPartsConfig()]);
+                await Promise.all([fetchOrderProductNames(), fetchMaterialCodes(), loadPartsConfig(), loadCutLocks()]);
                 processData();
                 renderContent();
                 updateKPIs();
@@ -3175,8 +3237,13 @@
                 ? new Date(group.createdAt).toLocaleString('th-TH', { hour12: false, hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short' })
                 : '-';
 
+            const cutLock = isDone ? null : cutLocks[group.key];
             const dispatchBtn = !isDone && !canAct
                 ? `<div class="dispatch-badge view-only" title="บัญชีนี้ไม่มีสิทธิ์จ่ายวัสดุ">👁️ ดูอย่างเดียว</div>`
+                : cutLock
+                ? `<button class="btn btn-cutlock btn-sm" onclick="openCutLock('${escHtml(group.key)}')">
+                        🔒 จ่ายไม่ได้ — ไปที่การ์ดตัด (${cutLock.cards})
+                   </button>`
                 : !isDone
                 ? `<button class="btn btn-dispatch btn-sm" 
                         onclick="openDispatchModal('${escHtml(group.key)}', '${escHtml(group.orderSku)}')">
@@ -3271,6 +3338,7 @@
                         ${group.customSize ? `<div class="custom-size-box">✂️ งานขนาดพิเศษ: ลูกค้าสั่ง ${fmtCm(group.customSize.w)} x ${fmtCm(group.customSize.h)} ซม.<small>วัสดุเบิกตาม SKU ${escHtml(group.orderSku)} แล้วตัดลงตามขนาด "ตัดเป็น" ในแต่ละรายการ</small></div>` : ''}
                         ${group.panels && group.panels.length ? renderPanelPickBox(group) : ''}
                         ${group.note ? `<div class="order-note-box"><div class="order-note-label">📢 หมายเหตุ — อ่านก่อนจัดของ</div><div>${escHtml(group.note)}</div></div>` : ''}
+                        ${cutLock ? `<div class="cutlock-box">🔒 ยังจ่ายวัสดุไม่ได้ — การ์ดตัดยังไม่เคลียร์ ${cutLock.cards} รายการ<small>${escHtml(cutLock.items)}</small><small>ปิดการ์ดด้านบนให้ครบ (✅ ตัดเสร็จ / 🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว) แล้วปุ่มจ่ายจะกลับมาเอง</small></div>` : ''}
                         <div class="order-group-actions">
                             ${printBtn}
                             ${dispatchBtn}
@@ -3341,6 +3409,7 @@
             if (denyIfCannotDispatch()) return;
             const group = pendingGroups[groupKey];
             if (!group) return;
+            if (cutLocks[groupKey]) { openCutLock(groupKey); return; }
 
             pendingDispatchData = {
                 groupKey,
@@ -3447,7 +3516,13 @@
                 // Silent background reload to stay synchronized
                 loadData();
             } catch (err) {
-                showToast('❌ บันทึกล้มเหลว: ' + err.message, 'error');
+                if (/การ์ดตัดยังไม่เคลียร์/.test(err.message || '') && pendingDispatchData) {   // มีการ์ดขึ้นมาตอนเปิดหน้าต่างค้างไว้
+                    const key = pendingDispatchData.groupKey;
+                    closeDispatchModal();
+                    if (window.FreshCutBoard) await window.FreshCutBoard.load();
+                    if (await loadCutLocks()) renderContent();
+                    if (cutLocks[key]) await openCutLock(key); else showToast('🔒 ' + escHtml(err.message), 'error');
+                } else showToast('❌ บันทึกล้มเหลว: ' + err.message, 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '✅ ยืนยันจ่ายวัสดุ';
@@ -3875,7 +3950,7 @@
     <script src="damage-cut-board.js?v=20261216-glass2"></script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-material_prep.js?v=20261225-cc1"></script>
+<script src="help-material_prep.js?v=20261225-lock1"></script>
 </body>
 
 </html>
