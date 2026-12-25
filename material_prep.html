@@ -3520,7 +3520,8 @@
                     const key = pendingDispatchData.groupKey;
                     closeDispatchModal();
                     if (window.FreshCutBoard) await window.FreshCutBoard.load();
-                    await openCutLock(key);
+                    if (await loadCutLocks()) renderContent();
+                    if (cutLocks[key]) await openCutLock(key); else showToast('🔒 ' + escHtml(err.message), 'error');
                 } else showToast('❌ บันทึกล้มเหลว: ' + err.message, 'error');
             } finally {
                 btn.disabled = false;
