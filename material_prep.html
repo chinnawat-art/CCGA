@@ -2511,6 +2511,7 @@
                     const bom = bomCache[g.orderSku] || [];
                     if (!bom.length) return;
                     const deducted = new Set(g.items.map(l => String(materialCodesMap[l.item_id] || '').trim()).filter(Boolean));
+                    g.items.forEach(l => { const sw = swapCutOf(l); if (sw) deducted.add(sw.from); });   // 🧺 หยิบขนาดอื่นแทน = ไม่ใช่ชิ้นที่ขาด
                     const orderQty = Number(g.orderQuantity) > 0 ? Number(g.orderQuantity) : 1;
                     const miss = bom.filter(b => !deducted.has(b.code) && b.qty > 0 && !(partsStarted && partsCodes.has(b.code)))
                         .map(b => ({ code: b.code, need: b.qty * orderQty }));
@@ -3115,7 +3116,7 @@
                     <td class="c">${no}</td>
                     <td class="box"></td>
                     <td class="loc">${escHtml(materialLocationMap[log.item_id] || '-')}</td>
-                    <td>${escHtml(log.item_name || '-')}${String(log.reason || '').includes('🏭ประกอบบาน') ? ' <b>🏭 ฝ่ายผลิต</b>' : ''}${(c => c ? `<br><b>✂️ ${c.sure ? 'ตัดเป็น ' + escHtml(c.cut) : 'วัดเอง'}</b>` : '')(group.customSize && customCutMap[group.key] ? customCutMap[group.key][materialCodesMap[log.item_id]] : null)}</td>
+                    <td>${escHtml(log.item_name || '-')}${String(log.reason || '').includes('🏭ประกอบบาน') ? ' <b>🏭 ฝ่ายผลิต</b>' : ''}${(c => c ? `<br><b>✂️ ${c.sure ? 'ตัดเป็น ' + escHtml(c.cut) : 'วัดเอง'}</b>` : '')(swapCutOf(log) || (group.customSize && customCutMap[group.key] ? customCutMap[group.key][materialCodesMap[log.item_id]] : null))}</td>
                     <td class="code">${escHtml(code)}</td>
                     <td class="c qty">${qty}</td>
                 </tr>`;
@@ -3183,8 +3184,15 @@
         }
 
         // งานขนาดพิเศษ: บอกขนาดที่ต้องตัดลงของวัสดุแต่ละชิ้น
+        // 🧺 หยิบขนาดอื่นมาตัดแทน: ขนาดที่ตัดอยู่ในบันทึก (รหัสที่หยิบไม่อยู่ในสูตรของรุ่น)
+        function swapCutOf(log) {
+            const m = String(log.reason || '').match(/\| หยิบแทน (\S+) ตัดเหลือ ([0-9.x]+) × \d+/);
+            return m ? { from: m[1], cut: m[2], base: (m[1].match(/-([0-9.x]+)$/) || [])[1] || m[1], sure: true } : null;
+        }
         function customCutLine(group, log) {
             if (!group.customSize) return '';
+            const sw = swapCutOf(log);
+            if (sw) return `<div class="custom-cut">✂️ ตัดเป็น <b>${escHtml(sw.cut)}</b> <small>(🧺 หยิบแทนชิ้น ${escHtml(sw.base)})</small></div>`;
             const m = customCutMap[group.key];
             const code = materialCodesMap[log.item_id];
             if (m === null) return `<div class="custom-cut is-unsure">✂️ คำนวณขนาดตัดไม่ได้ — วัดตามขนาดลูกค้า</div>`;
@@ -3940,14 +3948,14 @@
     <script src="big-sheet-engine.js?v=20261212-1"></script>
     <script src="offcut-cutdown.js?v=20261212-1"></script>
     <script src="alu-cut-plan.js?v=20261211-3"></script>
-    <script src="fresh-cut-board.js?v=20261225-cc1"></script>
+    <script src="fresh-cut-board.js?v=20261225-other1"></script>
     <script src="fresh-cut-history.js?v=20261225-cc1"></script>
     <script src="glass-salvage-engine.js?v=20261216-glass2"></script>
     <script src="damage-report.js?v=20261216-glass2"></script>
     <script src="damage-cut-board.js?v=20261216-glass2"></script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-material_prep.js?v=20261225-lock1"></script>
+<script src="help-material_prep.js?v=20261225-other1"></script>
 </body>
 
 </html>
