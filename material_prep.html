@@ -19,6 +19,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261224-aichat1"></script>
+    <script src="panel-picker.js?v=20261211-1"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -1982,6 +1983,7 @@
         let orderPanelsUsedMap = {}; // orderId -> true ถ้าใช้บานเก็บ (วัสดุลดตามสูตร เทียบ BOM ตรง ๆ ไม่ได้)
         let orderPanelsListMap = {}; // orderId -> [{type, qty}] บานเก็บที่งานนี้ใช้ ต้องไปหยิบจากสต๊อกบาน (07/11/2569)
         let panelLocMap = {};        // 'SKU|panel_type' -> ช่องเก็บบาน
+        let netSizeMap = null;       // รุ่นมุ้ง -> { w, h } ความยาวเส้นกรอบ (ซม.) ไว้ให้วัดหาผืนจริง — โหลดเมื่อมีงานเบิกมุ้ง (25/12/2569)
         let orderCustomSizeMap = {}; // orderId -> { w, h } ขนาดตามลูกค้า (งานสั่งขนาดพิเศษ 07/11/2569)
         let customCutMap = {};       // orderId -> { รหัสวัสดุ: { cut, base, sure } } ขนาดที่ต้องตัดลง
         const PREP_PANEL_LABEL = { fixed: 'บานตาย (กลาง)', slide: 'บานเลื่อน', slide_left: 'บานเลื่อนซ้าย', slide_right: 'บานเลื่อนขวา', fixed_left: 'บาน 1 ตายซ้าย', slide_plain: 'บาน 2 เลื่อนฝั่งจับเรียบ', slide_handle: 'บาน 3 เลื่อนฝั่งจับล็อค', fixed_right: 'บาน 4 ตายขวา', net: 'บานมุ้ง' };
@@ -2283,6 +2285,11 @@
                         if (!psErr) (ps || []).forEach(r => {
                             if (r.storage_location) panelLocMap[r.product_code + '|' + r.panel_type] = r.storage_location;
                         });
+                    }
+                    // มุ้งในชั้นไม่มีป้ายรหัส → บอกขนาดที่วัดได้ คนหยิบจะได้รู้ว่าผืนไหน (เจ้าของแจ้ง 25/12/2569)
+                    if (!netSizeMap && data.some(o => (orderPanelsListMap[o.id] || []).some(p => p.type === 'net'))) {
+                        const { data: ns, error: nsErr } = await db.rpc('rpc_panel_net_sizes');
+                        if (!nsErr && Array.isArray(ns)) netSizeMap = Object.fromEntries(ns.filter(x => x && x.key).map(x => [x.key, x]));
                     }
                 }
             } catch (err) {
@@ -3104,6 +3111,22 @@
             }
 
             let rows = '', lastCat = null, no = 0;
+            // 🪟🕸️ บาน/มุ้งเก็บ ขึ้นบนสุดของใบ — เดิมไม่มีในใบเบิก คนถือกระดาษไม่รู้ว่าต้องไปหยิบ (เจ้าของแจ้ง 25/12/2569)
+            const picks = panelPickList(group);
+            if (picks.length) {
+                rows += `<tr class="cat"><td colspan="6">${[picks.some(p => !p.net) ? '🪟 บานเก็บ' : '', picks.some(p => p.net) ? '🕸️ มุ้งเก็บ' : ''].filter(Boolean).join(' + ')} — หยิบจากชั้นเก็บบาน ไม่ต้องทำใหม่</td></tr>`;
+                picks.forEach(p => {
+                    no++;
+                    rows += `<tr>
+                        <td class="c">${no}</td>
+                        <td class="box"></td>
+                        <td class="loc">${escHtml(p.loc || '-')}</td>
+                        <td><b>${escHtml(p.name)}</b>${p.size ? `<br><small>${escHtml(p.size)} (${p.hint})</small>` : ''}</td>
+                        <td class="code">${escHtml(p.code)}</td>
+                        <td class="c qty">${p.qty}</td>
+                    </tr>`;
+                });
+            }
             sortItemsForPicking(group.items).forEach(({ log, cat }) => {
                 if (cat !== lastCat) {
                     lastCat = cat;
@@ -3155,7 +3178,7 @@
                     ${group.note ? `<tr><td>📢 หมายเหตุ</td><td colspan="3" style="font-weight:800; font-size:13pt; border:2px solid #000;">${escHtml(group.note)}</td></tr>` : ''}
                     ${(r => r.slotCount ? `<tr><td>📍 ช่องที่ต้องไป</td><td colspan="3" style="font-weight:800; font-size:12pt;">${r.racks.map(k => `ชั้น ${escHtml(k.rack)}: ${k.codes.map(escHtml).join(', ')}`).join(' → ')}${r.missing ? ` (อีก ${r.missing} รายการยังไม่ระบุช่อง)` : ''}</td></tr>` : '')(getPickRoute(group))}
                     <tr><td>จำนวนออเดอร์</td><td>${qtyText} ชิ้น</td>
-                        <td>รายการวัสดุ</td><td>${group.items.length} รายการ${missList.length ? ` + ไม่ได้ตัดสต็อก ${missList.length}` : ''}</td></tr>
+                        <td>รายการวัสดุ</td><td>${group.items.length} รายการ${picks.length ? ` + บาน/มุ้งเก็บ ${picks.length}` : ''}${missList.length ? ` + ไม่ได้ตัดสต็อก ${missList.length}` : ''}</td></tr>
                     ${(p => p && (p.pending + p.done) ? `<tr><td>🔩 อะไหล่</td><td colspan="3" style="font-weight:700;">${p.pending + p.done} รายการ — รับจาก QC (ไม่อยู่ในใบนี้)</td></tr>` : '')(partsByGroup[groupKey])}
                 </table>${zone2 ? imgBox + '</div>' : ''}
                 <table class="pl-items">
@@ -3210,15 +3233,30 @@
             const glass = list.some(p => p.type !== 'net'), net = list.some(p => p.type === 'net');
             return { glass, net, cls: glass || net ? ' uses-panels' + (net ? (glass ? ' kind-both' : ' kind-net') : '') : '' };
         }
+        // บาน/มุ้งเก็บที่ใบนี้ต้องไปหยิบ: ชื่อที่คนอ่านรู้เรื่อง + ขนาดที่วัดได้ + ช่อง + รหัสที่ระบบหัก (ใช้ทั้งการ์ดและใบเบิก · 25/12/2569)
+        function panelPickList(group) {
+            return (group.panels || []).slice().sort((a, b) =>
+                PREP_PANEL_ORDER.indexOf(a.type) - PREP_PANEL_ORDER.indexOf(b.type)).map(p => {
+                const net = p.type === 'net', code = p.sku || group.orderSku || '';
+                const key = net && window.PanelPicker ? PanelPicker.netKey(code) : null;
+                const sz = key && netSizeMap ? netSizeMap[key] : null;
+                return {
+                    net, code, qty: Number(p.qty) || 0, unit: net ? 'ผืน' : 'บาน',
+                    name: key ? PanelPicker.netLabel(key) : (PREP_PANEL_LABEL[p.type] || p.type),
+                    size: sz && sz.w && sz.h ? `วัดเส้นกรอบได้ กว้าง ${fmtCm(sz.w)} × สูง ${fmtCm(sz.h)} ซม.` : '',
+                    hint: /^UNION/.test(key || '') ? 'ไม่รวมมุม' : 'ไม่รวมมุม · ด้านสูง = ด้านที่มีมือจับ',
+                    loc: panelLocMap[code + '|' + p.type] || '',
+                    why: !p.sku || p.sku === group.orderSku ? '' : net ? 'ใช้แทนกันได้' : 'ต่างแค่มุ้ง'
+                };
+            });
+        }
         function renderPanelPickBox(group) {
-            const list = (group.panels || []).slice().sort((a, b) =>
-                PREP_PANEL_ORDER.indexOf(a.type) - PREP_PANEL_ORDER.indexOf(b.type));
-            const rowsOf = items => items.map(p => {
-                const loc = panelLocMap[(p.sku || group.orderSku) + '|' + p.type];
-                return `<li><b>${escHtml(PREP_PANEL_LABEL[p.type] || p.type)} × ${Number(p.qty) || 0}</b>${loc ? ` <span class="panel-pick-loc">📍 ${escHtml(loc)}</span>` : ''}`
-                    + (p.sku ? ` <small>(${p.type === 'net' ? 'มุ้งของ ' + escHtml(p.sku) + ' · ใช้แทนกันได้' : 'บานของ ' + escHtml(p.sku) + ' · ต่างแค่มุ้ง'})</small>` : '') + `</li>`;
-            }).join('');
-            const glass = list.filter(p => p.type !== 'net'), nets = list.filter(p => p.type === 'net');
+            const list = panelPickList(group);
+            const rowsOf = items => items.map(p => `<li><b>${escHtml(p.name)} × ${p.qty} ${p.unit}</b> `
+                + (p.loc ? `<span class="panel-pick-loc">📍 ${escHtml(p.loc)}</span>` : '<small>(ยังไม่ระบุช่องเก็บ)</small>')
+                + (p.size ? `<div>📏 ${escHtml(p.size)} <small>${p.hint}</small></div>` : '')
+                + `<div><small>${p.net ? 'มุ้ง' : 'บาน'}ของรหัส ${escHtml(p.code)}${p.why ? ' · ' + p.why : ''} — ระบบหักยอดแล้ว</small></div></li>`).join('');
+            const glass = list.filter(p => !p.net), nets = list.filter(p => p.net);
             return (glass.length ? `<div class="panel-pick-box">
                 <div class="panel-pick-label">🪟 งานนี้เบิกบานเก็บ — ไปหยิบบานจากชั้นเก็บบาน</div>
                 <ul>${rowsOf(glass)}</ul>
