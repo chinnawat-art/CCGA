@@ -937,26 +937,40 @@
             ? list.map(it => `<button type="button" class="dg-opt" data-dg="item" data-id="${esc(it.item_id)}"><span>${esc(it.name)}${it.code !== it.name ? `<br><small>${esc(it.code)}</small>` : ''}</span><small>ในตู้ ${n(it.qty)}</small></button>`).join('')
             : '<div class="meta" style="padding:8px;">ไม่เจอในอะไหล่ตู้ QC — เส้นอลู/กระจก ให้แจ้งที่แผนกจัดเตรียมวัสดุ</div>';
     }
-    // ใบที่เบิกอะไหล่ชิ้นนี้ไปจริง และยังไม่ส่งลูกค้า หรือเพิ่งส่งไม่เกิน 3 วัน
+    // ใบที่ใช้อะไหล่ชิ้นนี้ และยังไม่ส่งลูกค้า หรือเพิ่งส่งไม่เกิน 3 วัน
+    //   25/12/2569 เจ้าของสั่ง: ใบที่ใช้บานเก็บ / หยิบชุดจากสต็อกสำรอง ไม่ได้เบิกชิ้นนี้ตอนเริ่มผลิต (ติดมากับบาน) → ดูจากสูตรของสินค้าแทน
+    //   (กติกาเดียวกับ rpc_parts_damage ใน parts-damage-panel-20261225.sql)
+    async function dgBySku(orders, code) {      // เหลือเฉพาะใบที่สูตรของสินค้ามีชิ้นนี้
+        const skus = [...new Set(orders.map(o => o.product_code).filter(Boolean))], has = new Set();
+        const parts = [];
+        for (let i = 0; i < skus.length; i += 80) parts.push(skus.slice(i, i + 80));
+        const rs = await Promise.all(parts.map(p => db.from('stock_bom').select('product_code').eq('component_product_code', code).in('product_code', p)));
+        rs.forEach(r => { if (r.error) throw r.error; (r.data || []).forEach(x => has.add(x.product_code)); });
+        return orders.filter(o => has.has(o.product_code));
+    }
     async function dgLoadJobs() {
         const seq = ++dg.seq, item = dg.item;
         dg.jobs = null; dg.jobErr = '';
         dgDrawJob();
         try {
-            const cols = 'id, order_number, production_number, product_code, product_name, tracking_status, is_test';
-            const [lg, od] = await Promise.all([
+            const cols = 'id, order_number, production_number, product_code, product_name, tracking_status, is_test, production_started_at, panels_used';
+            // งานส่วนใหญ่ผลิตแล้วส่งวันเดียวกัน → ใบที่เพิ่งส่ง ลงย้อนหลังได้ 3 วัน (กติกาเดียวกับฐานข้อมูล)
+            const since = Date.now() - 3 * 86400000;
+            const [lg, od, sh] = await Promise.all([
                 db.from('stock_movement_log').select('id, reason, created_at, dispatched')
                     .eq('item_id', item.item_id).like('reason', DEDUCT_PREFIX + '%').order('id', { ascending: false }).limit(1000),
                 db.from('stock_orders').select(cols).eq('stock_deducted', true).in('tracking_status', DG_STATUS)
-                    .order('created_at', { ascending: false }).limit(1000)
+                    .order('created_at', { ascending: false }).limit(1000),
+                db.from('stock_orders').select(cols).eq('stock_deducted', true).eq('tracking_status', DG_SHIPPED)
+                    .gte('production_started_at', new Date(since).toISOString()).order('production_started_at', { ascending: false }).limit(1000)
             ]);
             if (lg.error) throw lg.error;
             if (od.error) throw od.error;
+            if (sh.error) throw sh.error;
             const at = {};
             (lg.data || []).forEach(r => { const id = parseReason(r.reason).id; if (id && /^[0-9a-f-]{36}$/i.test(id) && !at[id]) at[id] = r; });
             const out = (od.data || []).filter(o => at[o.id]);
-            // งานส่วนใหญ่ผลิตแล้วส่งวันเดียวกัน → ใบที่เพิ่งส่ง ลงย้อนหลังได้ 3 วัน (กติกาเดียวกับฐานข้อมูล)
-            const since = Date.now() - 3 * 86400000, have = new Set(out.map(o => o.id));
+            const have = new Set(out.map(o => o.id));
             const late = Object.keys(at).filter(id => !have.has(id) && new Date(at[id].created_at).getTime() >= since);
             for (let i = 0; i < late.length; i += 100) {
                 const r = await db.from('stock_orders').select(cols).in('id', late.slice(i, i + 100))
@@ -964,9 +978,17 @@
                 if (r.error) throw r.error;
                 out.push(...(r.data || []));
             }
+            // ไม่มีประวัติเบิกชิ้นนี้ แต่สูตรของสินค้ามี = ติดมากับบานเก็บ / ชุดสต็อกสำรอง
+            const got = new Set(out.map(o => o.id));
+            const rest = (od.data || []).concat(sh.data || []).filter(o => !got.has(o.id) && !at[o.id]);
+            let bomErr = '';
+            if (rest.length) try { out.push(...await dgBySku(rest, item.code)); }
+                catch (err) { bomErr = 'ใบที่ใช้บานเก็บ/สต็อกสำรอง: ' + String(err && err.message || err); }      // ใบที่เบิกปกติยังเลือกได้
             if (!dg || dg.seq !== seq) return;
+            dg.jobErr = bomErr;
+            const when = o => new Date(o.log ? o.log.created_at : (o.production_started_at || 0)).getTime() || 0;
             const rank = o => o.tracking_status === DG_SHIPPED ? 1 : 0;      // ยังไม่ส่งขึ้นก่อน · ใหม่สุดก่อน
-            dg.jobs = out.map(o => Object.assign({ log: at[o.id] }, o)).sort((a, b) => rank(a) - rank(b) || b.log.id - a.log.id);
+            dg.jobs = out.map(o => Object.assign({ log: at[o.id] || null }, o)).sort((a, b) => rank(a) - rank(b) || when(b) - when(a));
         } catch (err) {
             if (!dg || dg.seq !== seq) return;
             dg.jobs = []; dg.jobErr = String(err && err.message || err);
@@ -987,7 +1009,7 @@
                 <div class="meta">${esc(o.order_number)} · ${esc(o.product_code || '')} · ${esc(o.tracking_status)}</div></div><button type="button" class="btn" data-dg="re-job">เปลี่ยน</button></div>`;
             return;
         }
-        if (!dg.jobs) { el.innerHTML = '<div class="meta">กำลังหาใบที่เบิกชิ้นนี้ไป…</div>'; return; }
+        if (!dg.jobs) { el.innerHTML = '<div class="meta">กำลังหาใบที่ใช้ชิ้นนี้…</div>'; return; }
         el.innerHTML = `<input id="dgJobQ" type="text" autocomplete="off" placeholder="🔍 พิมพ์เลขที่ผลิต เช่น 290/15"><div class="dg-list" id="dgJobList"></div>`;
         dgJobList();
     }
@@ -997,9 +1019,9 @@
         document.getElementById('dgJobList').innerHTML =
             (w.length ? '' : '<button type="button" class="dg-opt cab" data-dg="cab"><span>🗄️ เสียอยู่ในตู้ QC <small>ไม่เกี่ยวกับใบงาน</small></span></button>')
             + list.slice(0, 40).map(o => `<button type="button" class="dg-opt" data-dg="job" data-id="${esc(o.id)}"><span><b>🏭 ${esc(o.production_number || '-')}</b> ${o.is_test ? '<span class="tag">ทดสอบ</span>' : ''}
-                <small>${esc(o.product_code || '')}</small><br><small>${esc(o.order_number)} · ${o.tracking_status === DG_SHIPPED ? '🚚 ส่งแล้ว (ลงย้อนหลัง)' : esc(o.tracking_status)}${o.log.dispatched ? '' : ' · ยังไม่ได้จ่ายรอบแรก'}</small></span></button>`).join('')
+                <small>${esc(o.product_code || '')}</small><br><small>${esc(o.order_number)} · ${o.tracking_status === DG_SHIPPED ? '🚚 ส่งแล้ว (ลงย้อนหลัง)' : esc(o.tracking_status)}${o.log ? (o.log.dispatched ? '' : ' · ยังไม่ได้จ่ายรอบแรก') : (o.panels_used && o.panels_used.length ? ' · 🪟 ใช้บานเก็บ' : ' · 📦 ไม่ได้เบิกจากคลัง')}</small></span></button>`).join('')
             + (dg.jobErr ? `<div class="meta" style="padding:8px; color:#dc2626;">โหลดใบงานไม่ได้: ${esc(dg.jobErr)} — ปิดแล้วกดใหม่</div>`
-                : !list.length ? `<div class="meta" style="padding:8px;">${w.length ? 'ไม่เจอใบนี้ในใบที่เบิก ' + esc(dg.item.name) : 'ยังไม่มีใบที่เบิกชิ้นนี้'} (ดูใบที่ยังไม่ส่ง + ส่งไม่เกิน 3 วัน) · ถ้าลูกค้าได้ของแล้วอะไหล่เสีย ให้เปิดที่หน้า 🛠️ เคลมหลังส่งของ</div>`
+                : !list.length ? `<div class="meta" style="padding:8px;">${w.length ? 'ไม่เจอใบนี้ในใบที่ใช้ ' + esc(dg.item.name) : 'ยังไม่มีใบที่ใช้ชิ้นนี้'} (ดูใบที่ยังไม่ส่ง + ส่งไม่เกิน 3 วัน) · ถ้าลูกค้าได้ของแล้วอะไหล่เสีย ให้เปิดที่หน้า 🛠️ เคลมหลังส่งของ</div>`
                 : list.length > 40 ? `<div class="meta" style="padding:8px;">มีอีก ${n(list.length - 40)} ใบ พิมพ์เลขที่ผลิตเพื่อค้น</div>` : '');
     }
     function dgDrawCause() {
