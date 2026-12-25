@@ -17,6 +17,7 @@
     <script src="config.js"></script>
     <script src="auth.js?v=20261224-aichat1"></script>
     <script src="bar-picker.js?v=20261223-2"></script>
+    <script src="bar-check.js?v=20261225-1"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
     <!-- หน้าตาแบบแอปช่วยช่าง (chuaychang-cloud) · เจ้าของขอ 16/12/2569
@@ -187,6 +188,11 @@
         #bs .pkh { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:6px; } #bs .pkh > div { min-width:0; } #bs .pkh strong { display:block; font-size:21px; line-height:1.3; overflow-wrap:anywhere; } #bs .pkh small { display:block; color:var(--b-ink2); font-size:14px; }
         #bs .pkc .row { padding-left:0; padding-right:0; } #bs .pkc .brow { margin-top:6px; }
         #bs .said { margin:10px 0 0; padding:10px 14px; border-radius:12px; background:var(--b-warn-soft); font-size:17px; overflow-wrap:anywhere; } #bs .said b { color:var(--b-warn); } #bs .said small { display:block; font-size:14px; color:var(--b-ink2); }
+        #bs .bck { margin:14px 0 0; padding-top:12px; border-top:1px dashed var(--b-line); }
+        :is(#bs,#bs-dlg) .bch { margin:0 0 8px; padding:10px 14px; border-radius:12px; font-weight:600; background:var(--b-bg); } :is(#bs,#bs-dlg) .bch.ok { background:var(--b-ok-soft); color:var(--b-ok); } :is(#bs,#bs-dlg) .bch.warn { background:var(--b-danger-soft); color:var(--b-danger); } :is(#bs,#bs-dlg) .bch.ask { background:var(--b-warn-soft); color:var(--b-warn); }
+        :is(#bs,#bs-dlg) .bcl { list-style:none; margin:0 0 10px; padding:0; } :is(#bs,#bs-dlg) .bcl li { display:flex; gap:10px; padding:6px 0; overflow-wrap:anywhere; } :is(#bs,#bs-dlg) .bcl i { flex:none; font-style:normal; } :is(#bs,#bs-dlg) .bcl span { min-width:0; } :is(#bs,#bs-dlg) .bcl .warn span { color:var(--b-danger); }
+        #bs .bck .chips { margin-bottom:6px; } #bs .bck .cb { margin-top:8px; } #bs-dlg .bcu { color:var(--b-warn); } #bs-dlg .bct { margin:14px 0 8px; font-size:17px; } #bs-dlg .bcimg { min-height:80px; margin:0 0 12px; } #bs-dlg .bcimg img { display:block; width:100%; max-height:46vh; object-fit:contain; border-radius:12px; background:var(--b-bg); }
+        :is(#bs,#bs-dlg) .bcb { display:grid; gap:8px; margin-top:14px; } #bs-dlg .said { margin:10px 0 0; padding:10px 14px; border-radius:12px; background:var(--b-warn-soft); } #bs-dlg .said b { color:var(--b-warn); }
         #bs .whol { margin:14px 0 0; text-align:center; color:var(--b-ink2); font-size:14px; }
 
         #bs-toast { position:fixed; z-index:960; left:12px; right:12px; bottom:calc(var(--b-tab) + env(safe-area-inset-bottom) + 12px); max-width:616px; margin:0 auto; padding:14px 16px; border-radius:12px; background:var(--b-ink); color:#fff;
@@ -592,7 +598,17 @@
     // ---------- 🛍️ รอหยิบให้ลูกค้า (เจ้าของสั่ง 24/12/2569) ----------
     // คนขายกดรับออเดอร์/ออกใบขาย → ระบบตัดสต็อกให้แล้ว เหลือแค่ไปหยิบของจริง · กด "หยิบแล้ว" = จดว่าใครหยิบ ไม่แตะยอด
     let picks = null, picksErr = '';
+    // 📷 ตรวจของ: ถ่ายหัวมัดเทียบใบขาย (bar-check.js · เจ้าของสั่ง 25/12/2569) — โหลดไม่ได้/ยังไม่รัน SQL = ไม่มีปุ่ม การ์ดใช้ได้ตามเดิม
+    let bc = null;
+    function initCheck() {
+        if (window.BarCheck) bc = window.BarCheck.create({ db, rpc, esc, num, fmtDate, who, dlg, openDlg, ask, askText, toast, loadPics, clean: noCode, items: () => items, item, itemName: typeName, pic: id => pics[id] || '',
+            models: async k => { const b = (await loadBrands()).find(y => nk(y.name) === k); return b ? (await loadBrand(b)).models.map(m => ({ img: m.img, value: m.value, brand: b.name })) : []; },
+            repaint: () => { if (pageOf() === 'home') paintPicks(); else if (pageOf() === 'me' && $('bcMe')) $('bcMe').innerHTML = bc.meHtml(); } });
+    }
     async function loadPicks() {
+        if (bc) await Promise.all([loadPickRows(), bc.boot()]); else await loadPickRows();
+    }
+    async function loadPickRows() {
         try { picks = await rpc('rpc_bar_picks'); picksErr = ''; }
         catch (e) { const m = errMsg(e); picksErr = /rpc_bar_picks|does not exist|schema cache/i.test(m) ? '' : m; if (!picksErr) picks = null; }   // ยังไม่ได้รัน SQL = ไม่มีการ์ด หน้าอื่นใช้ได้ตามเดิม
     }
@@ -621,6 +637,7 @@
             + (b.want_date ? '<p class="hint">ลูกค้าอยากได้วันที่ ' + esc(new Date(b.want_date + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })) + '</p>' : '')
             + (Number(b.others) ? '<p class="hint">ใบนี้มีของอย่างอื่นอีก ' + num(b.others) + ' รายการ (ไม่ใช่เส้น)</p>' : '')
             + '<p class="hint">ระบบลดสต็อกให้แล้ว ไม่ต้องกดเบิกซ้ำ</p>'
+            + (bc ? bc.html(b) : '')
             + (m ? '<div class="acts"><button class="cb" type="button" data-a="pickdone" data-id="' + esc(b.sale_id) + '">✅ หยิบแล้ว</button></div>' : '') + '</div>';
     }
     function backCard(b) {
@@ -635,7 +652,7 @@
         return err + (t.length || k.length ? '<h3 class="sect" style="margin-top:4px;color:var(--b-ink);font-size:19px">🛍️ รอหยิบให้ลูกค้า ' + num(t.length) + ' ใบ' + (k.length ? ' · เก็บคืน ' + num(k.length) + ' ใบ' : '') + '</h3>' : '')
             + k.map(backCard).join('') + t.map(pickCard).join('')
             + (w.length ? '<details class="card"><summary>ลูกค้ารอของเข้า ' + num(w.length) + ' ใบ (ยังไม่ต้องหยิบ)</summary>' + w.map(b => '<div class="move"><div>' + esc(b.customer) + '<small>' + esc([b.order_no, b.sale_no].filter(Boolean).join(' · ')) + '</small>' + b.lines.map(l => '<small>' + esc(lineText(Object.assign({}, l, { qty: l.wait }))) + '</small>').join('') + '</div></div>').join('') + '</details>' : '')
-            + (d.length ? '<details class="card"><summary>หยิบให้ลูกค้าแล้ว 3 วันล่าสุด (' + num(d.length) + ')</summary>' + d.map(b => '<div class="move"><div>' + esc(b.customer) + ' · ' + esc(b.sale_no) + b.lines.map(l => '<small>' + esc(lineText(l)) + '</small>').join('') + '<small>โดย ' + esc(b.by) + ' · ' + esc(fmtDate(b.at)) + (b.cancelled ? ' · ใบถูกยกเลิก' : '') + '</small></div>'
+            + (d.length ? '<details class="card"><summary>หยิบให้ลูกค้าแล้ว 3 วันล่าสุด (' + num(d.length) + ')</summary>' + d.map(b => '<div class="move"><div>' + esc(b.customer) + ' · ' + esc(b.sale_no) + b.lines.map(l => '<small>' + esc(lineText(l)) + '</small>').join('') + '<small>โดย ' + esc(b.by) + ' · ' + esc(fmtDate(b.at)) + (b.cancelled ? ' · ใบถูกยกเลิก' : '') + '</small>' + (bc ? bc.pastBtn(b.sale_no) : '') + '</div>'
                 + (canM() && !b.cancelled ? '<button class="cb sec auto" type="button" data-a="pickundo" data-ids="' + esc(b.ids.join(',')) + '">กดผิด</button>' : '') + '</div>').join('') + '</details>' : '');
     }
     // บันทึกแล้วโหลดการ์ดใหม่เสมอ (พลาดเพราะมีคนกดไปก่อน = เห็นของล่าสุดทันที) · ตัวเลขเมนูอัปเดตตามด้วย
@@ -1357,12 +1374,14 @@
 
     // ========== ฉัน / ตั้งค่า ==========
     const navRow = (href, t, s) => '<a class="row" href="' + href + '"><span class="g"><strong>' + t + '</strong><small>' + s + '</small></span><span class="chev">›</span></a>';
-    PAGES.me = async () => {
+    PAGES.me = async (_, live) => {
         const can = p => { try { return window.auth.canAccessPage(p); } catch (e) { return false; } };
         put('<div class="card"><h2>ชื่อคนทำรายการ</h2><p class="muted">ลงไว้ในประวัติทุกครั้งว่าใครทำ · จำไว้ในเครื่องนี้</p><div class="addrow"><input class="input" id="meName" maxlength="60" value="' + esc(myName()) + '" placeholder="ชื่อเล่น เช่น เมย์" autocomplete="off" data-enter="mesave"><button class="cb auto" type="button" data-a="mesave">บันทึก</button></div></div>'
             + '<div class="list">' + navRow('#/history', 'ใบเบิก', 'ดูหรือยกเลิกใบที่ตัดไปทำงาน') + navRow('#/history/moves', 'ความเคลื่อนไหว', 'รับเข้า ตัด ลงเศษ นับ ของทุกรุ่น') + navRow('#/count', 'นับเส้น', 'นับเศษกับเส้นเต็ม · พิมพ์ใบนับ') + navRow('#/settings', 'ตั้งค่าการตัด', 'เศษขั้นต่ำ ' + num(boot.settings.min_piece_cm) + ' ซม. · ร่องเลื่อย ' + num(boot.settings.kerf_cm) + ' ซม.') + '</div>'
             + (can('sales.html') || can('stock_management.html') ? '<h3 class="sect">หน้าอื่นใน ERP</h3><div class="list">' + (can('sales.html') ? navRow('sales.html', '🛒 ขาย', 'ตัดเส้นขายเป็นเมตร หรือขายเต็มเส้น') : '') + (can('stock_management.html') ? navRow('stock_management.html', '📦 จัดการสต็อก', 'สต็อกวัสดุทั้งหมด') : '') + '</div>' : '')
+            + '<div id="bcMe">' + (bc ? bc.meHtml() : '') + '</div>'
             + '<h3 class="sect">บัญชีที่ใช้อยู่</h3><div class="card">' + ($('user-display-area').innerHTML || '<span class="muted">-</span>') + '</div>');
+        if (bc) { await bc.boot(); if (live() && $('bcMe')) $('bcMe').innerHTML = bc.meHtml(); }
     };
     PAGES.settings = async () => {
         const s = boot.settings, dis = !canM();
@@ -1372,7 +1391,7 @@
     };
 
     const HELP = {
-        home: ['รอหยิบให้ลูกค้า = เส้นที่ขายแล้วจากหน้า 🛒 ขาย ระบบลดสต็อกให้แล้ว ไปหยิบของแล้วกด ✅ หยิบแล้ว · กดผิดแก้ได้ที่ หยิบให้ลูกค้าแล้ว 3 วันล่าสุด', 'มีงานเข้า = ใส่ขนาดที่ต้องตัด ระบบเลือกเศษที่สั้นที่สุดที่ยังยาวพอให้ก่อน ไม่มีค่อยเปิดเส้นใหม่', 'เส้นในโรงงาน = ดูเส้นเต็มกับเศษทุกรุ่น', 'ลงเศษ = เศษที่มีอยู่ก่อน หรือเจอเพิ่มตอนนับ (เศษจากการตัด ระบบลงให้เอง)', 'ตัดขายให้ลูกค้า ทำในหน้า 🛒 ขาย'],
+        home: ['รอหยิบให้ลูกค้า = เส้นที่ขายแล้วจากหน้า 🛒 ขาย ระบบลดสต็อกให้แล้ว ไปหยิบของแล้วกด ✅ หยิบแล้ว · กดผิดแก้ได้ที่ หยิบให้ลูกค้าแล้ว 3 วันล่าสุด', '📷 ตรวจของ (ถ้ามีปุ่ม) = ถ่ายหัวมัดทีละกอง ระบบบอกว่ารุ่นไหนครบ ขาด หรือดูไม่ชัด · เตือนอย่างเดียว กดหยิบแล้วได้ตามปกติ', 'มีงานเข้า = ใส่ขนาดที่ต้องตัด ระบบเลือกเศษที่สั้นที่สุดที่ยังยาวพอให้ก่อน ไม่มีค่อยเปิดเส้นใหม่', 'เส้นในโรงงาน = ดูเส้นเต็มกับเศษทุกรุ่น', 'ลงเศษ = เศษที่มีอยู่ก่อน หรือเจอเพิ่มตอนนับ (เศษจากการตัด ระบบลงให้เอง)', 'ตัดขายให้ลูกค้า ทำในหน้า 🛒 ขาย'],
         stock: ['เพิ่มเส้นเข้าโรงงาน = รุ่นใหม่ที่ยังไม่มีในรายการ เลือกแบรนด์ รุ่น สี จำนวน', 'รับเส้นเข้า = รุ่นที่มีอยู่แล้ว เติมจำนวน', 'ตัวเลขสีแดง = เส้นเต็มใกล้หมด', 'กดที่รายการเพื่อดูเศษทีละท่อน'],
         item: ['ตัวเลขใหญ่ = เส้นเต็มที่มีอยู่', 'ปรับยอด = นับได้ไม่ตรง เสีย หาย หรือเคยลงผิด', 'กดเศษเพื่อย้ายที่เก็บ วัดใหม่ ทิ้ง หรือพิมพ์ป้าย', 'เลือกหลายท่อน = ทิ้งหรือพิมพ์ป้ายทีเดียวหลายท่อน', 'รุ่นที่ตัดแล้วเหลือเส้นสั้นกว่า 2 เมตรไม่ได้ ไปที่ แก้ข้อมูลรุ่น แล้วเลือก ตัดแล้วต้องเหลือเส้นอย่างน้อย 2 เมตร แอปลูกค้าจะไม่รับขนาดที่ตัดไม่ได้'],
         'new': ['เลือกแบรนด์ แล้วแตะรูปหน้าตัดของรุ่น เลือกสี แล้วใส่จำนวนเส้นเต็ม', 'ไม่เจอแบรนด์หรือรุ่น พิมพ์เองได้ที่ช่องด้านล่าง', 'รุ่นที่มีอยู่แล้ว ระบบบวกจำนวนเพิ่มให้ ไม่สร้างซ้ำ', 'แบรนด์กับรูปมาจากแอปช่วยช่าง เพิ่มที่แอปแล้วหน้านี้เห็นด้วย'],
@@ -1394,8 +1413,10 @@
         },
         homeall: () => { homeAll = true; route(); },
         pickreload: b => run(b, async () => { await loadPicks(); paintPicks(); }),
-        pickdone: b => run(b, () => {
+        bcshoot: b => bc.act.bcshoot(b), bcopen: b => bc.act.bcopen(b), bcpast: b => run(b, () => bc.act.bcpast(b)), bctry: () => bc.act.bctry(), bctoggle: b => run(b, () => bc.act.bctoggle()), bcdaily: b => run(b, () => bc.act.bcdaily()),
+        pickdone: b => run(b, async () => {
             const x = picks.todo.find(y => y.sale_id === b.dataset.id);
+            if (bc && !await bc.okToPick(x.sale_id)) return;
             return pickSave('rpc_bar_pick_done', { sale_id: x.sale_id, lines: x.lines.filter(l => l.can > 0).map(l => ({ id: l.id, qty: l.can })) }, () => '✅ จดแล้วว่าหยิบให้ ' + x.customer);
         }),
         pickundo: b => run(b, () => pickSave('rpc_bar_pick_undo', { ids: b.dataset.ids.split(',').map(Number) }, r => 'เอาใบ ' + r.sale_no + ' กลับไปรอหยิบแล้ว')),
@@ -1482,7 +1503,7 @@
     window.addEventListener('auth-ready', async () => {
         db = window.auth && window.auth.supabase;
         if (!db) { put('<div class="card empty">เชื่อมต่อฐานข้อมูลไม่ได้</div>'); return; }
-        wire(); route();
+        initCheck(); wire(); route();
     });
 })();
 </script>
