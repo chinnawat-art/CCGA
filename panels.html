@@ -75,6 +75,8 @@
         .sec-head { font-weight:700; margin:14px 0 8px; padding-top:10px; border-top:2px solid var(--border-strong,#e2e8f0); }
         .sku.net-model { border-color:#0f766e; background: rgba(15,118,110,.05); }
         .net-under { font-size:.82rem; }
+        .sku.gone { border-style:dashed; opacity:.92; }
+        .gone-tag { display:inline-block; padding:2px 10px; border-radius:999px; background:#dc2626; color:#fff; font-size:.8rem; font-weight:700; white-space:nowrap; }
         .net-near { margin-top:3px; font-size:.84rem; color:#0f766e; }
         #addForm .how { font-size:.85rem; margin-top:8px; padding:8px 11px; border-radius:10px; background: rgba(15,118,110,.08); border:1px solid rgba(15,118,110,.3); }
         #mResult { margin-top:8px; font-size:.88rem; }
@@ -158,7 +160,7 @@
                 </div>
             </div>
             <div class="toolbar">
-                <input id="q" type="text" placeholder="🔍 ค้นหา SKU ชื่อสินค้า หรือช่องเก็บ" autocomplete="off">
+                <input id="q" type="text" placeholder="🔍 ค้นหา SKU ขนาด ช่องเก็บ หรือเลขที่ผลิต เช่น 473/26" autocomplete="off">
                 <select id="fam">
                     <option value="">ทุกรุ่น</option>
                     <option value="SLWD2P">หน้าต่าง 2 บาน</option>
@@ -174,7 +176,7 @@
         </div>
 
         <div class="card">
-            <h2>🕘 ความเคลื่อนไหวล่าสุด</h2>
+            <h2 id="logTitle">🕘 ความเคลื่อนไหวล่าสุด</h2>
             <div id="log"><div class="empty">กำลังโหลด...</div></div>
         </div>
     </div>
@@ -185,6 +187,9 @@
     // จำนวนบานต่อชุด (รวมบานมุ้ง) อยู่ใน panel-picker.js — ตรงกับ panel_layout ในฐานข้อมูล
     function panelLayout(sku) { return window.PanelPicker ? PanelPicker.layout(sku) : null; }
     let db = null, rows = [], names = {};
+    // ตัวที่หมดแล้ว (ยอด 0) — ค้นเจอด้วย จะได้รู้ว่าใช้กับใบไหน ไม่ใช่ขึ้นแค่ "ไม่พบ" (เจ้าของแจ้ง 25/12/2569)
+    let gone = [], goneUse = {};      // goneUse: 'รหัส|ประเภท' → แถวประวัติล่าสุดที่ทำให้เหลือ 0
+    let logSeq = 0, logTimer = null;
 
     function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -251,10 +256,18 @@
             .gt('quantity', 0).order('product_code').limit(1000);
         if (error) { document.getElementById('list').innerHTML = '<div class="empty">โหลดสต๊อกบานไม่สำเร็จ: ' + esc(error.message) + '</div>'; return; }
         rows = data || [];
-        const codes = [...new Set(rows.map(r => r.product_code))].filter(c => !(c in names));
+        const [z, u] = await Promise.all([
+            db.from('panel_stock').select('product_code, panel_type, updated_at').lte('quantity', 0).order('updated_at', { ascending: false }).limit(1000),
+            db.from('panel_stock_log').select('product_code, panel_type, old_qty, reason, created_at').eq('new_qty', 0).gt('old_qty', 0).order('created_at', { ascending: false }).limit(1000)
+        ]);
+        if (!z.error) gone = z.data || [];
+        if (!u.error) { goneUse = {}; (u.data || []).forEach(l => { const k = l.product_code + '|' + l.panel_type; if (!goneUse[k]) goneUse[k] = l; }); }
+        const codes = [...new Set(rows.concat(gone).map(r => r.product_code))].filter(c => !(c in names));
         if (codes.length) {
-            const { data: sk } = await db.from('sku_master').select('product_code, name').in('product_code', codes);
-            (sk || []).forEach(s => { names[s.product_code] = s.name || ''; });
+            for (let i = 0; i < codes.length; i += 200) {
+                const { data: sk } = await db.from('sku_master').select('product_code, name').in('product_code', codes.slice(i, i + 200));
+                (sk || []).forEach(s => { names[s.product_code] = s.name || ''; });
+            }
         }
         render();
     }
@@ -270,14 +283,30 @@
         document.getElementById('kNet').textContent = rows.filter(r => r.panel_type === 'net').reduce((s, r) => s + r.quantity, 0);
         document.getElementById('kNoLoc').textContent = rows.filter(r => !r.storage_location).reduce((s, r) => s + r.quantity, 0);
 
+        const inFam = r => fam === 'NET' ? r.panel_type === 'net' : (!fam || famKey(r.product_code) === fam);
         const shown = rows.filter(r => {
             const nk = r.panel_type === 'net' ? netKeyOf(r.product_code) : null;
-            if (fam === 'NET' ? r.panel_type !== 'net' : (fam && famKey(r.product_code) !== fam)) return false;
+            if (!inFam(r)) return false;
             return !q || [r.product_code, names[r.product_code], r.storage_location, nk, nk && netLabelOf(nk)]
                 .some(v => String(v || '').toLowerCase().includes(q));
         });
         const box = document.getElementById('list');
-        if (!shown.length) { box.innerHTML = '<div class="empty">' + (rows.length ? 'ไม่พบตามที่ค้นหา' : 'ยังไม่มีบานในสต๊อก<br><small>เก็บบานได้จากหน้าของตีกลับ → เลือก เสียหาย → 🪟 เก็บบานที่ดี</small>') + '</div>'; return; }
+        // ค้นแล้วตรงกับตัวที่หมด → บอกว่าหมดเพราะใบไหน (ค้นด้วยเลขที่ผลิตก็เจอ)
+        const goneHit = !q ? [] : gone.filter(r => {
+            const nk = r.panel_type === 'net' ? netKeyOf(r.product_code) : null, use = goneUse[r.product_code + '|' + r.panel_type];
+            return inFam(r) && [r.product_code, names[r.product_code], nk, nk && netLabelOf(nk), use && use.reason].some(v => String(v || '').toLowerCase().includes(q));
+        });
+        const goneHtml = !goneHit.length ? '' : '<div class="sec-head">🚫 หมดแล้ว (เหลือ 0)' + (goneHit.length > 30 ? ' — แสดง 30 จาก ' + goneHit.length : '') + '</div>'
+            + goneHit.slice(0, 30).map(r => {
+                const nk = r.panel_type === 'net' ? netKeyOf(r.product_code) : null, use = goneUse[r.product_code + '|' + r.panel_type];
+                return '<div class="sku gone"><div class="sku-head"><div><div class="sku-code">' + (nk ? '🕸️ ' + esc(netLabelOf(nk)) : esc(r.product_code)) + '</div>'
+                    + '<div class="meta">' + (PANEL_LABEL[r.panel_type] || r.panel_type) + (nk ? ' · รหัส ' + esc(r.product_code) : '') + (names[r.product_code] ? ' · ' + esc(names[r.product_code]) : '') + '</div>'
+                    + '<div style="margin-top:4px;">' + (use ? '<b>' + esc(use.reason || '-') + '</b><div class="meta">หักไป ' + use.old_qty + ' ' + (nk ? 'ผืน' : 'บาน') + ' · ' + fmtDate(use.created_at) + '</div>'
+                        : '<span class="meta">อัปเดต ' + fmtDate(r.updated_at) + '</span>') + '</div>'
+                    + '</div><span class="gone-tag">หมดแล้ว</span></div></div>';
+            }).join('');
+        if (!shown.length && goneHtml) { box.innerHTML = goneHtml; return; }
+        if (!shown.length) { box.innerHTML = '<div class="empty">' + (rows.length ? (q ? 'ไม่มีบานในสต๊อกที่ตรงกับคำค้น<br><small>ค้นด้วยเลขที่ผลิต = ดูรายการที่หักไปในความเคลื่อนไหวด้านล่าง</small>' : 'ไม่พบตามที่ค้นหา') : 'ยังไม่มีบานในสต๊อก<br><small>เก็บบานได้จากหน้าของตีกลับ → เลือก เสียหาย → 🪟 เก็บบานที่ดี</small>') + '</div>'; return; }
 
         // บานกระจก: แยกตาม SKU · บานมุ้ง: รวมตามรุ่นมุ้ง (SKU ไหนก็ใช้แทนกันได้ในรุ่นเดียวกัน)
         const bySku = {}, byNet = {};
@@ -323,19 +352,25 @@
                 + '</div>';
         }).join('');
         box.innerHTML = skuHtml
-            + (netHtml ? (skuHtml ? '<div class="sec-head">🕸️ บานมุ้ง — แยกตามรุ่นมุ้ง (ขนาด + สีกรอบ)</div>' : '') + netHtml : '');
+            + (netHtml ? (skuHtml ? '<div class="sec-head">🕸️ บานมุ้ง — แยกตามรุ่นมุ้ง (ขนาด + สีกรอบ)</div>' : '') + netHtml : '') + goneHtml;
     }
 
+    // ค้นที่ช่องเดียวกัน → ประวัติกรองตามด้วย (ค้นจากฐานทั้งหมด) เช่น พิมพ์เลขที่ผลิต = ใบนั้นหักบาน/มุ้งตัวไหนไปบ้าง
     async function loadLog() {
-        const { data, error } = await db.from('panel_stock_log')
-            .select('product_code, panel_type, old_qty, new_qty, reason, operator, created_at')
-            .order('created_at', { ascending: false }).limit(50);
+        const seq = ++logSeq;
+        const q = String(document.getElementById('q').value || '').trim().replace(/[%_*\\"]/g, '');
+        let rq = db.from('panel_stock_log').select('product_code, panel_type, old_qty, new_qty, reason, operator, created_at');
+        if (q.length >= 2) rq = rq.or('product_code.ilike."%' + q + '%",reason.ilike."%' + q + '%"');
+        const { data, error } = await rq.order('created_at', { ascending: false }).limit(50);
+        if (seq !== logSeq) return;      // พิมพ์ต่อแล้ว มีรอบใหม่กว่า
         const box = document.getElementById('log');
+        document.getElementById('logTitle').textContent = q.length >= 2 ? '🕘 ความเคลื่อนไหวของ "' + q + '"' : '🕘 ความเคลื่อนไหวล่าสุด';
         if (error) { box.innerHTML = '<div class="empty">โหลดประวัติไม่สำเร็จ: ' + esc(error.message) + '</div>'; return; }
-        if (!data || !data.length) { box.innerHTML = '<div class="empty">ยังไม่มีความเคลื่อนไหว</div>'; return; }
+        if (!data || !data.length) { box.innerHTML = '<div class="empty">' + (q.length >= 2 ? 'ไม่มีประวัติที่ตรงกับคำค้น' : 'ยังไม่มีความเคลื่อนไหว') + '</div>'; return; }
         box.innerHTML = data.map(l => {
             const d = l.new_qty - l.old_qty;
             return '<div class="log-row"><div><b>' + esc(l.product_code) + '</b> · ' + (PANEL_LABEL[l.panel_type] || l.panel_type)
+                + (l.panel_type === 'net' && netKeyOf(l.product_code) ? '<div>🕸️ ' + esc(netLabelOf(netKeyOf(l.product_code))) + '</div>' : '')
                 + '<div class="meta">' + esc(l.reason || '-') + '<br>' + esc(l.operator || '-') + ' · ' + fmtDate(l.created_at) + '</div></div>'
                 + '<div style="text-align:right;white-space:nowrap;">' + (d ? '<span class="' + (d > 0 ? 'up' : 'down') + '">' + (d > 0 ? '+' : '') + d + '</span>' : '<span class="' + (/^❌ บานเสีย/.test(l.reason || '') ? 'down">บานเสีย ไม่คืน' : 'meta">ย้ายช่อง') + '</span>')
                 + '<div class="meta">' + l.old_qty + ' → ' + l.new_qty + '</div></div></div>';
@@ -724,7 +759,7 @@
         document.getElementById('mType').addEventListener('change', fillMeasureColors);
         document.getElementById('mColor').addEventListener('change', showMeasure);
         ['mW', 'mH'].forEach(id => document.getElementById(id).addEventListener('input', showMeasure));
-        document.getElementById('q').addEventListener('input', render);
+        document.getElementById('q').addEventListener('input', () => { render(); clearTimeout(logTimer); logTimer = setTimeout(loadLog, 350); });
         document.getElementById('fam').addEventListener('change', render);
         document.getElementById('list').addEventListener('click', e => {
             const b = e.target.closest('[data-act]');
