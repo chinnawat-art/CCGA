@@ -290,6 +290,19 @@
         .dark-theme .production-number-highlight { color: #a5b4fc; }
         .dark-theme .production-number-value { color: #fbcfe8; }
         .dark-theme .production-number-value.is-unassigned { color: #cbd5e1; }
+        /* จำนวนออเดอร์ = กล่องคู่กับเลขที่ผลิต ตัวเลขขนาดเท่ากัน (เจ้าของสั่ง 25/12/2569) */
+        .prod-qty-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.55rem; margin: 0.55rem 0; }
+        .prod-qty-row .production-number-highlight { margin: 0; }
+        .production-number-highlight.is-qty {
+            border-color: rgba(59, 130, 246, 0.42);
+            background: rgba(59, 130, 246, 0.1);
+            color: #1d4ed8;
+            box-shadow: 0 8px 20px rgba(59, 130, 246, 0.1);
+        }
+        .is-qty .production-number-value { color: #1d4ed8; white-space: nowrap; }
+        .is-qty .production-number-value small { font-size: 1rem; font-weight: 700; letter-spacing: 0; }
+        .dark-theme .production-number-highlight.is-qty { color: #93c5fd; }
+        .dark-theme .is-qty .production-number-value { color: #bfdbfe; }
         @media (max-width: 640px) {
             .page-wrapper {
                 padding: 0.75rem;
@@ -879,27 +892,6 @@
             background: rgba(245, 158, 11, 0.16);
         }
         .dark-theme .order-note-label { color: #fbbf24; }
-
-        .order-quantity-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            margin: 0.35rem 0 0 0.4rem;
-            padding: 4px 12px;
-            border: 1px solid rgba(59, 130, 246, 0.28);
-            border-radius: 99px;
-            background: rgba(59, 130, 246, 0.1);
-            color: #1d4ed8;
-            font-size: 0.82rem;
-            font-weight: 800;
-            white-space: nowrap;
-        }
-
-        .dark-theme .order-quantity-badge {
-            color: #93c5fd;
-            border-color: rgba(147, 197, 253, 0.3);
-            background: rgba(59, 130, 246, 0.16);
-        }
 
         .order-time {
             font-size: 0.8rem;
@@ -3323,10 +3315,15 @@
                                 ${group.isTest ? `<span class="order-test-badge">🧪 ใบทดลอง</span>` : ''}
                                 ${group.isRepair ? `<span class="order-repair-badge" title="วัสดุที่เบิกไปซ่อมของตีกลับ — จ่ายเฉพาะรายการในการ์ดนี้">🔧 ซ่อมของตีกลับ</span>` : ''}
                                 ${group.isClaim ? `<span class="order-repair-badge" style="background:#7c3aed" title="ชิ้นที่ส่งเคลมให้ลูกค้า (ใบที่ส่งไปแล้ว) — จ่ายเฉพาะรายการในการ์ดนี้ · ชิ้นป้าย 🏭 ส่งฝ่ายผลิตประกอบบาน · ที่เหลือส่งคนแพ็กเคลม">🛠️ เคลม ${escHtml(group.claimNo || '')}${group.claimAsm ? ' · 🏭 มีชิ้นส่วนประกอบบาน → ส่งฝ่ายผลิต' : ''}</span>` : ''}
-                                <span class="order-quantity-badge" title="จำนวนสินค้าสำเร็จรูปในเลขที่ออเดอร์นี้">📦 จำนวนออเดอร์: ${orderQuantityText} ชิ้น</span>
+                                <div class="prod-qty-row">
                                 <div class="production-number-highlight">
                                     <span>🧾 เลขที่การผลิต:</span>
                                     <strong class="production-number-value ${group.productionNumber ? '' : 'is-unassigned'}">${escHtml(group.productionNumber || 'ยังไม่กำหนด')}</strong>
+                                </div>
+                                <div class="production-number-highlight is-qty" title="จำนวนสินค้าสำเร็จรูปในเลขที่ออเดอร์นี้">
+                                    <span>📦 จำนวนออเดอร์:</span>
+                                    <strong class="production-number-value">${orderQuantityText} <small>ชิ้น</small></strong>
+                                </div>
                                 </div>
                                 ${group.productName ? `<div class="order-product-name">📦 ${escHtml(group.productName)}</div>` : ''}
                                 <div class="order-time">🕐 เริ่มผลิต: ${dateStr} • ${group.items.length} รายการวัสดุ${!isDone && missingByGroup[group.key]?.length ? ` <span class="missing-stock-count">+ ไม่ได้ตัดสต็อก ${missingByGroup[group.key].length}</span>` : ''}</div>
