@@ -134,6 +134,8 @@
     const kindPill = t => (t && t.label ? '<span class="fcb-kind fk-' + t.k + '">' + esc(t.label) + '</span>' : '');
     // ❓ ไม่เคยมีในสต็อก + ยังไม่เลือกตัดจากอะไร (กระจกที่ส่งออฟฟิศจัดผังแล้ว = cut_from 'raw' → การ์ด 📐 ตามเดิม)
     const isNs = j => j.reason === 'never_stocked' && !j.cut_from;
+    // กระจกตัดสดที่ตั้งเป็น "แผ่นใหญ่" และออฟฟิศยังไม่จัดผัง → หยิบแผ่นอื่นในชั้นมาตัดแทนได้ (เจ้าของสั่ง 25/12/2569 · ฐาน glass-raw-other-20261225)
+    const rawSwitch = j => j.reason === 'cut_fresh' && j.is_glass && j.cut_from === 'raw' && !Number(j.planned_qty);
     const nsWaitGlass = j => j.reason === 'never_stocked' && j.is_glass && j.cut_from === 'raw' && !Number(j.planned_qty);
 
     // ── 🔽 ชิ้นที่ใหญ่กว่า: เรียงแผ่น/เส้นที่เหลือเศษรวมน้อยสุดขึ้นก่อน ──
@@ -570,7 +572,8 @@
                 'ตัดลงเป็น <b>' + nameOf(j) + '</b> ให้ครบ ' + num(leftOf(j)) + ' ชิ้น ส่งให้ฝ่ายผลิต',
                 'กด <b>✅ ตัดเสร็จ</b> แล้วเลือกรหัสชิ้นที่หยิบมาตัด (ระบบหักชิ้นนั้นให้)'];
         }
-        if (j.is_glass) return ['ออฟฟิศยังไม่จัดผัง ' + num(leftOf(j)) + ' ชิ้น — ออฟฟิศกดจัดผังที่หน้า 📐 แล้วรูปตัดจะขึ้นบนจอนี้เอง'];
+        if (j.is_glass) return ['ออฟฟิศยังไม่จัดผัง ' + num(leftOf(j)) + ' ชิ้น — ออฟฟิศกดจัดผังที่หน้า 📐 แล้วรูปตัดจะขึ้นบนจอนี้เอง']
+            .concat(rawSwitch(j) && canDo() ? ['หยิบ<b>แผ่นอื่นในชั้น</b>มาตัดแทน? กด <b>↩ ไม่ใช้แผ่นใหญ่</b> แล้วเลือกแผ่นที่หยิบ (ระบบหักแผ่นนั้นให้)'] : []);
         return [
             'หยิบเส้นเต็ม' + (j.bar_profile ? ' <b>' + esc(j.bar_profile) + '</b>' + (j.bar_name ? ' (' + esc(j.bar_name) + ')' : '') : ' รุ่น/สีเดียวกับชิ้นนี้'),
             'ตัดยาว <b>' + (j.cut_len_cm ? lenTxt(j, j.cut_len_cm) : 'ตามชิ้น ' + esc(cutCode(j))) + '</b> × ' + num(leftOf(j)) + ' ท่อน ส่งให้ฝ่ายผลิต',
@@ -586,6 +589,7 @@
                 acts.push('<button type="button" class="fcb-btn ghost" data-fc="shelf" data-id="' + esc(j.id) + '">🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว</button>');
                 // ❓ ที่ส่งออฟฟิศจัดผังแล้ว แต่ออฟฟิศยังไม่จัด → เปลี่ยนใจตัดจากแผ่นที่ใหญ่กว่า/เศษได้
                 if (nsWaitGlass(j)) acts.push('<button type="button" class="fcb-btn ghost" data-fc="nsdone" data-id="' + esc(j.id) + '">↩ ไม่ใช้แผ่นใหญ่แล้ว → ตัดเสร็จจากแผ่นอื่น/เศษ</button>');
+                if (rawSwitch(j)) acts.push('<button type="button" class="fcb-btn ghost" data-fc="rawother" data-id="' + esc(j.id) + '">↩ ไม่ใช้แผ่นใหญ่ → เลือกแผ่นอื่นในชั้น</button>');
             } else {
                 acts.push('<button type="button" class="fcb-btn ok" data-fc="done" data-id="' + esc(j.id) + '">✅ ตัดเสร็จ</button>');
                 // 08/12 ห้องตรวจ: การ์ดอลู/ชิ้นใหญ่กว่าที่ไม่มีให้เลือก ปิดเองไม่ได้ → ปุ่มเดียวกับการ์ดกระจก
@@ -1096,7 +1100,8 @@
 
     // ── ❓ ✅ ตัดเสร็จ → บอกว่าตัดจากอะไร (ไม่เคยมีในสต็อก · เจ้าของเคาะ 10/12) ──
     //   ไม่เลือกทางให้ล่วงหน้า — คนตัดต้องกดเลือกเอง (กันหักชิ้นผิด) · ตัดไม่ครบ = การ์ดยังอยู่ ชิ้นที่เหลือเลือกทางอื่นได้
-    function openFrom(j) {
+    //   only = เลือกได้ทางเดียว 🔽 แผ่นในชั้น (การ์ดกระจกแผ่นใหญ่ กด ↩) · ตัดไม่ครบ = ที่เหลือยังรอออฟฟิศจัดผัง
+    function openFrom(j, only) {
         closeModal();
         const glass = j.is_glass, unit = glass ? 'แผ่น' : 'ท่อน', left = leftOf(j);
         const opts = [['bigger', '🔽 ' + unit + 'ที่' + (glass ? 'ใหญ่' : 'ยาว') + 'กว่า ในชั้น', 'ระบบหัก' + unit + 'นั้นออกจากสต็อกให้ — เลือกขนาดที่หยิบมาด้านล่าง']];
@@ -1105,13 +1110,14 @@
         const wrap = document.createElement('div');
         wrap.id = 'fcbModal';
         wrap.className = 'fcb-modal';
-        wrap.innerHTML = '<div class="fcb-box" role="dialog" aria-modal="true"><h3>✅ ตัดเสร็จ — ตัดจากอะไร?</h3>'
+        wrap.innerHTML = '<div class="fcb-box" role="dialog" aria-modal="true"><h3>' + (only ? '↩ ไม่ใช้แผ่นใหญ่ — หยิบแผ่นไหนมาตัด?' : '✅ ตัดเสร็จ — ตัดจากอะไร?') + '</h3>'
             + custBanner([j]) + '<div class="fcb-info">' + nameOf(j) + ' · ยังต้องทำ ' + num(left) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '')
-            + (glass && j.cut_from !== 'raw' ? '<br><small>ตัดจากแผ่นใหญ่ ใช้ปุ่ม 📐 ส่งให้ออฟฟิศจัดผัง บนการ์ดแทน</small>' : '') + '</div>'
-            + '<div class="fcb-from">' + opts.map(o => '<label class="fcb-opt"><input type="radio" name="fcbFrom" value="' + o[0] + '">'
-                + '<span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>').join('') + '</div>'
-            + '<div id="fcbSrcWrap" hidden>' + srcRowsHtml(unit) + '</div>'
-            + '<label id="fcbFreshWrap">ตัดได้กี่ชิ้น<input type="number" id="fcbFresh" min="1" max="' + left + '" value="' + left + '" inputmode="numeric"></label>'
+            + (glass && j.cut_from !== 'raw' ? '<br><small>ตัดจากแผ่นใหญ่ ใช้ปุ่ม 📐 ส่งให้ออฟฟิศจัดผัง บนการ์ดแทน</small>' : '')
+            + (only ? '<br><small>กดหลังตัดเสร็จแล้ว · ระบบหักแผ่นที่เลือกออกจากสต็อก · ตัดไม่ครบ ชิ้นที่เหลือยังรอออฟฟิศจัดผัง</small>' : '') + '</div>'
+            + (only ? '' : '<div class="fcb-from">' + opts.map(o => '<label class="fcb-opt"><input type="radio" name="fcbFrom" value="' + o[0] + '">'
+                + '<span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>').join('') + '</div>')
+            + '<div id="fcbSrcWrap"' + (only ? '' : ' hidden') + '>' + srcRowsHtml(unit) + '</div>'
+            + '<label id="fcbFreshWrap"' + (only ? ' hidden' : '') + '>ตัดได้กี่ชิ้น<input type="number" id="fcbFresh" min="1" max="' + left + '" value="' + left + '" inputmode="numeric"></label>'
             + '<label>ชื่อคนตัด <span style="color:#dc2626">*</span><input type="text" id="fcbName" maxlength="60" autocomplete="off"></label>'
             + '<label>หมายเหตุ <small>(ถ้ามี)</small><input type="text" id="fcbNote" maxlength="200" autocomplete="off"></label>'
             + '<div class="fcb-err" id="fcbErr" hidden></div>'
@@ -1121,9 +1127,10 @@
         const v = id => wrap.querySelector(id);
         const nameEl = v('#fcbName');
         nameEl.value = localStorage.getItem('fcbName') || '';
-        const fromOf = () => (wrap.querySelector('input[name="fcbFrom"]:checked') || {}).value || '';
+        const fromOf = () => only ? 'bigger' : (wrap.querySelector('input[name="fcbFrom"]:checked') || {}).value || '';
         let rowsCtl = null;
         const loadSrc = () => { if (!rowsCtl) rowsCtl = srcRows(wrap, j, () => left, false); };
+        if (only) loadSrc();
         wrap.addEventListener('change', ev => {
             if (ev.target.name === 'fcbFrom') {
                 v('#fcbSrcWrap').hidden = fromOf() !== 'bigger';
@@ -1165,7 +1172,7 @@
                 const data = res.data;
                 closeModal();
                 toast(data && data.resolved ? '✅ บันทึกแล้ว — การ์ดนี้ครบแล้ว'
-                    : '✅ บันทึกแล้ว — ยังเหลือ ' + num(data && data.left != null ? data.left : left - fresh) + ' ชิ้น (การ์ดยังอยู่)', 'success');
+                    : '✅ บันทึกแล้ว — ยังเหลือ ' + num(data && data.left != null ? data.left : left - fresh) + ' ชิ้น (' + (only ? 'ยังรอออฟฟิศจัดผัง' : 'การ์ดยังอยู่') + ')', 'success');
                 load();
             } catch (e) {
                 btn.disabled = false;
@@ -1264,6 +1271,7 @@
         const j = jobs.find(x => String(x.id) === String(b.dataset.id));
         if (!j) return;
         if (act === 'nsdone') return openFrom(j);
+        if (act === 'rawother') return openFrom(j, true);
         if (act === 'nsbig') return openAsk({
             title: '📐 ตัดจากแผ่นใหญ่ → ส่งให้ออฟฟิศจัดผัง',
             body: custBanner([j]) + nameOf(j) + ' × ' + num(leftOf(j)) + ' ชิ้น · ใบงาน ' + esc(j.production_number || '-') + (j.order_number ? ' (ออเดอร์ #' + esc(j.order_number) + ')' : '')
