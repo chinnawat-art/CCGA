@@ -26,7 +26,7 @@
 
     const RANGES = [['0', 'วันนี้'], ['1', 'เมื่อวาน'], ['7', '7 วัน'], ['30', '30 วัน']];
     const STATES = [['all', 'ทั้งหมด'], ['done', '✅ ตัดเสร็จ'], ['skip', '🚫 ไม่ต้องตัดแล้ว'], ['sys', '↩️ ระบบปิดเอง']];
-    const FROM = { raw: '🧱 เส้นเต็ม', bigger: '🔽 ชิ้นที่ใหญ่กว่าในชั้น', scrap: '♻️ เศษ' };
+    const FROM = { raw: '🧱 เส้นเต็ม', bigger: '🔽 ชิ้นที่ใหญ่กว่าในชั้น', scrap: '♻️ เศษ', own: '📐 ชิ้นของรุ่นที่ตัดยอดไปแล้ว' };
     const fromTxt = (k, glass) => (k === 'raw' && glass ? '📐 แผ่นใหญ่' : FROM[k] || '');
 
     let S = null, seq = 0, timer = null;
@@ -79,7 +79,7 @@
             + (src && f ? ' · จาก ' + esc(src) + (r.cut_from === 'raw' && !r.is_glass && r.bar_profile ? ' <b>' + esc(r.bar_profile) + '</b>' + (r.bar_name ? ' ' + esc(r.bar_name) : '') : '') : '')
             + (time ? ' · <span class="fch-nw">ใช้เวลา ' + esc(time.trim()) + '</span>' : '') + '</div>'
             + '<ol class="fch-steps"><li><time>' + stamp(r.created_at, r.closed_at) + '</time><span>🔨 ' + (r.created_by ? '<b>' + esc(r.created_by) + '</b> ' : 'ฝ่ายผลิต')
-            + ' กดเริ่มผลิต ส่งมาให้ตัด' + (r.reason === 'never_stocked' ? ' (ชิ้นนี้ไม่เคยมีในสต็อก)' : '') + (r.note ? ' <span class="fch-note">“' + esc(r.note) + '”</span>' : '') + '</span></li>'
+            + ' กดเริ่มผลิต ส่งมาให้ตัด' + (r.reason === 'never_stocked' ? ' (ชิ้นนี้ไม่เคยมีในสต็อก)' : r.reason === 'custom_cut' ? ' (งานขนาดพิเศษ ต้องตัดลงตามขนาดลูกค้า)' : '') + (r.note ? ' <span class="fch-note">“' + esc(r.note) + '”</span>' : '') + '</span></li>'
             + steps + tail + '</ol></article>';
     }
 

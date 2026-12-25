@@ -7,14 +7,17 @@
 //   🔽 ชิ้นที่ใหญ่กว่า   = ระบบเลือกแผ่น/ท่อนที่เหลือเศษรวมน้อยสุดให้ (12/12) + วาดรูป → ✅ หักชิ้นนั้น · ใช้ไม่ได้ → ขึ้นอันถัดไป
 //   ❓ ไม่เคยมีในสต็อก (เจ้าของเคาะ 10/12) = ระบบไม่รู้ว่าตัดจากอะไร → แผนกจัดของตัดจากที่มี แล้วกด ✅ บอกว่าตัดจากอะไร
 //        🔽 ท่อน/แผ่นที่ใหญ่กว่า (หักชิ้นนั้น) · 🧱 เส้นเต็ม (ยังไม่หัก) · ♻️ เศษ (ไม่ต้องหัก) · กระจกแผ่นใหญ่ = ส่งออฟฟิศจัดผัง 📐
+//   📐 งานขนาดพิเศษ (เจ้าของสั่ง 25/12) = ของมีครบ ระบบตัดยอดแล้ว แต่ชิ้นที่หยิบยาวเท่าของรุ่น → 1 ใบ = 1 การ์ด บอกทีละชิ้นว่าตัดลงเหลือเท่าไร · ✅ ไม่ตัดยอดซ้ำ
 //   🟥 ค้างเกิน LATE_H ชม. = การ์ดเปลี่ยนเป็นแดง
 // ใช้ฐาน: rpc_fresh_cut_list · rpc_fresh_cut_done (step4) · rpc_fresh_cut_sheets · rpc_big_sheet_done_as_planned · rpc_big_sheet_prep_note (step5)
 //   · rpc_fresh_cut_done_from (fresh-cut-never-stocked-20261210.sql — ยังไม่รัน = ไม่มีการ์ด ❓ ขึ้น หน้านี้ทำงานแบบเดิม)
 //   ยังไม่รัน step5 = ไม่มีรูปกระจกแผ่นใหญ่/เส้นเต็ม (การ์ดแบบเดิม) · ยังไม่รัน step4 = ไม่โชว์อะไร
 // วาดรูป: big-sheet-engine.js (BigSheet.svg) + alu-cut-plan.js (AluCutPlan.plan) — โหลดก่อนไฟล์นี้
+//   · rpc_custom_cut_list / rpc_custom_cut_done (custom-cut-cards-20261225.sql — ยังไม่รัน = ไม่มีการ์ดงานขนาดพิเศษ หน้าทำงานแบบเดิม)
 (function () {
     const LATE_H = 4;
     let listed = false;   // โหลดรายการการ์ดได้แล้ว (มีสิทธิ์ + รัน SQL แล้ว)
+    let custs = [], custRetryAt = 0;   // 📐 ชิ้นของงานขนาดพิเศษที่รอตัดลง (ใบละการ์ด)
     let jobs = [], sheets = [], groups = [], busy = false, again = false, srcCache = {};
     const SRC_TTL = 5 * 60e3;   // รายการชิ้นในสต็อกสำหรับ 🔽 จำไว้ 5 นาที (เปิดหน้าต่างตัดเสร็จ = โหลดใหม่เสมอ)
 
@@ -79,7 +82,7 @@
         try {
             const { data, error } = await c.rpc('rpc_fresh_cut_waiting');
             if (error) throw error;
-            const mine = (Array.isArray(data) ? data : []).filter(w => jobs.some(j => j.order_id === w.order_id));   // เฉพาะงานที่เห็นบนจอนี้
+            const mine = (Array.isArray(data) ? data : []).filter(w => jobs.some(j => j.order_id === w.order_id) || custs.some(j => j.order_id === w.order_id));   // เฉพาะงานที่เห็นบนจอนี้
             const sig = a => a.map(w => w.order_id + ':' + w.tries).sort().join(',');
             const changed = sig(mine) !== sig(waits);
             const fresh = mine.filter(w => !waitSeen.has(w.order_id + '|' + w.first_at));
@@ -605,8 +608,84 @@
         return { t: j.created_at, html: h + '</div>' };
     }
 
+    // ── 📐 งานขนาดพิเศษ: ของมีครบ ตัดยอดไปแล้ว แต่ต้องตัดลงตามขนาดลูกค้าก่อนส่ง (เจ้าของสั่ง 25/12/2569 · ใบ 464/25) ──
+    const custKey = j => j.order_id || j.production_number || j.id;
+    const custWait = list => list.filter(j => (j.cut_state || 'wait') === 'wait');
+    function custGroups() {
+        const m = new Map();
+        custs.forEach(j => { const k = custKey(j); if (!m.has(k)) m.set(k, []); m.get(k).push(j); });
+        return [...m.values()].filter(l => custWait(l).length);
+    }
+    const CU_ORDER = ['เฟรมบน', 'เฟรมล่าง', 'เฟรมข้าง', 'ธรณี', 'กล่องเรียบบน', 'กล่องเรียบข้าง', 'ชนกลางข้าง', 'ขวางบน', 'ขวางล่าง', 'เสากุญแจ', 'เสาเกี่ยว', 'เสาตาย', 'กรอบมุ้งกว้าง', 'กรอบมุ้งสูง'];
+    const custRank = j => { if (j.is_glass) return 99; const i = CU_ORDER.indexOf(partName(j.item_code)); return i < 0 ? 50 : i; };
+    const custColor = code => { const m = String(code || '').match(/-(ขาว|ดำ|เขียว|ใส|ชาดำ|ฝ้า)-[0-9]/); return m ? m[1] : ''; };
+    // แถบเส้น: ส่วนที่ใช้ (สี) | จุดตัด (แดง) | ส่วนที่ตัดทิ้ง (เทา)
+    function custBar(j) {
+        const c = custCut(j);
+        if (!c) return '';
+        if (j.is_glass) { const s = glassBiggerSvg(j, { product_code: j.item_code }, 1); return s ? '<div class="fcb-pic fcb-cugls">' + s + '</div>' : ''; }
+        const b = Number((String(j.item_code).match(ALU_RE) || [])[2]), v = Number(c);
+        if (!(b > v) || !(v > 0)) return '';
+        return '<div class="fcb-cubar"><span class="u" style="flex:' + v + '">ใช้ ' + cmTxt(v) + '</span><span class="x" style="flex:' + Math.max(b - v, b * 0.12) + '">ตัดออก ' + cmTxt(b - v) + '</span></div>';
+    }
+    function custRow(j, canBtn) {
+        const k = kindOf(j.item_code, j.is_glass), c = custCut(j), wait = (j.cut_state || 'wait') === 'wait', col = custColor(j.item_code);
+        const unit = j.is_glass ? 'แผ่น' : 'ท่อน';
+        if (!wait) return '<div class="fcb-cu done">' + kindPill(k) + ' <span>' + (j.cut_state === 'cancel' ? '🚫 ไม่ต้องตัด' : '✅ ตัดแล้ว ' + (c ? sizeCm(cutCode(j)) + ' ซม.' : '')) + ' × ' + num(j.need) + (j.cut_done_by ? ' <small>' + esc(j.cut_done_by) + '</small>' : '') + '</span></div>';
+        return '<div class="fcb-cu">'
+            + '<div class="fcb-cut1">' + kindPill(k) + (col ? '<span class="fcb-cucol">' + col + '</span>' : '')
+            + (j.location ? '<span class="fcb-loc">📍 ' + esc(j.location) + '</span>' : '') + '</div>'
+            + '<div class="fcb-cut2">หยิบ <b>' + (sizeCm(j.item_code) || esc(j.item_code)) + '</b> → '
+            + (c ? 'ตัดเหลือ <b class="to">' + sizeCm(cutCode(j)) + '</b> ซม.' : '<b class="ask">วัดเอง / ถามหัวหน้าก่อนตัด</b>')
+            + ' <span class="q">× ' + num(j.need) + ' ' + unit + '</span></div>'
+            + custBar(j)
+            + (c ? '' : '<div class="fcb-warn">⚠️ ระบบคำนวณขนาดชิ้นนี้ไม่ได้ — อย่าตัดตามเลขในรหัส</div>')
+            + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
+            + (canBtn ? '<div class="fcb-act"><button type="button" class="fcb-btn ok" data-fc="cuone" data-id="' + esc(j.id) + '">✅ ตัดแล้ว</button></div>' : '')
+            + '</div>';
+    }
+    function custCard(list) {
+        const w = custWait(list), a = list[0], t = w.reduce((m, j) => (new Date(j.created_at) < new Date(m) ? j.created_at : m), w[0].created_at);
+        const top = topRow('📐 งานขนาดพิเศษ · ตัดลงจากชิ้นของรุ่น', t, null);
+        const pcs = w.reduce((n, j) => n + (Number(j.need) || 0), 0), closed = list.length - w.length;
+        const rows = list.slice().sort((x, y) => ((x.cut_state || 'wait') === 'wait' ? 0 : 1) - ((y.cut_state || 'wait') === 'wait' ? 0 : 1) || custRank(x) - custRank(y) || String(x.item_code).localeCompare(String(y.item_code)));
+        let h = '<div class="fcb-card fk-cus' + (top.late ? ' late' : '') + '" data-card="cu' + esc(custKey(a)) + '">' + top.html
+            + jobBar([{ order_id: a.order_id, production_number: a.production_number, order_number: a.order_number, product_code: a.product_code }]).replace(' · หยิบชิ้นในชั้นกด 🧺', '')
+            + '<div class="fcb-cust">ลูกค้าสั่ง <b>' + orderedTxt(a.cust_size) + '</b>' + (Number(a.order_qty) > 1 ? ' × ' + num(a.order_qty) + ' ชุด' : '')
+            + '<div>✂️ ต้องตัดลง <b>' + num(w.length) + ' รายการ ' + num(pcs) + ' ชิ้น</b>' + (closed ? ' <small>(ทำแล้ว ' + num(closed) + ' จาก ' + num(list.length) + ')</small>' : '') + '</div></div>'
+            + '<div class="fcb-who">ชิ้นพวกนี้มีในสต็อก ระบบตัดยอดแล้ว (อยู่ในรายการจ่ายวัสดุด้านล่างด้วย) — หยิบมาแล้วตัดลงตามนี้ก่อนส่งฝ่ายผลิต</div>'
+            + '<div class="fcb-culist">' + rows.map(j => custRow(j, canDo() && w.length > 1)).join('') + '</div>'
+            + '<div class="fcb-warn">⚠️ ดูก่อนว่าท่อนยังไม่เจาะ/บาก — ถ้าเจาะแล้ว ถามหัวหน้าก่อนตัด · ชิ้นอื่นของใบนี้ที่ไม่อยู่ในการ์ด ใช้ขนาดเดิมได้เลย</div>';
+        if (canDo()) {
+            h += '<div class="fcb-act"><button type="button" class="fcb-btn ok big" data-fc="cuall" data-key="' + esc(custKey(a)) + '">✅ ตัดครบ' + (w.length > 1 ? 'ทุกรายการ' : 'แล้ว') + ' (' + num(pcs) + ' ชิ้น)</button>'
+                + '<button type="button" class="fcb-btn ghost" data-fc="cuskip" data-key="' + esc(custKey(a)) + '">🚫 ไม่ต้องตัดแล้ว</button>' + printBtn + '</div>';
+        } else h += roLine;
+        return { t, html: h + '</div>' };
+    }
+    async function custDone(list, name, note, skip) {
+        const { data, error } = await db().rpc('rpc_custom_cut_done', { p_ids: list.map(j => Number(j.id)), p_name: name, p_note: note || null, p_skip: Boolean(skip) });
+        if (error) throw error;
+        const left = Number(data && data.left) || 0, no = data?.production_number || list[0].production_number || '-';
+        return (skip ? '🚫 ปิดการ์ดแล้ว — ใบ ' + no : '✅ ใบ ' + no + ' ตัดแล้ว ' + num(data?.closed) + ' รายการ') + (left ? ' · เหลืออีก ' + num(left) + ' รายการ' : ' · ครบแล้ว');
+    }
+    function custAsk(list, act) {
+        const a = list[0], one = act === 'cuone', skip = act === 'cuskip';
+        const lines = list.slice().sort((x, y) => custRank(x) - custRank(y)).map(j => esc(kindOf(j.item_code, j.is_glass).label || j.item_name || j.item_code) + ' '
+            + (custCut(j) ? sizeCm(j.item_code) + ' → <b>' + sizeCm(cutCode(j)) + ' ซม.</b>' : '<b>วัดเอง</b>') + ' × ' + num(j.need)).join('<br>');
+        openAsk({
+            title: (skip ? '🚫 ไม่ต้องตัดแล้ว' : one ? '✅ ตัดแล้ว' : '✅ ตัดครบทุกรายการ') + ' · ใบ ' + esc(a.production_number || '-'),
+            body: '📐 ลูกค้าสั่ง <b>' + orderedTxt(a.cust_size) + '</b><br>' + lines
+                + '<br><small>' + (skip ? 'ปิดการ์ดโดยไม่ตัด — ระบบจดเหตุผลไว้ในประวัติใบงาน · ใช้เมื่อชิ้นตัดไว้แล้ว หรือช่างตัดเองเท่านั้น'
+                    : 'วัดขนาดก่อนกด · ไม่ตัดยอดสต็อกซ้ำ (ตัดยอดตอนเริ่มผลิตแล้ว)') + '</small>',
+            note: skip ? 'ทำไมไม่ต้องตัด' : '',
+            okText: skip ? '🚫 ยืนยัน ไม่ต้องตัด' : '✅ ยืนยัน ' + (one ? 'ตัดแล้ว' : 'ตัดครบ'),
+            onOk: (name, note) => custDone(list, name, note, skip)
+        });
+    }
+
     function cardsAll() {
         const out = [];
+        custGroups().forEach(l => out.push(custCard(l)));
         sheets.forEach(s => out.push(sheetCard(s)));
         groups.forEach(g => out.push(groupCard(g)));
         jobs.forEach(j => {
@@ -640,7 +719,7 @@
         box.innerHTML = '<div class="fcb-head">' + histBtn('📜 ประวัติ') + '✂️ งานตัดสด — ดูรูปบนจอแล้วตัดตามได้เลย <span class="fcb-n">' + cards.length + '</span>'
             + (late ? ' <span class="fcb-n late">🟥 ค้างเกิน ' + LATE_H + ' ชม. ' + late + '</span>' : '')
             + (pw ? ' <span class="fcb-n pw">🚨 ฝ่ายผลิตรออยู่ ' + pw + ' การ์ด — ทำก่อน</span>' : '')
-            + '<div class="fcb-legend fcb-legk">สีการ์ด = ชนิดชิ้น <span class="fcb-kind fk-gls">กระจก</span><span class="fcb-kind fk-post">เสาเกี่ยว · เสากุญแจ · เสาตาย</span><span class="fcb-kind fk-net">กรอบมุ้ง</span><span class="fcb-kind fk-frm">เฟรมบน · ล่าง · ข้าง</span><span class="fcb-kind fk-oth">ชิ้นอื่น</span></div>'
+            + '<div class="fcb-legend fcb-legk">สีการ์ด = ชนิดชิ้น <span class="fcb-kind fk-gls">กระจก</span><span class="fcb-kind fk-post">เสาเกี่ยว · เสากุญแจ · เสาตาย</span><span class="fcb-kind fk-net">กรอบมุ้ง</span><span class="fcb-kind fk-frm">เฟรมบน · ล่าง · ข้าง</span><span class="fcb-kind fk-oth">ชิ้นอื่น</span>' + (custs.length ? '<span class="fcb-kind fk-cus">📐 งานขนาดพิเศษ</span>' : '') + '</div>'
             + '<div class="fcb-legend">หยิบตามที่การ์ดบอก → ตัดตามรูป → กด ✅ · หัวการ์ดบอกว่าตัดจากอะไร: 📐 แผ่นใหญ่ · ♻️ แผ่นเศษ · 🧱 เส้นเต็ม · 🔽 ชิ้นที่ใหญ่กว่าในชั้น · ❓ ไม่เคยมีในสต็อก (ตัดแล้วบอกว่าตัดจากอะไร) · 🟥 ค้างนาน · ตัวเลขในรูป = มม.</div></div>'
             + '<div class="fcb-grid">' + cards.map(c => c.html).join('') + '</div>';
         picLoad(box);
@@ -658,12 +737,18 @@
             jobs = (r1.data || []).filter(j => mineSku(j.product_code))
                 .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
             sheets = !r2.error && Array.isArray(r2.data) && seesSite1() ? r2.data : [];
+            if (Date.now() >= custRetryAt) {   // 📐 งานขนาดพิเศษ · ยังไม่รัน SQL = ถามใหม่ทุก 5 นาที
+                const r3 = await c.rpc('rpc_custom_cut_list');
+                if (!r3.error) custs = (r3.data || []).filter(j => mineSku(j.product_code));
+                else if (/rpc_custom_cut_list|schema cache|function/i.test(String(r3.error.message || ''))) { custs = []; custRetryAt = Date.now() + 5 * 60e3; }
+                else console.warn('custom cut list:', r3.error);   // เน็ตสะดุด = คงการ์ดเดิมไว้ รอบหน้าโหลดใหม่
+            }
             await loadWaiting(true);   // 🚨 ใบที่ฝ่ายผลิตรออยู่ (render ข้างล่างวาดให้)   // ยังไม่รัน step5 = ไม่มีการ์ดใบ 📐
             for (const j of jobs.filter(x => (x.cut_from === 'bigger' || isNs(x)) && leftOf(x) > 0)) {
                 try { j._near = nearest(j, await sourceOptions(j)); } catch (e) { j._near = null; }
             }
         } catch (e) {
-            listed = false; jobs = []; sheets = [];   // ยังไม่รัน SQL / ไม่มีสิทธิ์ = ไม่โชว์
+            listed = false; jobs = []; sheets = []; custs = [];   // ยังไม่รัน SQL / ไม่มีสิทธิ์ = ไม่โชว์
             if (!/rpc_fresh_cut_list|function|schema cache/i.test(String(e?.message || ''))) console.warn('fresh cut board:', e);
         } finally {
             busy = false;
@@ -1063,6 +1148,12 @@
         const act = b.dataset.fc;
         if (act === 'print') { const el = b.closest('.fcb-card'); if (el) printCard(el); return; }
         if (!canDo()) return toast('⛔ บัญชีนี้ไม่มีสิทธิ์จ่ายวัสดุ', 'error');
+        if (act === 'cuone') { const j = custs.find(x => String(x.id) === String(b.dataset.id)); if (j) custAsk([j], act); return; }
+        if (act === 'cuall' || act === 'cuskip') {
+            const l = custWait(custs.filter(x => String(custKey(x)) === String(b.dataset.key)));
+            if (l.length) custAsk(l, act);
+            return;
+        }
         if (act === 'bsdone' || act === 'bsnote') {
             const s = sheets.find(x => String(x.id) === String(b.dataset.sid));
             if (!s) return;
@@ -1210,6 +1301,25 @@ html.dark-theme .fk-gls { --kt: #93c5fd; } html.dark-theme .fk-post { --kt: #fde
 .fcb-cust.same { background: rgba(109,40,217,.12); color: inherit; }
 .fcb-box .fcb-cust { margin-bottom: 10px; }
 .fcb-cutto { color: #6d28d9; white-space: nowrap; }
+.fk-cus { --kc: #7c3aed; --kb: rgba(124,58,237,.08); --kt: #6d28d9; --kf: #fff; }
+html.dark-theme .fk-cus { --kt: #c4b5fd; }
+.fcb-culist { display: flex; flex-direction: column; gap: 7px; }
+.fcb-cu { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; align-items: center; border: 1px solid rgba(124,58,237,.35); border-radius: 10px; padding: 7px 9px; background: #fff; color: #0f172a; }
+.fcb-cu > * { grid-column: 1 / -1; min-width: 0; }
+.fcb-cu > .fcb-cut1 { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fcb-cu > .fcb-act { grid-column: 2; grid-row: 1; padding: 0; }
+.fcb-cucol { font-weight: 700; font-size: .9rem; }
+.fcb-cut2 { font-size: 1.05rem; line-height: 1.5; }
+.fcb-cut2 b { font-size: 1.12rem; }
+.fcb-cut2 .to { font-size: 1.35rem; background: #fde047; color: #1e1b4b; border-radius: 6px; padding: 0 8px; }
+.fcb-cut2 .ask { background: #fee2e2; color: #991b1b; border-radius: 6px; padding: 0 8px; }
+.fcb-cut2 .q { font-weight: 800; white-space: nowrap; }
+.fcb-cubar { display: flex; height: 24px; border: 1px solid #64748b; border-radius: 4px; overflow: hidden; font-size: .78rem; font-weight: 700; line-height: 22px; text-align: center; background: #fff; }
+.fcb-cubar .u { background: #fdba74; color: #7c2d12; min-width: 0; }
+.fcb-cubar .x { border-left: 3px solid #dc2626; color: #64748b; min-width: 74px; white-space: nowrap; background: repeating-linear-gradient(135deg, #f1f5f9 0 5px, #e2e8f0 5px 10px); }
+.fcb-cugls { max-width: 260px; }
+.fcb-cu.done { display: flex; flex-wrap: wrap; gap: 6px; opacity: .65; padding: 4px 9px; font-size: .88rem; }
+@media print { .fcb-cut2 .to { background: #fff; color: #000; border: 2px solid #000; } .fcb-cu { border: 1px solid #000; break-inside: avoid; } }
 html.dark-theme .fcb-card .fcb-cutto { color: #c4b5fd; }
 .fcb-pcut { color: #fde047; font-weight: 800; white-space: nowrap; }
 @media print { .fcb-cust { background: #fff; color: #000; border: 3px solid #000; } .fcb-cust div b { background: #fff; color: #000; } .fcb-cutto, .fcb-pcut { color: #000; } }
@@ -1286,7 +1396,7 @@ html.dark-theme .fcb-card .fcb-cutto { color: #c4b5fd; }
     css.textContent = CSS;
     document.head.appendChild(css);
 
-    window.FreshCutBoard = { load, render, ui: { kindOf, kindPill, picHtml, picLoad }, get jobs() { return jobs; }, get sheets() { return sheets; }, get groups() { return groups; } };
+    window.FreshCutBoard = { load, render, ui: { kindOf, kindPill, picHtml, picLoad }, get jobs() { return jobs; }, get custs() { return custs; }, get sheets() { return sheets; }, get groups() { return groups; } };
     window.addEventListener('auth-ready', load);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     setInterval(() => { if (!document.hidden && !document.getElementById('fcbModal')) load(); }, 60000);
