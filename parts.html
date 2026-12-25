@@ -167,6 +167,14 @@
         .dg-qty { display:flex; align-items:center; gap:8px; }
         .dg-qty .btn { flex:0 0 52px !important; width:52px !important; min-width:0 !important; height:48px; font-size:1.3rem; padding:0; }
         .dg-qty input { flex:0 0 84px; width:84px !important; text-align:center; font-size:1.25rem !important; font-weight:800; }
+        /* ➕ อะไหล่เสียหลายอย่างในครั้งเดียว (เจ้าของสั่ง 25/12/2569) */
+        .dg-more { margin-top:12px; padding:10px 12px 12px; border-radius:12px; border:1px solid var(--border-strong,#cbd5e1); border-left:5px solid #2563eb; }
+        .dg-more .top { display:flex; justify-content:space-between; align-items:center; gap:8px; font-weight:700; }
+        .dg-more .top .btn { flex:0 0 auto; width:auto !important; min-width:0 !important; }
+        .dg-more .dg-step { margin-top:9px; }
+        .dg-more .no { margin-top:6px; color:#dc2626; font-size:.9rem; }
+        .dg-add { width:100%; margin-top:12px; padding:11px; border-style:dashed; font-weight:600; }
+        .dg-opt:disabled { opacity:.6; cursor:not-allowed; }
         .dg-err { margin-top:10px; padding:8px 10px; border-radius:10px; background:#fee2e2; color:#b91c1c; font-size:.9rem; }
         .dg-err:empty { display:none; }
         /* ใบพิมพ์ */
@@ -205,7 +213,7 @@
         <p class="sub">อะไหล่จุดที่ 1 (ล้อ · ยางกันชน · มือจับ · ชิ้นมุ้ง) แยกเป็น 2 ที่:
             <b>คลังหลัก</b> = กล่องใหญ่จากโรงงาน · <b>สต็อกย่อย</b> = ในตู้ QC นับเป็นชิ้น ไว้แจกช่าง
             → ใบที่เริ่มผลิตแล้วจะขึ้นเป็น <b>การ์ดทีละใบงาน</b> (เลขที่ผลิต) QC หยิบตามการ์ด แล้วกด "✅ จ่ายอะไหล่แล้ว" ลงชื่อคนจ่าย + คนรับ
-            · ช่างถือชิ้นเสียมาแลก กด <b>🔄 เปลี่ยนอะไหล่เสียให้ช่าง</b>
+            · ช่างถือชิ้นเสียมาแลก กด <b>🔄 เปลี่ยนอะไหล่เสียให้ช่าง</b> (เสียหลายอย่าง กด ➕ ลงพร้อมกันได้)
             · ยาง/สักหลาด/รีเวท/สกรู/มุ้งไฟเบอร์ ให้แผนก ที่แท็บ <b>🧵 ของเบิกให้แผนก</b>
             · คราฟ แรป กระดาษหุ้มขอบ ฉากแข็ง สายรัด ให้แผนกแพ็ก ที่แท็บ <b>📦 วัสดุแพ็ก</b>
             · ยอดรวมในสต็อก = คลังหลัก + สต็อกย่อย (เปิดกล่องเติม = ย้ายของ ยอดรวมไม่เปลี่ยน)</p>
@@ -880,7 +888,7 @@
         if (!started || (!act && !dmgWait.length)) { el.style.display = 'none'; return; }
         el.style.display = '';
         el.innerHTML = `<div class="dg-top">
-                <div><b>🔄 ช่างถืออะไหล่เสียมาแลก?</b><div class="meta">ลงที่นี่ครั้งเดียว ระบบหักตู้ QC ให้เอง ไม่ต้องไปกดหน้าอื่น</div></div>
+                <div><b>🔄 ช่างถืออะไหล่เสียมาแลก?</b><div class="meta">ลงที่นี่ครั้งเดียว ระบบหักตู้ QC ให้เอง ไม่ต้องไปกดหน้าอื่น · เสียหลายอย่างลงพร้อมกันได้</div></div>
                 ${act ? '<button type="button" class="btn btn-dmg" data-act="dmg">🔄 เปลี่ยนอะไหล่เสียให้ช่าง</button>' : ''}
             </div>`
             + (dmgWait.length ? `<div style="margin-top:10px; font-weight:700; color:#dc2626;">⚠️ ฝ่ายผลิตแจ้งเสียไว้ รอจ่ายชิ้นใหม่ ${n(dmgWait.length)} รายการ</div>`
@@ -900,18 +908,23 @@
         if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); } else if (msg) document.getElementById('dgErr').scrollIntoView({ block: 'center' });
     }
     function askDamage() {
-        dg = { key: uuid(), item: null, job: undefined, jobs: null, jobErr: '', cause: null, seq: 0 };
+        dg = { key: uuid(), item: null, job: undefined, jobs: null, jobErr: '', cause: null, seq: 0, saved: 0,
+               more: [], use: null, useOf: null, useErr: '' };      // more = อะไหล่อย่างที่ 2, 3, … ของใบเดียวกัน (➕)
         openModal('🔄 เปลี่ยนอะไหล่เสียให้ช่าง', `
             <datalist id="mNames">${recentNames().map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
             <div class="dg-step"><div class="h">1) ชิ้นไหนเสีย *</div><div id="dgItem"></div></div>
             <div class="dg-step" id="dgJobStep" hidden><div class="h">2) ของใบงานไหน *</div><div id="dgJob"></div></div>
             <div id="dgRest" hidden>
+                <div id="dgFirst">
                 <div class="dg-step"><div class="h">3) เสียกี่ชิ้น *</div>
                     <div class="dg-qty"><button type="button" class="btn" data-dg="minus" aria-label="ลด">−</button>
                         <input id="dgQty" type="text" inputmode="numeric" maxlength="4" value="1" aria-label="จำนวนที่เสีย">
                         <button type="button" class="btn" data-dg="plus" aria-label="เพิ่ม">＋</button> <span class="meta">ชิ้น</span></div></div>
                 <div class="dg-step"><div class="h">4) เสียเพราะอะไร *</div><div id="dgCause" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
                     <input id="dgNote" type="text" maxlength="200" autocomplete="off" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" style="margin-top:7px;"></div>
+                </div>
+                <div id="dgMore"></div>
+                <button type="button" class="btn dg-add" id="dgAdd" data-dg="add">➕ เพิ่มอะไหล่อีกอย่าง</button>
                 <div class="f"><label for="mName">👤 ชื่อ QC คนจ่าย *</label><input id="mName" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อผู้จ่าย..."></div>
                 <div class="f" id="dgRecvRow"><label for="mRecv">🏭 ชื่อช่างที่มารับ *</label><input id="mRecv" type="text" maxlength="60" list="mNames" autocomplete="off" placeholder="ระบุชื่อช่าง..."></div>
                 <div class="calc" id="dgCalc"></div>
@@ -919,8 +932,97 @@
             <div class="dg-err" id="dgErr" role="alert"></div>`, '🔄 บันทึก + จ่ายชิ้นใหม่', () => runModal(saveDamage));
         dgDrawItem(); dgDrawCause(); dgDrawRest();
     }
+    // ── ➕ อะไหล่อย่างที่ 2, 3, … ของใบเดียวกัน (เจ้าของสั่ง 25/12/2569) ──
+    //   บันทึกทีละอย่างด้วย rpc_parts_damage ตัวเดิม แต่ละอย่างมีรหัสกันกดซ้ำของตัวเอง → อย่างไหนไม่ผ่าน แก้แล้วกดบันทึกอีกครั้งได้ ไม่หักซ้ำ
+    function dgAnySaved() { return !!dg.saved || dg.more.some(l => l.saved); }
+    function dgTaken(itemId, except) { return (dg.item && except !== dg && dg.item.item_id === itemId) || dg.more.some(l => l !== except && l.item && l.item.item_id === itemId); }
+    function dgIsWait(itemId) { return !!(dg.job && dmgWait.some(d => d.order_id === dg.job.id && d.item_id === itemId)); }
+    function dgNotUsed(itemId) { return !!(dg.job && dg.useOf === dg.job.id && dg.use && !dg.use.has(itemId)); }
+    // ใบนี้ใช้อะไหล่ตู้ QC ตัวไหนบ้าง: เบิกตอนเริ่มผลิต หรือมีในสูตรของสินค้า (กติกาเดียวกับฐานข้อมูล)
+    async function dgLoadUse() {
+        const d = dg, job = dg.job;
+        if (!job || d.useOf === job.id) return;
+        d.useOf = job.id; d.use = null; d.useErr = '';
+        const use = new Set();
+        try {
+            let q = db.from('stock_movement_log').select('item_id').in('item_id', items.map(x => x.item_id))
+                .like('reason', DEDUCT_PREFIX + '%').like('reason', '%' + job.id + '%');
+            if (job.production_started_at) q = q.gte('created_at', new Date(new Date(job.production_started_at).getTime() - 86400000).toISOString());
+            const [lg, bm] = await Promise.all([q.limit(200),
+                db.from('stock_bom').select('component_product_code').eq('product_code', job.product_code || '-').in('component_product_code', items.map(x => x.code))]);
+            if (lg.error) throw lg.error;
+            if (bm.error) throw bm.error;
+            (lg.data || []).forEach(r => use.add(r.item_id));
+            const codes = new Set((bm.data || []).map(r => r.component_product_code));
+            items.forEach(it => { if (codes.has(it.code)) use.add(it.item_id); });
+        } catch (err) {
+            if (dg !== d || d.job !== job) return;
+            d.useOf = null; d.useErr = String(err && err.message || err);      // โหลดไม่ได้ = ให้เลือกได้ทุกตัว ฐานข้อมูลตรวจให้ตอนบันทึก
+            dgDrawMore(); return;
+        }
+        if (dg !== d || d.job !== job) return;
+        d.use = use;
+        dgDrawMore();
+    }
+    function dgAdd() {
+        const l = { id: uuid(), key: uuid(), item: null, qty: '1', cause: null, note: '', find: '', saved: 0 };
+        dg.more.push(l);
+        dg.useErr = '';
+        dgLoadUse();
+        dgDrawMore(); dgDrawRest();
+        const q = document.getElementById('dgmFind-' + l.id);
+        if (q) { q.closest('.dg-more').scrollIntoView({ block: 'nearest' }); q.focus({ preventScroll: true }); }
+    }
+    function dgMoreOpts(l) {
+        if (dg.job && !dg.use && !dg.useErr) return '<div class="meta" style="padding:8px;">กำลังดูว่าใบนี้ใช้อะไหล่อะไรบ้าง…</div>';
+        const w = dgWords(l.find);
+        const can = items.filter(it => !dgTaken(it.item_id, l) && !dgNotUsed(it.item_id));
+        const list = can.filter(it => dgHit(it.name + ' ' + it.code, w));
+        return (dg.useErr ? '<div class="meta" style="padding:8px; color:#dc2626;">เช็คไม่ได้ว่าใบนี้ใช้ตัวไหน เลยโชว์ทุกตัว — ระบบตรวจให้อีกทีตอนบันทึก</div>' : '')
+            + (list.length ? list.map(it => { const wait = dgIsWait(it.item_id);
+                return `<button type="button" class="dg-opt" data-dg="m-item" data-l="${esc(l.id)}" data-id="${esc(it.item_id)}"${wait ? ' disabled' : ''}><span>${esc(it.name)}${it.code !== it.name ? `<br><small>${esc(it.code)}</small>` : ''}${wait ? '<br><small>⚠️ ฝ่ายผลิตแจ้งไว้แล้ว — จ่ายที่แถวสีแดงแทน</small>' : ''}</span><small>ในตู้ ${n(it.qty)}</small></button>`; }).join('')
+              : `<div class="meta" style="padding:8px;">${can.length ? 'ไม่เจอชื่อนี้' : 'ไม่มีอะไหล่ตู้ QC อย่างอื่น'}${dg.job ? 'ในใบ ' + esc(dg.job.production_number || dg.job.order_number) : ''} — กด ✕ เอาออกได้</div>`);
+    }
+    function dgMoreFind(l) {
+        const el = document.getElementById('dgmList-' + l.id);
+        if (el) el.innerHTML = dgMoreOpts(l);
+    }
+    function dgDrawMore() {
+        const act = document.activeElement, keep = act && act.id && act.id.startsWith('dgm') ? act.id : null;      // วาดใหม่ระหว่างพิมพ์ ไม่ให้เคอร์เซอร์หลุด
+        document.getElementById('dgMore').innerHTML = dg.more.map((l, i) => {
+            const id = esc(l.id), no = i + 2;
+            if (l.saved) return `<div class="dg-more">${dgSavedRow(l.item, l.saved)}</div>`;
+            const top = `<div class="top"><span>อะไหล่อย่างที่ ${no}</span><button type="button" class="btn" data-dg="m-del" data-l="${id}" aria-label="เอาอย่างที่ ${no} ออก">✕ เอาออก</button></div>`;
+            if (!l.item) return `<div class="dg-more">${top}<div class="dg-step"><input id="dgmFind-${id}" data-dgm="find" data-l="${id}" type="text" autocomplete="off" value="${esc(l.find)}" placeholder="🔍 พิมพ์ค้น เช่น ล้อ · จับล็อก ขาว"><div class="dg-list" id="dgmList-${id}">${dgMoreOpts(l)}</div></div></div>`;
+            const bad = dgNotUsed(l.item.item_id) ? 'ใบที่เลือกไม่ได้ใช้ชิ้นนี้ — กดเปลี่ยน หรือ ✕ เอาออก'
+                : dgIsWait(l.item.item_id) ? 'ฝ่ายผลิตแจ้งชิ้นนี้ไว้แล้ว — กด ✕ เอาออก แล้วจ่ายที่แถวสีแดงแทน' : '';
+            return `<div class="dg-more">${top}
+                <div class="dg-step"><div class="dg-sel"${bad ? ' style="border-color:#dc2626;"' : ''}><div><b>${esc(l.item.name)}</b><div class="meta">${l.item.location ? '📍 ' + esc(l.item.location) + ' · ' : ''}ในตู้ QC ${n(l.item.qty)} ${esc(l.item.unit)}</div></div>
+                    <button type="button" class="btn" data-dg="m-re" data-l="${id}">เปลี่ยน</button></div>${bad ? `<div class="no">⚠️ ${bad}</div>` : ''}</div>
+                <div class="dg-step"><div class="h">เสียกี่ชิ้น *</div><div class="dg-qty"><button type="button" class="btn" data-dg="m-minus" data-l="${id}" aria-label="ลด">−</button>
+                    <input id="dgmQty-${id}" data-dgm="qty" data-l="${id}" type="text" inputmode="numeric" maxlength="4" value="${esc(l.qty)}" aria-label="จำนวนที่เสีย อย่างที่ ${no}">
+                    <button type="button" class="btn" data-dg="m-plus" data-l="${id}" aria-label="เพิ่ม">＋</button> <span class="meta">ชิ้น</span></div></div>
+                <div class="dg-step"><div class="h">เสียเพราะอะไร *</div><div style="display:flex; gap:6px; flex-wrap:wrap;">${dgCauseChips(l.cause, 'm-cause', l.id)}</div>
+                    <input id="dgmNote-${id}" data-dgm="note" data-l="${id}" type="text" maxlength="200" autocomplete="off" value="${esc(l.note)}" placeholder="${dgNoteHint(l.cause)}" style="margin-top:7px;"></div></div>`;
+        }).join('');
+        const add = document.getElementById('dgAdd');
+        add.hidden = dg.more.some(l => !l.item) || dg.more.length + 1 >= items.length;      // เลือกช่องที่เปิดไว้ให้เสร็จก่อน ค่อยเพิ่มอีก
+        add.style.display = add.hidden ? 'none' : '';
+        const f = keep && document.getElementById(keep);
+        if (f && f !== document.activeElement) { f.focus({ preventScroll: true }); const e = f.value.length; f.setSelectionRange(e, e); }
+    }
+    function dgSavedRow(it, q) {
+        return `<div class="dg-sel"><div><b>✅ ${esc(it.name)} ×${n(q)}</b><div class="meta">บันทึกแล้ว ไม่ต้องลงซ้ำ</div></div></div>`;
+    }
+    // รายการทั้งหมดในหน้าต่าง (อย่างแรก + ที่กด ➕) ในรูปเดียวกัน
+    function dgLines() {
+        return [{ ref: dg, item: dg.item, q: intOf('dgQty'), cause: dg.cause, note: document.getElementById('dgNote').value.trim(), key: dg.key, saved: dg.saved, qtyId: 'dgQty', noteId: 'dgNote', findId: 'dgItemQ' }]
+            .concat(dg.more.map(l => { const v = String(l.qty).trim() === '' ? 0 : Number(l.qty);
+                return { ref: l, item: l.item, q: Number.isInteger(v) ? v : NaN, cause: l.cause, note: l.note.trim(), key: l.key, saved: l.saved, qtyId: 'dgmQty-' + l.id, noteId: 'dgmNote-' + l.id, findId: 'dgmFind-' + l.id }; }));
+    }
     function dgDrawItem() {
         const el = document.getElementById('dgItem');
+        if (dg.saved) { el.innerHTML = dgSavedRow(dg.item, dg.saved); return; }
         if (dg.item) {
             el.innerHTML = `<div class="dg-sel"><div><b>${esc(dg.item.name)}</b><div class="meta">${dg.item.location ? '📍 ' + esc(dg.item.location) + ' · ' : ''}ในตู้ QC ${n(dg.item.qty)} ${esc(dg.item.unit)}</div></div>
                 <button type="button" class="btn" data-dg="re-item">เปลี่ยน</button></div>`;
@@ -932,7 +1034,7 @@
     }
     function dgItemList() {
         const w = dgWords(document.getElementById('dgItemQ').value);
-        const list = items.filter(it => dgHit(it.name + ' ' + it.code, w));
+        const list = items.filter(it => !dgTaken(it.item_id, dg) && dgHit(it.name + ' ' + it.code, w));
         document.getElementById('dgItemList').innerHTML = list.length
             ? list.map(it => `<button type="button" class="dg-opt" data-dg="item" data-id="${esc(it.item_id)}"><span>${esc(it.name)}${it.code !== it.name ? `<br><small>${esc(it.code)}</small>` : ''}</span><small>ในตู้ ${n(it.qty)}</small></button>`).join('')
             : '<div class="meta" style="padding:8px;">ไม่เจอในอะไหล่ตู้ QC — เส้นอลู/กระจก ให้แจ้งที่แผนกจัดเตรียมวัสดุ</div>';
@@ -999,14 +1101,15 @@
         const el = document.getElementById('dgJob');
         document.getElementById('dgJobStep').hidden = !dg.item;
         if (!dg.item) return;
+        const re = dgAnySaved() ? '' : '<button type="button" class="btn" data-dg="re-job">เปลี่ยน</button>';      // บันทึกไปแล้วบางอย่าง = เปลี่ยนใบไม่ได้
         if (dg.job === null) {
-            el.innerHTML = '<div class="dg-sel"><div><b>🗄️ เสียอยู่ในตู้ QC</b><div class="meta">ไม่เกี่ยวกับใบงานไหน</div></div><button type="button" class="btn" data-dg="re-job">เปลี่ยน</button></div>';
+            el.innerHTML = '<div class="dg-sel"><div><b>🗄️ เสียอยู่ในตู้ QC</b><div class="meta">ไม่เกี่ยวกับใบงานไหน</div></div>' + re + '</div>';
             return;
         }
         if (dg.job) {
             const o = dg.job;
             el.innerHTML = `<div class="dg-sel"><div><b>🏭 ${esc(o.production_number || o.order_number)}</b>${o.is_test ? ' <span class="tag">ทดสอบ</span>' : ''}
-                <div class="meta">${esc(o.order_number)} · ${esc(o.product_code || '')} · ${esc(o.tracking_status)}</div></div><button type="button" class="btn" data-dg="re-job">เปลี่ยน</button></div>`;
+                <div class="meta">${esc(o.order_number)} · ${esc(o.product_code || '')} · ${esc(o.tracking_status)}</div></div>${re}</div>`;
             return;
         }
         if (!dg.jobs) { el.innerHTML = '<div class="meta">กำลังหาใบที่ใช้ชิ้นนี้…</div>'; return; }
@@ -1024,11 +1127,15 @@
                 : !list.length ? `<div class="meta" style="padding:8px;">${w.length ? 'ไม่เจอใบนี้ในใบที่ใช้ ' + esc(dg.item.name) : 'ยังไม่มีใบที่ใช้ชิ้นนี้'} (ดูใบที่ยังไม่ส่ง + ส่งไม่เกิน 3 วัน) · ถ้าลูกค้าได้ของแล้วอะไหล่เสีย ให้เปิดที่หน้า 🛠️ เคลมหลังส่งของ</div>`
                 : list.length > 40 ? `<div class="meta" style="padding:8px;">มีอีก ${n(list.length - 40)} ใบ พิมพ์เลขที่ผลิตเพื่อค้น</div>` : '');
     }
+    function dgCauseChips(cause, act, lid) {
+        return DG_CAUSES.filter(([k]) => dg.job !== null || k !== 'assembly')
+            .map(([k, t]) => `<button type="button" class="chip${cause === k ? ' on' : ''}" data-dg="${act}"${lid ? ` data-l="${esc(lid)}"` : ''} data-k="${k}">${t}</button>`).join('');
+    }
+    function dgNoteHint(cause) { return cause === 'other' ? 'พิมพ์รายละเอียด (ต้องพิมพ์)' : 'รายละเอียดเพิ่มเติม (ถ้ามี)'; }
     function dgDrawCause() {
-        if (dg.job === null && dg.cause === 'assembly') dg.cause = null;      // เสียในตู้ ไม่ใช่เสียตอนประกอบ
-        document.getElementById('dgCause').innerHTML = DG_CAUSES.filter(([k]) => dg.job !== null || k !== 'assembly')
-            .map(([k, t]) => `<button type="button" class="chip${dg.cause === k ? ' on' : ''}" data-dg="cause" data-k="${k}">${t}</button>`).join('');
-        document.getElementById('dgNote').placeholder = dg.cause === 'other' ? 'พิมพ์รายละเอียด (ต้องพิมพ์)' : 'รายละเอียดเพิ่มเติม (ถ้ามี)';
+        if (dg.job === null) [dg, ...dg.more].forEach(x => { if (x.cause === 'assembly') x.cause = null; });      // เสียในตู้ ไม่ใช่เสียตอนประกอบ
+        document.getElementById('dgCause').innerHTML = dgCauseChips(dg.cause, 'cause');
+        document.getElementById('dgNote').placeholder = dgNoteHint(dg.cause);
     }
     function dgDrawRest() {
         const ready = !!dg.item && dg.job !== undefined;
@@ -1036,25 +1143,31 @@
         if (!ready) return;
         document.getElementById('dgRecvRow').hidden = dg.job === null;
         document.getElementById('dgRecvRow').style.display = dg.job === null ? 'none' : '';
-        document.getElementById('mOk').textContent = dg.job === null ? '🗄️ บันทึกของเสียในตู้' : '🔄 บันทึก + จ่ายชิ้นใหม่';
+        document.getElementById('dgFirst').hidden = !!dg.saved;
+        const left = dgLines().filter(l => !l.saved).length;
+        document.getElementById('mOk').textContent = !left ? '✅ เสร็จแล้ว ปิดหน้าต่าง' : (dg.job === null ? '🗄️ บันทึกของเสียในตู้' : '🔄 บันทึก + จ่ายชิ้นใหม่') + (left > 1 ? ` ${n(left)} อย่าง` : '');
         dgCalc();
     }
     function dgCalc() {
-        const q = intOf('dgQty'), it = dg.item;
-        document.getElementById('dgCalc').innerHTML = Number.isInteger(q) && q > 0
-            ? `ตู้ QC ${n(it.qty)} → <b>${n(it.qty - q)}</b> · ยอดรวม ${n(it.total)} → <b>${n(it.total - q)}</b>${it.qty - q < 0 ? '<br>⚠️ ตู้ติดลบ = ยังไม่ได้กด 📦 เปิดกล่องเติม (บันทึกได้ แล้วไปกดเติมทีหลัง)' : ''}`
-            : 'ใส่จำนวนที่เสีย';
+        const list = dgLines().filter(l => l.item && !l.saved), many = dg.more.length > 0;
+        const ok = l => Number.isInteger(l.q) && l.q > 0;
+        document.getElementById('dgCalc').innerHTML = list.map(l => { const it = l.item, q = l.q;
+                return (many ? `<b>${esc(it.name)}</b>: ` : '') + (ok(l) ? `ตู้ QC ${n(it.qty)} → <b>${n(it.qty - q)}</b> · ยอดรวม ${n(it.total)} → <b>${n(it.total - q)}</b>` : 'ใส่จำนวนที่เสีย'); }).join('<br>')
+            + (list.some(l => ok(l) && l.item.qty - l.q < 0) ? '<br>⚠️ ตู้ติดลบ = ยังไม่ได้กด 📦 เปิดกล่องเติม (บันทึกได้ แล้วไปกดเติมทีหลัง)' : '');
     }
     function dgClick(b) {
         const a = b.dataset.dg;
         dgErr('');
+        if (a === 'add') { dgAdd(); return; }
+        if (a.startsWith('m-')) { dgMoreClick(a, b); return; }
         if (a === 'item') { dg.item = itemMap[b.dataset.id]; dg.job = undefined; dgDrawItem(); dgLoadJobs(); dgDrawRest(); }
         if (a === 're-item') { dg.item = null; dg.job = undefined; dg.seq++; dgDrawItem(); dgDrawJob(); dgDrawRest(); }
         if (a === 'cab' || a === 'job') {
             dg.job = a === 'cab' ? null : dg.jobs.find(o => o.id === b.dataset.id);
             const w = dg.job && dmgWait.find(d => d.order_id === dg.job.id && d.item_id === dg.item.item_id);
             if (w) { askDamageGive(w.id); toast('ใบนี้ฝ่ายผลิตแจ้งเสียไว้แล้ว — จ่ายรายการนั้นได้เลย (ไม่หักซ้ำ)', 6000); return; }
-            dgDrawJob(); dgDrawCause(); dgDrawRest();
+            if (dg.more.length) dgLoadUse();      // เปลี่ยนใบ → ตรวจใหม่ว่าอย่างที่เพิ่มไว้ ใบนี้ใช้ไหม
+            dgDrawJob(); dgDrawCause(); dgDrawMore(); dgDrawRest();
         }
         if (a === 're-job') { dg.job = undefined; dgDrawJob(); dgDrawCause(); dgDrawRest(); }
         if (a === 'cause') { dg.cause = b.dataset.k; dgDrawCause(); if (dg.cause === 'other') document.getElementById('dgNote').focus(); }
@@ -1064,29 +1177,70 @@
             dgCalc();
         }
     }
+    function dgMoreClick(a, b) {
+        const l = dg.more.find(x => x.id === b.dataset.l);
+        if (!l || l.saved) return;
+        if (a === 'm-del') dg.more = dg.more.filter(x => x !== l);
+        if (a === 'm-item') { l.item = itemMap[b.dataset.id]; l.find = ''; }
+        if (a === 'm-re') l.item = null;
+        if (a === 'm-cause') l.cause = b.dataset.k;
+        if (a === 'm-plus' || a === 'm-minus') { const v = Number(l.qty); l.qty = String(Math.min(1000, Math.max(1, (Number.isInteger(v) ? v : 0) + (a === 'm-plus' ? 1 : -1)))); }
+        dgDrawMore(); dgDrawRest();
+        const f = document.getElementById(a === 'm-re' ? 'dgmFind-' + l.id : a === 'm-cause' && l.cause === 'other' ? 'dgmNote-' + l.id : '-');
+        if (f) f.focus();
+    }
     async function saveDamage() {
-        const it = dg.item, job = dg.job;
-        if (!it) return dgErr('เลือกชิ้นที่เสียก่อน', 'dgItemQ');
+        const d = dg, job = dg.job;
+        if (!d.item) return dgErr('เลือกชิ้นที่เสียก่อน', 'dgItemQ');
         if (job === undefined) return dgErr('เลือกใบงานก่อน (หรือ "เสียอยู่ในตู้ QC")', 'dgJobQ');
-        const q = intOf('dgQty'), note = document.getElementById('dgNote').value.trim();
+        const all = dgLines(), lines = all.filter(l => !l.saved), many = all.length > 1;
+        const pre = l => many && l.item ? l.item.name + ': ' : '';
+        if (!lines.length) { closeModal(); loadAll(); return; }      // บันทึกไปแล้วครบทุกอย่างที่เหลืออยู่
         const name = document.getElementById('mName').value.trim(), recv = job ? document.getElementById('mRecv').value.trim() : '';
-        if (!Number.isInteger(q) || q < 1 || q > 1000) return dgErr('จำนวนต้องเป็นเลขเต็ม 1 ขึ้นไป', 'dgQty');
-        if (!dg.cause) return dgErr('เลือกว่าเสียเพราะอะไร');
-        if (dg.cause === 'other' && note.length < 3) return dgErr('เลือก "อื่น ๆ" ต้องพิมพ์รายละเอียด', 'dgNote');
+        for (const l of lines) {
+            if (!l.item) return dgErr(`อะไหล่อย่างที่ ${all.indexOf(l) + 1} ยังไม่ได้เลือก — เลือกชิ้น หรือกด ✕ เอาออก`, l.findId);
+            if (l.ref !== d && dgNotUsed(l.item.item_id)) return dgErr(pre(l) + 'ใบที่เลือกไม่ได้ใช้ชิ้นนี้ — กดเปลี่ยน หรือ ✕ เอาออก');
+            if (l.ref !== d && dgIsWait(l.item.item_id)) return dgErr(pre(l) + 'ฝ่ายผลิตแจ้งไว้แล้ว — กด ✕ เอาออก แล้วจ่ายที่แถวสีแดงแทน');
+            if (dgTaken(l.item.item_id, l.ref)) return dgErr(pre(l) + 'เลือกซ้ำ 2 ครั้ง — รวมจำนวนไว้อย่างเดียว');
+            if (!Number.isInteger(l.q) || l.q < 1 || l.q > 1000) return dgErr(pre(l) + 'จำนวนต้องเป็นเลขเต็ม 1 ขึ้นไป', l.qtyId);
+            if (!l.cause) return dgErr(pre(l) + 'เลือกว่าเสียเพราะอะไร');
+            if (l.cause === 'other' && l.note.length < 3) return dgErr(pre(l) + 'เลือก "อื่น ๆ" ต้องพิมพ์รายละเอียด', l.noteId);
+        }
         if (!name) return dgErr('ใส่ชื่อ QC คนจ่าย', 'mName');
         if (job && !recv) return dgErr('ใส่ชื่อช่างที่มารับชิ้นใหม่', 'mRecv');
         dgErr('');
-        const { data, error } = await db.rpc('rpc_parts_damage', {
-            p_item_id: it.item_id, p_qty: q, p_order_id: job ? job.id : null, p_cause: dg.cause, p_note: note || null,
-            p_dispatcher: name, p_receiver: recv || null, p_client_key: dg.key
-        });
-        if (error) { dgErr(dgMsg(error)); loadSoon(300); return; }
+        if (lines.length > 1) {      // เช็คยอดสดทุกอย่างก่อน จะได้ไม่บันทึกไปครึ่งเดียว (เช็คไม่ได้ = ให้ฐานข้อมูลตรวจตามเดิม)
+            const r = await db.from('stock_items').select('id, quantity').in('id', lines.map(l => l.item.item_id));
+            const have = Object.fromEntries((r.data || []).map(x => [x.id, Number(x.quantity) || 0]));
+            const short = lines.find(l => have[l.item.item_id] != null && have[l.item.item_id] < l.q);
+            if (short) return dgErr(`${short.item.name}: ในระบบมีรวม ${n(have[short.item.item_id])} ชิ้น ไม่พอ ${n(short.q)} ชิ้น — ยังไม่ได้บันทึกอะไร ให้ฝ่ายสต๊อกตรวจยอดก่อน`, short.qtyId);
+        }
+        let last = null, dup = 0;
+        for (const l of lines) {
+            if (dg !== d) break;      // ปิดหน้าต่างระหว่างบันทึก = หยุดที่ทำไปแล้ว
+            const { data, error } = await db.rpc('rpc_parts_damage', {
+                p_item_id: l.item.item_id, p_qty: l.q, p_order_id: job ? job.id : null, p_cause: l.cause, p_note: l.note || null,
+                p_dispatcher: name, p_receiver: recv || null, p_client_key: l.key
+            });
+            if (error) {
+                loadSoon(300);
+                const done = all.filter(x => x.ref.saved);
+                if (dg !== d) { toast(`❌ ${l.item.name} บันทึกไม่ผ่าน` + (done.length ? ' · ที่บันทึกแล้ว: ' + done.map(x => x.item.name).join(' · ') : ''), 8000); return; }
+                if (done.length) { dgDrawItem(); dgDrawJob(); dgDrawMore(); dgDrawRest(); }
+                dgErr(dgMsg(error).replace('❌ ', '❌ ' + pre(l)) + (done.length ? ' (อย่างที่ขึ้น ✅ บันทึกแล้ว แก้อย่างที่เหลือแล้วกดบันทึกอีกครั้ง)' : many ? ' (ยังไม่ได้บันทึกอะไร)' : ''));
+                return;
+            }
+            l.ref.saved = l.q; last = data;
+            if (data.duplicate) dup++;
+        }
         if (recv) rememberName(recv);
         rememberName(name);
-        closeModal();
-        toast(data.duplicate ? '✅ รายการนี้บันทึกไว้แล้ว (ไม่ได้หักซ้ำ)'
-            : job ? `✅ ${it.name} ${n(q)} ชิ้น → ${recv} · 🏭 ${job.production_number || job.order_number} · ตู้ QC เหลือ ${n(data.qty)}`
-                  : `✅ ลงของเสียในตู้แล้ว ${it.name} ${n(q)} ชิ้น · ตู้ QC เหลือ ${n(data.qty)}`, 6000);
+        const done = all.filter(l => l.ref.saved), where = job ? ` → ${recv} · 🏭 ${job.production_number || job.order_number}` : '';
+        if (dg === d) closeModal();
+        toast(many ? `✅ ${job ? 'จ่ายชิ้นใหม่' : 'ลงของเสียในตู้แล้ว'} ${n(done.length)} อย่าง${where}: ` + done.map(l => `${l.item.name} ${n(l.ref.saved)} ชิ้น`).join(' · ')
+            : dup ? '✅ รายการนี้บันทึกไว้แล้ว (ไม่ได้หักซ้ำ)'
+            : job ? `✅ ${d.item.name} ${n(lines[0].q)} ชิ้น${where} · ตู้ QC เหลือ ${n(last.qty)}`
+                  : `✅ ลงของเสียในตู้แล้ว ${d.item.name} ${n(lines[0].q)} ชิ้น · ตู้ QC เหลือ ${n(last.qty)}`, many ? 8000 : 6000);
         loadAll();
     }
     function dgMsg(error) {
@@ -1440,7 +1594,8 @@
         document.getElementById('mBody').addEventListener('keydown', e => {
             if (e.key !== 'Enter' || !modalOk || e.target.closest('button')) return;      // ปุ่มในหน้าต่าง 🔄 = กดปุ่มนั้นเอง ไม่ใช่บันทึก
             e.preventDefault();
-            const pick = { dgItemQ: '#dgItemList .dg-opt', dgJobQ: '#dgJobList .dg-opt:not(.cab)' }[e.target.id];   // พิมพ์ค้นแล้วเหลือตัวเดียว Enter = เลือก
+            const pick = { dgItemQ: '#dgItemList .dg-opt', dgJobQ: '#dgJobList .dg-opt:not(.cab)' }[e.target.id]
+                || (e.target.dataset.dgm === 'find' ? '#dgmList-' + CSS.escape(e.target.dataset.l) + ' .dg-opt:not(:disabled)' : null);   // พิมพ์ค้นแล้วเหลือตัวเดียว Enter = เลือก
             if (pick) { const l = document.querySelectorAll(pick); if (l.length === 1) l[0].click(); return; }
             modalOk();
         });
@@ -1450,6 +1605,8 @@
             if (e.target.id === 'dgItemQ') dgItemList();
             if (e.target.id === 'dgJobQ') dgJobList();
             if (e.target.id === 'dgQty') dgCalc();
+            const k = e.target.dataset.dgm, l = k && dg.more.find(x => x.id === e.target.dataset.l);      // ช่องของอย่างที่กด ➕
+            if (l) { l[k] = e.target.value; if (k === 'find') dgMoreFind(l); if (k === 'qty') dgCalc(); }
         });
         document.addEventListener('keydown', e => { if (e.key === 'Escape' && !busy) closeModal(); });
         document.querySelector('.shell').addEventListener('click', e => {
