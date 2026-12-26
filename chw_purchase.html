@@ -930,27 +930,29 @@
         });
         let h = '<div class="card"><h2>🏷️ ราคาซื้อต่อบาน (ร้านชินวัฒน์ขายให้ CGA)</h2><ul class="notes">'
             + '<li>ตั้งตามแบบ + ขนาด — ทุกสี ทุกกระจก ซ้าย/ขวา ใช้ราคาเดียวกัน</li>'
-            + '<li>"มีมุ้ง" ใส่แยกได้ · ถ้าเว้นว่าง บานมีมุ้งใช้ราคาไม่มีมุ้ง</li>'
+            + '<li>"มีมุ้ง" "มีลาย" ใส่แยกได้ · ถ้าเว้นว่าง: มีมุ้งหรือมีลาย ใช้ราคาบานเปล่า · มีมุ้ง+ลาย ใช้ราคามีมุ้ง</li>'
             + '<li>แก้ราคาแล้วกด ✓ — รายการที่ยังไม่ออกบิลเปลี่ยนตามทันที · บิลที่ออกแล้วไม่เปลี่ยน</li>'
             + '<li>ราคาไม่รวม VAT (ตั้ง VAT ที่แท็บ ⚙️ ตั้งค่า)</li></ul></div>';
-        const models = data.models || [];
+        const models = data.models || [], noNet = '<span class="muted small">ไม่มีรุ่นมุ้ง</span>';
         Object.keys(TYPE).forEach(t => {
             const ms = models.filter(m => m.key.startsWith(t + '-'));
             if (!ms.length) return;
             h += '<div class="card"><h3>' + esc(TYPE[t]) + ' (' + t + ')</h3><div class="tblWrap"><table class="t"><thead><tr>'
-                + '<th>ขนาด</th><th class="n">นับแล้ว (บาน)</th><th class="n">ไม่มีมุ้ง</th><th class="n">มีมุ้ง</th></tr></thead><tbody>';
+                + '<th>ขนาด</th><th class="n">นับแล้ว (บาน)</th><th class="n">บานเปล่า</th><th class="n">มีมุ้ง</th><th class="n">มีลาย</th><th class="n">มีมุ้ง + ลาย</th></tr></thead><tbody>';
             ms.forEach(m => {
                 const w = waiting[m.key] || 0;
                 h += '<tr><td>' + esc(sizeOf(m.key)) + '<div class="code">' + esc(m.key) + ' · ' + num(m.n) + ' SKU</div>'
                     + (w ? '<span class="pill warn">รอราคา ' + w + ' รายการ</span>' : '') + '</td>'
                     + '<td class="n">' + (used[m.key] || '<span class="muted">-</span>') + '</td>'
                     + '<td class="n">' + priceBox(m.key, '') + '</td>'
-                    + '<td class="n">' + (m.net ? priceBox(m.key + '-N', 'เท่าไม่มีมุ้ง') : '<span class="muted small">ไม่มีรุ่นมุ้ง</span>') + '</td></tr>';
+                    + '<td class="n">' + (m.net ? priceBox(m.key + '-N', 'เท่าบานเปล่า') : noNet) + '</td>'
+                    + '<td class="n">' + priceBox(m.key + '-L', 'เท่าบานเปล่า') + '</td>'
+                    + '<td class="n">' + (m.net ? priceBox(m.key + '-NL', 'เท่ามีมุ้ง') : noNet) + '</td></tr>';
             });
             h += '</tbody></table></div></div>';
         });
         // ราคาเฉพาะรหัส
-        const skuPrices = (data.prices || []).filter(p => !/^(ANWD|CMWD|FXWD)-[0-9]+P-[0-9]{4}(-N)?$/.test(p.price_key));
+        const skuPrices = (data.prices || []).filter(p => !/^(ANWD|CMWD|FXWD)-[0-9]+P-[0-9]{4}(-N|-L|-NL)?$/.test(p.price_key));
         h += '<div class="card"><h3>ราคาเฉพาะรหัส (ใช้แทนราคาตามขนาด)</h3>'
             + (skuPrices.length ? '<div class="tblWrap"><table class="t"><thead><tr><th>รหัส</th><th class="n">ราคา/บาน</th><th></th></tr></thead><tbody>'
                 + skuPrices.map(p => '<tr><td class="code">' + esc(p.price_key) + '</td><td class="n">' + priceBox(p.price_key, '') + '</td>'
