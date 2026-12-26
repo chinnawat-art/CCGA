@@ -248,6 +248,16 @@
     function returnable(l) { return l.source === 'manual' && billed(l) && !l.reversed_at && !l.excluded_at; }
     function isReturn(l) { return l.source === 'reversal' && lineOf(l.reversal_of).source === 'manual'; }
     function priceOfKey(k) { const p = (data.prices || []).find(x => x.price_key === k); return p ? num(p.unit_price) : null; }
+    // ราคาส่งที่ตกลงกัน = รวม VAT แล้ว (เจ้าของสั่ง 26/12/2569) · ฐานข้อมูลเก็บก่อน VAT เพราะบิล/ใบกำกับบวก VAT เอง
+    // หน้าจอจึงแปลงให้ทั้งตอนโชว์และตอนบันทึก — ห้ามส่งราคารวม VAT เข้าฐานตรง ๆ
+    function vatK() { return 1 + num(data && data.settings && data.settings.vat_rate) / 100; }
+    function incVat(v) {
+        if (v == null) return null;
+        const x = Math.round(num(v) * vatK() * 100) / 100, r = Math.round(x);
+        return Math.abs(x - r) < 0.011 ? r : x;   // ÷ แล้ว × กลับ คลาดได้ 1 สตางค์ → ดึงเข้าบาทเต็ม
+    }
+    function exVat(v) { return v == null ? null : Math.round(v / vatK() * 100) / 100; }
+    function vatTxt() { return vatK() > 1 ? 'รวม VAT' : 'ร้านไม่คิด VAT'; }
 
     // จำนวนเงินเป็นตัวอักษร (ใช้ในบิล)
     function bahtText(n) {
@@ -336,7 +346,7 @@
 
         let h = '<div class="tiles">'
             + '<div class="tile"><span>เดือนนี้ (' + esc(thMonth(nowM, true)) + ')</span><b>' + qtyTxt(panes(thisMonth)) + ' บาน</b>'
-            + '<small>' + (thisMonth.some(l => l.unit_price == null) ? 'ยังมีรายการรอราคา' : baht(sumAmt(thisMonth))) + '</small></div>'
+            + '<small>' + (thisMonth.some(l => l.unit_price == null) ? 'ยังมีรายการรอราคา' : baht(incVat(sumAmt(thisMonth))) + (vatK() > 1 ? ' รวม VAT' : '')) + '</small></div>'
             + '<div class="tile"><span>รอออกบิล</span><b>' + openPos.length + ' ใบ</b><small>'
             + (openPos.some(p => num(p.totals && p.totals.unpriced)) ? 'ยังมีรายการรอราคา'
                 : baht(openPos.reduce((s, p) => s + num(p.totals && p.totals.subtotal) + num(p.totals && p.totals.vat), 0))) + '</small></div>'
@@ -380,7 +390,7 @@
         const byType = t => qtyTxt(panes(c.filter(l => typeOf(l.product_code) === t))), other = c.filter(l => !typeOf(l.product_code)).length;
         const sale = c.filter(l => l.source === 'order' && !l.reversed_at).reduce((s, l) => s + num(l.sale_price), 0);
         const buy = sumAmt(c), offC = c.filter(l => l.off), inC = c.filter(l => !l.off);
-        const side = (k, label, ls) => '<button class="btn' + (offFilter === k ? ' main' : '') + '" onclick="setSide(\'' + k + '\')" title="กดเพื่อดูเฉพาะกลุ่มนี้ · กดซ้ำ = ดูทั้งหมด">' + label + ' <b>' + baht(sumAmt(ls)) + '</b> · ' + ls.length + ' รายการ</button>';
+        const side = (k, label, ls) => '<button class="btn' + (offFilter === k ? ' main' : '') + '" onclick="setSide(\'' + k + '\')" title="กดเพื่อดูเฉพาะกลุ่มนี้ · กดซ้ำ = ดูทั้งหมด">' + label + ' <b>' + baht(incVat(sumAmt(ls))) + '</b> · ' + ls.length + ' รายการ</button>';
         const np = c.filter(l => l.unit_price == null).length;
 
         h += '<div class="card"><h2>' + esc(thMonth(month)) + (month === ymd(data.now_month) ? ' <span class="pill warn">ยังไม่จบเดือน</span>' : '') + '</h2>'
@@ -390,7 +400,7 @@
             + '<div><span>บานเปิด</span><b>' + byType('CMWD') + '</b></div>'
             + '<div><span>บานฟิก</span><b>' + byType('FXWD') + '</b></div>'
             + (other ? '<div><span>อื่น ๆ (ไม่มีรหัส)</span><b>' + other + ' รายการ</b></div>' : '')
-            + '<div><span>ยอดซื้อจากร้าน (ก่อน VAT)</span><b>' + baht(buy) + (np ? ' <span class="pill warn">รอราคา ' + np + '</span>' : '') + '</b></div>'
+            + '<div><span>ยอดซื้อจากร้าน (' + vatTxt() + ')</span><b>' + baht(incVat(buy)) + (np ? ' <span class="pill warn">รอราคา ' + np + '</span>' : '') + '</b></div>'
             + '<div><span>ยอดขายตามออเดอร์ลูกค้า</span><b>' + baht(sale) + '</b></div>'
             + '</div>'
             + '<div class="row" style="margin-top:6px">' + side('in', '🛒 ในแพลตฟอร์ม', inC) + side('off', '🛍️ นอกแพลตฟอร์ม', offC) + '</div>'
@@ -405,7 +415,7 @@
         if (!rows.length) return h + '<div class="card empty">ไม่มีรายการ' + (all.length ? 'ที่ตรงกับที่ค้น' : 'ในเดือนนี้') + '</div>';
 
         h += '<div class="card"><div class="tblWrap"><table class="t cards"><thead><tr>'
-            + '<th>วันที่</th><th>ที่มา</th><th>สินค้า</th><th class="n">จำนวน</th><th class="n">ราคาขายลูกค้า</th><th class="n">ราคาซื้อ/หน่วย</th><th class="n">รวม</th><th>ใบ</th><th></th>'
+            + '<th>วันที่</th><th>ที่มา</th><th>สินค้า</th><th class="n">จำนวน</th><th class="n">ราคาขายลูกค้า</th><th class="n">ราคาซื้อ/หน่วย<div class="small">' + vatTxt() + '</div></th><th class="n">รวม<div class="small">' + vatTxt() + '</div></th><th>ใบ</th><th></th>'
             + '</tr></thead><tbody>';
         rows.forEach(l => {
             const off = !!l.excluded_at || (!!l.reversed_at && l.source !== 'manual');
@@ -428,12 +438,12 @@
             let price;
             if (editable(l) && !l.excluded_at) {
                 const manual = l.price_by && l.price_by !== 'ตาราง';
-                price = '<span class="pwrap"><input class="inp price" inputmode="decimal" value="' + (l.unit_price == null ? '' : num(l.unit_price)) + '" placeholder="ยังไม่มี"'
+                price = '<span class="pwrap"><input class="inp price" inputmode="decimal" value="' + (l.unit_price == null ? '' : incVat(l.unit_price)) + '" placeholder="ยังไม่มี"'
                     + ' oninput="this.parentNode.classList.add(\'dirty\')" onkeydown="if(event.key===\'Enter\')saveLinePrice(' + l.id + ',this)">'
                     + '<button class="btn sm ok" onclick="saveLinePrice(' + l.id + ',this.previousElementSibling)">✓</button></span>'
                     + (manual && l.product_code ? '<div class="small muted">✏️ แก้เอง <a href="#" onclick="resetLinePrice(' + l.id + ');return false">↺ ใช้ราคาตาราง</a></div>' : '');
             } else {
-                price = l.unit_price == null ? '<span class="pill warn">ยังไม่มี</span>' : baht(l.unit_price, true);
+                price = l.unit_price == null ? '<span class="pill warn">ยังไม่มี</span>' : baht(incVat(l.unit_price), true);
             }
             const amt = amountOf(l);
             let acts = '';
@@ -450,14 +460,14 @@
                 + '<td class="n" data-l="จำนวน">' + qtyTxt(l.qty) + ' ' + esc(unitOf(l)) + '</td>'
                 + '<td class="n" data-l="ราคาขายลูกค้า">' + (l.source === 'order' && l.sale_price != null ? baht(l.sale_price) : '<span class="muted">-</span>') + '</td>'
                 + '<td class="n" data-l="ราคาซื้อ/หน่วย">' + price + '</td>'
-                + '<td class="n" data-l="รวม">' + (amt == null ? '-' : baht(amt, true)) + '</td>'
+                + '<td class="n" data-l="รวม">' + (amt == null ? '-' : baht(incVat(amt), true)) + '</td>'
                 + '<td data-l="ใบ">' + st + '</td>'
                 + '<td class="act" style="white-space:nowrap">' + acts + '</td>'
                 + '</tr>';
         });
         h += '</tbody></table></div>'
             + '<ul class="notes" style="margin-top:10px">'
-            + '<li>ราคาซื้อมาจากแท็บ 🏷️ ราคา เอง · แก้ในช่องแล้วกด ✓ = ใช้ราคานี้เฉพาะแถวนี้</li>'
+            + '<li>ราคาซื้อมาจากแท็บ 🏷️ ราคา เอง' + (vatK() > 1 ? ' (รวม VAT แล้ว)' : '') + ' · แก้ในช่องแล้วกด ✓ = ใช้ราคานี้เฉพาะแถวนี้</li>'
             + '<li>นับเฉพาะใบจากหน้าบันทึกออเดอร์ที่ CGA กดเริ่มผลิต · บานในสต็อกสำรองไม่นับ · ใบที่หยิบบานจากสต็อกสำรองไม่นับ (ร้านไม่ได้ผลิตใหม่)</li>'
             + '<li>นอกแพลตฟอร์ม = ใบลูกค้าที่มาทาง Line / Facebook / อื่น ๆ (ระบบแยกให้เอง) + ของที่กดปุ่ม 🛍️ บันทึกไว้ · ใบลูกค้าที่คีย์เป็นออเดอร์แล้ว ไม่ต้องบันทึก 🛍️ ซ้ำ</li>'
             + '<li>ของที่ซื้อด้วยปุ่ม 🛍️ ไม่เข้าสต็อก CGA — ถ้าซื้อกระจก/เส้นมาเก็บ ให้รับเข้าสต็อกตามปกติด้วย</li>'
@@ -712,7 +722,7 @@
         let v;
         try { v = parsePrice(inp.value); } catch (e) { alert('❌ ' + e.message); return; }
         if (v == null) { if (!lineOf(id).product_code) { alert('รายการนี้ไม่มีในตารางราคา — ใส่ราคาเอง'); return; } resetLinePrice(id); return; }
-        act(() => call('rpc_chw_line_price', { p_line: id, p_price: v }), 'บันทึกราคาแถวนี้แล้ว');
+        act(() => call('rpc_chw_line_price', { p_line: id, p_price: exVat(v) }), 'บันทึกราคาแถวนี้แล้ว');
     }
     function resetLinePrice(id) { act(() => call('rpc_chw_line_price', { p_line: id, p_price: null }), 'กลับไปใช้ราคาตารางแล้ว'); }
     function exclude(id) {
@@ -932,7 +942,7 @@
             + '<li>ตั้งตามแบบ + ขนาด — ทุกสี ทุกกระจก ซ้าย/ขวา ใช้ราคาเดียวกัน</li>'
             + '<li>"มีมุ้ง" "มีลาย" ใส่แยกได้ · ถ้าเว้นว่าง: มีมุ้งหรือมีลาย ใช้ราคาบานเปล่า · มีมุ้ง+ลาย ใช้ราคามีมุ้ง</li>'
             + '<li>แก้ราคาแล้วกด ✓ — รายการที่ยังไม่ออกบิลเปลี่ยนตามทันที · บิลที่ออกแล้วไม่เปลี่ยน</li>'
-            + '<li>ราคาไม่รวม VAT (ตั้ง VAT ที่แท็บ ⚙️ ตั้งค่า)</li></ul></div>';
+            + (vatK() > 1 ? '<li><b>ราคาในหน้านี้รวม VAT ' + num(data.settings.vat_rate) + '% แล้ว</b> — พิมพ์ราคาที่จ่ายจริง ระบบแยก VAT ให้เองตอนออกบิลและใบกำกับ</li>' : '<li>ร้านไม่คิด VAT (ตั้งที่แท็บ ⚙️ ตั้งค่า)</li>') + '</ul></div>';
         const models = data.models || [], noNet = '<span class="muted small">ไม่มีรุ่นมุ้ง</span>';
         Object.keys(TYPE).forEach(t => {
             const ms = models.filter(m => m.key.startsWith(t + '-'));
@@ -954,7 +964,7 @@
         // ราคาเฉพาะรหัส
         const skuPrices = (data.prices || []).filter(p => !/^(ANWD|CMWD|FXWD)-[0-9]+P-[0-9]{4}(-N|-L|-NL)?$/.test(p.price_key));
         h += '<div class="card"><h3>ราคาเฉพาะรหัส (ใช้แทนราคาตามขนาด)</h3>'
-            + (skuPrices.length ? '<div class="tblWrap"><table class="t"><thead><tr><th>รหัส</th><th class="n">ราคา/บาน</th><th></th></tr></thead><tbody>'
+            + (skuPrices.length ? '<div class="tblWrap"><table class="t"><thead><tr><th>รหัส</th><th class="n">ราคา/บาน (' + vatTxt() + ')</th><th></th></tr></thead><tbody>'
                 + skuPrices.map(p => '<tr><td class="code">' + esc(p.price_key) + '</td><td class="n">' + priceBox(p.price_key, '') + '</td>'
                     + '<td><button class="btn sm danger" onclick="delPrice(\'' + esc(p.price_key) + '\')">🗑</button></td></tr>').join('')
                 + '</tbody></table></div>' : '<div class="small muted">ยังไม่มี</div>')
@@ -963,7 +973,7 @@
         return h;
     }
     function priceBox(key, ph) {
-        const v = priceOfKey(key);
+        const v = incVat(priceOfKey(key));
         return '<span class="pwrap"><input class="inp price" inputmode="decimal" data-key="' + esc(key) + '" value="' + (v == null ? '' : v) + '" placeholder="' + esc(ph || 'ยังไม่มี') + '"'
             + ' oninput="this.parentNode.classList.add(\'dirty\')" onkeydown="if(event.key===\'Enter\')savePrice(this)">'
             + '<button class="btn sm ok" onclick="savePrice(this.previousElementSibling)">✓</button></span>';
@@ -972,7 +982,7 @@
         let v;
         try { v = parsePrice(inp.value); } catch (e) { alert('❌ ' + e.message); return; }
         const key = inp.dataset.key;
-        act(() => priceSet({ p_key: key, p_price: v }), v == null ? 'ลบราคา ' + key + ' แล้ว' : 'บันทึกราคา ' + key + ' แล้ว');
+        act(() => priceSet({ p_key: key, p_price: exVat(v) }), v == null ? 'ลบราคา ' + key + ' แล้ว' : 'บันทึกราคา ' + key + ' แล้ว');
     }
     function delPrice(key) {
         if (!confirm('ลบราคาเฉพาะรหัส ' + key + '?')) return;
@@ -984,7 +994,7 @@
         try { v = parsePrice(document.getElementById('skuPrice').value); } catch (e) { alert('❌ ' + e.message); return; }
         if (!key || v == null) { alert('ใส่รหัสและราคา'); return; }
         if (!/^(ANWD|CMWD|FXWD)[LR]?[0-9]+P[0-9]{4}[A-Z]/.test(key)) { alert('รหัสต้องเป็น SKU เต็ม ขึ้นต้นด้วย ANWD / CMWD / FXWD'); return; }
-        act(() => priceSet({ p_key: key, p_price: v }), 'เพิ่มราคา ' + key + ' แล้ว');
+        act(() => priceSet({ p_key: key, p_price: exVat(v) }), 'เพิ่มราคา ' + key + ' แล้ว');
     }
 
     // ---------- แท็บ ตั้งค่า ----------
