@@ -16,7 +16,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
     <script src="auth.js?v=20261224-aichat1"></script>
-    <script src="bar-picker.js?v=20261223-2"></script>
+    <script src="bar-picker.js?v=20261226-1"></script>
     <script src="bar-check.js?v=20261225-1"></script>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
@@ -796,20 +796,10 @@
     const SP = 'smartplus', SM = 'smart';
     const mktEntry = (it, b) => it.brands.find(x => x.id === b.id) || { id: b.id, base: it.full || it.name, opts: [], plain: true };
     // ชื่อที่พนักงานพิมพ์ไว้ก่อน (เช่น "ตบร่อง" · "ฉากแอล 6 หุน" · "กรอบนอก ยูเนี่ยน") ตรงกับโปรไฟล์ไหน → เสนอให้บวกเข้ารายการเดิม คนเลือกเอง ระบบไม่รวมให้
-    const noThick = s => String(s || '').replace(/\s*\(หนา [^()]*\)\s*$/, '');
-    const mktKey = s => nk(noThick(s).replace(/\s*4\s*นิ้ว\s*$/, '')).replace(/บานเลื่อน$/, '').replace(/^ฝา(?=ตบ)/, '').replace(/เสริมกล่อง$/, 'ติดกล่อง').replace(/กระทุ้ง(?=ยูเนี่ยน)/, '');
-    function mktSize(s) {   // กล่อง/ฉาก/ตัวยู/ท่อ → รูปทรง + ขนาดนิ้ว (6 หุน = 3/4")
-        const t = noThick(s).replace(/["”]/g, ' ').trim(), m = /^(กล่อง|ฉาก|ตัวยู|ยู|ท่อ)(?:สี่เหลี่ยม|แอล|กลม)?\s*(?=\d)/.exec(t); if (!m) return '';
-        const hun = /หุน/.test(t), rest = t.slice(m[0].length).replace(/นิ้ว|หุน/g, ' '); if (/[^\d\s.\/*xX×]/.test(rest)) return '';
-        const n = (rest.match(/\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?/g) || []).map(v => v.split(/\s+/).reduce((a, p) => { const [x, y] = p.split('/'); return a + (y ? x / y : Number(x)); }, 0) / (hun ? 8 : 1));
-        if (!n.length || n.length > 2) return '';
-        if (n.length === 1) n.push(n[0]);
-        if (!/ยู/.test(m[1])) n.sort((a, b) => a - b);
-        return m[1].replace('ตัว', '') + n.join('x');
-    }
+    const BP = window.BarPicker || {}, mktKey = BP.mktKey || nk, mktSize = BP.mktSize || (() => ''), mktId = BP.mktId || (() => '');   // กติกาเทียบชื่ออยู่ที่ bar-picker.js ที่เดียว ใช้หารูปด้วย
     function mktHave(it, b) {
         const k = mktKey(it.full || it.name), z = mktSize(it.name), out = new Map();
-        items.filter(x => x.active && nk(x.brand) === nk(b.name) && (z ? mktSize(x.model) === z : mktKey(x.model) === k)).forEach(x => { const g = nk(x.model); if (!out.has(g)) out.set(g, { model: x.model, list: [] }); out.get(g).list.push(x); });
+        items.filter(x => x.active && nk(x.brand) === nk(b.name) && (mktId(x.model) ? mktId(x.model) === it.id : z ? mktSize(x.model) === z : mktKey(x.model) === k)).forEach(x => { const g = nk(x.model); if (!out.has(g)) out.set(g, { model: x.model, list: [] }); out.get(g).list.push(x); });
         return [...out.values()];
     }
     const haveText = h => h.list.map(x => esc(plainColor(x.color_raw || x.color)) + ' ' + num(x.full)).join(' · ') + ' เส้น';

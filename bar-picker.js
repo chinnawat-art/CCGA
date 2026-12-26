@@ -51,16 +51,32 @@
   }
   // รุ่นที่ไม่มีรหัสในชื่อ (เช่น สมาร์ทพลัส "ฝาตบร่อง") หรือแบรนด์ที่แอปช่วยช่างยังไม่มี → เทียบชื่อกับ "ชุดตลาด" ใช้รูปหน้าตัดกลางของโปรไฟล์นั้น (เจ้าของแจ้ง 23/12/2569)
   // ชื่อตรงกัน = จับคู่เอง · สะกดต่างจากชุดตลาด = ใส่ใน ALIAS (ชื่อที่พิมพ์ไว้ → id ในชุดตลาด) · กำกวม = ไม่เดา ปล่อยเป็นตัวอักษร
-  const ALIAS = { 'คิ้วลอยเทบน': 'bx-bead2', 'คิ้วลอยเทล่างใหญ่': 'bx-bead1', 'ฝาตบร่อง': 'bx-cgroove', 'ฝาปิดกล่องเปิด': 'bx-lid', 'p022ฉากข้อต่อ': 'ex-F169', 'ฉากข้อต่อ': 'ex-F169' };
+  const ALIAS = { 'คิ้วลอยเทบน': 'bx-bead2', 'คิ้วลอยเทล่างใหญ่': 'bx-bead1', 'ฝาตบร่อง': 'bx-cgroove', 'ฝาปิดกล่องเปิด': 'bx-lid', 'p022ฉากข้อต่อ': 'ex-F169', 'ฉากข้อต่อ': 'ex-F169',
+    'ธรณีบานเลื่อน': 'sl-sill', 'กรอบประตูมีปีก': 'ex-F2020', 'กล่องก้าน': 'un-stem', 'กล่องก้านยูเนี่ยน': 'un-stem' };
+  const LOOKS = { 'กล่อง1.6*1.6นิ้ว': 'sz-box-1.5-1.5' };   // รูปทรงเดียวกันแต่คนละขนาด = ยืมรูปอย่างเดียว ไม่นับว่าเป็นโปรไฟล์เดียวกัน
+  const MORE = [{ id: 'un-stem', name: 'กล่องก้านยูเนี่ยน', img: 'catalog/alumet/030065.png' }];   // โปรไฟล์ที่ชุดตลาดยังไม่มี แต่มีรูปในแคตตาล็อก · กล่องก้าน SKS = "กล่องปีกสูง 1 นิ้ว" ในบิล (เจ้าของยืนยัน 12/12/2569)
   const OWN = { alutop: [['07223', 'เฟรมล่างเตี้ย'], ['07224', 'เฟรมข้างเตี้ย'], ['07225', 'เฟรมบนเตี้ย']] };   // รูปวาดของเราเอง bar-images/<แบรนด์>-<รหัส>.svg
   OWN['อลูทอป'] = OWN.alutop;
   const OWN_LOGO = { alutop: 'bar-images/alutop-logo.png' };   // แบรนด์ที่แอปช่วยช่างยังไม่มี · โลโก้จากเว็บโรงงาน alutopmetal.com (เจ้าของสั่ง 23/12/2569)
   OWN_LOGO['อลูทอป'] = OWN_LOGO.alutop;
   const bare = s => nk(String(s || '').replace(/\s*\(หนา [^()]*\)\s*$/, ''));   // ตัดความหนาท้ายชื่อออก
+  // ชื่อที่พนักงานพิมพ์เอง สะกดไม่ตรงชุดตลาดเป๊ะ (เช่น "ตบร่อง" · "ฉากแอล 6 หุน" · "กรอบนอก ยูเนี่ยน" · "เฟรมข้างเสริมกล่อง") → ตัดคำที่ไม่จำเป็นออก หรือเทียบรูปทรง+ขนาด (เจ้าของสั่ง 26/12/2569)
+  const noThick = s => String(s || '').replace(/\s*\(หนา [^()]*\)\s*$/, '');
+  const mktKey = s => nk(noThick(s).replace(/\s*4\s*นิ้ว\s*$/, '')).replace(/บานเลื่อน$/, '').replace(/^ฝา(?=ตบ)/, '').replace(/เสริมกล่อง$/, 'ติดกล่อง').replace(/กระทุ้ง(?=ยูเนี่ยน)/, '');
+  function mktSize(s) {   // กล่อง/ฉาก/ตัวยู/ท่อ → รูปทรง + ขนาดนิ้ว (6 หุน = 3/4")
+    const t = noThick(s).replace(/["”]/g, ' ').trim(), m = /^(กล่อง|ฉาก|ตัวยู|ยู|ท่อ)(?:สี่เหลี่ยม|แอล|กลม)?\s*(?=\d)/.exec(t); if (!m) return '';
+    const hun = /หุน/.test(t), rest = t.slice(m[0].length).replace(/นิ้ว|หุน/g, ' '); if (/[^\d\s.\/*xX×]/.test(rest)) return '';
+    const n = (rest.match(/\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?/g) || []).map(v => v.split(/\s+/).reduce((a, p) => { const [x, y] = p.split('/'); return a + (y ? x / y : Number(x)); }, 0) / (hun ? 8 : 1));
+    if (!n.length || n.length > 2) return '';
+    if (n.length === 1) n.push(n[0]);
+    if (!/ยู/.test(m[1])) n.sort((a, b) => a - b);
+    return m[1].replace('ตัว', '') + n.join('x');
+  }
+  const mktId = s => ALIAS[bare(s)] || '';
   let market = null, marketP = null, marketOff = 0;
   function loadMarket() {
     if (!marketP) marketP = getJson('catalog/market.json').then(j => {
-      market = (j.groups || []).flatMap(g => (g.items || []).filter(it => it && it.id && it.img).map(it => ({ id: it.id, key: nk(it.full || it.name), img: SITE + it.img })));
+      market = (j.groups || []).concat({ items: MORE }).flatMap(g => (g.items || []).filter(it => it && it.id && it.img).map(it => ({ id: it.id, key: nk(it.full || it.name), k2: mktKey(it.full || it.name), z: mktSize(it.name), img: SITE + it.img })));
       return true;
     }).catch(() => { marketP = null; marketOff = Date.now(); return false; });
     return marketP;
@@ -69,7 +85,9 @@
   // หารุ่นในแคตตาล็อกของแบรนด์ก่อน → ไม่เจอค่อยดูชุดตลาด (ชื่อที่โชว์ = ชื่อที่พิมพ์ไว้)
   function findModel(c, s) {
     const m = c ? matchModel(c.models, s) : null; if (m || !market) return m;
-    const k = bare(s), id = ALIAS[k], i = k ? market.findIndex(x => id ? x.id === id : x.key === k) : -1;
+    const k = bare(s), id = ALIAS[k] || LOOKS[k], z = mktSize(s), k2 = mktKey(s), at = f => market.findIndex(f);
+    let i = !k ? -1 : id ? at(x => x.id === id) : at(x => x.key === k);
+    if (i < 0 && k && !id) i = z ? at(x => x.z === z) : k2 ? at(x => x.k2 === k2) : -1;
     return i < 0 ? null : { code: '', name: String(s), series: 'ชุดตลาด', img: market[i].img, at: 1e6 + i };
   }
   // แบรนด์ในสต็อก → ข้อมูลแคตตาล็อก {models, colors} · ไม่มีแบรนด์นี้ในแคตตาล็อก = รายการว่าง · {off:true} = โหลดไม่ได้ (ลองใหม่ได้)
@@ -267,5 +285,5 @@
   // รูปหน้าตัดกลางจากชื่อรุ่น (หน้า 🧱 สต็อกเส้นใช้กับรุ่นที่ไม่มีรหัส) · ไม่รู้จัก = ''
   const marketPic = async s => { if (!market && canMarket()) await loadMarket(); return (findModel(null, s) || {}).img || ''; };
 
-  window.BarPicker = { create, parse, pics, match, marketPic };
+  window.BarPicker = { create, parse, pics, match, marketPic, mktKey, mktSize, mktId };
 })();
