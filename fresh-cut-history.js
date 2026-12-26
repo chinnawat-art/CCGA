@@ -36,6 +36,8 @@
         return k === '1' ? [addDays(t, -1), addDays(t, -1)] : k === '7' ? [addDays(t, -6), t] : k === '30' ? [addDays(t, -29), t] : [t, t];
     }
 
+    // ♻️ เศษที่ตัดเก็บ (26/12/2569): SLWD-เสากุญแจ-ขาว-35.5 → เสากุญแจ หน้าต่าง 355 มม.
+    const keepTxt = c => { const m = String(c).match(/^(SLD|SLWD)-(.+)-[^-]+-([0-9.]+)$/); return m ? m[2] + (m[1] === 'SLD' ? ' ประตู ' : ' หน้าต่าง ') + num(Math.round(Number(m[3]) * 10)) + ' มม.' : String(c); };
     // ── ขั้นตอนในการ์ด 1 ใบ ──
     function stepText(e, r) {
         const by = e.by ? '<b>' + esc(e.by) + '</b> ' : '';
@@ -53,6 +55,7 @@
         if (s) p.push('🧺 หยิบจากชั้น <b>' + num(s) + ' ชิ้น</b>');
         if (e.source) p.push('หยิบ <b>' + esc(e.source_name || e.source) + '</b>' + (Number(e.source_qty) ? ' ' + num(e.source_qty) + ' ชิ้นมาตัด' : ' มาตัด')
             + (e.source_name && e.source_name !== e.source ? ' <small>' + esc(e.source) + '</small>' : ''));
+        if (e.keep) p.push('♻️ เศษตัดเก็บเข้าสต็อก <b>' + esc(keepTxt(e.keep)) + ' +' + num(e.keep_qty) + '</b>');
         return by + (p.join(' · ') || 'บันทึก') + note;
     }
 
