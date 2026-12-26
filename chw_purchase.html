@@ -937,17 +937,17 @@
         Object.keys(TYPE).forEach(t => {
             const ms = models.filter(m => m.key.startsWith(t + '-'));
             if (!ms.length) return;
-            h += '<div class="card"><h3>' + esc(TYPE[t]) + ' (' + t + ')</h3><div class="tblWrap"><table class="t"><thead><tr>'
+            h += '<div class="card"><h3>' + esc(TYPE[t]) + ' (' + t + ')</h3><div class="tblWrap"><table class="t cards"><thead><tr>'
                 + '<th>ขนาด</th><th class="n">นับแล้ว (บาน)</th><th class="n">บานเปล่า</th><th class="n">มีมุ้ง</th><th class="n">มีลาย</th><th class="n">มีมุ้ง + ลาย</th></tr></thead><tbody>';
             ms.forEach(m => {
                 const w = waiting[m.key] || 0;
                 h += '<tr><td>' + esc(sizeOf(m.key)) + '<div class="code">' + esc(m.key) + ' · ' + num(m.n) + ' SKU</div>'
                     + (w ? '<span class="pill warn">รอราคา ' + w + ' รายการ</span>' : '') + '</td>'
-                    + '<td class="n">' + (used[m.key] || '<span class="muted">-</span>') + '</td>'
-                    + '<td class="n">' + priceBox(m.key, '') + '</td>'
-                    + '<td class="n">' + (m.net ? priceBox(m.key + '-N', 'เท่าบานเปล่า') : noNet) + '</td>'
-                    + '<td class="n">' + priceBox(m.key + '-L', 'เท่าบานเปล่า') + '</td>'
-                    + '<td class="n">' + (m.net ? priceBox(m.key + '-NL', 'เท่ามีมุ้ง') : noNet) + '</td></tr>';
+                    + '<td class="n" data-l="นับแล้ว (บาน)">' + (used[m.key] || '<span class="muted">-</span>') + '</td>'
+                    + '<td class="n" data-l="บานเปล่า">' + priceBox(m.key, '') + '</td>'
+                    + '<td class="n" data-l="มีมุ้ง">' + (m.net ? priceBox(m.key + '-N', 'เท่าบานเปล่า') : noNet) + '</td>'
+                    + '<td class="n" data-l="มีลาย">' + priceBox(m.key + '-L', 'เท่าบานเปล่า') + '</td>'
+                    + '<td class="n" data-l="มีมุ้ง + ลาย">' + (m.net ? priceBox(m.key + '-NL', 'เท่ามีมุ้ง') : noNet) + '</td></tr>';
             });
             h += '</tbody></table></div></div>';
         });
