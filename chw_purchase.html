@@ -187,6 +187,7 @@
     <div id="msg" class="msg"></div>
     <div id="printArea"></div>
 
+<script src="chw_profit.js?v=20261226-1"></script>
 <script>
     const TYPE = { ANWD: 'บานกระทุ้ง', CMWD: 'บานเปิด', FXWD: 'บานฟิก (ช่องแสงปิดตาย)' };
     const SRC = { order: '🧾 ใบลูกค้า', manual: '🛍️ ซื้อนอกแพลตฟอร์ม', reversal: '↩️ ลดยอด' };
@@ -325,6 +326,7 @@
             data = await call('rpc_chw_overview');
             if (!month) month = ymd(data.now_month);
             render();
+            if (tab === 'profit') await pfLoad(); else pfLoad();   // 💹 แท็บกำไร (chw_profit.js)
         } catch (e) {
             if (quiet) throw e;
             box.innerHTML = '<div class="card empty">❌ โหลดไม่สำเร็จ: ' + esc(errText(e)) + '</div>';
@@ -359,12 +361,14 @@
             + tabBtn('lines', '📋 รายการ')
             + tabBtn('pos', '🧾 ใบสั่งซื้อ / บิล', openPos.length)
             + tabBtn('prices', '🏷️ ราคา', toPrice)
+            + (pf ? tabBtn('profit', '💹 กำไร') : '')
             + tabBtn('settings', '⚙️ ตั้งค่า')
             + '</div>';
 
         if (tab === 'lines') h += renderLines();
         else if (tab === 'pos') h += renderPos(pend, pendAmt);
         else if (tab === 'prices') h += renderPrices();
+        else if (tab === 'profit') h += renderProfit();
         else h += renderSettings();
         box.innerHTML = h;
     }
@@ -401,7 +405,7 @@
             + '<div><span>บานฟิก</span><b>' + byType('FXWD') + '</b></div>'
             + (other ? '<div><span>อื่น ๆ (ไม่มีรหัส)</span><b>' + other + ' รายการ</b></div>' : '')
             + '<div><span>ยอดซื้อจากร้าน (' + vatTxt() + ')</span><b>' + baht(incVat(buy)) + (np ? ' <span class="pill warn">รอราคา ' + np + '</span>' : '') + '</b></div>'
-            + '<div><span>ยอดขายตามออเดอร์ลูกค้า</span><b>' + baht(sale) + '</b></div>'
+            + '<div><span>ยอดที่ลูกค้าจ่าย (หลังโค้ดส่วนลด)</span><b>' + baht(sale) + '</b></div>'
             + '</div>'
             + '<div class="row" style="margin-top:6px">' + side('in', '🛒 ในแพลตฟอร์ม', inC) + side('off', '🛍️ นอกแพลตฟอร์ม', offC) + '</div>'
             + '<div class="row" style="margin-top:6px">'
@@ -415,7 +419,7 @@
         if (!rows.length) return h + '<div class="card empty">ไม่มีรายการ' + (all.length ? 'ที่ตรงกับที่ค้น' : 'ในเดือนนี้') + '</div>';
 
         h += '<div class="card"><div class="tblWrap"><table class="t cards"><thead><tr>'
-            + '<th>วันที่</th><th>ที่มา</th><th>สินค้า</th><th class="n">จำนวน</th><th class="n">ราคาขายลูกค้า</th><th class="n">ราคาซื้อ/หน่วย<div class="small">' + vatTxt() + '</div></th><th class="n">รวม<div class="small">' + vatTxt() + '</div></th><th>ใบ</th><th></th>'
+            + '<th>วันที่</th><th>ที่มา</th><th>สินค้า</th><th class="n">จำนวน</th><th class="n">ลูกค้าจ่าย<div class="small">ทั้งออเดอร์</div></th><th class="n">ราคาซื้อ/หน่วย<div class="small">' + vatTxt() + '</div></th><th class="n">รวม<div class="small">' + vatTxt() + '</div></th><th>ใบ</th><th></th>'
             + '</tr></thead><tbody>';
         rows.forEach(l => {
             const off = !!l.excluded_at || (!!l.reversed_at && l.source !== 'manual');
@@ -458,7 +462,7 @@
                 + '<td>' + ref + '</td>'
                 + '<td>' + esc(l.product_name || '') + '<div class="code">' + esc(l.product_code) + '</div></td>'
                 + '<td class="n" data-l="จำนวน">' + qtyTxt(l.qty) + ' ' + esc(unitOf(l)) + '</td>'
-                + '<td class="n" data-l="ราคาขายลูกค้า">' + (l.source === 'order' && l.sale_price != null ? baht(l.sale_price) : '<span class="muted">-</span>') + '</td>'
+                + '<td class="n" data-l="ลูกค้าจ่ายทั้งออเดอร์">' + (l.source === 'order' && l.sale_price != null ? baht(l.sale_price) : '<span class="muted">-</span>') + '</td>'
                 + '<td class="n" data-l="ราคาซื้อ/หน่วย">' + price + '</td>'
                 + '<td class="n" data-l="รวม">' + (amt == null ? '-' : baht(incVat(amt), true)) + '</td>'
                 + '<td data-l="ใบ">' + st + '</td>'
