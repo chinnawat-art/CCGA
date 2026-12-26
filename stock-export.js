@@ -194,8 +194,10 @@
     }
     // ข้อความเหตุผลสำหรับรายงาน: ตัดรหัสภายในระบบออก (ใบงาน/เลขออเดอร์มีช่องของตัวเองแล้ว)
     function cleanReason(r) {
-        return String(r || '').replace(/ID ออเดอร์:\s*[0-9a-f-]{36}/gi, '').replace(/เลขออเดอร์:\s*[^|]*/g, '').replace(/component:\s*/g, '').replace(/\|\s*[A-Z][A-Z-]+:[^|]*\|?/g, '|')
-            .split('|').map(x => x.replace(/@cgaalutech\.com/gi, '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ') || '-';
+        return String(r || '').replace(/ID ออเดอร์:\s*[0-9a-f-]{36}/gi, '').replace(/เลขออเดอร์:\s*[^|]*/g, '').split('|')
+            .map(x => x.replace(/@cgaalutech\.com/gi, '').replace(/\s+/g, ' ').trim())
+            .filter(x => !/^(source|order_id|order_number|old_reason_contains|ref|[A-Z][A-Z-]+):/.test(x))   // ข้อความที่ระบบใช้จับคู่เอง คนอ่านไม่ต้องเห็น
+            .map(x => x.replace(/^(component|item|note):\s*/, '').replace(/^sku:\s*/, 'สินค้า ')).filter(Boolean).join(' · ') || '-';
     }
     async function makeLogs(kind, f) {
         const raw = await fetchLogs(kind, f);
