@@ -15,6 +15,9 @@
 //      → ระบบเลือกให้ว่าตัดเก็บเป็นขนาดไหน (glass-salvage-engine.js) แล้วขึ้นการ์ด ♻️ ที่หน้าจัดเตรียม
 //      ฐาน: rpc_damage_glass_sizes · rpc_damage_glass_report (glass-damage-20261216.sql) — ยังไม่รัน = แจ้งกระจกแบบเดิมได้ปกติ
 //      DamageReport.open({ glassOnly: true, … }) = ปุ่ม 🪟 แจ้งกระจกเสียหาย (ค้นเฉพาะกระจก) · DamageGlass = ชิ้นส่วนหน้าจอที่การ์ดใช้ร่วม
+// ✏️ 26/12/2569 เจ้าของสั่ง "ทำให้กลับไปกรอกข้อมูลใหม่" — ปุ่ม ✏️ กรอกใหม่ บนการ์ดอลู (damage-cut-board.js)
+//      DamageReport.redo({ job, damage_id, onStale }) = เปิดหน้าต่างเดิมพร้อมของที่กรอกไว้ → rpc_damage_redo (damage-redo-20261226.sql)
+//      รหัส+จำนวนเดิม = แก้การ์ดใบเดิม ยอดไม่ขยับ · เปลี่ยนรหัส/จำนวน = คืนยอดเดิมแล้วแจ้งใหม่ ในครั้งเดียว
 (function () {
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const db = () => window.auth?.supabase || null;
@@ -387,7 +390,7 @@
 
     function pool() {
         const list = (st.mode !== 'order' || document.getElementById('drWide').checked) ? (st.all || st.own || []) : (st.own || []);
-        return st.glassOnly ? list.filter(isGlass) : list;
+        return st.glassOnly ? list.filter(isGlass) : st.redo ? list.filter(x => !isGlass(x)) : list;
     }
 
     function renderResults() {
@@ -428,7 +431,7 @@
         if (isAlu(it)) loadPreview(null);
         if (isGlass(it)) loadGlass(it);
         if (st.mode === 'return') renderOrders();
-        else if (st.mode === 'stock') checkReturnHint(it);
+        else if (st.mode === 'stock' && !st.redo) checkReturnHint(it);
     }
 
     // ── 🔄 โหมดเปลี่ยนชิ้นเสียให้ฝ่ายผลิต ──
@@ -440,7 +443,7 @@
         }
         return st.prodP;
     }
-    const goText = () => (st && st.mode === 'return' ? '🔄 ยืนยัน → เลือกชิ้นใหม่' : '⚠️ ยืนยันวัสดุเสียหาย');
+    const goText = () => (st && st.redo ? '✏️ บันทึก' : st && st.mode === 'return' ? '🔄 ยืนยัน → เลือกชิ้นใหม่' : '⚠️ ยืนยันวัสดุเสียหาย');
     function paintMode() {
         const ret = st.mode === 'return', order = st.mode === 'order' ? st.order : null, gl = st.glassOnly;
         document.querySelector('#drOverlay .dr-box').classList.toggle('dr-ret', ret);
@@ -462,6 +465,7 @@
             b.classList.toggle('on', b.dataset.cause === st.cause);
         });
         document.getElementById('drGo').textContent = goText();
+        if (st.redo) paintRedo();
     }
     function renderOrders() {
         const box = document.getElementById('drOrds');
@@ -548,6 +552,7 @@
         document.getElementById('drOrdBox').hidden = !(it && st.mode === 'return');
         if (!it || st.mode !== 'stock') { const w = document.getElementById('drWarn'); w.hidden = true; w.innerHTML = ''; }
         document.getElementById('drBarBox').hidden = !(it && isAlu(it));
+        if (st.redo && st.redo.locked) sel.querySelector('[data-act="change"]')?.remove();
         if (it && isAlu(it)) paintBar();
         paintGlass();
         renderPlan();
@@ -708,6 +713,7 @@
         const qty = Math.max(1, parseInt(document.getElementById('drQty').value, 10) || 1);
         if (!it) { box.innerHTML = ''; return; }
         const lines = [];
+        if (st.redo) { box.innerHTML = '<div class="dr-plan-h">หลังกดบันทึก ระบบจะ:</div>' + redoPlan(it, qty).map(l => `<div>${l}</div>`).join(''); return; }
         const ret = st.mode === 'return';
         const ordTxt = st.order ? esc(st.order.production_number || st.order.order_number || '-') : '';
         if (ret && !st.order) {
@@ -788,6 +794,7 @@
         const btn = document.getElementById('drGo');
         btn.disabled = true;
         btn.textContent = '⏳ กำลังบันทึก...';
+        if (st.redo) return submitRedo({ it, qty, note, name, spots, good, btn });
         try {
             const base = { p_item_id: it.id, p_qty: qty, p_order_id: st.order ? st.order.id : null,
                 p_cause: st.cause, p_note: note || null, p_reporter: name, p_source: st.source, p_key: st.key };
@@ -818,6 +825,107 @@
         }
     }
 
+    // ── ✏️ กรอกใหม่ (การ์ดอลูที่ยังรออยู่) ──
+    // เหตุผลที่เก็บไว้ = "สาเหตุ · บริเวณที่เสีย: … · ส่วนดี … ซม. · หมายเหตุ · ✏️ ร่องรอยการแก้" → เอาเฉพาะหมายเหตุกลับมาใส่ช่อง
+    function noteOf(reason) {
+        const m = String(reason || '').replace(/ · ✏️ [\s\S]*$/, '').match(/ · บริเวณที่เสีย: [^·]*?(?: · ส่วนดี [\d.+]+ ซม\.)?(?: · ([\s\S]*))?$/);
+        return m && m[1] ? m[1].trim() : '';
+    }
+    async function redo(o) {
+        if (!db()) { alert('❌ ยังเชื่อมต่อฐานข้อมูลไม่ได้'); return; }
+        try {
+            const { data: d, error } = await db().from('damaged_materials')
+                .select('id,item_id,item_name,item_code,quantity,reason,cause,spots,good_cm,source,order_id,order_number,reported_by,damage_cut_jobs(id,kind,state),stock_orders(id,order_number,production_number,product_code,product_name)')
+                .eq('id', o.damage_id).maybeSingle();
+            if (error) throw error;
+            const jobs = (d && d.damage_cut_jobs) || [], me = jobs.find(x => String(x.id) === String(o.job));
+            if (!d || !me || me.state !== 'wait') {
+                toast('การ์ดนี้ปิดหรือถูกแก้ไปแล้ว — โหลดการ์ดให้ใหม่', 'error');
+                if (typeof o.onStale === 'function') o.onStale();
+                return;
+            }
+            const { data: item, error: e2 } = await db().from('stock_items').select(COLS).eq('id', d.item_id).maybeSingle();
+            if (e2) throw e2;
+            await open({
+                order: d.order_id ? (d.stock_orders || { id: d.order_id, order_number: d.order_number }) : null,
+                source: d.source, extraCodes: d.item_code ? [d.item_code] : [],
+                redo: Object.assign({}, d, { job: o.job, item, note: noteOf(d.reason), locked: jobs.some(x => x.state !== 'wait'),
+                    salvDone: jobs.some(x => x.kind === 'salvage' && x.state !== 'wait') })
+            });
+        } catch (err) {
+            toast('❌ เปิดข้อมูลเดิมไม่สำเร็จ: ' + (err.message || err), 'error');
+        }
+    }
+    function paintRedo() {
+        const r = st.redo, o = st.order;
+        document.getElementById('drTitle').textContent = '✏️ กรอกข้อมูลของเสียใหม่';
+        document.getElementById('drInfo').innerHTML = (o
+            ? `📦 ออเดอร์: <b>${esc(o.order_number || '-')}</b>${o.production_number ? ` · 🧾 ${esc(o.production_number)}` : ''}` : '📦 <b>ของในสต็อก</b> (ไม่ผูกออเดอร์)')
+            + '<br>แก้ช่องที่กรอกผิด แล้วกดบันทึก · ปิดหน้าต่างโดยไม่บันทึก = ของเดิมอยู่ครบ'
+            + (r.salvDone ? '<br>🔒 การ์ด ♻️ ของชิ้นนี้ปิดไปแล้ว — แก้ได้เฉพาะสาเหตุ หมายเหตุ และชื่อ'
+                : r.locked ? '<br>🔒 เอาชิ้นใหม่ให้ฝ่ายผลิตไปแล้ว — เปลี่ยนชิ้นหรือจำนวนไม่ได้ แก้อย่างอื่นได้' : '');
+    }
+    function fillRedo() {
+        const r = st.redo, nameEl = document.getElementById('drName');
+        st.item = r.item || null;
+        st.spots = normSpots(r.spots);
+        st.good = (r.good_cm || []).map(Number);
+        st.cause = CAUSES.some(c => c[0] === r.cause) ? r.cause : null;
+        document.getElementById('drQty').value = r.quantity;
+        document.getElementById('drQty').disabled = Boolean(r.locked);
+        document.getElementById('drNote').value = r.note;
+        document.getElementById('drNoteReq').textContent = st.cause === 'other' ? '* (ต้องพิมพ์ เพราะเลือก "อื่น ๆ")' : '(ไม่บังคับ)';
+        if (!nameEl.value.trim()) nameEl.value = r.reported_by || '';
+        paintMode();
+        paintItem();
+        if (st.item && isAlu(st.item)) loadPreview(null).then(() => { if (st && st.redo === r) schedulePreview(); });
+    }
+    const redoSame = (it, qty) => String(it.id) === String(st.redo.item_id) && qty === Number(st.redo.quantity);
+    function redoPlan(it, qty) {
+        const r = st.redo, lines = [], have = Number(it.quantity) || 0, back = Number(r.quantity) || 0;
+        const si = isAlu(it) ? salvInfo() : null;
+        if (redoSame(it, qty)) {
+            lines.push('✏️ แก้ข้อมูลบนการ์ดใบเดิม · ยอดสต็อก <b>ไม่เปลี่ยน</b>' + (st.order ? '' : ' (ตัดไปแล้วตั้งแต่ตอนแจ้ง)'));
+            if (!r.salvDone && si && si.kind === 'ok') lines.push('♻️ การ์ด <b>ตัดลงไซส์เข้าสต็อก</b> ใช้ความยาวใหม่นี้');
+            if (!r.salvDone && si && si.kind === 'none') lines.push('♻️ ไม่มีส่วนดีให้ตัด — การ์ดตัดลงไซส์ของชิ้นนี้จะหายไป');
+            return lines;
+        }
+        if (!st.order) {
+            const same = String(it.id) === String(r.item_id), avail = have + (same ? back : 0);
+            lines.push(`↩️ คืนยอดที่ตัดไว้: <b>${esc(r.item_name || r.item_code)}</b> +${back} ชิ้น`);
+            lines.push(`🗑️ ตัดยอดใหม่: <b>${esc(it.product_name || it.product_code)}</b> −${qty} ชิ้น (มี ${avail} → ${avail - qty})`);
+            if (avail < qty) lines.push('⚠️ แจ้งเสียเกินยอดในระบบ — บันทึกไม่ได้ ให้ฝ่ายสต๊อกนับก่อน');
+        } else if (isAlu(it)) {
+            lines.push(`🔁 ยกเลิกรายงานเดิม แล้วขึ้นการ์ดใหม่ ให้ทำชิ้นทดแทน <b>${esc(it.product_name || it.product_code)} × ${qty}</b> (ยังไม่หักสต็อก)`);
+        } else {
+            lines.push(`📦 ยกเลิกรายงานเดิม แล้วหักชิ้นทดแทน <b>${esc(it.product_name || it.product_code)} × ${qty}</b> จากสต็อกทันที (มี ${have}) รอกดจ่ายของแล้ว`);
+            if (have < qty) lines.push('⚠️ ในสต็อกไม่พอเป็นชิ้นทดแทน — บันทึกไม่ได้');
+        }
+        if (si && si.kind === 'ok') lines.push('♻️ ส่วนที่ยังดีขึ้นการ์ด <b>ตัดลงไซส์เข้าสต็อก</b> ใบใหม่');
+        return lines;
+    }
+    async function submitRedo(x) {
+        const r = st.redo, mine = st;
+        try {
+            const { data, error } = await db().rpc('rpc_damage_redo', {
+                p_job: r.job, p_item_id: x.it.id, p_qty: x.qty, p_cause: st.cause, p_note: x.note || null,
+                p_spots: x.spots, p_good_cm: x.good, p_reporter: x.name, p_key: st.key });
+            if (error) throw error;
+            try { localStorage.setItem(NAME_KEY, x.name); } catch (e) { /* ไม่เป็นไร */ }
+            toast(data.redo === 'same' ? 'ข้อมูลเหมือนเดิม — ไม่มีอะไรเปลี่ยน'
+                : data.redo === 'edited' ? '✅ แก้การ์ดแล้ว · ยอดสต็อกไม่เปลี่ยน' + (data.salvage_none ? ' · ไม่มีส่วนดีให้ตัด การ์ดตัดลงไซส์หายไป' : '')
+                : '✅ แจ้งใหม่แล้ว' + (data.returned ? ` · คืนยอดเดิม +${data.returned}` : '') + (data.salvage_job ? ' · ♻️ ขึ้นการ์ดใหม่' : ''), 'success');
+            allCache = null;
+            close();
+            window.dispatchEvent(new CustomEvent('damage-report-saved', { detail: data }));   // บอร์ดการ์ดฟังตัวนี้แล้วโหลดใหม่เอง
+        } catch (err) {
+            if (st === mine) setErr('❌ ' + (notReady(err) ? 'ปุ่มนี้ยังใช้ไม่ได้ — ต้องรัน SQL ก่อน (damage-redo)' : (err.message || err)));
+        } finally {
+            if (st === mine) { st.busy = false; x.btn.disabled = false; x.btn.textContent = goText(); }
+        }
+    }
+
+    // opts.redo         = ข้อมูลเดิมของการ์ด (เรียกผ่าน DamageReport.redo เท่านั้น)
     // opts.order        = { id, order_number, product_code, product_name, production_number } หรือว่าง (ของในสต็อก)
     // opts.source       = 'production' | 'prep_order' | 'prep_stock'
     // opts.extraCodes   = รหัสวัสดุเพิ่ม (เช่น ที่หักไปแล้วของใบนี้)
@@ -835,11 +943,12 @@
                source: opts.source || (ret ? 'prep_order' : (order ? 'production' : 'prep_stock')),
                onDone: opts.onDone, onReturnDone: opts.onReturnDone, showAllOrd: false, prod: null, prodP: null, prodErr: null,
                glassOnly: Boolean(opts.glassOnly), ginfo: null, gparts: [{ w: '', h: '' }],
-               key: newKey(), item: null, spots: [], good: [], cause: null, own: null, all: null, loading: true };
+               key: newKey(), item: null, spots: [], good: [], cause: null, own: null, all: null, loading: true, redo: opts.redo || null };
         const el = document.getElementById('drOverlay');
         document.getElementById('drSearch').value = '';
         document.getElementById('drWide').checked = false;
         document.getElementById('drQty').value = 1;
+        document.getElementById('drQty').disabled = false;
         document.getElementById('drNote').value = '';
         document.getElementById('drNoteReq').textContent = '(ไม่บังคับ)';
         let nm = '';
@@ -852,7 +961,8 @@
         paintItem();
         el.hidden = false;
         document.body.classList.add('dr-lock');
-        setTimeout(() => document.getElementById('drSearch')?.focus(), 60);
+        if (st.redo) fillRedo();
+        else setTimeout(() => document.getElementById('drSearch')?.focus(), 60);
         const mine = st;
         if (ret) ensureProducing();   // โหลดใบที่กำลังผลิตรอไว้ระหว่างพิมพ์ค้นหา
         try {
@@ -993,6 +1103,6 @@ body.dr-lock { overflow: hidden; }
 
     window.DamageBar = { svg: barSvg, goodSlots, spotText, normSpots };
     window.DamageGlass = DamageGlass;
-    window.DamageReport = { open, close };
+    window.DamageReport = { open, close, redo };
     window.addEventListener('damage-card-closed', () => { allCache = null; });   // ปิดการ์ดแล้วยอดเปลี่ยน — โชว์ "มี N" ให้ตรง
 })();
