@@ -493,8 +493,15 @@
     function newLn() { return { text: '', code: '', qty: '1', unit: 'บาน', price: '' }; }
     function cleanNum(v) { return String(v == null ? '' : v).replace(/[,฿\s]/g, '').replace(/^\./, '0.').replace(/\.$/, ''); }
     function skuOf(c) { return (skus || []).find(x => x.c === c) || null; }
-    function lnPrice(l) { const p = cleanNum(l.price), s = l.code ? skuOf(l.code) : null; return p !== '' ? p : s && s.p != null ? String(s.p) : ''; }
-    function lnAmt(l) { const q = cleanNum(l.qty), p = lnPrice(l); return /^\d{1,6}(\.\d{1,3})?$/.test(q) && /^\d{1,8}(\.\d{1,2})?$/.test(p) ? mul2(q, p) : null; }
+    // ช่องราคาในหน้าต่างนี้ = ราคารวม VAT ที่จ่ายจริง (เจ้าของสั่ง 26/12/2569) · lnNet = ราคาก่อน VAT ที่ส่งเข้าฐาน (เว้นว่าง = ฐานใช้ราคาตารางเอง)
+    const PRICE_RE = /^\d{1,8}(\.\d{1,2})?$/;
+    function lnPrice(l) { const p = cleanNum(l.price), s = l.code ? skuOf(l.code) : null; return p !== '' ? p : s && s.p != null ? String(incVat(s.p)) : ''; }
+    function lnNet(l) { const p = cleanNum(l.price), s = l.code ? skuOf(l.code) : null; return p !== '' ? (PRICE_RE.test(p) ? String(exVat(Number(p))) : p) : s && s.p != null ? String(s.p) : ''; }
+    function lnAmt(l, net) { const q = cleanNum(l.qty), p = net ? lnNet(l) : lnPrice(l); return /^\d{1,6}(\.\d{1,3})?$/.test(q) && PRICE_RE.test(p) ? mul2(q, p) : null; }
+    function offTotals(ls) {   // ยอดเดียวกับที่บิลจะออก: รวมราคาก่อน VAT แล้วบวก VAT ทีเดียว · typed = ยอดตามราคาที่พิมพ์
+        const sub = ls.reduce((t, x) => add2(t, lnAmt(x, true)), 0), rate = num(data.settings && data.settings.vat_rate), vat = Math.round(Math.round(sub * 100) * rate / 100) / 100;
+        return { sub, rate, vat, total: add2(sub, vat), typed: ls.reduce((t, x) => add2(t, lnAmt(x)), 0) };
+    }
     function openOff() {
         if (!of) of = { key: uuid(), date: todayBkk(), purpose: '', lines: [newLn()] };   // ปิดไปแล้วเปิดใหม่ = ที่พิมพ์ค้างไว้ยังอยู่
         drawOff();
@@ -518,10 +525,10 @@
             + '<datalist id="ofNames">' + names.map(n => '<option value="' + esc(n) + '">').join('') + '</datalist><datalist id="ofUnits">' + UNITS.map(u => '<option value="' + u + '">').join('') + '</datalist>'
             + '<div class="row" style="margin:8px 0 12px"><button class="btn sm" onclick="offFactory()">🏭 ใช้ในโรงงาน</button><span class="small" id="ofMonth" style="color:var(--cw-warn)"></span></div>'
             + '<div class="row" style="margin-bottom:8px"><button class="btn sm" id="pkBtn" aria-expanded="' + pk.open + '" onclick="pkToggle()"></button></div><div id="ofPick"></div>'
-            + '<div class="typeHead">รายการในบิล</div><div class="ln h"><span>สินค้า</span><span class="r">จำนวน</span><span>หน่วย</span><span class="r">ราคา/หน่วย</span><span class="r">รวม</span><span></span></div><div id="ofLines"></div>'
+            + '<div class="typeHead">รายการในบิล</div><div class="ln h"><span>สินค้า</span><span class="r">จำนวน</span><span>หน่วย</span><span class="r">ราคา/หน่วย' + (vatK() > 1 ? '<br>(รวม VAT)' : '') + '</span><span class="r">รวม</span><span></span></div><div id="ofLines"></div>'
             + '<div class="row"><button class="btn sm" onclick="addLn()">➕ เพิ่มรายการ</button><span class="small muted">ของที่ไม่มีในรุ่น พิมพ์ชื่อเองได้เลย (กระจก เส้น งานสั่งขนาด ค่าแรง)</span></div>'
             + '<div class="offSum" id="ofSum"></div>'
-            + '<ul class="notes" style="margin:8px 0 12px"><li>ราคายังไม่รวม VAT · เว้นว่าง = ใช้ราคาในตาราง ถ้าไม่มีในตารางจะขึ้น "รอราคา" มาใส่ทีหลังได้ก่อนออกบิล</li><li>ไม่เพิ่มสต็อก CGA — ซื้อกระจก/เส้นมาเก็บ ให้รับเข้าสต็อกตามปกติด้วย</li></ul>'
+            + '<ul class="notes" style="margin:8px 0 12px"><li>' + (vatK() > 1 ? '<b>ใส่ราคารวม VAT</b> = ราคาที่จ่ายจริง ระบบแยก VAT ' + num(data.settings.vat_rate) + '% ให้เอง · บิลไหนเขียนราคาก่อน VAT ให้บวก VAT ก่อนใส่ · ' : '') + 'เว้นว่าง = ใช้ราคาในตาราง ถ้าไม่มีในตารางจะขึ้น "รอราคา" มาใส่ทีหลังได้ก่อนออกบิล</li><li>ไม่เพิ่มสต็อก CGA — ซื้อกระจก/เส้นมาเก็บ ให้รับเข้าสต็อกตามปกติด้วย</li></ul>'
             + '<div class="row"><button class="btn main" id="ofSave" onclick="saveOff()">💾 บันทึก</button><button class="btn" onclick="clearOff()">ล้างฟอร์ม</button></div></div>';
         drawLns(); drawPick(); offMonthNote();
     }
@@ -535,7 +542,7 @@
             + ' oninput="typeLn(' + i + ',this.value)" onfocus="sugLn(' + i + ')" onblur="setTimeout(()=>hideSug(' + i + '),180)" onkeydown="if(event.key===\'Enter\'){event.preventDefault();pickFirst(' + i + ')}"><div class="picked" id="ofP' + i + '"></div></div>'
             + '<input class="inp r" inputmode="decimal" aria-label="จำนวน" value="' + esc(l.qty) + '" oninput="of.lines[' + i + '].qty=this.value;offAmt(' + i + ')">'
             + '<input class="inp" list="ofUnits" aria-label="หน่วย" maxlength="20" id="ofU' + i + '" value="' + esc(l.unit) + '" onfocus="if(!this.readOnly)this.select()" oninput="of.lines[' + i + '].unit=this.value">'
-            + '<input class="inp r" inputmode="decimal" aria-label="ราคาต่อหน่วย" id="ofR' + i + '" value="' + esc(l.price) + '" oninput="of.lines[' + i + '].price=this.value;offAmt(' + i + ')">'
+            + '<input class="inp r" inputmode="decimal" aria-label="ราคาต่อหน่วย' + (vatK() > 1 ? ' รวม VAT' : '') + '" id="ofR' + i + '" value="' + esc(l.price) + '" oninput="of.lines[' + i + '].price=this.value;offAmt(' + i + ')">'
             + '<div class="amt" id="ofA' + i + '"></div><button class="btn sm danger del" title="เอาแถวนี้ออก" onclick="delLn(' + i + ')">🗑</button></div>').join('');
         of.lines.forEach((l, i) => offAmt(i));
     }
@@ -581,7 +588,7 @@
             const key = r => r.panel + '|' + r.w, dup = r => rows.filter(x => key(x) === key(r) && x.h === r.h).length > 1;
             [...new Set(rows.map(key))].forEach(k => {
                 const g = rows.filter(r => key(r) === k);
-                h += '<div class="pkW">' + (g[0].panel > 1 ? g[0].panel + ' บาน · ' : '') + 'กว้าง ' + g[0].w + ' ซม.</div><div class="pkG">' + g.map(r => '<div class="pkC" data-c="' + esc(r.c) + '"><div class="sz"><span>' + r.w + ' × ' + r.h + (dup(r) ? ' ' + esc(r.L) : '') + '</span><small>' + (r.p != null ? baht(r.p) : 'รอราคา') + '</small></div>'
+                h += '<div class="pkW">' + (g[0].panel > 1 ? g[0].panel + ' บาน · ' : '') + 'กว้าง ' + g[0].w + ' ซม.</div><div class="pkG">' + g.map(r => '<div class="pkC" data-c="' + esc(r.c) + '"><div class="sz"><span>' + r.w + ' × ' + r.h + (dup(r) ? ' ' + esc(r.L) : '') + '</span><small>' + (r.p != null ? baht(incVat(r.p)) : 'รอราคา') + '</small></div>'
                     + '<div class="st"><button class="btn" aria-label="ลด ' + r.w + ' คูณ ' + r.h + '" onclick="pkStep(\'' + esc(r.c) + '\',-1)">−</button><input class="inp" inputmode="numeric" maxlength="4" aria-label="จำนวนบาน ' + r.w + ' คูณ ' + r.h + '" placeholder="0" onfocus="this.select()" oninput="pkQty(\'' + esc(r.c) + '\',this.value)" onchange="pkQty(\'' + esc(r.c) + '\',this.value,true)">'
                     + '<button class="btn" aria-label="เพิ่ม ' + r.w + ' คูณ ' + r.h + '" onclick="pkStep(\'' + esc(r.c) + '\',1)">+</button></div></div>').join('') + '</div>';
             });
@@ -635,9 +642,11 @@
         el.textContent = a != null ? money2(a) : lnPrice(l) === '' ? 'รอราคา' : '-';
         $id('ofP' + i).textContent = l.code ? '✓ ' + l.code : '';
         u.readOnly = !!l.code; if (l.code && u.value !== 'บาน') u.value = l.unit = 'บาน';
-        $id('ofR' + i).placeholder = s && s.p != null ? num(s.p) + ' (ตาราง)' : 'ยังไม่มี';
-        const sub = of.lines.reduce((t, x) => add2(t, lnAmt(x)), 0), rate = num(data.settings && data.settings.vat_rate), vat = Math.round(Math.round(sub * 100) * rate / 100) / 100;
-        $id('ofSum').innerHTML = rate ? 'รวม ' + money2(sub) + ' · VAT ' + rate + '% ' + money2(vat) + '<br>รวมทั้งสิ้น <b>' + baht(add2(sub, vat), true) + '</b>' : 'รวม <b>' + baht(sub, true) + '</b>';
+        $id('ofR' + i).placeholder = s && s.p != null ? incVat(s.p) + ' (ตาราง)' : vatK() > 1 ? 'รวม VAT' : 'ยังไม่มี';
+        const t = offTotals(of.lines), gap = add2(t.total, -t.typed);
+        $id('ofSum').innerHTML = t.rate ? 'รวมทั้งสิ้น (รวม VAT แล้ว) <b>' + baht(t.total, true) + '</b><br><span class="small muted">ก่อน VAT ' + money2(t.sub) + ' · VAT ' + t.rate + '% ' + money2(t.vat) + '</span>'
+            + (Math.abs(gap) >= 1 ? '<br><span class="small" style="color:var(--cw-warn)">⚠️ ตามราคาที่พิมพ์ได้ ' + money2(t.typed) + ' แต่บิลจะเป็น ' + money2(t.total) + ' เพราะปัดเศษสตางค์ต่อหน่วย — อยากให้ตรง ใส่จำนวน 1 แล้วพิมพ์ราคารวมทั้งก้อน</span>' : '')
+            : 'รวม <b>' + baht(t.sub, true) + '</b>';
         pkSync();
     }
     function matchSku(t) {
@@ -656,7 +665,7 @@
         const l = of && of.lines[i]; if (!l || l.code || l.text.trim().length < 2) return;
         const m = matchSku(l.text); if (!m.length) return;
         const d = document.createElement('div'); d.className = 'sug';
-        d.innerHTML = m.map(x => '<div onmousedown="event.preventDefault()" onclick="pickLn(' + i + ',\'' + esc(x.c) + '\')">' + esc(x.n || '') + (x.p != null ? ' · <b>' + baht(x.p, true) + '</b>' : '') + '<div class="code">' + esc(x.c) + '</div></div>').join('');
+        d.innerHTML = m.map(x => '<div onmousedown="event.preventDefault()" onclick="pickLn(' + i + ',\'' + esc(x.c) + '\')">' + esc(x.n || '') + (x.p != null ? ' · <b>' + baht(incVat(x.p), true) + '</b>' : '') + '<div class="code">' + esc(x.c) + '</div></div>').join('');
         $id('ofL' + i).appendChild(d);
     }
     function pickFirst(i) { const l = of.lines[i], m = matchSku(l.text); if (!l.code && m.length === 1) pickLn(i, m[0].c); else hideSug(i); }
@@ -680,16 +689,16 @@
             if (!n) { alert('มีแถวที่ใส่ราคาแต่ยังไม่ได้ใส่ชื่อสินค้า'); return; }
             if (!/^\d{1,6}(\.\d{1,3})?$/.test(q) || !Number(q)) { alert('จำนวนของ "' + n + '" ไม่ถูกต้อง'); return; }
             if (l.code && !/^\d+(\.0+)?$/.test(q)) { alert('"' + n + '" เป็นบาน จำนวนต้องเป็นเลขเต็ม'); return; }
-            if (p !== '' && !/^\d{1,8}(\.\d{1,2})?$/.test(p)) { alert('ราคาของ "' + n + '" ไม่ถูกต้อง (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); return; }
+            if (p !== '' && !PRICE_RE.test(p)) { alert('ราคาของ "' + n + '" ไม่ถูกต้อง (ทศนิยมไม่เกิน 2 ตำแหน่ง)'); return; }
         }
-        const wait = ls.filter(l => lnPrice(l) === '').length, sub = ls.reduce((t, l) => add2(t, lnAmt(l)), 0);
-        if (!confirm('บันทึกซื้อจากร้านชินวัฒน์ ' + ls.length + ' รายการ\nสำหรับ: ' + of.purpose.trim() + '\nวันที่ ' + thDate(of.date) + '\nรวมก่อน VAT ' + baht(sub, true)
+        const wait = ls.filter(l => lnPrice(l) === '').length, tot = offTotals(ls);
+        if (!confirm('บันทึกซื้อจากร้านชินวัฒน์ ' + ls.length + ' รายการ\nสำหรับ: ' + of.purpose.trim() + '\nวันที่ ' + thDate(of.date) + '\nรวมทั้งสิ้น ' + baht(tot.total, true) + (tot.rate ? ' (รวม VAT แล้ว)' : '')
             + (wait ? '\n\n⚠️ ยังไม่มีราคา ' + wait + ' รายการ (ต้องใส่ก่อนออกบิล)' : ''))) return;
         const btn = $id('ofSave');
         busy = true; btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
         try {
             const r = await call('rpc_chw_off_add', { p: { client_key: of.key, date: of.date, purpose: of.purpose.trim(),
-                lines: ls.map(l => ({ code: l.code, name: l.text.trim(), qty: cleanNum(l.qty), unit: l.unit.trim(), price: cleanNum(l.price) })) } });
+                lines: ls.map(l => ({ code: l.code, name: l.text.trim(), qty: cleanNum(l.qty), unit: l.unit.trim(), price: cleanNum(l.price) === '' ? '' : lnNet(l) })) } });
             month = of.date.slice(0, 8) + '01'; of = null; offFilter = ''; typeFilter = ''; search = '';
             closeOff();
             if (r.repeat) alert('รายการชุดนี้บันทึกไปแล้วก่อนหน้านี้ (สัญญาณหลุดตอนตอบกลับ) — ดูในรายการได้เลย');
