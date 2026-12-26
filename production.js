@@ -1664,7 +1664,7 @@ function renderOrderCard(o) {
     const platCls = { Shopee: 'p-shopee', Lazada: 'p-lazada', TikTok: 'p-tiktok' }[o.platform] || 'p-other';
     const cardCls = status === STATUS_QC_DONE ? 'is-qcdone'
         : (status === STATUS_DONE ? 'is-done' : (status === STATUS_PRODUCING ? 'is-producing' : 'is-pending'));
-    // สีแยก บาน / มุ้ง (เจ้าของสั่ง 23/12/2569): เขียว = บาน · น้ำเงิน = มุ้ง · มีทั้งคู่ = 2 แถบ
+    // สีแยก บาน / มุ้ง (เจ้าของสั่ง 23/12/2569): เขียว = บาน · ชมพู = มุ้ง (เปลี่ยน 26/12/2569) · มีทั้งคู่ = 2 แถบ
     const canPanel = panelKindsUsable(o), canPb = prebuiltKindsUsable(o);
     const usedPanel = panelKindsUsed(o), usedPb = prebuiltKindsUsed(o);
     const canAny = canPanel.glass || canPanel.net || canPb.glass || canPb.net;
@@ -2176,7 +2176,7 @@ async function loadPanelStockForHints() {
 }
 
 // การ์ดงานรอผลิตที่มีบานเก็บพอใช้ → แยกสีจากงานที่ต้องทำทั้งชุด (เจ้าของขอ 07/11/2569)
-// แยกว่ามีบานหรือมุ้ง { glass, net } → เขียว = บาน · น้ำเงิน = มุ้ง (เจ้าของสั่ง 23/12/2569)
+// แยกว่ามีบานหรือมุ้ง { glass, net } → เขียว = บาน · ชมพู = มุ้ง (เจ้าของสั่ง 23/12 · 26/12/2569)
 function panelKindsUsable(o) {
     if (o.tracking_status !== STATUS_PENDING || hasCustomSize(o)) return { glass: false, net: false };
     const pool = panelStockFor(o.product_code);
@@ -2191,7 +2191,7 @@ function panelKindsUsed(o) {
 }
 function panelKindCls(glass, net) { return net ? (glass ? ' kind-both' : ' kind-net') : ''; }
 
-// 1 บรรทัดในกล่องเตือน: ป้ายเขียว 🪟 บาน / ป้ายน้ำเงิน 🕸️ มุ้ง
+// 1 บรรทัดในกล่องเตือน: ป้ายเขียว 🪟 บาน / ป้ายชมพู 🕸️ มุ้ง
 function panelKindRow(isNet, html) {
     return '<div class="pk-row' + (isNet ? ' is-net' : '') + '"><span class="pk-tag">' + (isNet ? '🕸️ มุ้ง' : '🪟 บาน') + '</span><span>' + html + '</span></div>';
 }
@@ -2309,7 +2309,7 @@ function prebuiltKindsUsed(o) {
     const used = o.tracking_status === STATUS_PRODUCING && Array.isArray(o.prebuilt_used) ? o.prebuilt_used : [];
     return { glass: used.some(p => p.kind !== 'door_net'), net: used.some(p => p.kind === 'door_net') };
 }
-function pkNet(isNet, html) { return isNet ? '<span class="pk-net">' + html + '</span>' : html; }   // ข้อความของมุ้ง = สีน้ำเงิน
+function pkNet(isNet, html) { return isNet ? '<span class="pk-net">' + html + '</span>' : html; }   // ข้อความของมุ้ง = สีชมพู
 
 function getPrebuiltUseOption(order) {
     const items = prebuiltAvailFor(order);
