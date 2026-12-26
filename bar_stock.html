@@ -494,8 +494,15 @@
     const thumb = (x, big) => '<span class="th' + (big ? ' big2' : '') + '" data-pic="' + esc(x.item_id) + '">' + (pics[x.item_id] ? img(pics[x.item_id]) : initial(x.brand)) + '</span>';
 
     // ---------- โหลด ----------
+    const SLOW = /statement timeout/i;
     async function loadBoot() {
-        boot = await rpc('rpc_bar_boot');
+        for (let n = 0; ; n++) {   // ฐานตอบช้าเกินเวลาเป็นบางครั้ง → ลองใหม่เอง 2 รอบ (อ่านอย่างเดียว เรียกซ้ำไม่มีผลกับยอด)
+            try { boot = await rpc('rpc_bar_boot'); break; } catch (e) {
+                if (n >= 2 || !SLOW.test(errMsg(e))) throw e;
+                if (/^กำลังโหลด|^ฐานข้อมูลตอบช้า/.test(pg.textContent.trim())) pg.innerHTML = '<div class="card empty">ฐานข้อมูลตอบช้า กำลังลองใหม่ให้...</div>';
+                await new Promise(r => setTimeout(r, 700));
+            }
+        }
         items = boot.items || []; hideCodes(items); bootAt = Date.now();
     }
     const getDetail = async id => { const d = await rpc('rpc_bar_detail', { p_item: id }), x = item(id); if (d && d.item) Object.assign(d.item, { color_raw: d.item.color }, x && x.color_raw === d.item.color ? { color: x.color } : {}, { name: noCode(d.item.name) }); return d; };
@@ -530,7 +537,7 @@
             if (NEED_M.indexOf(page) >= 0 && !canM()) { put('<div class="card empty">บัญชีนี้ดูสต็อกเส้นได้อย่างเดียว<br>ถ้าต้องลงข้อมูล ให้เจ้าของเปิดสิทธิ์ 🧱 จัดการสต็อกเส้น ให้ก่อน</div>'); return; }
             await PAGES[page](p.slice(1), live);
         } catch (e) {
-            const m = /rpc_bar_boot|does not exist|schema cache/i.test(errMsg(e)) ? 'ฐานข้อมูลยังไม่มีระบบสต็อกเส้น (ต้องรัน SQL ก่อน)' : errMsg(e);
+            const m = /rpc_bar_boot|does not exist|schema cache/i.test(errMsg(e)) ? 'ฐานข้อมูลยังไม่มีระบบสต็อกเส้น (ต้องรัน SQL ก่อน)' : SLOW.test(errMsg(e)) ? 'ฐานข้อมูลตอบช้าเกินไป ข้อมูลไม่หาย กดลองใหม่ได้เลย' : errMsg(e);
             if (live()) put('<div class="card empty"><p>โหลดไม่สำเร็จ: ' + esc(m) + '</p><button class="cb sec" type="button" data-a="retry">ลองใหม่</button></div>');
         }
     }
