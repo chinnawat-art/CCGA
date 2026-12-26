@@ -200,10 +200,11 @@
     async function makeLogs(kind, f) {
         const raw = await fetchLogs(kind, f);
         if (!raw.length) throw new Error('ไม่มีรายการในช่วงที่เลือก');
-        const jobs = kind === 'out' ? await jobsFor(raw) : null, items = new Map(allStocks.map(s => [s.id, s]));
+        // ยอดคงเหลือดึงสดจากฐาน (หน้าจอที่เปิดทิ้งไว้อาจเก่า)
+        const [jobs, stocks] = await Promise.all([kind === 'out' ? jobsFor(raw) : null, fetchAllStocks()]), items = new Map(stocks.map(s => [s.id, s]));
         const rows = raw.map(l => {
             const it = items.get(l.item_id), so = jobs && jobs.get((String(l.reason || '').match(LOG_UUID_RE) || [])[1]), j = jobs && rowJob(l, jobs);
-            return { l, qty: Math.abs(Number(l.delta) || 0), type: kindOf(kind, l.reason), code: it ? it.product_code || '' : '', name: l.item_name || (it && it.product_name) || '-', unit: it ? normalizeUnit(it.unit, 'ชิ้น') : '',
+            return { l, qty: Math.abs(Number(l.delta) || 0), type: kindOf(kind, l.reason), code: it ? it.product_code || '' : '', name: l.item_name || (it && it.product_name) || '-', unit: it ? normalizeUnit(it.unit, 'ชิ้น') : '', left: it ? Number(it.quantity) || 0 : null,
                 job: j ? j.job : '', order: (so && so.order_number) || ((String(l.reason || '').match(/เลขออเดอร์:\s*([^|\s]+)/) || [])[1]) || '' };
         });
         const label = kind === 'in' ? 'รับเข้าวัสดุ' : 'จ่ายออกวัสดุ', d0 = f.start || getLocalDateString(raw[0].created_at), d1 = f.end || getLocalDateString(raw[raw.length - 1].created_at);
@@ -218,11 +219,11 @@
             .concat('จำนวนรวม นับรวมทุกหน่วย (ชิ้น แผ่น เส้น กล่อง ฯลฯ) ใช้ดูภาพรวมเท่านั้น').forEach(t => { const r = w1.addRow([t]); w1.mergeCells(r.number, 1, r.number, c1.length); r.height = 30; r.getCell(1).font = { name: FONT, size: 9, color: { argb: 'FF475569' } }; r.getCell(1).alignment = { wrapText: true, vertical: 'middle' }; });
         signRow(w1, c1.length);
 
-        const c2 = [{ h: 'ลำดับ', w: 7, a: 'center' }, { h: 'รหัส', w: 30 }, { h: 'ชื่อสินค้า', w: 42, wrap: 1 }, { h: 'หน่วย', w: 8, a: 'center' }].concat(types.map(t => ({ h: t, w: 14, n: 1, a: 'right' })));
+        const c2 = [{ h: 'ลำดับ', w: 7, a: 'center' }, { h: 'รหัส', w: 30 }, { h: 'ชื่อสินค้า', w: 42, wrap: 1 }, { h: 'หน่วย', w: 8, a: 'center' }].concat(types.map(t => ({ h: t, w: 14, n: 1, a: 'right' })), [{ h: 'คงเหลือ ตอนออกรายงาน', w: 14, n: 1, a: 'right' }]);
         const w2 = addSheet(wb, 'รวมต่อวัสดุ', label + ' รวมต่อวัสดุ — CGA Alutech', subs, c2, true), h2 = headRow(w2, c2), agg = new Map();
         rows.forEach(r => { const k = r.l.item_id || r.name, o = agg.get(k) || { r, q: {} }; o.q[r.type] = (o.q[r.type] || 0) + r.qty; agg.set(k, o); });
         [...agg.values()].sort((a, b) => { for (const t of types) { const d = (b.q[t] || 0) - (a.q[t] || 0); if (d) return d; } return 0; })
-            .forEach((o, i) => bodyRow(w2, c2, [i + 1, o.r.code, o.r.name, o.r.unit].concat(types.map(t => o.q[t] || null))));
+            .forEach((o, i) => bodyRow(w2, c2, [i + 1, o.r.code, o.r.name, o.r.unit].concat(types.map(t => o.q[t] || null), [o.r.left])).getCell(c2.length).font = { name: FONT, size: 10, bold: true });
         lockHead(w2, h2, c2.length, true);
 
         const c3 = [{ h: 'ลำดับ', w: 7, a: 'center' }, { h: 'วัน-เวลา', w: 17, a: 'center', f: 'dd/mm/yyyy hh:mm' }, { h: 'ประเภท', w: 21 }]
@@ -276,7 +277,7 @@
             $('expZeroRow').style.display = 'none';
             $('expStart').value = f.start || (free ? '' : d.slice(0, 8) + '01'); $('expEnd').value = f.end || (free ? '' : d);
             $('expScope').innerHTML = free ? 'เฉพาะที่ค้นอยู่: <b>' + escAttr([f.job && 'ใบงาน ' + f.job, f.clean].filter(Boolean).join(' · ')) + '</b>' : 'ทุกรายการในช่วงวันที่เลือก';
-            $('expNote').textContent = 'ในไฟล์แยกให้ว่า' + (kind === 'in' ? 'รับของเข้า คืนจากใบงาน หรือปรับยอดให้ตรง' : 'ใช้ผลิต ของเสีย ปรับยอดให้ตรง หรือคืนแล้ว') + ' · มีสรุปรวมต่อวัสดุด้วย';
+            $('expNote').textContent = 'ในไฟล์แยกให้ว่า' + (kind === 'in' ? 'รับของเข้า คืนจากใบงาน หรือปรับยอดให้ตรง' : 'ใช้ผลิต ของเสีย ปรับยอดให้ตรง หรือคืนแล้ว') + ' · มีสรุปรวมต่อวัสดุ พร้อมยอดคงเหลือตอนนี้';
             if (f.jobBad) setErr('เลขใบงานที่ค้นไว้ยังไม่ครบ เช่น 255/14');
         }
         $('expModal').classList.add('active');
