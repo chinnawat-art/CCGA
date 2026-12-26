@@ -137,9 +137,25 @@
         .modal-box { max-width:900px; max-height:90vh; overflow:auto; background: var(--surface,#fff);
                  border-radius:14px; padding:12px; }
         .modal-box img { max-width:100%; display:block; margin:0 auto 10px; border-radius:10px; }
+        /* ➕ เบิกเพิ่มในงานซ่อมค้าง (26/12/2569): หัว + ท้ายอยู่กับที่ เลื่อนเฉพาะรายการ */
+        .hist-btns { display:flex; flex-direction:column; gap:6px; flex:0 0 auto; }
+        .hist-btns .btn { padding:9px 12px; }
+        #addModal { z-index:10050; }     /* เหนือปุ่มลอย ☰ / โหมดสว่าง */
+        #addBox { width:100%; max-width:560px; padding:0; display:flex; flex-direction:column; overflow:hidden;
+                 background: var(--surface-strong,#fff); color: var(--text-main,#0f172a); }
+        .ad-head { padding:14px 16px 10px; border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .ad-head b { font-size:1rem; }
+        .ad-list { flex:1 1 auto; overflow:auto; padding:4px 14px; min-height:90px; }
+        .ad-foot { padding:12px 16px; border-top:1px solid var(--border-strong,#e2e8f0); }
+        .ad-foot .row-actions { margin-top:0; flex-wrap:nowrap; }
+        .ad-foot .btn-main { flex:1 1 auto; padding:12px 10px; }
+        .ad-err { display:none; color:#dc2626; font-size:.86rem; margin-bottom:9px; }
+        .rp-used { color:#0f766e; font-weight:700; }
         @media (max-width:640px) {
             .ps-row { font-size:.88rem; }
             .search { flex-direction:column; }
+            #addModal { padding:14px 12px 74px; }          /* เว้นที่ให้ปุ่ม ❓ ด้านล่างซ้าย */
+            #addBox { max-height:calc(100vh - 88px); max-height:calc(100dvh - 88px); }
             .btn-submit { width:100%; padding:15px; }
         }
     </style>
@@ -277,7 +293,7 @@
 
         <div class="card" id="repairCard" style="display:none; border:2px solid #0f766e;">
             <h2>🔧 งานซ่อมค้าง <span id="repairCount"></span></h2>
-            <div class="hint" style="margin:-4px 0 10px">ซ่อมเสร็จแล้วกด ✅ ซ่อมเสร็จ — สินค้าจะเข้าสต็อกสำรองให้หยิบไปส่งออเดอร์อื่นได้</div>
+            <div class="hint" style="margin:-4px 0 10px">ซ่อมเสร็จแล้วกด ✅ ซ่อมเสร็จ — สินค้าจะเข้าสต็อกสำรองให้หยิบไปส่งออเดอร์อื่นได้ · ซ่อมแล้วเจอชิ้นเสียเพิ่ม กด ➕ เบิกเพิ่ม</div>
             <div id="repairs"></div>
         </div>
 
@@ -288,6 +304,19 @@
     </div>
 
     <div class="modal" id="photoModal"><div class="modal-box" id="photoBox"></div></div>
+
+    <!-- ➕ เบิกวัสดุเพิ่มในงานซ่อมค้าง (26/12/2569) -->
+    <div class="modal" id="addModal"><div class="modal-box" id="addBox" role="dialog" aria-modal="true" aria-label="เบิกวัสดุซ่อมเพิ่ม">
+        <div class="ad-head" id="addHead"></div>
+        <div class="ad-list" id="addList"></div>
+        <div class="ad-foot">
+            <div class="ad-err" id="addErr" role="alert"></div>
+            <div class="row-actions">
+                <button type="button" class="btn btn-main" id="btnAddGo" disabled>➕ เบิกเพิ่ม</button>
+                <button type="button" class="btn btn-ghost" id="btnAddClose">ปิด</button>
+            </div>
+        </div>
+    </div></div>
 
 <script>
     const BUCKET = 'order-returns';
@@ -972,8 +1001,10 @@
             + '<div style="font-weight:700;">🧾 ' + esc(r.production_number || '-') + ' · ' + esc(r.product_name || r.product_code || '-') + (r.quantity > 1 ? ' · ' + r.quantity + ' ชิ้น' : '') + '</div>'
             + '<div class="meta">' + esc(r.reason) + repairItemsText(r) + '<br>รับคืน ' + fmtDate(r.received_at) + ' · ' + esc(r.received_by) + '</div>'
             + '</div>'
-            + '<button class="btn btn-main" style="padding:9px 12px;" data-finish="' + r.id + '">✅ ซ่อมเสร็จ</button>'
-            + '</div>'
+            + '<div class="hist-btns">'
+            + '<button class="btn btn-main" data-finish="' + r.id + '">✅ ซ่อมเสร็จ</button>'
+            + '<button class="btn btn-ghost" data-add="' + r.id + '">➕ เบิกเพิ่ม</button>'
+            + '</div></div>'
         ).join('');
     }
 
@@ -997,6 +1028,133 @@
         } catch (e) {
             toast('❌ ' + ((e && e.message) ? e.message : String(e)), 6000);
             btn.disabled = false; btn.textContent = '✅ ซ่อมเสร็จ';
+        }
+    }
+
+    // ── ➕ เบิกวัสดุเพิ่มในงานซ่อมค้าง (26/12/2569) ──────────────
+    //   วัสดุตัดสต็อกและขึ้นหน้าจัดเตรียมวัสดุแบบเดียวกับตอนบันทึกครั้งแรก · กติกาอยู่ในฐานข้อมูล rpc_return_repair_add
+    let addJob = null;       // { id, r, seen, rows, busy }
+    const itemsPcs = list => (Array.isArray(list) ? list : []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
+    function addError(msg) {
+        const el = document.getElementById('addErr');
+        el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none';
+    }
+    function closeAdd() {
+        if (addJob && addJob.busy) return;     // กำลังเบิกอยู่ รอผลก่อน
+        addJob = null;
+        document.getElementById('addModal').classList.remove('show');
+    }
+    async function openAdd(id) {
+        const old = repairRows.find(x => x.id === id);
+        if (!old) return;
+        const job = addJob = { id, r: old, seen: 0, rows: [], busy: false };
+        const list = document.getElementById('addList');
+        const head = document.getElementById('addHead');
+        addError(''); syncAdd();
+        head.innerHTML = '<b>➕ เบิกวัสดุซ่อมเพิ่ม</b>';
+        list.innerHTML = '<div class="empty">กำลังโหลดสูตรวัสดุ...</div>';
+        document.getElementById('addModal').classList.add('show');
+        const fail = m => { if (addJob === job) list.innerHTML = '<div class="empty">' + esc(m) + '</div>'; };
+        try {
+            // อ่านรายการที่เบิกไปแล้วสด ๆ (อีกเครื่องอาจเพิ่งเบิก) + สูตรของสินค้านี้
+            const [cur, bom] = await Promise.all([
+                db.from('order_returns').select('id,repair_items,repair_status').eq('id', id).maybeSingle(),
+                db.from('stock_bom').select('component_product_code, component_qty').eq('product_code', old.product_code)
+            ]);
+            if (cur.error) throw cur.error;
+            if (bom.error) throw bom.error;
+            if (addJob !== job) return;
+            if (!cur.data || cur.data.repair_status !== 'repairing') {
+                closeAdd(); toast('งานนี้มีคนกดซ่อมเสร็จไปแล้ว', 4500); loadHistory(); return;
+            }
+            const isPanels = old.action === 'keep_panels';
+            if (isPanels && !Object.keys(panelRecipeParts).length) await loadPanelRecipes();
+            const panelParts = panelRecipeParts[panelFamily(old.product_code)] || new Set();
+            const qty = {};
+            (bom.data || []).forEach(b => { qty[b.component_product_code] = (qty[b.component_product_code] || 0) + (Number(b.component_qty) || 1); });
+            // เก็บบาน = เบิกได้เฉพาะชิ้นส่วนของบาน (กรอบไม่ได้เก็บไว้)
+            const codes = Object.keys(qty).filter(c => !isPanels || panelParts.has(bomPartName(c)));
+            if (!codes.length) { fail('⚠️ สินค้า ' + old.product_code + (isPanels ? ' ไม่พบชิ้นส่วนบานในสูตรวัสดุ' : ' ยังไม่มีสูตรวัสดุ (BOM) — เพิ่มสูตรในหน้าจัดการ BOM ก่อน')); return; }
+            const { data: items, error } = await db.from('stock_items')
+                .select('product_code, product_name, quantity, storage_location').in('product_code', codes);
+            if (error) throw error;
+            if (addJob !== job) return;
+            const by = {};
+            (items || []).forEach(i => { if (!by[i.product_code]) by[i.product_code] = i; });
+            const done = Array.isArray(cur.data.repair_items) ? cur.data.repair_items : [];
+            const used = {};
+            done.forEach(it => { used[it.code] = (used[it.code] || 0) + (Number(it.qty) || 0); });
+            job.seen = itemsPcs(done);
+            job.rows = codes.map(code => ({
+                code, name: by[code]?.product_name || code, bomQty: qty[code], used: used[code] || 0,
+                stock: by[code] ? Number(by[code].quantity) || 0 : null, loc: by[code]?.storage_location || '',
+                max: Math.min(qty[code] * (old.quantity || 1), by[code] ? Number(by[code].quantity) || 0 : 0)
+            })).sort((a, b) => a.name.localeCompare(b.name, 'th'));
+            head.innerHTML = '<b>➕ เบิกวัสดุซ่อมเพิ่ม</b>'
+                + '<div class="meta">🧾 ' + esc(old.production_number || '-') + ' · ' + esc(old.product_name || old.product_code) + '</div>'
+                + '<div class="meta">' + (job.seen ? 'เบิกไปแล้ว ' + job.seen + ' ชิ้น: ' + done.map(it => esc(it.name || it.code) + ' ×' + it.qty).join(', ') : 'ใบนี้ยังไม่เคยเบิกวัสดุ') + '</div>';
+            list.innerHTML = job.rows.map((r, i) =>
+                '<label class="rp-row off">'
+                + '<input type="checkbox" data-ad="' + i + '"' + (r.max < 1 ? ' disabled' : '') + '>'
+                + '<span class="rp-name">' + esc(r.name)
+                + '<small>' + (r.loc ? '<span class="rp-loc">📍 ' + esc(r.loc) + '</span> ' : '')
+                + 'ในสูตร ' + r.bomQty + ' · '
+                + (r.stock === null ? '<span class="rp-low">ไม่พบในสต็อก</span>' : r.stock < 1 ? '<span class="rp-low">ของหมด</span>' : 'มีในสต็อก ' + r.stock.toLocaleString('th-TH'))
+                + (r.used ? ' · <span class="rp-used">เบิกไปแล้ว ' + r.used + '</span>' : '')
+                + (/^STL-/.test(r.code) ? '<br>🏗️ โครงตัวเก่าที่ถอดออก ระบบส่งเข้ากองรอซ่อมให้เอง' : '')
+                + '</small></span>'
+                + '<input type="number" min="1" max="' + Math.max(1, r.max) + '" value="1" data-aq="' + i + '" inputmode="numeric"' + (r.max < 1 ? ' disabled' : '') + ' aria-label="จำนวน ' + esc(r.name) + '">'
+                + '</label>').join('');
+            syncAdd();
+        } catch (e) {
+            fail('❌ โหลดไม่สำเร็จ: ' + ((e && e.message) || e) + ' — ปิดแล้วลองใหม่');
+        }
+    }
+    function addPicked() {
+        return [...document.querySelectorAll('#addList input[data-ad]:checked')].map(cb => {
+            const i = Number(cb.dataset.ad);
+            const raw = document.querySelector('#addList input[data-aq="' + i + '"]').value.trim();
+            return Object.assign({ qty: /^\d+$/.test(raw) ? Number(raw) : NaN }, addJob.rows[i]);
+        });
+    }
+    function syncAdd() {
+        const btn = document.getElementById('btnAddGo');
+        const p = addJob && addJob.rows.length ? addPicked() : [];
+        const pcs = p.reduce((n, x) => n + (x.qty || 0), 0);
+        btn.disabled = !p.length || !!(addJob && addJob.busy);
+        btn.textContent = addJob && addJob.busy ? '⏳ กำลังเบิก...' : p.length ? '➕ เบิก ' + p.length + ' รายการ (' + pcs + ' ชิ้น)' : '➕ ติ๊กวัสดุที่จะเบิก';
+    }
+    async function submitAdd() {
+        const job = addJob;
+        if (!job || job.busy) return;
+        const p = addPicked();
+        if (!p.length) return;
+        const bad = p.find(x => !(x.qty >= 1 && x.qty <= x.max));
+        if (bad) {
+            addError(bad.name + ': ใส่จำนวน 1–' + bad.max + (bad.max < bad.bomQty * (job.r.quantity || 1) ? ' (มีในสต็อกแค่นี้)' : ' (ตามสูตร)'));
+            return;
+        }
+        addError('');
+        if (!confirm('➕ เบิกวัสดุซ่อมเพิ่ม\n\nเลขที่ผลิต: ' + (job.r.production_number || '-') + '\n\n'
+            + p.map(x => '• ' + x.name + ' × ' + x.qty).join('\n') + '\n\nสต็อกจะถูกตัดทันที')) return;
+        job.busy = true; syncAdd();
+        try {
+            const { data, error } = await db.rpc('rpc_return_repair_add', {
+                p_return_id: job.id, p_items: p.map(x => ({ code: x.code, qty: x.qty })), p_seen: job.seen
+            });
+            if (error) throw error;
+            job.busy = false; closeAdd();
+            toast('✅ เบิกเพิ่มแล้ว ' + (data && data.pieces) + ' ชิ้น · รอจ่ายในหน้าจัดเตรียมวัสดุ (ป้าย 🔧)', 4500);
+            loadHistory();
+        } catch (e) {
+            const m = (e && e.message) ? e.message : String(e);
+            job.busy = false; syncAdd();
+            if (/เพิ่งมีการเบิกไปแล้ว|ไม่ได้อยู่ระหว่างซ่อม/.test(m)) {      // จอเก่ากว่าของจริง → ปิดกล่อง โหลดใหม่ให้ดู
+                closeAdd(); toast('⚠️ ' + m, 8000); loadHistory(); return;
+            }
+            if (/rpc_return_repair_add|schema cache/i.test(m)) { addError('ปุ่มนี้ยังไม่พร้อมใช้ — ฐานข้อมูลยังไม่ได้อัปเดต แจ้งผู้ดูแลระบบ'); return; }
+            // เน็ตหลุดกลางทาง: ใช้ยอดที่เห็นเดิมส่งซ้ำ ฐานข้อมูลจะไม่ตัดซ้ำให้
+            addError(/failed to fetch|networkerror|load failed|timeout/i.test(m) ? 'เน็ตหลุด ยังไม่รู้ผล — กดเบิกอีกครั้งได้ ระบบไม่ตัดสต็อกซ้ำ' : '❌ ' + m);
         }
     }
 
@@ -1132,7 +1290,20 @@
         document.getElementById('repairs').addEventListener('click', e => {
             const b = e.target.closest('[data-finish]');
             if (b) finishRepair(b.dataset.finish, b);
+            const a = e.target.closest('[data-add]');
+            if (a) openAdd(a.dataset.add);
         });
+        document.getElementById('addList').addEventListener('input', e => {
+            const n = e.target.closest('input[data-aq]');
+            if (n) document.querySelector('#addList input[data-ad="' + n.dataset.aq + '"]').checked = true;   // พิมพ์จำนวน = ติ๊กให้เลย
+            const row = e.target.closest('.rp-row');
+            if (row) row.classList.toggle('off', !row.querySelector('input[data-ad]').checked);
+            addError(''); syncAdd();
+        });
+        document.getElementById('btnAddGo').addEventListener('click', submitAdd);
+        document.getElementById('btnAddClose').addEventListener('click', closeAdd);
+        document.getElementById('addModal').addEventListener('click', e => { if (e.target.id === 'addModal') closeAdd(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && addJob) closeAdd(); });
         document.getElementById('thumbs').addEventListener('click', e => {
             const b = e.target.closest('[data-rm]');
             if (!b) return;
@@ -1153,6 +1324,6 @@
 </script>
 <!-- ❓ โหมดอธิบายปุ่ม (08/12/2569) -->
 <script src="help-mode.js?v=20261208-1"></script>
-<script src="help-returns.js?v=20261216-steel1"></script>
+<script src="help-returns.js?v=20261226-add1"></script>
 </body>
 </html>
