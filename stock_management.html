@@ -231,6 +231,8 @@
         }
 
 
+        .btn-export { border-color: #16a34a; color: #16a34a; font-weight: 600; }
+
         /* Category Tabs style */
         .category-tabs {
             display: flex;
@@ -1259,6 +1261,7 @@
                         🟠 แสดงเฉพาะสินค้าใกล้หมด
                     </label>
                     <button type="button" class="btn-copy-list" onclick="copyFilteredList()" title="คัดลอกรายการที่แสดงอยู่ เอาไปวางใน LINE ได้">📋 คัดลอกรายการ</button>
+                    <button type="button" class="btn-copy-list btn-export" onclick="openStockExport('stock')" title="ทำไฟล์ Excel ของรายการที่เลือกอยู่ ครบทุกหน้า เอาไปส่งเป็นรายงาน">⬇️ ส่งออก Excel</button>
                 </div>
 
                 <!-- Table -->
@@ -1365,6 +1368,7 @@
                                 <input type="date" id="receiveDateEnd" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่สิ้นสุด">
                             </div>
                             <button class="btn btn-refresh" onclick="refreshMovementLogs()" style="padding:0.4rem 1rem; font-size:0.85rem;">🔄 รีเฟรช</button>
+                            <button type="button" class="btn-copy-list btn-export" onclick="openStockExport('in')" style="padding:0.4rem 1rem; font-size:0.85rem;" title="ทำไฟล์ Excel ตามช่วงวันที่ เอาไปส่งเป็นรายงาน">⬇️ ส่งออก Excel</button>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -1400,6 +1404,7 @@
                                 <input type="date" id="issueDateEnd" class="search-input" style="padding: 0.4rem 0.6rem; font-size: 0.85rem; max-width: 135px;" onchange="renderLogs()" title="วันที่สิ้นสุด">
                             </div>
                             <button class="btn btn-refresh" onclick="refreshMovementLogs()" style="padding:0.4rem 1rem; font-size:0.85rem;">🔄 รีเฟรช</button>
+                            <button type="button" class="btn-copy-list btn-export" onclick="openStockExport('out')" style="padding:0.4rem 1rem; font-size:0.85rem;" title="ทำไฟล์ Excel ตามช่วงวันที่ เอาไปส่งเป็นรายงาน">⬇️ ส่งออก Excel</button>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -1569,6 +1574,7 @@
 
     <script src="stock-groups.js?v=20261223-1"></script>
     <script src="stock_management.js?v=20261224-addpack1"></script>
+    <script src="stock-export.js?v=20261226-1"></script>
 </body>
 
 </html>
