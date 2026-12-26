@@ -2,6 +2,7 @@
 //    ถ้าตัดได้แล้วเพิ่มเข้าสต็อกได้เลย"
 //   ♻️ ตัดชิ้นเสียลงไซส์ = ส่วนที่ยังดีของอลูที่เสีย → ตัดเป็นรหัสที่สั้นกว่า (รุ่น-ชิ้น-สีเดียวกัน) → ✅ เข้าสต็อกทันที
 //        ตัดไม่ได้จริง → 🗑️ ทิ้ง (ต้องบอกเหตุผล) · ⭐ = รหัสที่ใกล้หมด · เรียงเศษน้อยสุดก่อน · เผื่อตัดชิ้นละ 1 ซม.
+//        ♻️ 26/12/2569 เจ้าของสั่ง: ส่วนดีหลายท่อน (39 + 120) = แนะนำไซส์แยกทีละท่อน · ท่อนยาวเลือกตัดเป็น 1 / 2 / 3 ท่อน (ถึง 6) ได้
 //        ไซส์ประตู↔หน้าต่างที่ตัดจากเส้นโรงงานเดียวกันขึ้นด้วย ติดป้าย 🪟/🚪 (damage-salvage-same-line-20261215.sql)
 //   🔁 ชิ้นทดแทน = อลูเสียในใบงาน → ต้องทำชิ้นใหม่ให้ฝ่ายผลิต: 🧺 หยิบจากชั้น · 🟨 ตัดจากท่อนที่ยาวกว่า · 🧱 เส้นเต็ม · ♻️ เศษ
 //        ใบนั้นกด ✅ ผลิตสำเร็จไม่ได้จนกว่าการ์ดนี้ปิด · ใบถูกย้อนกลับ = ระบบปิดการ์ดเอง
@@ -32,6 +33,105 @@
     const kinTxt = (code, base) => mdl(code) === mdl(base) ? '' : (mdl(code) === 'SLWD' ? '🪟 หน้าต่าง' : mdl(code) === 'SLD' ? '🚪 ประตู' : mdl(code));
     const kin = (code, base) => { const t = kinTxt(code, base); return t ? ` <b class="dcb-kin">${esc(t)}</b>` : ''; };
 
+    // ── ♻️ ไซส์ทั้งหมดที่ตัดได้ + ชุดแนะนำ 1/2/3 ท่อน (26/12/2569) ──
+    // ฐานส่งมาครั้งละ 12 ไซส์ยาวสุด → ไล่ถามต่อจนครบ (อ่านอย่างเดียว) · จำไว้ 10 นาที ไม่ให้ถามฐานซ้ำทุกนาที
+    const PAGE = 12, SIZE_MS = 10 * 60000, EPS = 1e-6, MAX_PCS = 6, MAX_BINS = 8;
+    const sizeCache = new Map();
+    const need = len => Number(len) + allowCm;
+    const goodsOf = j => (j.good_cm || []).map(Number).filter(v => v > 0);
+    const pieceOf = c => String(c || '').split('-')[1] || '';
+    const fitSizes = (j, g) => (j.sizes || []).filter(t => need(t.len) <= g + EPS);
+    async function fetchSizes(c, j) {
+        const all = (j.targets || []).slice(), seen = new Set(all.map(t => t.code));
+        let page = all.slice();
+        for (let k = 0; page.length >= PAGE && k < 12; k++) {
+            const last = Number(page[page.length - 1].len);
+            const { data, error } = await c.rpc('rpc_damage_salvage_preview', { p_item_id: j.item_id, p_max_good: Number((need(last) + 0.001).toFixed(3)) });
+            if (error) throw error;
+            page = data?.targets || [];
+            const fresh = page.filter(t => !seen.has(t.code));
+            if (!fresh.length) break;
+            fresh.forEach(t => { seen.add(t.code); all.push(t); });
+        }
+        return all;
+    }
+    async function loadSizes(c, j) {
+        const goods = goodsOf(j);
+        if (j.sizes || j.kind !== 'salvage' || j.glass || !j.item_id || !goods.length) return;
+        const key = j.item_id + '|' + Math.max(...goods);
+        let hit = sizeCache.get(key);
+        if (!hit || Date.now() - hit.at > SIZE_MS) {
+            hit = { at: Date.now(), p: fetchSizes(c, j) };
+            sizeCache.set(key, hit);
+        }
+        try {
+            const now = new Map((j.targets || []).map(t => [t.code, t]));
+            j.sizes = (await hit.p).map(t => now.get(t.code) || t);
+        } catch (e) { sizeCache.delete(key); console.warn('damage cut sizes:', e); }   // โหลดไม่ได้ = ใช้แบบเดิม (12 ไซส์ยาวสุด)
+    }
+    // ไซส์เดียวกันมีหลายรหัส (กว้าง/สูง · ประตู/หน้าต่าง) → เลือกตัวที่ขาดกว่าให้ก่อน
+    function codesFor(list, lens) {
+        const add = {};
+        return lens.map(l => {
+            const t = list.filter(x => Number(x.len) === l).sort((a, b) => (b.low ? 1 : 0) - (a.low ? 1 : 0) || (Number(a.qty) + (add[a.code] || 0)) - (Number(b.qty) + (add[b.code] || 0)))[0];
+            add[t.code] = (add[t.code] || 0) + 1;
+            return t.code;
+        });
+    }
+    // ชุดแนะนำ n ท่อนจากส่วนดียาว g: ไซส์หมด/ใกล้หมดก่อน แล้วเศษน้อยสุด (1 ท่อน = เศษน้อยสุดก่อน แบบเดิม)
+    function combos(list, g, n, limit) {
+        const lens = [...new Set(list.map(t => Number(t.len)))].sort((a, b) => b - a);
+        if (!lens.length) return [];
+        const min = need(lens[lens.length - 1]), out = [];
+        const go = (i, left, pick) => {
+            if (pick.length === n) { out.push({ lens: pick.slice(), left }); return; }
+            for (let k = i; k < lens.length; k++) {
+                const w = need(lens[k]);
+                if (w > left + EPS || left - w + EPS < (n - pick.length - 1) * min) continue;
+                pick.push(lens[k]); go(k, left - w, pick); pick.pop();
+            }
+        };
+        go(0, g, []);
+        const by = new Map(list.map(t => [t.code, t]));
+        out.forEach(c => { c.codes = codesFor(list, c.lens); c.want = c.codes.reduce((a, x) => a + (Number(by.get(x).qty) <= 0 ? 2 : by.get(x).low ? 1 : 0), 0); });
+        const tight = c => c.left <= 10 ? 0 : 1;   // เศษเกิน 10 ซม. ไปท้ายแถว
+        out.sort((a, b) => n === 1 ? a.left - b.left : tight(a) - tight(b) || (tight(a) ? 0 : b.want - a.want) || a.left - b.left);
+        return out.slice(0, limit);
+    }
+    const maxPcs = (list, g) => list.length ? Math.min(MAX_PCS, Math.floor((g + EPS) / Math.min(...list.map(t => need(t.len))))) : 0;
+    // เริ่มต้น n ท่อน: ≤ 3 ใช้ชุดแนะนำตัวแรก · มากกว่านั้นแบ่งยาวใกล้เคียงกัน
+    function startCodes(list, g, n) {
+        if (n <= 3) return combos(list, g, n, 1)[0]?.codes || [];
+        let left = g;
+        const lens = [];
+        for (let k = n; k > 0; k--) {
+            const l = Math.max(...list.map(t => Number(t.len)).filter(x => need(x) <= left / k + EPS));
+            lens.push(l); left -= need(l);
+        }
+        return codesFor(list, lens);
+    }
+    // เปลี่ยนไซส์ท่อนที่ k แล้วที่เหลือไม่พอ → หาไซส์ใหม่ให้ท่อนอื่น
+    function refit(list, g, codes, k) {
+        const by = new Map(list.map(t => [t.code, t])), use = codes.reduce((a, c) => a + need(by.get(c).len), 0);
+        if (use <= g + EPS) return codes;
+        const left = g - need(by.get(codes[k]).len), rest = startCodes(list.filter(t => need(t.len) <= left + EPS), left, codes.length - 1);
+        return codes.map((c, i) => i === k ? c : rest.shift());
+    }
+    const lowMark = t => t.low ? '⭐' : '';
+    const comboTxt = (c, by, j) => c.codes.map(x => { const t = by.get(x), k = kinTxt(x, j.item_code); return lowMark(t) + (k ? k.split(' ')[0] + ' ' : '') + cm(t.len); }).join(' + ') + (c.codes.length > 1 ? ' ซม.' : '');
+    // การ์ด: ท่อนดีแต่ละท่อน → แถว 1 ท่อน / 2 ท่อน / 3 ท่อน
+    function segHtml(j) {
+        const goods = goodsOf(j), uniq = goods.filter((g, i) => goods.indexOf(g) === i);
+        return uniq.map(g => {
+            const list = fitSizes(j, g), by = new Map(list.map(t => [t.code, t])), n = goods.filter(x => x === g).length, mx = Math.min(3, maxPcs(list, g));
+            const mixed = new Set(list.map(x => pieceOf(x.code)).concat(pieceOf(j.item_code))).size > 1;   // กว้าง/สูงปนกัน → บอกชื่อชิ้น
+            let h = `<div class="dcb-seg"><div class="dcb-segh">✂️ ท่อนดี <b>${cm(g)} ซม.</b>${n > 1 ? ' (' + n + ' ท่อน)' : ''}${list.length ? '' : ' — สั้นเกินไป ไม่มีไซส์ให้ตัด'}</div>`;
+            if (list.length) h += `<div class="dcb-nrow"><b class="dcb-nlab">1 ท่อน</b><div class="dcb-chips">${list.slice(0, 4).map(x => `<span class="dcb-tg${x.low ? ' low' : ''}">${x.low ? '⭐ ' : ''}${cm(x.len)} ซม.${kin(x.code, j.item_code)}${mixed ? ' <small class="dcb-pc">' + esc(pieceOf(x.code)) + '</small>' : ''} <small>มี ${Number(x.qty) || 0}</small></span>`).join('')}</div></div>`;
+            for (let k = 2; k <= mx; k++) h += `<div class="dcb-nrow"><b class="dcb-nlab">${k} ท่อน</b><div class="dcb-chips">${combos(list, g, k, 3).map(c => `<span class="dcb-tg${c.want ? ' low' : ''}">${esc(comboTxt(c, by, j))} <small>เศษ ${cm(Math.max(0, c.left))}</small></span>`).join('')}</div></div>`;
+            return h + '</div>';
+        }).join('');
+    }
+
     function head(j) {
         const h = hoursAgo(j.created_at);
         return `<div class="dcb-top"><span class="dcb-tag">${j.kind === 'salvage' ? '♻️ ตัดชิ้นเสียลงไซส์ → เข้าสต็อก' : '🔁 ทำชิ้นทดแทน ให้ฝ่ายผลิต'}</span>`
@@ -48,7 +148,8 @@
         const good = (j.good_cm || []).filter(v => Number(v) > 0);
         return `<article class="dcb-card salv${hoursAgo(j.created_at) >= LATE_H ? ' late' : ''}">${head(j)}`
             + `<div class="dcb-take">ส่วนที่ยังดี ${good.length ? good.map(v => '<b>' + cm(v) + ' ซม.</b>').join(' + ') : '-'}${j.qty > 1 ? ' (ต่อชิ้น)' : ''} → ตัดเป็น:</div>`
-            + (t.length ? `<div class="dcb-chips">${t.slice(0, 8).map(x => `<span class="dcb-tg${x.low ? ' low' : ''}">${x.low ? '⭐ ' : ''}${cm(x.len)} ซม.${kin(x.code, j.item_code)} <small>มี ${Number(x.qty) || 0}</small></span>`).join('')}</div>`
+            + (j.sizes && t.length ? segHtml(j) + '<div class="dcb-note">นี่คือไซส์แนะนำ — กด ✅ แล้วเลือกได้ว่าแต่ละท่อนตัดกี่ท่อน ไซส์ไหน (มีทุกไซส์) · ⭐ = ใกล้หมด/หมด · 🪟/🚪 = ของอีกแบบ เส้นโรงงานเดียวกัน ใช้แทนกันได้ · เผื่อตัดชิ้นละ ' + allowCm + ' ซม.</div>'
+                : t.length ? `<div class="dcb-chips">${t.slice(0, 8).map(x => `<span class="dcb-tg${x.low ? ' low' : ''}">${x.low ? '⭐ ' : ''}${cm(x.len)} ซม.${kin(x.code, j.item_code)} <small>มี ${Number(x.qty) || 0}</small></span>`).join('')}</div>`
                     + '<div class="dcb-note">เรียงเศษน้อยสุดก่อน · ⭐ = ใกล้หมด' + (t.slice(0, 8).some(x => kinTxt(x.code, j.item_code)) ? ' · 🪟/🚪 = ของอีกแบบ เส้นโรงงานเดียวกัน ใช้แทนกันได้' : '') + ' · เผื่อตัดชิ้นละ ' + allowCm + ' ซม.</div>'
                     : '<div class="dcb-note">ไม่มีไซส์ที่สั้นพอให้ตัดลงแล้ว — กด 🗑️ ทิ้ง</div>')
             + (canDo() ? `<div class="dcb-act"><button type="button" class="dcb-btn ok" data-dcb="cut" data-id="${j.id}"${t.length ? '' : ' disabled'}>✅ ตัดเสร็จ → เข้าสต็อก</button>`
@@ -131,6 +232,8 @@
         } finally {
             busy = false;
             render();
+            const mine = jobs, wait = mine.filter(j => j.kind === 'salvage' && !j.glass && !j.sizes && j.item_id);
+            if (wait.length) Promise.all(wait.map(j => loadSizes(c, j))).then(() => { if (jobs === mine) render(); });   // ไซส์ครบแล้ววาดใหม่
             if (again) { again = false; load(); }
         }
     }
@@ -185,11 +288,16 @@
         }[mode];
         const live = j.order_live !== false;
         let body = `<div class="dcb-mi"><b>${esc(j.item_name || j.item_code)}</b> <span class="dcb-code">${esc(j.item_code)}</span> · ${j.qty} ชิ้น${j.order_id ? ' · 📦 ' + esc(j.order_number || '-') : ''}</div>`;
-        let rows = '';
-        if (mode === 'cut') {
+        let rows = '', pk = null;
+        const bins0 = mode === 'cut' && j.sizes ? Array.from({ length: j.qty }, (_, q) => (j.good_cm || []).map((g, x, a) => ({ g: Number(g) || 0, q, bin: q * a.length + x + 1, n: fitSizes(j, Number(g) || 0).length ? null : 0, codes: [] })).filter(b => b.g > 0)).flat() : [];
+        if (mode === 'cut' && j.sizes && bins0.length && bins0.length <= MAX_BINS) {
+            pk = bins0;
+            body += `<div class="dcb-mi">เลือกตามที่ตัดได้จริง: ท่อนดีแต่ละท่อน ตัดเป็นกี่ท่อน ไซส์ไหน</div>`;
+            rows = '<div class="dcb-rows dcb-pk" id="dcbPk"></div><div class="dcb-sum" id="dcbSum"></div>';
+        } else if (mode === 'cut') {
             const good = (j.good_cm || []).map(Number);
             body += `<div class="dcb-mi">ส่วนที่ยังดี ${good.filter(v => v > 0).map(v => cm(v) + ' ซม.').join(' + ') || '-'}${j.qty > 1 ? ' × ' + j.qty + ' ชิ้น' : ''} · ใส่จำนวนที่ตัดได้จริง</div>`;
-            rows = '<div class="dcb-rows">' + (j.targets || []).map(t => `
+            rows = '<div class="dcb-rows">' + (j.sizes || j.targets || []).map(t => `
 <label class="dcb-row${t.low ? ' low' : ''}"><span>${t.low ? '⭐ ' : ''}<b>${cm(t.len)} ซม.</b>${kin(t.code, j.item_code)} <small>${esc(t.code)} · มี ${Number(t.qty) || 0}</small></span>
 <input type="number" min="0" max="200" step="1" inputmode="numeric" value="0" data-code="${esc(t.code)}" data-len="${Number(t.len)}" class="dcb-q"></label>`).join('') + '</div>'
                 + '<div class="dcb-sum" id="dcbSum"></div>';
@@ -215,10 +323,75 @@
             + '<div class="dcb-err" id="dcbErr" hidden></div>'
             + `<div class="dcb-mact"><button type="button" class="dcb-btn ghost" data-dcm="close">ยกเลิก</button><button type="button" class="dcb-btn ok big" data-dcm="save">${T[1]}</button></div></div>`;
         document.body.appendChild(wrap);
+        // ── ตัวเลือกทีละท่อนดี: กี่ท่อน → ไซส์ไหน ──
+        const byAll = new Map((j.sizes || []).map(t => [t.code, t]));
+        const optTxt = t => `${t.low ? '⭐ ' : ''}${cm(t.len)} ซม. · ${kinTxt(t.code, j.item_code) ? kinTxt(t.code, j.item_code) + ' ' : ''}${pieceOf(t.code)} · มี ${Number(t.qty) || 0}`;
+        const leftOf = b => b.g - b.codes.reduce((a, c) => a + need(byAll.get(c).len), 0);
+        const paintPk = keep => {
+            const box = document.getElementById('dcbPk');
+            if (!box || !pk) return;
+            box.innerHTML = pk.map((b, i) => {
+                const list = fitSizes(j, b.g), mx = maxPcs(list, b.g), min = list.length ? Math.min(...list.map(t => need(t.len))) : 0;
+                let h = `<div class="dcb-bin${b.n == null ? ' todo' : ''}"><div class="dcb-segh">✂️ ${j.qty > 1 ? 'ชิ้นที่ ' + (b.q + 1) + ' · ' : ''}ท่อนดี <b>${cm(b.g)} ซม.</b></div>`;
+                if (!list.length) return h + '<div class="dcb-note">สั้นเกินไป ไม่มีไซส์ให้ตัด</div></div>';
+                h += '<div class="dcb-ns" role="group" aria-label="ตัดเป็นกี่ท่อน">' + Array.from({ length: mx + 1 }, (_, n) => `<button type="button" class="dcb-nb${b.n === n ? ' on' : ''}" aria-pressed="${b.n === n}" data-pk="n:${i}:${n}">${n ? n + ' ท่อน' : 'ไม่ตัด'}</button>`).join('') + '</div>';
+                if (b.n === null) h += '<div class="dcb-note">👆 เลือกว่าตัดเป็นกี่ท่อน</div>';
+                if (b.n === 0) h += '<div class="dcb-note">ท่อนนี้ทิ้ง ไม่เข้าสต็อก</div>';
+                if (b.n > 1 && b.n <= 3) h += '<div class="dcb-chips dcb-sg"><small>แนะนำ:</small>' + combos(list, b.g, b.n, 4).map(c => `<button type="button" class="dcb-tg${c.want ? ' low' : ''}${c.codes.join() === b.codes.join() ? ' on' : ''}" data-pk="s:${i}:${esc(c.codes.join('|'))}">${esc(comboTxt(c, byAll, j))} <small>เศษ ${cm(Math.max(0, c.left))}</small></button>`).join('') + '</div>';
+                if (b.n > 0) {
+                    h += b.codes.map((code, k) => `<label class="dcb-ps"><span>ท่อนที่ ${k + 1}</span><select data-pk="c:${i}:${k}">${list.filter(t => need(t.len) + (b.n - 1) * min <= b.g + EPS).map(t => `<option value="${esc(t.code)}"${t.code === code ? ' selected' : ''}>${esc(optTxt(t))}</option>`).join('')}</select></label>`).join('');
+                    h += `<div class="dcb-note">เศษเหลือ ${cm(Math.max(0, leftOf(b)))} ซม.</div>`;
+                }
+                return h + '</div>';
+            }).join('');
+            if (keep) [...box.querySelectorAll('[data-pk]')].find(x => x.dataset.pk === keep)?.focus();
+        };
+        // ส่งเลขท่อน (bin) ไปด้วย ฐานเช็คทีละท่อน (damage-cut-pieces-20261226.sql) — bin = ลำดับส่วนดีที่แจ้ง เสียหลายชิ้นนับต่อ
+        const pkState = () => {
+            const codes = pk.flatMap(b => b.codes), todo = pk.find(b => b.n == null);
+            if (todo) return { err: `ท่อนดี ${cm(todo.g)} ซม.${j.qty > 1 ? ' (ชิ้นที่ ' + (todo.q + 1) + ')' : ''} ยังไม่ได้เลือก — ตัดเป็นกี่ท่อน หรือกด "ไม่ตัด"` };
+            if (!codes.length) return { err: 'ไม่ได้ตัดเลยสักท่อน — กดยกเลิก แล้วใช้ปุ่ม 🗑️ ทิ้ง แทน' };
+            const count = list => { const m = new Map(); list.forEach(c => m.set(c, (m.get(c) || 0) + 1)); return [...m].map(([code, qty]) => ({ code, qty })); };
+            return { items: pk.flatMap(b => count(b.codes).map(x => ({ ...x, bin: b.bin }))), sum: count(codes), n: codes.length };
+        };
+        const paintSum = () => {
+            const el = document.getElementById('dcbSum'), r = pkState();
+            if (!el) return;
+            el.className = 'dcb-sum ' + (r.items ? 'ok' : '');
+            el.textContent = r.items ? `✓ เข้าสต็อก ${r.n} ชิ้น: ${r.sum.map(x => cm(byAll.get(x.code).len) + ' ' + pieceOf(x.code) + ' × ' + x.qty).join(' · ')}` : r.err;
+        };
+        const onPk = (kind, i, v) => {
+            const b = pk[i], list = fitSizes(j, b.g);
+            if (kind === 'n') { b.n = Number(v); b.codes = b.n ? startCodes(list, b.g, b.n) : []; }
+            if (kind === 's') b.codes = v.split('|');
+            document.getElementById('dcbErr').hidden = true;
+        };
+        if (pk) {
+            paintPk();
+            paintSum();
+            const box = document.getElementById('dcbPk');
+            box.addEventListener('click', e => {
+                const b = e.target.closest('button[data-pk]');
+                if (!b) return;
+                const [kind, i, ...v] = b.dataset.pk.split(':');
+                onPk(kind, Number(i), v.join(':'));
+                paintPk(b.dataset.pk); paintSum();
+            });
+            box.addEventListener('change', e => {
+                const s = e.target.closest('select[data-pk]');
+                if (!s) return;
+                const [, i, k] = s.dataset.pk.split(':').map(Number), b = pk[i];
+                b.codes[k] = s.value;
+                b.codes = refit(fitSizes(j, b.g), b.g, b.codes, k);
+                document.getElementById('dcbErr').hidden = true;
+                paintPk(s.dataset.pk); paintSum();
+            });
+            wrap.pkState = pkState;
+        }
         // ใส่ชิ้นลงท่อนดีจริงทีละท่อน (ตรงกับฐาน: ชิ้นหนึ่งต้องอยู่ในท่อนเดียว · ชิ้นยาวก่อน ลงท่อนแรกที่พอ)
         const sum = () => {
             const el = document.getElementById('dcbSum');
-            if (!el) return;
+            if (!el || pk) return;
             const bins = [];
             (j.good_cm || []).forEach(g => { for (let k = 0; k < j.qty; k++) if (Number(g) > 0) bins.push(Number(g)); });
             bins.sort((a, b) => b - a);
@@ -226,7 +399,7 @@
             wrap.querySelectorAll('.dcb-q').forEach(i => { const q = parseInt(i.value, 10) || 0; for (let k = 0; k < q; k++) pcs.push(Number(i.dataset.len) + allowCm); });
             pcs.sort((a, b) => b - a);
             let fit = true;
-            for (const p of pcs) { const i = bins.findIndex(b => b >= p); if (i < 0) { fit = false; break; } bins[i] -= p; }
+            for (const p of pcs) { const i = bins.findIndex(b => b >= p - EPS); if (i < 0) { fit = false; break; } bins[i] -= p; }
             el.className = 'dcb-sum ' + (!pcs.length ? '' : fit ? 'ok' : 'bad');
             el.textContent = !pcs.length ? 'ใส่จำนวนอย่างน้อย 1 ชิ้น'
                 : fit ? `✓ ตัดได้ ${pcs.length} ชิ้น · เศษเหลือ ${bins.filter(b => b > 0).map(cm).join(' + ') || '0'} ซม.`
@@ -239,7 +412,7 @@
             if (e.target.closest('[data-dcm="save"]')) save(j, mode, needNote, e.target.closest('button'));
         });
         wrap.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-        setTimeout(() => (wrap.querySelector('.dcb-q') || document.getElementById(lastName() ? 'dcbNote' : 'dcbName'))?.focus(), 50);
+        setTimeout(() => (wrap.querySelector('#dcbPk button') || wrap.querySelector('.dcb-q') || document.getElementById(lastName() ? 'dcbNote' : 'dcbName'))?.focus(), 50);
     }
 
     async function save(j, mode, needNote, btn) {
@@ -249,7 +422,11 @@
         if (name.length < 2) { err('ใส่ชื่อ'); document.getElementById('dcbName').focus(); return; }
         if (needNote && note.length < 3) { err('บอกเหตุผลสั้น ๆ'); document.getElementById('dcbNote').focus(); return; }
         let items = null;
-        if (mode === 'cut' || mode === 'bigger') {
+        const pick = document.getElementById('dcbModal').pkState?.();
+        if (pick) {
+            if (pick.err) { err(pick.err); return; }
+            items = pick.items;
+        } else if (mode === 'cut' || mode === 'bigger') {
             items = [];
             document.querySelectorAll('#dcbModal .dcb-q').forEach(i => { const q = parseInt(i.value, 10) || 0; if (q > 0) items.push({ code: i.dataset.code, qty: q }); });
             if (!items.length) { err('ใส่จำนวนอย่างน้อย 1 ชิ้น'); return; }
@@ -262,6 +439,7 @@
             const { data, error } = await db().rpc('rpc_damage_cut_done', { p_job: j.id, p_mode: pMode, p_items: items, p_name: name, p_note: note || null });
             if (error) throw error;
             try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* ไม่เป็นไร */ }
+            sizeCache.clear();   // ยอดเปลี่ยนแล้ว ถามฐานใหม่
             closeModal();
             toast('✅ ' + (data?.text || 'ปิดการ์ดแล้ว'), 'success');
             window.dispatchEvent(new CustomEvent('damage-card-closed', { detail: { job: j.id, state: data?.state } }));
@@ -430,6 +608,10 @@
         if (b.dataset.dcb === 'gcut') return openGlassCut(j);
         if (b.dataset.dcb === 'gedit') return openGlassEdit(j);
         if (b.dataset.dcb === 'gscrap') return openGlassScrap(j);
+        if (b.dataset.dcb === 'cut' && !j.sizes && db()) {   // กดเร็วกว่าไซส์โหลดครบ → รอก่อน
+            b.disabled = true;
+            return loadSizes(db(), j).finally(() => { b.disabled = false; openModal(j, 'cut'); });
+        }
         openModal(j, b.dataset.dcb);
     });
 
@@ -463,6 +645,20 @@
 .dcb-tg { background: #fff; border: 1px solid #16a34a; color: #166534; border-radius: 8px; padding: 2px 9px; font-weight: 700; }
 .dcb-tg.low { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
 .dcb-kin { color: #1d4ed8; font-weight: 800; }
+.dcb-pc { font-weight: 600; color: #334155; }
+.dcb-seg + .dcb-seg { border-top: 1px dashed #94a3b8; padding-top: 6px; }
+.dcb-segh { font-weight: 700; margin: 2px 0 4px; color: #14532d; }
+.dcb-nrow { display: grid; grid-template-columns: 54px 1fr; gap: 6px; align-items: start; margin-bottom: 6px; }
+.dcb-nlab { font-size: .85rem; padding-top: 4px; color: #334155; }
+.dcb-rows.dcb-pk { max-height: 52vh; }
+.dcb-bin { border: 1px solid #cbd5e1; border-left: 5px solid #16a34a; border-radius: 10px; padding: 8px 10px; }
+.dcb-bin.todo { border-left-color: #f59e0b; background: #fffbeb; }
+.dcb-ns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.dcb-nb { border: 1px solid #94a3b8; background: #fff; color: #0f172a; font: inherit; font-weight: 700; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
+.dcb-nb.on { background: #16a34a; border-color: #16a34a; color: #fff; }
+.dcb-sg { align-items: center; margin-bottom: 6px; } button.dcb-tg { font: inherit; font-weight: 700; cursor: pointer; padding: 5px 9px; } button.dcb-tg.on { box-shadow: 0 0 0 2px #16a34a; }
+.dcb-ps { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin-bottom: 5px; font-weight: 600; font-size: .9rem; }
+.dcb-ps select { width: 100%; min-width: 0; font: inherit; padding: 8px; border: 1px solid #94a3b8; border-radius: 8px; background: #fff; color: #0f172a; }
 .dcb-note { font-size: .82rem; color: #64748b; }
 .dcb-trim { padding: 6px 10px; border-radius: 8px; background: #fef3c7; color: #78350f; font-size: .9rem; font-weight: 600; }
 .dcb-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
