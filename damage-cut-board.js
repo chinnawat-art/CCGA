@@ -139,7 +139,8 @@
             + (j.order_id ? `<div class="dcb-ord">📦 ${esc(j.order_number || '-')}${j.production_number ? ' · 🧾 ' + esc(j.production_number) : ''}${j.order_live === false ? ' · <b class="dcb-dead">ใบถูกย้อนกลับ/ยกเลิกแล้ว</b>' : ''}</div>` : '<div class="dcb-ord">📦 ของในสต็อก (ไม่ผูกออเดอร์)</div>')
             + `<div class="dcb-item"><b>${esc(j.item_name || j.item_code)}</b> <span class="dcb-code">${esc(j.item_code || '')}</span></div>`
             + `<div class="dcb-meta">เสีย <b>${j.qty} ชิ้น</b> · บริเวณ ${esc(spotTxt(j))} · ${esc(j.cause_label || '')}${j.location ? ' · 📍 <span class="dcb-loc">' + esc(j.location) + '</span>' : ''}</div>`
-            + (j.reported_by ? `<div class="dcb-who">แจ้งโดย ${esc(j.reported_by)}</div>` : '')
+            + '<div class="dcb-rep">' + (j.reported_by ? `<div class="dcb-who">แจ้งโดย ${esc(j.reported_by)}</div>` : '')
+            + (window.DamageReport?.redo && j.damage_id ? `<button type="button" class="dcb-btn dcb-redo" data-dcb="redo" data-id="${j.id}">✏️ กรอกใหม่</button>` : '') + '</div>'
             + `<div class="dcb-pic">${bar(j)}</div>`;
     }
 
@@ -605,6 +606,10 @@
         const j = inPick ? pickJob : jobs.find(x => String(x.id) === String(b.dataset.id));
         if (inPick) closePick();
         if (!j) return;
+        if (b.dataset.dcb === 'redo') {   // ✏️ กรอกผิด → เปิดหน้าต่างแจ้งของเสียพร้อมข้อมูลเดิม (26/12/2569)
+            b.disabled = true;
+            return window.DamageReport.redo({ job: j.id, damage_id: j.damage_id, onStale: load }).finally(() => { b.disabled = false; });
+        }
         if (b.dataset.dcb === 'gcut') return openGlassCut(j);
         if (b.dataset.dcb === 'gedit') return openGlassEdit(j);
         if (b.dataset.dcb === 'gscrap') return openGlassScrap(j);
@@ -665,6 +670,8 @@
 .dcb-btn { border: 1px solid #94a3b8; background: #f8fafc; color: #0f172a; font: inherit; font-weight: 700; font-size: .92rem; padding: 8px 12px; border-radius: 10px; cursor: pointer; }
 .dcb-btn.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
 .dcb-btn.ghost { background: transparent; }
+.dcb-rep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dcb-btn.dcb-redo { font-size: .85rem; padding: 6px 12px; border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
 .dcb-btn.big { padding: 10px 18px; font-size: 1rem; }
 .dcb-btn:disabled { opacity: .45; cursor: not-allowed; }
 .dcb-modal { position: fixed; inset: 0; z-index: 10060; background: rgba(15,23,42,.55); display: flex; align-items: flex-start; justify-content: center; padding: 16px; overflow-y: auto; }
