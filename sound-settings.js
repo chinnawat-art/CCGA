@@ -4,6 +4,9 @@
 // ค่าเก็บในตาราง user_sound_settings (1 คน 1 แถว) · ไฟล์เสียงเก็บใน bucket user-sounds/<รหัสผู้ใช้>/...
 // ใช้ร่วมกับ production.js: ฟังก์ชันเสียงเดิมเรียก SoundPrefs.play(event) ก่อน ถ้าคืน true = เล่นเสียงที่ตั้งไว้แล้ว
 // หน้าจัดการสมาชิก: CEO / คนที่มีสิทธิ์หน้านั้น ตั้งเสียงให้บัญชีอื่นได้ด้วย SoundPrefs.open(userId, ชื่อ)
+// 🎶 คลังเสียงกลาง (เจ้าของสั่ง 26/12/2569): CEO / ผู้จัดการสมาชิก เพิ่มเสียงเข้าระบบครั้งเดียว → ขึ้นเป็นตัวเลือกให้ทุกบัญชี
+//   ตาราง sound_library (sound-library-20261226.sql) · ไฟล์อยู่ user-sounds/library/ · ค่าที่ตั้งเก็บเป็น sound: 'lib:<id>'
+//   ยังไม่รัน SQL = ไม่มีคลังเสียง ส่วนอื่นใช้ได้เหมือนเดิม · เสียงถูกลบ/โหลดไม่ได้ = ใช้เสียงเดิมของระบบ
 (function () {
     'use strict';
 
@@ -28,7 +31,7 @@
         rise: { label: 'ไล่เสียงขึ้น', n: [[523.25, 0, .12, .7, 'triangle'], [659.25, .1, .12, .8, 'triangle'], [783.99, .2, .12, .85, 'triangle'], [1046.5, .3, .5, .95, 'sine']] },
         speak: { label: '🗣️ พูดเป็นคำ (เช่น มีออเดอร์ใหม่)' },
         none: { label: '🔇 ไม่มีเสียง' },
-        file: { label: '📁 ไฟล์เสียงที่อัปโหลด' }
+        file: { label: '📁 ไฟล์เฉพาะบัญชีนี้ (อัปโหลดเอง)' }
     };
 
     // เสียงเดิมของระบบ (ตรงกับ production.js) ใช้ตอนกด ▶ ทดลอง ของ "เสียงเดิม"
@@ -42,6 +45,9 @@
     var settings = { volume: 1, events: {} };   // events[key] = { sound, repeat, file: { path, name } }
     var buffers = {};                            // event key → AudioBuffer ของไฟล์ที่อัปโหลด
     var loaded = false;
+    var lib = null;                              // คลังเสียงกลาง [{ id, name, path, seconds }] · null = ยังไม่โหลด/ยังไม่มีในฐาน
+    var libBufs = {};                            // id → { wait: Promise, buf: AudioBuffer }
+    var canManage = false;                       // เพิ่ม/ลบเสียงในคลังได้ไหม (ฐานข้อมูลเช็คซ้ำ)
 
     var ownCtx = null;
     function ctx() {
@@ -51,6 +57,10 @@
         return ownCtx;
     }
     function evCfg(key) { return (settings.events && settings.events[key]) || { sound: 'default', repeat: 1 }; }
+    function libId(sound) { return /^lib:/.test(sound || '') ? sound.slice(4) : null; }
+    function libRow(id) { return (lib || []).filter(function (r) { return r.id === id; })[0]; }
+    function isClip(sound) { return sound === 'file' || !!libId(sound); }          // เสียงที่เล่นจากไฟล์
+    function clipBuf(cfg, fileBuf) { var id = libId(cfg.sound); return id ? (libBufs[id] || {}).buf : fileBuf; }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
     function playNotes(c, notes, at, vol) {
@@ -80,7 +90,7 @@
     }
     function length(sound, buf, key) {
         if (sound === 'alarm') return 1.7;
-        if (sound === 'file') return buf ? buf.duration : 0;
+        if (isClip(sound)) return buf ? buf.duration : 0;
         var n = sound === 'default' ? DEFAULT_NOTES[key] : (PRESETS[sound] && PRESETS[sound].n);
         return n ? Math.max.apply(null, n.map(function (x) { return x[1] + x[2]; })) : 0;
     }
@@ -112,7 +122,7 @@
         if (!c) return false;
         if (c.state === 'suspended') c.resume();
         var at = c.currentTime + 0.02;
-        if (sound === 'file') {
+        if (isClip(sound)) {
             if (!buf) return false;   // ไฟล์ยังโหลดไม่เสร็จ/โหลดไม่ได้ → ใช้เสียงเดิมแทน
         } else if (sound === 'default' ? !(withDefault && DEFAULT_NOTES[key]) : !PRESETS[sound]) {
             return false;
@@ -120,7 +130,7 @@
         var gap = length(sound, buf, key) + 0.25;
         for (var i = 0; i < times; i++) {
             var t = at + i * gap;
-            if (sound === 'file') {
+            if (isClip(sound)) {
                 var src = c.createBufferSource(), g = c.createGain();
                 src.buffer = buf; g.gain.value = vol;
                 src.connect(g); g.connect(c.destination);
@@ -138,7 +148,7 @@
         if (!loaded) return false;
         var cfg = evCfg(key);
         if (!cfg.sound || cfg.sound === 'default') return false;
-        try { return playCfg(key, cfg, buffers[key], settings.volume == null ? 1 : settings.volume, false, count); }
+        try { return playCfg(key, cfg, clipBuf(cfg, buffers[key]), settings.volume == null ? 1 : settings.volume, false, count); }
         catch (e) { console.warn('เล่นเสียงที่ตั้งไว้ไม่ได้:', e); return false; }
     }
 
@@ -165,6 +175,28 @@
         }
     }
 
+    // ─── คลังเสียงกลาง ───
+    async function loadLib() {
+        var r = await db.from('sound_library').select('id,name,path,seconds').order('name');
+        if (r.error) throw r.error;
+        lib = r.data || [];
+        return lib;
+    }
+    function ensureLib(id) {   // โหลดไฟล์เสียงในคลัง 1 ตัว (โหลดครั้งเดียว ใช้ซ้ำได้ทุกเหตุการณ์)
+        var hit = libBufs[id];
+        if (hit) return hit.wait;
+        if (!lib) return loadLib().then(function () { return ensureLib(id); });
+        var row = libRow(id);
+        if (!row) return Promise.reject(new Error('เสียงนี้ถูกลบแล้ว'));
+        var slot = libBufs[id] = { buf: null };
+        slot.wait = db.storage.from(BUCKET).download(row.path).then(function (res) {
+            if (res.error || !res.data) throw res.error || new Error('ไม่พบไฟล์');
+            return res.data.arrayBuffer();
+        }).then(decode).then(function (b) { slot.buf = b; return b; });
+        slot.wait.catch(function () { if (libBufs[id] === slot) delete libBufs[id]; });   // โหลดพลาด → กดใหม่ลองใหม่ได้
+        return slot.wait;
+    }
+
     async function init(client) {
         db = client;
         try {
@@ -178,6 +210,12 @@
                 settings.events = settings.events || {};
             }
             loaded = true;
+            var ids = EVENTS.map(function (e) { return libId(evCfg(e.key).sound); }).filter(function (id, i, a) { return id && a.indexOf(id) === i; });
+            if (ids.length) {   // บัญชีที่ไม่ได้ใช้เสียงในคลัง ไม่ต้องถามฐานเพิ่ม
+                await loadLib().then(function () {
+                    return Promise.all(ids.map(function (id) { return ensureLib(id).catch(function (e) { console.warn('โหลดเสียงในคลังไม่ได้:', e); }); }));
+                }, function (e) { console.warn('โหลดคลังเสียงไม่ได้:', e); });
+            }
             await Promise.all(EVENTS.filter(function (e) { return evCfg(e.key).sound === 'file'; }).map(function (e) { return loadFileBuffer(e.key); }));
         } catch (e) {
             loaded = true;   // ตั้งเสียงไม่ได้ก็ใช้เสียงเดิม
@@ -197,7 +235,7 @@
         st.textContent =
             '#sndModal{position:fixed;inset:0;z-index:10060;background:rgba(2,6,23,.7);display:none;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto}' +
             '#sndModal.show{display:flex}' +
-            '#sndModal .snd-box{width:min(560px,100%);background:var(--bg-card,#0f172a);color:var(--text-main,#e2e8f0);border:1px solid var(--border,rgba(148,163,184,.25));border-radius:16px;padding:16px;margin:auto 0}' +
+            '#sndModal .snd-box{width:min(560px,100%);background:var(--surface-strong,var(--bg-card,#0f172a));color:var(--text-main,#e2e8f0);border:1px solid var(--border,rgba(148,163,184,.25));border-radius:16px;padding:16px;margin:auto 0}' +
             '#sndModal h3{margin:0 0 4px;font-size:1.1rem}' +
             '#sndModal .snd-who{font-size:.8rem;opacity:.75;margin-bottom:12px}' +
             '#sndModal .snd-ev{border:1px solid var(--border,rgba(148,163,184,.25));border-radius:12px;padding:10px 12px;margin-bottom:10px}' +
@@ -212,14 +250,47 @@
             '#sndModal .snd-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}' +
             '#sndModal .snd-msg{font-size:.85rem;margin-top:8px;min-height:1.2em}' +
             '#sndModal .snd-vol{display:flex;align-items:center;gap:10px;margin:4px 0 12px}' +
-            '#sndModal .snd-vol input{flex:1}';
+            '#sndModal .snd-vol input{flex:1}' +
+            '#sndModal optgroup,#sndModal option{background:var(--surface-strong,#0f172a);color:var(--text-main,#e2e8f0)}' +
+            '#sndModal .snd-lib{border:1px dashed var(--border,rgba(148,163,184,.45));border-radius:12px;padding:10px 12px;margin-bottom:10px}' +
+            '#sndModal .snd-lib p{margin:0 0 8px;font-size:.82rem;opacity:.8}' +
+            '#sndModal .snd-lib-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border,rgba(148,163,184,.2))}' +
+            '#sndModal .snd-lib-item span{flex:1;min-width:0;overflow-wrap:anywhere}' +
+            '#sndModal .snd-lib-item small{opacity:.7}' +
+            '#sndModal .snd-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}' +
+            '#sndModal .snd-add input[type=file]{flex:1 1 100%}' +
+            '#sndModal .snd-add input[type=text]{flex:1 1 180px;min-width:0;font-family:inherit;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--border,rgba(148,163,184,.35));background:var(--input-bg,rgba(255,255,255,.04));color:inherit}' +
+            '#sndModal .snd-btn:disabled{opacity:.5;cursor:default}' +
+            '@media(max-width:640px){#sndModal .snd-box{margin-bottom:72px}}';   // เว้นที่ให้ปุ่ม ❓ มุมล่างซ้าย ไม่ทับข้อความ
         document.head.appendChild(st);
     }
 
     function soundOptions(sel) {
-        return Object.keys(PRESETS).map(function (k) {
-            return '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(PRESETS[k].label) + '</option>';
-        }).join('');
+        function opt(v, label) { return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(label) + '</option>'; }
+        var presets = Object.keys(PRESETS).map(function (k) { return opt(k, PRESETS[k].label); }).join('');
+        var id = libId(sel);
+        var gone = id && !libRow(id) ? opt(sel, lib ? '⚠️ เสียงนี้ถูกลบแล้ว (ใช้เสียงเดิมแทน)' : '🎶 เสียงที่เพิ่มเข้าระบบ (กำลังโหลดชื่อ…)') : '';
+        if (!gone && !(lib && lib.length)) return presets;
+        return '<optgroup label="🎶 เสียงที่เพิ่มเข้าระบบ">' + gone + (lib || []).map(function (r) { return opt('lib:' + r.id, '🎶 ' + r.name); }).join('') + '</optgroup>'
+            + '<optgroup label="เสียงสำเร็จรูป">' + presets + '</optgroup>';
+    }
+
+    // กล่องจัดการคลังเสียง (เห็นเฉพาะ CEO / ผู้จัดการสมาชิก)
+    function libHtml() {
+        if (!canManage || !lib) return '';
+        var n = draft.libNew || {};
+        return '<div class="snd-lib"><div class="snd-ev-head">🎶 เสียงที่เพิ่มเข้าระบบ (' + lib.length + ')</div>'
+            + '<p>เพิ่มครั้งเดียว ขึ้นเป็นตัวเลือกให้ทุกบัญชี · มีผลทันที ไม่ต้องกด 💾 บันทึก</p>'
+            + lib.map(function (r) {
+                return '<div class="snd-lib-item"><span>' + esc(r.name) + (r.seconds ? ' <small>' + Number(r.seconds).toFixed(1) + ' วิ</small>' : '') + '</span>'
+                    + '<button type="button" class="snd-btn" data-libplay="' + esc(r.id) + '" aria-label="ฟังเสียง ' + esc(r.name) + '">▶ ฟัง</button>'
+                    + '<button type="button" class="snd-btn" data-libdel="' + esc(r.id) + '" aria-label="ลบเสียง ' + esc(r.name) + '">🗑️ ลบ</button></div>';
+            }).join('')
+            + '<div class="snd-add"><input type="file" id="sndLibFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" aria-label="เลือกไฟล์เสียงที่จะเพิ่มเข้าระบบ">'
+            + (n.file ? '<div style="flex:1 1 100%;font-size:.85rem;overflow-wrap:anywhere">🎧 ' + esc(n.file.name) + '</div><input type="text" id="sndLibName" maxlength="40" placeholder="ตั้งชื่อเสียง" aria-label="ชื่อเสียง" value="' + esc(n.name) + '">'
+                + '<button type="button" class="snd-btn" id="sndLibTry">▶ ฟัง</button>'
+                + '<button type="button" class="snd-btn main" id="sndLibAdd">➕ เพิ่มเข้าระบบ</button>' : '')
+            + '</div><p style="margin:8px 0 0">MP3 / M4A / WAV ไม่เกิน 1 MB · แนะนำยาวไม่เกิน 5 วินาที</p></div>';
     }
 
     function render() {
@@ -246,7 +317,8 @@
                         : '')
                     + '</div>';
             }).join('')
-            + '<div class="snd-msg" id="sndMsg"></div>'
+            + libHtml()
+            + '<div class="snd-msg" id="sndMsg" role="status"></div>'
             + '<div class="snd-foot">'
             + '<button type="button" class="snd-btn" id="sndReset">ใช้เสียงเดิมทั้งหมด</button>'
             + '<button type="button" class="snd-btn" id="sndCancel">ยกเลิก</button>'
@@ -270,6 +342,7 @@
                     draft.volume = Number(e.target.value) / 100;
                     document.getElementById('sndVolTxt').textContent = e.target.value + '%';
                 }
+                if (e.target.id === 'sndLibName' && draft.libNew) draft.libNew.name = e.target.value;
             });
         }
         if (!uid) { alert('ยังโหลดข้อมูลผู้ใช้ไม่เสร็จ ลองใหม่อีกครั้ง'); return; }
@@ -295,10 +368,17 @@
         });
         render();
         m.classList.add('show');
+        // คลังเสียง + สิทธิ์เพิ่มเสียง ตามมาทีหลัง (ช้า / โหลดไม่ได้ / ยังไม่รัน SQL = ตั้งเสียงแบบเดิมได้ปกติ)
+        var d = draft;
+        Promise.all([
+            loadLib().catch(function (e) { console.warn('โหลดคลังเสียงไม่ได้:', e); }),
+            db.rpc('can_manage_user_sounds').then(function (r) { canManage = !r.error && r.data === true; }, function () { canManage = false; })
+        ]).then(function () { if (draft === d && lib) render(); });
     }
     function close() { var m = document.getElementById('sndModal'); if (m) m.classList.remove('show'); draft = null; edit = null; }
 
     function onChange(e) {
+        if (e.target.id === 'sndLibFile') { pickLib(e.target); return; }
         var box = e.target.closest('[data-ev]');
         if (!box || !draft) return;
         var key = box.dataset.ev, c = draft.events[key];
@@ -323,6 +403,11 @@
     function onClick(e) {
         if (e.target.id === 'sndModal' || e.target.id === 'sndCancel') { close(); return; }
         if (e.target.id === 'sndSave') { save(e.target); return; }
+        if (e.target.id === 'sndLibAdd') { addLib(e.target); return; }
+        if (e.target.id === 'sndLibTry') { ctx(); playCfg('', { sound: 'file' }, draft.libNew.buf, vol(), true); return; }
+        var lp = e.target.closest('[data-libplay]'), ld = e.target.closest('[data-libdel]');
+        if (lp) { ctx(); tryLib('', { sound: 'lib:' + lp.dataset.libplay }); return; }
+        if (ld) { delLib(ld.dataset.libdel, ld); return; }
         if (e.target.id === 'sndReset') {
             EVENTS.forEach(function (ev) { draft.events[ev.key] = { sound: 'default', repeat: 1, file: null, newFile: null, newBuf: null }; });
             draft.volume = 1;
@@ -333,10 +418,95 @@
         if (t) {
             var key = t.dataset.test, c = draft.events[key];
             ctx();
-            var vol = draft.volume == null ? 1 : draft.volume;
-            var ok = playCfg(key, c, c.newBuf || edit.buffers[key], vol, true);
+            if (libId(c.sound)) { tryLib(key, c); return; }
+            var ok = playCfg(key, c, c.newBuf || edit.buffers[key], vol(), true);
             if (!ok) msg(c.sound === 'file' ? (c.file && c.file.path ? 'กำลังโหลดไฟล์เสียง ลองกดใหม่อีกครั้ง' : 'ยังไม่มีไฟล์เสียง — เลือกไฟล์ก่อน') : c.sound === 'speak' ? '❌ เครื่องนี้พูดภาษาไทยไม่ได้ — เลือกเสียงอื่น' : 'เล่นเสียงไม่ได้');
         }
+    }
+
+    function errText(e) {   // เน็ตหลุด = บอกเป็นภาษาคน
+        var m = String((e && e.message) || '');
+        return !m || /failed to fetch|load failed|network/i.test(m) ? 'เน็ตหลุด — เช็คอินเทอร์เน็ตแล้วลองใหม่' : m;
+    }
+    function vol() { return draft.volume == null ? 1 : draft.volume; }
+
+    // ▶ ฟังเสียงในคลัง (ยังไม่เคยโหลด → โหลดก่อนแล้วเล่นให้เลย)
+    function tryLib(key, cfg) {
+        var id = libId(cfg.sound), d = draft;
+        if (!(libBufs[id] || {}).buf) msg('⏳ กำลังโหลดเสียง...');
+        ensureLib(id).then(function (b) {
+            if (draft !== d || !d) return;      // ปิดหน้าต่างไปแล้ว
+            msg(''); playCfg(key, cfg, b, vol(), true);
+        }, function (e) { if (draft === d) msg('❌ เล่นเสียงนี้ไม่ได้: ' + errText(e)); });
+    }
+
+    function pickLib(input) {
+        var f = input.files && input.files[0], d = draft;
+        if (!f) return;
+        if (f.size > MAX_BYTES) { msg('❌ ไฟล์ใหญ่เกิน 1 MB (' + (f.size / 1048576).toFixed(1) + ' MB) — ตัดให้สั้นลงก่อน'); input.value = ''; return; }
+        if (!MIME[extOf(f)]) { msg('❌ ใช้ได้เฉพาะไฟล์ MP3 / M4A / WAV / AAC / OGG'); input.value = ''; return; }
+        msg('กำลังอ่านไฟล์...');
+        f.arrayBuffer().then(decode).then(function (buf) {
+            if (draft !== d) return;
+            d.libNew = { file: f, buf: buf, name: String(f.name || '').replace(/\.[a-z0-9]{2,4}$/i, '').trim().slice(0, 40) };
+            render();
+            msg((buf.duration > 8 ? '⚠️ ไฟล์ยาว ' + buf.duration.toFixed(0) + ' วินาที — ใช้ได้ แต่แนะนำไม่เกิน 5 วินาที · ' : '') + 'ตั้งชื่อเสียง แล้วกด ➕ เพิ่มเข้าระบบ');
+        }, function () { if (draft === d) { msg('❌ เครื่องนี้เปิดไฟล์นี้ไม่ได้ — ลองแปลงเป็น MP3'); input.value = ''; } });
+    }
+
+    async function addLib(btn) {
+        var d = draft, n = d.libNew, name = String(n.name || '').replace(/\s+/g, ' ').trim();
+        if (!name) { msg('❌ ตั้งชื่อเสียงก่อน'); return; }
+        if (lib.some(function (r) { return r.name.toLowerCase() === name.toLowerCase(); })) { msg('❌ มีเสียงชื่อ "' + name + '" อยู่แล้ว — ตั้งชื่ออื่น'); return; }
+        btn.disabled = true; msg('กำลังเพิ่มเสียง...');
+        var ext = extOf(n.file), path = 'library/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext, sent = false;
+        try {
+            var up = await db.storage.from(BUCKET).upload(path, n.file, { contentType: MIME[ext], upsert: false });
+            if (up.error) throw up.error;
+            sent = true;
+            var r = await db.from('sound_library').insert({ name: name, path: path, seconds: Math.round(n.buf.duration * 10) / 10 }).select('id,name,path,seconds').single();
+            if (r.error) throw r.error;
+            sent = false;
+            libBufs[r.data.id] = { buf: n.buf, wait: Promise.resolve(n.buf) };
+            await loadLib().catch(function () { lib = lib.concat([r.data]); });
+            if (draft !== d) return;
+            d.libNew = null; render();
+            msg('✅ เพิ่ม "' + name + '" แล้ว — เลือกได้จากช่องเสียงของทุกบัญชี');
+        } catch (e) {
+            if (sent && e && e.code) db.storage.from(BUCKET).remove([path]).catch(function () {});   // ฐานไม่รับ (ไม่ใช่เน็ตหลุด) → เก็บกวาดไฟล์
+            await loadLib().catch(function () {});     // เน็ตหลุดหลังบันทึก: รายการใหม่จะขึ้นให้เห็น ไม่เพิ่มซ้ำ
+            var saved = lib.some(function (x) { return x.path === path; });
+            if (draft !== d) return;
+            if (saved) d.libNew = null;
+            render();
+            msg(saved ? '✅ เพิ่ม "' + name + '" แล้ว'
+                : e && e.code === '23505' ? '❌ มีเสียงชื่อ "' + name + '" อยู่แล้ว — ตั้งชื่ออื่น'
+                : '❌ เพิ่มเสียงไม่สำเร็จ: ' + errText(e));
+        }
+    }
+
+    async function delLib(id, btn) {
+        var row = libRow(id), d = draft;
+        if (!row) return;
+        btn.disabled = true;
+        try {
+            var u = await db.from('user_sound_settings').select('settings');
+            if (u.error) throw u.error;
+            var used = (u.data || []).filter(function (x) {
+                var ev = (x.settings && x.settings.events) || {};
+                return Object.keys(ev).some(function (k) { return ev[k] && ev[k].sound === 'lib:' + id; });
+            }).length;
+            if (!confirm('ลบเสียง "' + row.name + '" ออกจากระบบ?\n\n' + (used ? '⚠️ มี ' + used + ' บัญชีใช้เสียงนี้อยู่ — ลบแล้วจะกลับไปใช้เสียงเดิมของระบบ' : 'ยังไม่มีบัญชีไหนใช้เสียงนี้') + '\nลบแล้วกู้คืนไม่ได้ ต้องเพิ่มใหม่')) return;
+            var r = await db.from('sound_library').delete().eq('id', id).select('id');
+            if (r.error) throw r.error;
+            db.storage.from(BUCKET).remove([row.path]).catch(function () {});
+            delete libBufs[id];
+            lib = lib.filter(function (x) { return x.id !== id; });
+            if (draft !== d) return;
+            render(); msg('🗑️ ลบเสียง "' + row.name + '" แล้ว');
+        } catch (e) {
+            if (draft === d) msg('❌ ลบไม่สำเร็จ: ' + errText(e));
+        } finally { btn.disabled = false; }
     }
 
     function extOf(f) {
@@ -385,6 +555,8 @@
             if (target.self) {   // บัญชีตัวเอง → ใช้เสียงใหม่ทันที
                 settings = next;
                 EVENTS.forEach(function (e) {
+                    var id = libId(next.events[e.key].sound);
+                    if (id) ensureLib(id).catch(function () {});   // เตรียมเสียงไว้ให้ดังทันทีที่มีเหตุการณ์
                     if (newBufs[e.key]) buffers[e.key] = newBufs[e.key];
                     if (next.events[e.key].sound !== 'file') delete buffers[e.key];
                 });
