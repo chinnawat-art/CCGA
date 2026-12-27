@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Alu ERP">
+    <script src="pwa.js?v=20260918-2" defer></script>
+    <title>ตามพัสดุ | Parcel Watch</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="auth.js?v=20261227-parcel1"></script>
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin:0; font-family:'Kanit',sans-serif; background: var(--bg-body,#f1f5f9); color: var(--text-main,#0f172a); }
+        .shell { max-width:960px; margin:0 auto; padding:16px 14px 90px; }
+        .back { color: var(--muted-strong,#64748b); text-decoration:none; font-size:.92rem; }
+        h1 { font-size:1.35rem; margin:10px 0 2px; }
+        h2 { font-size:1.05rem; margin:0 0 8px; }
+        .sub, .hint { color: var(--muted-strong,#64748b); font-size:.86rem; margin:0 0 12px; line-height:1.55; }
+        .hint { margin:6px 0 0; font-size:.8rem; }
+        .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:9px; margin-bottom:12px; }
+        .kpi { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:14px; padding:11px 8px; text-align:center; cursor:pointer; font:inherit; color:inherit; }
+        .kpi.on { border-color:#6366f1; box-shadow:0 0 0 2px rgba(99,102,241,.25); }
+        .kpi b { display:block; font-size:1.5rem; line-height:1.2; }
+        .kpi span { font-size:.76rem; color: var(--muted-strong,#64748b); }
+        .card { background: var(--surface,#fff); border:1px solid var(--border-strong,#e2e8f0); border-radius:15px; padding:14px; margin-bottom:12px; }
+        .btn { padding:11px 16px; border:0; border-radius:12px; cursor:pointer; font:600 .93rem 'Kanit',sans-serif; }
+        .btn-main { background: linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; }
+        .btn-red { background: linear-gradient(135deg,#f97316,#dc2626); color:#fff; }
+        .btn-green { background: linear-gradient(135deg,#16a34a,#15803d); color:#fff; }
+        .btn-ghost { background:transparent; border:1px solid var(--border-strong,#cbd5e1); color: var(--text-main,#0f172a); }
+        .btn-sm { padding:8px 11px; font-size:.84rem; border-radius:10px; }
+        .btn:disabled { opacity:.5; cursor:default; }
+        .acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        .pc { border:1px solid var(--border-strong,#e2e8f0); border-left:5px solid #94a3b8; border-radius:13px; padding:11px 12px; margin-top:9px; }
+        .pc.f1 { border-left-color:#f59e0b; } .pc.f2 { border-left-color:#ea580c; } .pc.f3 { border-left-color:#dc2626; }
+        .pc-head { display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center; }
+        .tn { font-weight:700; font-size:1.02rem; border:0; background:transparent; color:#4f46e5; cursor:pointer; padding:0; font-family:inherit; }
+        .meta { font-size:.84rem; color: var(--muted-strong,#64748b); line-height:1.6; margin-top:3px; }
+        .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:.78rem; font-weight:700; background: rgba(148,163,184,.18); }
+        .pill.f1 { background: rgba(245,158,11,.18); color:#b45309; } .pill.f2 { background: rgba(234,88,12,.16); color:#c2410c; }
+        .pill.f3 { background: rgba(220,38,38,.15); color:#dc2626; } .pill.ok { background: rgba(22,163,74,.15); color:#15803d; }
+        .pill.cod { background: rgba(37,99,235,.14); color:#2563eb; } .pill.fake { background: rgba(124,58,237,.14); color:#7c3aed; }
+        .last { font-size:.86rem; margin-top:6px; padding:7px 10px; border-radius:9px; background: rgba(99,102,241,.08); }
+        .warn { font-size:.84rem; margin-top:6px; padding:7px 10px; border-radius:9px; background: rgba(217,119,6,.12); color:#b45309; }
+        details { margin-top:7px; font-size:.84rem; } summary { cursor:pointer; color: var(--muted-strong,#64748b); }
+        .lg { padding:4px 0; border-bottom:1px dashed var(--border-strong,#e2e8f0); } .lg small { color: var(--muted-strong,#64748b); }
+        .empty { text-align:center; padding:26px 12px; color: var(--muted-strong,#64748b); }
+        .modal { position:fixed; inset:0; background: rgba(15,23,42,.8); z-index:9000; display:none; align-items:flex-start; justify-content:center; padding:14px; overflow:auto; }
+        .modal.show { display:flex; }
+        .mbox { width:100%; max-width:760px; background: var(--surface,#fff); border-radius:15px; padding:15px; margin:auto; }
+        .field { margin-top:12px; } .field > b { display:block; font-weight:600; margin-bottom:6px; font-size:.92rem; }
+        input[type=text], input[type=date], input[type=month], input[type=tel], select, textarea { font-family:inherit; font-size:1rem; padding:10px 11px; border:1px solid var(--border-strong,#cbd5e1);
+               border-radius:11px; background: var(--surface,#fff); color: var(--text-main,#0f172a); max-width:100%; }
+        .field input[type=text], .field input[type=tel], .field textarea { width:100%; }
+        .chs { display:flex; gap:7px; flex-wrap:wrap; }
+        .ch { border:1.5px solid var(--border-strong,#cbd5e1); border-radius:99px; padding:8px 13px; cursor:pointer; background:transparent; color:inherit; font:500 .9rem 'Kanit',sans-serif; }
+        .ch.on { border-color:#6366f1; background:#6366f1; color:#fff; }
+        .ckr { display:grid; grid-template-columns:28px 1fr 190px; gap:8px; align-items:center; padding:8px 2px; border-bottom:1px solid var(--border-strong,#e2e8f0); }
+        .ckr select { width:100%; padding:9px 8px; font-size:.9rem; } .ckr.bad { background: rgba(220,38,38,.06); }
+        .ckr input[type=text] { grid-column:2 / -1; font-size:.88rem; padding:8px 10px; }
+        table { width:100%; border-collapse:collapse; font-size:.86rem; } th, td { text-align:right; padding:6px 5px; border-bottom:1px solid var(--border-strong,#e2e8f0); } th:first-child, td:first-child { text-align:left; }
+        .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px; font-size:.92rem; z-index:9999; max-width:calc(100vw - 32px); text-align:center; white-space:pre-line; }
+        .mfoot { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px; }
+        @media (max-width:560px) { .ckr { grid-template-columns:24px 1fr; } .ckr select, .ckr input[type=text] { grid-column:2; } .acts .btn { flex:1 1 46%; } }
+    </style>
+    <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+</head>
+<body>
+    <div class="shell">
+        <a href="dashboard.html" class="back">← กลับหน้าแดชบอร์ดออเดอร์</a>
+        <h1>📦 ตามพัสดุ</h1>
+        <p class="sub">จับใบที่ขนส่งขึ้นว่า <b>ส่งไม่สำเร็จตั้งแต่ครั้งแรก</b> แล้วโทรตามก่อนครบ 3 ครั้ง ของจะได้ไม่ตีกลับ</p>
+        <div id="user-display-area"></div>
+
+        <div class="kpis" id="kpis">
+            <button class="kpi" data-tab="need"><b id="kNeed" style="color:#dc2626">-</b><span>📞 ต้องโทรตาม</span></button>
+            <button class="kpi" data-tab="wait"><b id="kWait" style="color:#d97706">-</b><span>🕒 โทรแล้ว รอผล</span></button>
+            <button class="kpi" data-tab="move"><b id="kMove" style="color:#2563eb">-</b><span>🚚 กำลังส่ง</span></button>
+            <button class="kpi" data-tab="done"><b id="kDone" style="color:#16a34a">-</b><span>✅ จบแล้ว (30 วัน)</span></button>
+            <button class="kpi" data-tab="sum"><b>📊</b><span>สรุปเดือน</span></button>
+        </div>
+
+        <div class="card">
+            <h2>งานประจำวัน</h2>
+            <div class="acts" style="margin-top:0">
+                <button class="btn btn-main" id="bFile">1. 📂 ใส่ไฟล์ Shopee</button>
+                <button class="btn btn-red" id="bCheck">2. 🔎 เช็คสถานะ</button>
+                <button class="btn btn-ghost" id="bAdd">➕ เพิ่มเลขเอง</button>
+            </div>
+            <input type="file" id="file" accept=".xlsx,.xls" multiple hidden>
+            <div class="hint" id="todo"></div>
+            <details><summary>❓ วิธีใช้</summary>
+                <div class="lg">1. <b>ใส่ไฟล์ Shopee</b> — Shopee Seller → คำสั่งซื้อของฉัน → แท็บ <b>การจัดส่ง</b> → ส่งออก → เอาไฟล์มาใส่ที่นี่ วันละครั้ง (ใส่ซ้ำได้ ไม่เบิ้ล)</div>
+                <div class="lg">2. <b>เช็คสถานะ</b> — ระบบหยิบให้ครั้งละ 20 เลข กดคัดลอกแล้ววางในเว็บ Flash เห็นใบไหนส่งไม่สำเร็จ เลือกว่ากี่ครั้ง แล้วบันทึก</div>
+                <div class="lg">3. <b>ต้องโทรตาม</b> — ถามลูกค้าก่อนว่าขนส่งโทร/มาส่งจริงไหม แล้วโทรหาขนส่ง กด 📞 จดผลทุกครั้ง · ถึงวันนัด หรือส่งไม่สำเร็จเพิ่ม ใบนั้นเด้งขึ้นมาใหม่เอง</div>
+                <div class="lg">TikTok / Lazada — กด ➕ เพิ่มเลขเอง วางเลขพัสดุทีละหลายบรรทัดได้</div>
+                <div class="lg">ระบบเก็บแค่เลขพัสดุ เลขออเดอร์ รหัสสินค้า อำเภอ จังหวัด ไม่เก็บชื่อ เบอร์ ที่อยู่ลูกค้า</div>
+            </details>
+        </div>
+
+        <div class="card" id="list"><div class="empty">กำลังโหลด...</div></div>
+    </div>
+    <div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
+
+<script>
+    const XLSX_LIB = ['https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA=='];
+    const FLASH_WEB = 'https://www.flashexpress.co.th/fle/tracking', FLASH_TEL = '1436', PER = 20;
+    const WHO = [['customer', '🙋 ลูกค้า'], ['branch', '🏢 สาขาปลายทาง'], ['rider', '🛵 คนส่ง'], ['flash', '☎️ คอลเซ็นเตอร์'], ['platform', '💬 แชท Shopee/TikTok']];
+    const RESULT = [['redeliver', '🚚 นัดส่งใหม่'], ['pickup', '🏢 ลูกค้าไปรับเองที่สาขา'], ['noanswer', '📵 ติดต่อไม่ได้'], ['address', '📍 ที่อยู่/เบอร์ไม่ถูก'], ['refuse', '🙅 ลูกค้าไม่รับของ'], ['other', '✏️ อื่น ๆ']];
+    const CK = [['', '— ยังไม่ได้ดู —'], ['moving', '🚚 ปกติ กำลังส่ง'], ['f1', '❗ ส่งไม่สำเร็จ 1 ครั้ง'], ['f2', '❗ ส่งไม่สำเร็จ 2 ครั้ง'], ['f3', '❗ ส่งไม่สำเร็จ 3 ครั้ง'], ['returning', '↩️ กำลังตีกลับ'], ['returned', '📥 ตีกลับถึงร้านแล้ว'], ['delivered', '✅ ส่งถึงแล้ว']];
+    let db = null, data = null, tab = 'need', busy = false, call = null, pick = [];
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function toast(m, ms) { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), ms || 3200); }
+    const dt = v => v ? new Date(v).toLocaleString('th-TH', { hour12: false, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '-';
+    const dd = v => v ? new Date(v).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '-';
+    const rows = () => (data && data.rows) || [];
+    const find = id => rows().find(r => r.id === Number(id));
+    const place = r => [r.dist && 'อ.' + r.dist, r.prov && 'จ.' + r.prov].filter(Boolean).join(' ') || '-';
+    const lv = r => r.st === 'returning' || r.n >= 3 ? 'f3' : r.n === 2 ? 'f2' : r.n === 1 ? 'f1' : '';
+    const addDay = n => { const d = new Date(data.today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const IN = {
+        need: r => r.need,
+        wait: r => !r.closed && !r.need && (r.st === 'failed' || r.st === 'returning'),
+        move: r => !r.closed && r.st === 'moving' && !r.gone,
+        done: r => !!r.closed
+    };
+    // ต้องเช็ควันนี้: ยังไม่จบ ยังอยู่ในไฟล์ ส่งไปแล้วอย่างน้อย 1 วัน และวันนี้ยังไม่ได้เช็ค · ใบเคยพลาดขึ้นก่อน แล้วเก็บเงินปลายทาง แล้วใบเก่าสุด
+    const toCheck = () => rows().filter(r => !r.closed && !r.gone && r.days >= 1 && r.checked !== data.today)
+        .sort((a, b) => b.n - a.n || (b.cod - a.cod) || b.days - a.days || a.id - b.id);
+
+    async function rpc(fn, args) {
+        const { data: d, error } = await db.rpc(fn, args || {});
+        if (error) throw new Error(/function|schema cache/i.test(error.message) && /not find|does not exist/i.test(error.message) ? 'ยังไม่ได้รันไฟล์ฐานข้อมูล parcel-watch-step1-20261227.sql' : error.message);
+        return d;
+    }
+    async function load(m) { data = await rpc('rpc_parcel_list', { p_month: m || (data && data.month) || null }); render(); }
+    async function act(fn, msg) {
+        if (busy) return; busy = true;
+        try { const r = await fn(); await load(); if (msg) toast(typeof msg === 'function' ? msg(r) : msg); return true; }
+        catch (e) { alert('❌ ' + e.message); return false; }
+        finally { busy = false; }
+    }
+    async function copy(txt, msg) {
+        try { await navigator.clipboard.writeText(txt); toast(msg || 'คัดลอกแล้ว'); }
+        catch (e) { prompt('คัดลอกข้อความนี้', txt); }
+    }
+
+    // ---------- หน้าหลัก ----------
+    function pill(r) {
+        if (r.st === 'returning') return '<span class="pill f3">↩️ กำลังตีกลับ' + (r.n ? ' · พลาด ' + r.n + ' ครั้ง' : '') + '</span>';
+        if (r.st === 'returned') return '<span class="pill f3">📥 ตีกลับถึงร้านแล้ว</span>';
+        if (r.st === 'delivered') return '<span class="pill ok">✅ ส่งถึงแล้ว' + (r.n ? ' (เคยพลาด ' + r.n + ' ครั้ง)' : '') + '</span>';
+        if (r.st === 'failed') return '<span class="pill ' + lv(r) + '">❗ ส่งไม่สำเร็จ ครั้งที่ ' + r.n + ' / 3</span>';
+        return '<span class="pill">🚚 กำลังส่ง' + (r.n ? ' · เคยพลาด ' + r.n + ' ครั้ง' : '') + '</span>';
+    }
+    function cardHtml(r) {
+        const L = r.log || [], last = L.find(x => x.k === 'call'), bad = !r.closed && (r.st === 'failed' || r.st === 'returning');
+        return '<div class="pc ' + (r.closed ? '' : lv(r)) + '"><div class="pc-head"><button class="tn" data-copy="' + esc(r.t) + '" title="กดคัดลอก">' + esc(r.t) + ' 📋</button><span>' + pill(r) + '</span></div>'
+            + '<div class="meta">' + esc(r.plat) + ' · ออเดอร์ ' + esc(r.o || '-') + (r.job ? ' · เลขที่ผลิต ' + esc(r.job) : '') + (r.cod ? ' · <span class="pill cod">เก็บเงินปลายทาง</span>' : '') + (r.fake ? ' <span class="pill fake">ขนส่งไม่ได้ไปส่งจริง</span>' : '')
+            + '<br>' + esc(r.items || '') + '<br>ส่ง ' + dd(r.at) + ' (' + r.days + ' วัน) · ปลายทาง ' + esc(place(r)) + (r.phone ? ' · เบอร์สาขา <a href="tel:' + esc(r.phone.replace(/[^\d+]/g, '')) + '">' + esc(r.phone) + '</a>' : '') + '</div>'
+            + (r.reason && bad ? '<div class="meta">ขนส่งบอกว่า: ' + esc(r.reason) + '</div>' : '')
+            + (last ? '<div class="last">' + esc(last.d) + ' <small>— ' + esc(last.by) + ' ' + dt(last.at) + '</small></div>' : '')
+            + (r.gone && !r.closed && bad ? '<div class="warn">ใบนี้ไม่อยู่ในไฟล์ Shopee ล่าสุดแล้ว น่าจะจบแล้ว — กด 🔄 อัปเดต บอกว่าส่งถึงหรือตีกลับ</div>' : '')
+            + '<div class="acts">' + (bad ? '<button class="btn btn-red btn-sm" data-call="' + r.id + '">📞 จดผลการโทร</button><button class="btn btn-ghost btn-sm" data-msgc="' + r.id + '">💬 ข้อความถามลูกค้า</button><button class="btn btn-ghost btn-sm" data-msgf="' + r.id + '">📋 ข้อความถามขนส่ง</button>' : '')
+            + '<button class="btn btn-ghost btn-sm" data-upd="' + r.id + '">🔄 อัปเดตสถานะ</button></div>'
+            + (L.length ? '<details><summary>ประวัติ ' + L.length + ' รายการ</summary>' + L.map(x => '<div class="lg">' + esc(x.d) + '<br><small>' + esc(x.by) + ' · ' + dt(x.at) + '</small></div>').join('') + '</details>' : '') + '</div>';
+    }
+    function render() {
+        const R = rows(), c = k => R.filter(IN[k]), n = toCheck().length, gone = R.filter(r => !r.closed && r.gone && r.st === 'moving').length;
+        $('kNeed').textContent = c('need').length; $('kWait').textContent = c('wait').length; $('kMove').textContent = c('move').length; $('kDone').textContent = c('done').length;
+        $('bCheck').textContent = '2. 🔎 เช็คสถานะ (' + n + ')'; $('bCheck').disabled = !n;
+        $('todo').textContent = !R.length ? 'เริ่มจากใส่ไฟล์ Shopee แท็บ "การจัดส่ง" ก่อน' : n ? 'วันนี้เหลือเช็คอีก ' + n + ' เลข (ครั้งละ ' + PER + ')' : 'วันนี้เช็คครบแล้ว 👍';
+        document.querySelectorAll('.kpi').forEach(k => k.classList.toggle('on', k.dataset.tab === tab));
+        if (tab === 'sum') { $('list').innerHTML = sumHtml(); return; }
+        const T = { need: ['📞 ต้องโทรตาม', 'ไม่มีใบที่ต้องโทรตอนนี้ 👍'], wait: ['🕒 โทรแล้ว รอผล', 'ไม่มีใบรอผล'], move: ['🚚 กำลังส่ง', 'ไม่มีพัสดุกำลังส่ง'], done: ['✅ จบแล้ว (เฉพาะใบที่เคยพลาด หรือตีกลับ · 30 วัน)', 'ยังไม่มี'] }[tab];
+        const a = c(tab).sort(tab === 'done' ? (x, y) => new Date(y.closed) - new Date(x.closed) : (x, y) => (y.st === 'returning') - (x.st === 'returning') || y.n - x.n || y.days - x.days);
+        $('list').innerHTML = '<h2>' + T[0] + ' ' + a.length + ' ใบ</h2>' + (tab === 'need' && a.length ? '<div class="hint" style="margin:0">คอลเซ็นเตอร์ Flash <a href="tel:' + FLASH_TEL + '">' + FLASH_TEL + '</a> · เรียงใบที่ใกล้ตีกลับที่สุดขึ้นก่อน</div>' : '')
+            + (a.length ? a.map(cardHtml).join('') : '<div class="empty">' + T[1] + '</div>')
+            + (tab === 'move' && gone ? '<div class="hint">อีก ' + gone + ' ใบไม่อยู่ในไฟล์ Shopee ล่าสุดแล้ว (น่าจะส่งถึงแล้ว) ระบบพับเก็บให้ ถ้ากลับมาอยู่ในไฟล์จะขึ้นเอง</div>' : '');
+    }
+    function sumHtml() {
+        const s = data.sum, pc = (a, b) => b ? ' (' + Math.round(a / b * 100) + '%)' : '';
+        return '<h2>📊 สรุปตามวันที่ส่งของ</h2><input type="month" id="mon" value="' + data.month.slice(0, 7) + '">'
+            + '<table style="margin-top:10px"><tr><th>รายการ</th><th>ใบ</th></tr>'
+            + [['พัสดุทั้งหมดที่บันทึก', s.all], ['❗ เคยส่งไม่สำเร็จ', s.fail + pc(s.fail, s.all)], ['✅ เคยพลาด แต่ตามจนส่งถึง', s.saved + pc(s.saved, s.fail)], ['↩️ ตีกลับ', s.back + pc(s.back, s.all)], ['🟣 ลูกค้ายืนยันว่าขนส่งไม่ได้ไปส่งจริง', s.fake]].map(x => '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>').join('') + '</table>'
+            + '<h2 style="margin-top:16px">อำเภอที่มีปัญหา</h2>' + (data.prov.length ? '<table><tr><th>ปลายทาง</th><th>พลาด</th><th>ตีกลับ</th><th>ไม่ได้ไปจริง</th></tr>' + data.prov.map(x => '<tr><td>อ.' + esc(x.d) + ' จ.' + esc(x.p) + '</td><td>' + x.fail + '</td><td>' + x.back + '</td><td>' + x.fake + '</td></tr>').join('') + '</table><div class="hint">ใช้เป็นหลักฐานตอนร้องเรียนกับ Flash / Shopee ได้</div>' : '<div class="empty">เดือนนี้ยังไม่มี</div>');
+    }
+
+    // ---------- หน้าต่าง ----------
+    function openM(html) { $('mbox').innerHTML = html; $('modal').classList.add('show'); $('modal').scrollTop = 0; }
+    function closeM() { $('modal').classList.remove('show'); call = null; }
+    const selHtml = (id, n) => '<select data-ck="' + id + '">' + CK.concat(n ? [['f0', '↺ กดผิด ไม่เคยพลาด']] : []).map(o => '<option value="' + o[0] + '">' + o[1] + '</option>').join('') + '</select>';
+    function openCheck(list, single) {
+        pick = list;
+        openM('<h2>' + (single ? '🔄 อัปเดตสถานะ' : '🔎 เช็คสถานะ ' + list.length + ' เลข') + '</h2>'
+            + '<div class="hint" style="margin:0 0 8px">กดปุ่มนี้ → เว็บ Flash เปิดขึ้นมา → วางเลขแล้วกดค้นหา → กลับมาเลือกผลตรงนี้</div>'
+            + '<button class="btn btn-main" id="ckGo">📋 คัดลอก ' + list.length + ' เลข + เปิดเว็บ Flash</button>'
+            + '<div style="margin-top:10px">' + list.map((r, i) => '<div class="ckr" data-row="' + r.id + '"><span>' + (i + 1) + '</span><div><b>' + esc(r.t) + '</b><div class="meta" style="margin:0">' + esc(place(r)) + ' · ส่งไป ' + r.days + ' วัน' + (r.cod ? ' · เก็บปลายทาง' : '') + (r.n ? ' · <b style="color:#dc2626">เคยพลาด ' + r.n + ' ครั้ง</b>' : '') + '</div></div>' + selHtml(r.id, r.n) + '</div>').join('') + '</div>'
+            + '<div class="mfoot">' + (single ? '' : '<button class="btn btn-ghost" id="ckRest">ที่เหลือ = ปกติทั้งหมด</button>') + '<button class="btn btn-ghost" data-x>ปิด</button><button class="btn btn-green" id="ckSave">💾 บันทึก</button></div>');
+    }
+    function saveCheck() {
+        const out = [];
+        for (const s of $('mbox').querySelectorAll('select[data-ck]')) {
+            if (!s.value) continue;
+            const r = pick.find(x => x.id === Number(s.dataset.ck)), f = /^f(\d)$/.exec(s.value), why = s.closest('.ckr').querySelector('input[type=text]');
+            if (f && f[1] !== '0' && Number(f[1]) < r.n && !confirm(r.t + '\nเคยบันทึกว่าพลาด ' + r.n + ' ครั้ง จะแก้เป็น ' + f[1] + ' ครั้งใช่ไหม?')) return;
+            out.push({ id: r.id, status: f ? (f[1] === '0' ? 'moving' : 'failed') : s.value, fails: f ? Number(f[1]) : r.n, reason: why ? why.value : '' });
+        }
+        if (!out.length) { alert('ยังไม่ได้เลือกผลสักใบ'); return; }
+        act(() => rpc('rpc_parcel_check', { p_rows: out }), x => 'บันทึกแล้ว ' + x.saved + ' ใบ' + (x.alert ? '\n📞 ต้องโทรตามเพิ่ม ' + x.alert + ' ใบ' : '')).then(ok => {
+            if (!ok) return;
+            const more = toCheck().slice(0, PER), wasBatch = pick.length > 1 || out.length > 1;
+            if (wasBatch && more.length && out.length === pick.length) openCheck(more); else { closeM(); if (rows().some(IN.need)) { tab = 'need'; render(); } }
+        });
+    }
+    const chips = (k, L) => '<div class="chs">' + L.map(o => '<button type="button" class="ch" data-k="' + k + '" data-v="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
+    function openCall(r) {
+        call = { id: r.id, who: '', result: '', fake: r.fake, next: addDay(1) };
+        openM('<h2>📞 จดผลการโทร</h2><div class="meta">' + esc(r.t) + ' · ' + esc(place(r)) + '<br>' + pill(r) + '</div>'
+            + '<div class="field"><b>คุยกับใคร</b>' + chips('who', WHO) + '</div><div class="field"><b>ผลที่คุย</b>' + chips('result', RESULT) + '</div>'
+            + '<div class="field"><b>รายละเอียด</b><input type="text" id="cNote" maxlength="300" placeholder="เช่น คนส่งชื่อเอก รับปากส่งพรุ่งนี้บ่าย"></div>'
+            + '<div class="field"><label style="cursor:pointer"><input type="checkbox" id="cFake"' + (r.fake ? ' checked' : '') + ' style="width:19px;height:19px;vertical-align:middle"> ลูกค้ายืนยันว่า ขนส่ง<b>ไม่ได้โทร / ไม่ได้มาส่งจริง</b></label></div>'
+            + '<div class="field"><b>เบอร์สาขาปลายทาง (จำไว้ใช้กับใบต่อไปใน' + esc(r.dist ? ' อ.' + r.dist : 'อำเภอนี้') + ')</b><input type="tel" id="cTel" maxlength="40" value="' + esc(r.phone || '') + '"' + (r.dist && r.prov ? '' : ' disabled placeholder="ใบนี้ไม่มีอำเภอ/จังหวัด"') + '></div>'
+            + '<div class="field"><b>ตามต่อวันไหน</b><input type="date" id="cNext" min="' + addDay(1) + '" max="' + addDay(30) + '" value="' + addDay(1) + '"></div>'
+            + '<div class="mfoot"><button class="btn btn-ghost" data-x>ปิด</button><button class="btn btn-green" id="cSave">💾 บันทึก</button></div>');
+    }
+    function saveCall() {
+        const p = { ...call, note: $('cNote').value, fake: $('cFake').checked, phone: $('cTel').value, next: $('cNext').value };
+        if (!p.who) { alert('เลือกก่อนว่าคุยกับใคร'); return; }
+        if (!p.result) { alert('เลือกผลที่คุย'); return; }
+        act(() => rpc('rpc_parcel_call', { p }), 'จดแล้ว · จะเตือนอีกครั้ง ' + dd(p.next)).then(ok => { if (ok) closeM(); });
+    }
+    const msgCus = r => 'สวัสดีค่ะ ทางร้านขอสอบถามเรื่องพัสดุเลข ' + r.t + '\nขนส่งแจ้งว่า' + (r.st === 'returning' ? 'กำลังตีกลับ' : 'ส่งไม่สำเร็จ ครั้งที่ ' + r.n) + '\n\nรบกวนแจ้งทางร้าน\n1) ขนส่งได้โทรหาหรือเข้ามาส่งไหมคะ\n2) สะดวกรับของวันไหน ช่วงเวลาไหนคะ\n\nทางร้านจะประสานขนส่งให้เข้าส่งใหม่ให้ค่ะ';
+    const msgFl = r => 'สวัสดีค่ะ ทางร้านผู้ส่งขอสอบถามพัสดุ\nเลขพัสดุ: ' + r.t + '\nปลายทาง: ' + place(r) + '\nส่งเมื่อ: ' + dd(r.at) + '\nสถานะ: ' + (r.st === 'returning' ? 'กำลังตีกลับ' : 'ส่งไม่สำเร็จ ครั้งที่ ' + r.n) + (r.reason ? ' (' + r.reason + ')' : '') + (r.fake ? '\nลูกค้ายืนยันว่าไม่ได้รับโทรศัพท์ และไม่มีใครเข้ามาส่ง' : '') + '\n\nรบกวนช่วย\n1) ตรวจว่าคนส่งโทรหาลูกค้าและเข้าไปส่งจริงไหม เวลาเท่าไหร่\n2) ขอเบอร์สาขาปลายทาง หรือคนส่งที่ดูแลใบนี้\n3) นัดส่งใหม่ และขออย่าเพิ่งตีกลับ ทางร้านกำลังประสานลูกค้าอยู่ค่ะ';
+
+    // ---------- ไฟล์ Shopee (อ่านในเครื่อง ส่งเข้าระบบเฉพาะเลขพัสดุ/ออเดอร์/SKU/อำเภอ/จังหวัด) ----------
+    const txt = v => String(v == null ? '' : v).trim();
+    function parseShopee(R) {
+        const hi = R.findIndex(r => (r || []).some(c => txt(c).replace(/^\*/, '') === 'หมายเลขคำสั่งซื้อ'));
+        if (hi < 0) throw new Error('ไม่ใช่ไฟล์ออเดอร์ Shopee (ไม่มีช่อง "หมายเลขคำสั่งซื้อ")');
+        const head = R[hi].map(c => txt(c).replace(/^\*/, '')), at = n => head.findIndex(c => c === n || c.startsWith(n + ' ('));
+        const C = { o: at('หมายเลขคำสั่งซื้อ'), s: at('สถานะการสั่งซื้อ'), t: at('หมายเลขติดตามพัสดุ'), at: at('เวลาส่งสินค้า'), pay: at('ช่องทางการชำระเงิน'), sku: at('เลขอ้างอิง SKU'), q: at('จำนวน'), prov: at('จังหวัด'), dist: at('เขต/อำเภอ') };
+        if (C.t < 0 || C.s < 0 || C.at < 0) throw new Error('ไฟล์นี้ไม่มีช่องเลขพัสดุ/สถานะ/เวลาส่ง');
+        const ST = { 'การจัดส่ง': 'moving', 'จัดส่งสำเร็จแล้ว': 'delivered', 'สำเร็จแล้ว': 'delivered' }, out = {}, skip = {};
+        const cut = v => txt(v).replace(/^(จังหวัด|จ\.|อำเภอ|อ\.|เขต)\s*/, '');
+        R.slice(hi + 1).forEach(r => {
+            r = r || []; if (!txt(r[C.o])) return;
+            const st = ST[txt(r[C.s])], t = txt(r[C.t]).toUpperCase().replace(/\s/g, '');
+            if (!st) { const k = txt(r[C.s]) || 'ไม่มีสถานะ'; skip[k] = (skip[k] || 0) + 1; return; }
+            if (!/^[A-Z0-9]{8,30}$/.test(t)) { skip['ไม่มีเลขพัสดุ'] = (skip['ไม่มีเลขพัสดุ'] || 0) + 1; return; }
+            const it = (C.sku < 0 ? '' : txt(r[C.sku])) + (C.q < 0 ? '' : ' ×' + (txt(r[C.q]) || 1));
+            if (out[t]) { out[t].items += ', ' + it.trim(); return; }
+            out[t] = { t, o: txt(r[C.o]), s: st, at: txt(r[C.at]).slice(0, 16), cod: /ปลายทาง/.test(txt(r[C.pay])), prov: C.prov < 0 ? '' : cut(r[C.prov]), dist: C.dist < 0 ? '' : cut(r[C.dist]), items: it.trim() };
+        });
+        return { rows: Object.values(out), skip };
+    }
+    function lib() {
+        return window.XLSX ? Promise.resolve() : new Promise((ok, bad) => {
+            const s = document.createElement('script'), e = () => bad(new Error('โหลดตัวอ่านไฟล์ Excel ไม่ได้ เช็คเน็ตแล้วลองใหม่'));
+            s.src = XLSX_LIB[0]; s.integrity = XLSX_LIB[1]; s.crossOrigin = 'anonymous'; s.onerror = e; s.onload = () => window.XLSX ? ok() : e(); document.head.appendChild(s);
+        });
+    }
+    async function readFiles(inp) {
+        const files = [...inp.files]; inp.value = ''; if (!files.length) return;
+        try {
+            await lib(); const all = {}, skip = {};
+            for (const f of files) {
+                let p; try { const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); p = parseShopee(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' })); }
+                catch (e) { throw new Error(f.name + '\n' + e.message); }
+                p.rows.forEach(r => { all[r.t] = r; }); Object.keys(p.skip).forEach(k => { skip[k] = (skip[k] || 0) + p.skip[k]; });
+            }
+            const R = Object.values(all), sk = Object.keys(skip).map(k => k + ' ' + skip[k] + ' แถว').join(' · ');
+            if (!R.length) throw new Error('ไฟล์นี้ไม่มีพัสดุที่ส่งแล้ว (' + (sk || 'ว่าง') + ')\nต้องใช้ไฟล์จากแท็บ "การจัดส่ง"');
+            const last = R.map(r => r.at).sort().pop(), old = (Date.now() - new Date(last.replace(' ', 'T') + ':00+07:00')) / 864e5;
+            const mv = R.filter(r => r.s === 'moving').length;
+            if (!confirm('พัสดุในไฟล์ ' + R.length + ' ชิ้น\nกำลังส่ง ' + mv + ' · ส่งถึงแล้ว ' + (R.length - mv) + (sk ? '\nข้าม: ' + sk : '') + (old > 4 ? '\n\n⚠️ พัสดุล่าสุดในไฟล์ส่งไปตั้งแต่ ' + dd(last.replace(' ', 'T') + ':00+07:00') + ' ไฟล์นี้อาจเก่า' : '') + '\n\nบันทึกเข้าระบบไหม?')) return;
+            act(() => rpc('rpc_parcel_import', { p_rows: R, p_platform: 'Shopee', p_file: true }), x => 'บันทึกแล้ว · ใหม่ ' + x.new + ' · ส่งถึงแล้ว ' + x.delivered + ' · มีอยู่แล้ว ' + x.same);
+        } catch (e) { alert('❌ ' + e.message); }
+    }
+    function openAdd() {
+        openM('<h2>➕ เพิ่มเลขพัสดุเอง</h2><div class="field" style="margin-top:0"><b>มาจากไหน</b><select id="aPlat"><option>TikTok</option><option>Lazada</option><option>Shopee</option><option>อื่น ๆ</option></select></div>'
+            + '<div class="field"><b>วันที่ส่ง</b><input type="date" id="aDay" max="' + data.today + '" value="' + data.today + '"></div>'
+            + '<div class="field"><b>เลขพัสดุ บรรทัดละ 1 ใบ (เว้นวรรคแล้วตามด้วยเลขออเดอร์ได้)</b><textarea id="aTxt" rows="7" placeholder="THT01234ABCDE1A 5793012345678901234"></textarea></div>'
+            + '<div class="mfoot"><button class="btn btn-ghost" data-x>ปิด</button><button class="btn btn-green" id="aSave">💾 เพิ่ม</button></div>');
+    }
+    function saveAdd() {
+        const bad = [], day = $('aDay').value || data.today;
+        const R = $('aTxt').value.split(/\n/).map(l => l.trim()).filter(Boolean).map(l => { const p = l.split(/[\s,]+/), t = p[0].toUpperCase(); if (!/^[A-Z0-9]{8,30}$/.test(t)) bad.push(l); return { t, o: p[1] || '', s: 'moving', at: day + ' 12:00' }; });
+        if (bad.length) { alert('เลขพัสดุไม่ถูกรูปแบบ:\n' + bad.slice(0, 5).join('\n')); return; }
+        if (!R.length) { alert('ยังไม่ได้วางเลขพัสดุ'); return; }
+        act(() => rpc('rpc_parcel_import', { p_rows: R, p_platform: $('aPlat').value, p_file: false }), x => 'เพิ่มแล้ว ' + x.new + ' ใบ' + (x.same ? ' · มีอยู่แล้ว ' + x.same : '')).then(ok => { if (ok) closeM(); });
+    }
+
+    // ---------- เริ่ม ----------
+    window.addEventListener('auth-ready', async () => {
+        db = window.auth.supabase;
+        $('kpis').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b && data) { tab = b.dataset.tab; render(); } });
+        $('bFile').addEventListener('click', () => $('file').click());
+        $('file').addEventListener('change', e => readFiles(e.target));
+        $('bCheck').addEventListener('click', () => openCheck(toCheck().slice(0, PER)));
+        $('bAdd').addEventListener('click', () => { if (data) openAdd(); });
+        $('list').addEventListener('change', e => { if (e.target.id === 'mon' && e.target.value) load(e.target.value + '-01').catch(x => alert('❌ ' + x.message)); });
+        $('list').addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+            if (d.copy) copy(d.copy, 'คัดลอกเลขพัสดุแล้ว');
+            else if (d.call) openCall(find(d.call));
+            else if (d.msgc) copy(msgCus(find(d.msgc)), 'คัดลอกข้อความถามลูกค้าแล้ว ไปวางในแชทได้เลย');
+            else if (d.msgf) copy(msgFl(find(d.msgf)), 'คัดลอกข้อความถามขนส่งแล้ว');
+            else if (d.upd) openCheck([find(d.upd)], true);
+        });
+        $('modal').addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.hasAttribute('data-x')) closeM();
+            else if (b.id === 'ckGo') { copy(pick.map(r => r.t).join(' '), 'คัดลอก ' + pick.length + ' เลขแล้ว วางในเว็บ Flash ได้เลย'); window.open(FLASH_WEB, '_blank', 'noopener'); }
+            else if (b.id === 'ckRest') { $('mbox').querySelectorAll('select[data-ck]').forEach(s => { if (!s.value) s.value = 'moving'; }); }
+            else if (b.id === 'ckSave') saveCheck();
+            else if (b.id === 'cSave') saveCall();
+            else if (b.id === 'aSave') saveAdd();
+            else if (b.dataset.k && call) { call[b.dataset.k] = b.dataset.v; b.parentNode.querySelectorAll('.ch').forEach(x => x.classList.toggle('on', x === b)); }
+        });
+        $('modal').addEventListener('change', e => {
+            const s = e.target.closest('select[data-ck]'); if (!s) return;
+            const row = s.closest('.ckr'), bad = /^f[1-9]$|^returning$/.test(s.value); let i = row.querySelector('input[type=text]');
+            row.classList.toggle('bad', bad);
+            if (bad && !i) { i = document.createElement('input'); i.type = 'text'; i.maxLength = 200; i.placeholder = 'เหตุผลที่ขนส่งเขียนไว้ เช่น ติดต่อผู้รับไม่ได้ (ไม่ใส่ก็ได้)'; row.appendChild(i); }
+            if (!bad && i) i.remove();
+        });
+        try { await load(); } catch (e) { $('list').innerHTML = '<div class="empty">❌ ' + esc(e.message) + '</div>'; }
+    });
+</script>
+</body>
+</html>
