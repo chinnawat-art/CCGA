@@ -216,6 +216,7 @@ async function checkAuth() {
 
     showGlassRecutAlert(userRole, pagePermissions, currentPage);
     showAluLowAlert(userRole, pagePermissions, currentPage);
+    showPrebuiltBuyAlert(userRole, pagePermissions, currentPage);
     showDailyCountAlert(userRole, pagePermissions, currentPage);
     showShopOrderAlert(userRole, pagePermissions, currentPage);
     loadAiChat(currentPage);
@@ -447,6 +448,59 @@ async function showAluLowAlert(role, pagePermissions, currentPage) {
         alertHost().appendChild(bar);
     } catch (e) {
         console.warn('alu low alert:', e);
+    }
+}
+
+// ─── 🧰 ป้ายเตือน "ของไม่พอทำประตูประกอบรอให้ครบเป้า" (28/12/2569) ───
+// ขึ้นให้ CEO + บัญชีที่ติ๊ก 🔔 อลูมิเนียมใกล้หมด · เฉพาะของที่ยังไม่ได้สั่ง (สั่งแล้วป้ายหายเอง) · ถามฐานข้อมูลไม่เกินทุก 10 นาทีต่อแท็บ
+async function showPrebuiltBuyAlert(role, pagePermissions, currentPage) {
+    try {
+        if (currentPage === 'prebuilt.html' || currentPage === 'login.html' || location.hash === '#prebuilt') return;   // หน้า 🧰 มีรายการเต็มอยู่แล้ว / กำลังสั่งตัดตามรายการนั้น
+        const can = k => role === 'Ceo' || pagePermissions.some(p => p.page_key === k && p.can_access === true);
+        if (!can('notify_alu_low')) return;
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
+        const DISMISS = 'ccga.prebuiltBuyAlert.dismissed', CACHE = 'ccga.prebuiltBuyAlert.cache';
+        try { if (localStorage.getItem(DISMISS) === today) return; } catch (e) {}
+        let res = null;
+        try {
+            const c = JSON.parse(sessionStorage.getItem(CACHE) || 'null');
+            if (c && c.day === today && Date.now() - c.t < 10 * 60 * 1000) res = c.res;
+        } catch (e) {}
+        if (!res) {
+            const { data, error } = await supabaseClient.rpc('rpc_prebuilt_restock_alert');
+            // ยังไม่ได้ติดตั้งฝั่งฐานข้อมูล / ฐานช้า → เงียบไว้ และจำไว้ 10 นาทีเหมือนกัน (ไม่ถามซ้ำทุกหน้าที่เปิด)
+            res = error ? {} : (data || {});
+            try { sessionStorage.setItem(CACHE, JSON.stringify({ day: today, t: Date.now(), res: res })); } catch (e) {}
+        }
+        if (!res || res.show !== true) return;
+        const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const list = (xs, unit, cutName) => (xs || []).slice(0, 3).map(x => esc(String(x.name).replace(cutName, '').trim()) + ' ' + Number(x.n) + ' ' + unit).join(', ')
+            + ((xs || []).length > 3 ? ' และอีก ' + (xs.length - 3) + ' ขนาด' : '');
+        const c = res.counts || {}, parts = [];
+        if ((res.steel || []).length) parts.push('โครงเหล็ก ' + list(res.steel, 'ตัว', 'โครงเหล็กประตู'));
+        if ((res.bars || []).length) parts.push('ซื้อเส้นเต็ม ' + list(res.bars, 'เส้น', ''));
+        if (Number(c.cut)) parts.push('สั่งตัดอลูมิเนียม ' + Number(c.cut) + ' ขนาด');
+        if ((res.buy || []).length) parts.push('อุปกรณ์ ' + list(res.buy, 'ชิ้น', ''));
+        const a = (href, text) => '<a href="' + href + '" style="background:#fff;color:#9f1239;font-weight:700;padding:5px 12px;border-radius:9px;text-decoration:none;">' + text + '</a>';
+        document.getElementById('prebuilt-buy-alert')?.remove();
+        const bar = document.createElement('div');
+        bar.id = 'prebuilt-buy-alert';
+        bar.setAttribute('role', 'status');
+        bar.style.cssText = 'box-sizing:border-box;pointer-events:auto;'
+            + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:10px 14px;border-radius:14px;'
+            + 'background:#9f1239;color:#fff;font-family:Kanit,sans-serif;font-size:.92rem;line-height:1.45;text-align:center;box-shadow:0 10px 28px rgba(0,0,0,.35);';
+        bar.innerHTML = '<span>🧰 <b>ของไม่พอทำประตูประกอบรอให้ครบ ' + Number(res.total) + ' ชุด</b> (มี ' + Math.min(Number(res.frame) || 0, Number(res.leaf) || 0) + ') — ต้องสั่ง: ' + parts.join(' · ') + '</span>'
+            + (can('prebuilt.html') ? a('prebuilt.html', '🧰 ดูรายการ')
+               : ((res.steel || []).length && can('steel_frame.html') ? a('steel_frame.html', '🏗️ สั่งโครงเหล็ก') : '')
+                 + (Number(c.cut) && can('alu_order.html') ? a('alu_order.html#prebuilt', '🪚 สั่งตัด') : ''))
+            + '<button type="button" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:9px;padding:4px 10px;cursor:pointer;font:inherit;">✕ วันนี้ไม่ต้องเตือน</button>';
+        bar.querySelector('button').addEventListener('click', () => {
+            try { localStorage.setItem(DISMISS, today); } catch (e) {}
+            bar.remove();
+        });
+        alertHost().appendChild(bar);
+    } catch (e) {
+        console.warn('prebuilt buy alert:', e);
     }
 }
 

@@ -15,7 +15,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
-    <script src="auth.js?v=20261224-aichat1"></script>
+    <script src="auth.js?v=20261228-pb3"></script>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js" defer></script>
     <style>
@@ -111,6 +111,20 @@
         .plan-foot input { flex:1 1 220px; min-width:0; font:inherit; font-size:.92rem; padding:9px 11px;
                            border:1px solid var(--border-strong,#cbd5e1); border-radius:10px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .plan-done { font-size:.85rem; padding:7px 10px; border-radius:10px; background: rgba(22,163,74,.08); margin-top:6px; line-height:1.5; }
+        /* 🎯 เป้าเก็บรอ + 🛒 ของต้องสั่ง (ขั้น 3 · 28/12/2569) */
+        #goalCard { border:2px solid #0f766e; }
+        .goal-row { display:grid; grid-template-columns:92px 1fr auto; gap:10px; align-items:center; margin:7px 0; font-size:.92rem; }
+        .goal-bar { height:16px; border-radius:99px; overflow:hidden; display:flex; background:rgba(100,116,139,.22); }
+        .goal-bar i { display:block; height:100%; background:#0f766e; }
+        .goal-bar i.mk { background:#7dd3c0; }
+        .goal-row b { font-size:1.05rem; }
+        .goal-warn { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:9px;
+                     padding:9px 11px; border-radius:11px; background:#fee2e2; color:#991b1b; font-size:.9rem; line-height:1.5; }
+        .goal-warn .btn { background:#fff; color:#991b1b; border-color:#fca5a5; }
+        .buy-sec { border:1px solid var(--border-strong,#e2e8f0); border-radius:13px; padding:10px 12px; margin-top:10px; }
+        .buy-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-weight:700; }
+        .buy-head a.btn { text-decoration:none; }
+        .buy-sec table.mat td b { color:#b91c1c; font-size:1rem; }
         .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%);
                 background:#0f172a; color:#fff; padding:12px 20px; border-radius:13px;
                 font-size:.92rem; z-index:9999; box-shadow:0 12px 30px rgba(0,0,0,.3);
@@ -126,7 +140,7 @@
     <div class="shell">
         <a href="production.html" class="back">← ไปหน้าฝ่ายผลิต</a>
         <h1>🧰 ประตูประกอบรอ</h1>
-        <p class="sub">วันงานน้อย ทำของเก็บไว้: <b>🔲 กรอบกลาง</b> (ตามขนาด+สี ยังไม่ติดชนกลางข้าง → ใช้ได้ทั้ง 2 บานและ 4 บาน)
+        <p class="sub">เก็บประตูประกอบรอไว้ให้ครบเป้า ใช้ไปเท่าไหร่ก็ทำเติมกลับ: <b>🔲 กรอบกลาง</b> (ตามขนาด+สี ยังไม่ติดชนกลางข้าง → ใช้ได้ทั้ง 2 บานและ 4 บาน)
             · <b>🚪 ชุดบาน</b> (ตามรุ่น 2P/4P ยังไม่ใส่กระจก) · <b>🕸️ มุ้งประตู</b> · <b>〰️ เส้นลาย</b>
             → วันโปร/งานพีค ออเดอร์ประตูหยิบไปประกอบ+ใส่กระจกได้เลย แล้วโยกคนไปช่วยหน้าต่าง
             · ตอนกด "เริ่มผลิต" ออเดอร์ประตูที่มีของ ระบบจะถามว่าจะหยิบไหม และตัดวัสดุเฉพาะส่วนที่ขาด (ไม่ตัดซ้ำ)</p>
@@ -142,6 +156,14 @@
             <div class="kpi"><b id="kShort" style="color:#d97706">-</b><span>ยังขาดจากเป้า (ชุด)</span></div>
         </div>
 
+        <div class="card" id="goalCard">
+            <div class="card-head">
+                <h2>🎯 เก็บรอให้ครบ <span id="goalN">-</span> ชุด</h2>
+                <button type="button" class="btn" id="btnTotal" title="แก้จำนวนชุดที่อยากมีเก็บไว้">✏️ แก้จำนวนชุด</button>
+            </div>
+            <div id="goal"><div class="meta">กำลังโหลด...</div></div>
+        </div>
+
         <div class="card" id="planCard">
             <div class="card-head">
                 <h2>📋 แผนประกอบรอวันนี้ <span class="meta" id="planDate"></span></h2>
@@ -152,10 +174,15 @@
 
         <div class="card" id="matCard">
             <div class="card-head">
-                <h2>🧮 วัสดุพอทำครบเป้าไหม</h2>
-                <button type="button" class="btn" id="btnMat">🧮 เช็ควัสดุ</button>
+                <h2>🛒 ของที่ต้องสั่ง ให้ครบเป้า</h2>
+                <span class="acts"><button type="button" class="btn" id="btnBuyCopy" style="display:none;">📋 คัดลอกส่งไลน์</button>
+                <button type="button" class="btn" id="btnBuy">🔄 เช็คใหม่</button></span>
             </div>
-            <div id="mat"><div class="meta">กด "🧮 เช็ควัสดุ" → ระบบเทียบวัสดุในสต็อกกับของประกอบรอที่ยังขาดจากเป้า แล้วบอกว่าแต่ละรายการทำได้กี่ชุด ติดวัสดุตัวไหน (ดูอย่างเดียว ไม่ตัดสต็อก)</div></div>
+            <div id="buy"><div class="meta">กำลังเช็คของ...</div></div>
+            <details style="margin-top:12px;"><summary class="meta" style="cursor:pointer;">🧮 ดูทีละรุ่นว่าทำได้กี่ชุดจากวัสดุที่มีตอนนี้</summary>
+                <div style="margin-top:8px;"><button type="button" class="btn" id="btnMat">🧮 เช็ครายรุ่น</button></div>
+                <div id="mat" style="margin-top:8px;"></div>
+            </details>
         </div>
 
         <div class="card">
@@ -285,7 +312,159 @@
         await loadWaiting();
         fillBaseSelect();
         renderAll();
+        renderGoal();
+        loadBuy();
         if (matShown) checkMaterials();   // เคยกดเช็คแล้ว → ข้อมูลเปลี่ยน คิดใหม่ให้เลย
+    }
+
+    // ---------- 🎯 เก็บรอให้ครบ N ชุด + 🛒 ของที่ต้องสั่ง (ขั้น 3 · เจ้าของสั่ง 28/12/2569) ----------
+    let buy = null, canNow = null, capStats = null, buySeq = 0;
+    const KIND_SHORT = { door_frame: 'กรอบ', door_leaf: 'บาน', door_net: 'มุ้ง' };
+    function sumOf(kind) {
+        const xs = stock.filter(r => r.kind === kind);
+        return { have: xs.reduce((s, r) => s + r.quantity, 0), target: xs.reduce((s, r) => s + r.target, 0),
+                 // นับเฉพาะที่ช่วยเติมเป้า (บางรุ่นมีเกินเป้า ไม่เอาไปกลบรุ่นที่ขาด)
+                 ok: xs.reduce((s, r) => s + Math.min(r.quantity, r.target), 0),
+                 mk: xs.reduce((s, r) => s + Math.min(makingQty(r.kind, r.item_key), Math.max(r.target - r.quantity, 0)), 0),
+                 rest: xs.reduce((s, r) => s + restOf(r), 0) };
+    }
+    function buyNeed() { return buy ? buy.items.filter(x => x.status !== 'coming') : []; }
+
+    function renderGoal() {
+        const f = sumOf('door_frame'), l = sumOf('door_leaf');
+        const total = buy && buy.total != null ? buy.total : Math.max(f.target, l.target);
+        document.getElementById('goalN').textContent = total;
+        const bar = (label, x) => {
+            const p = n => x.target ? (n * 100 / x.target).toFixed(1) : 0;
+            return '<div class="goal-row"><span>' + label + '</span><span class="goal-bar"><i style="width:' + p(x.ok) + '%"></i><i class="mk" style="width:' + p(x.mk) + '%"></i></span>'
+                + '<span><b>' + x.ok + '</b> / ' + x.target + (x.mk ? ' <span class="meta">กำลังทำ ' + x.mk + '</span>' : '') + '</span></div>';
+        };
+        let html = bar('🔲 กรอบกลาง', f) + bar('🚪 ชุดบาน', l);
+        const rest = (f.rest + l.rest) / 2;
+        if (!total) html += '<div class="note-box">ยังไม่ได้ตั้งจำนวนชุดที่อยากเก็บ — กด "✏️ แก้จำนวนชุด"</div>';
+        else if (!rest) html += '<div class="note-box">✅ ครบเป้าแล้ว (นับที่กำลังทำด้วย) — พอออเดอร์หยิบไปใช้ แผนด้านล่างจะเสนอทำเติมเอง</div>';
+        else {
+            const free = plan && capStats ? plan.capacity - Number(capStats.avg_all || 0) : null;
+            html += '<div class="meta">ยังขาด ' + fmtN(rest) + ' ชุด'
+                + (free > 0.5 ? ' · วันปกติว่างประกอบรอได้ราววันละ ' + fmtN(Math.round(free * 2) / 2) + ' ชุด → ครบในราว <b>' + Math.ceil(rest / free) + ' วันทำงาน</b> ถ้ากดแผนทุกวันและของมาครบ' : '')
+                + '</div>';
+        }
+        const need = buyNeed();
+        if (need.length) {
+            const st = need.filter(x => x.status === 'steel').reduce((s, x) => s + x.short, 0);
+            const n = k => need.filter(x => x.status === k).length;
+            html += '<div class="goal-warn"><span>⚠️ <b>ของไม่พอทำให้ครบเป้า</b> ต้องสั่ง: '
+                + [st ? 'โครงเหล็ก ' + st + ' ตัว' : '', n('bar') ? 'ซื้อเส้นเต็มเพิ่ม ' + buy.bars.filter(b => b.lack > 0).length + ' รุ่น' : '',
+                   n('cut') ? 'สั่งตัดอลูมิเนียม ' + n('cut') + ' ขนาด' : '', n('buy') ? 'อุปกรณ์ ' + n('buy') + ' อย่าง' : ''].filter(Boolean).join(' · ')
+                + '</span><button type="button" class="btn" id="btnGoBuy">ดูรายการ ↓</button></div>';
+        }
+        document.getElementById('goal').innerHTML = html;
+    }
+
+    async function loadBuy() {
+        const seq = ++buySeq, box = document.getElementById('buy');
+        const [r, now, cs] = await Promise.all([
+            db.rpc('rpc_prebuilt_restock'),
+            db.rpc('rpc_prebuilt_suggest', { p_capacity: 60 }),      // กำลังไม่จำกัด = ทำได้กี่ชุดจากวัสดุที่มีตอนนี้
+            capStats ? Promise.resolve({ data: capStats }) : db.rpc('rpc_prebuilt_capacity_stats')
+        ]);
+        if (seq !== buySeq) return;
+        capStats = cs.error ? null : cs.data;
+        canNow = now.error ? null : now.data;
+        if (r.error) {
+            buy = null;
+            const old = /rpc_prebuilt_restock|schema cache/i.test(r.error.message || '');
+            box.innerHTML = '<div class="bad">❌ ' + (old ? 'ฐานข้อมูลยังไม่มีตัวเช็คของ (ต้องรัน SQL ขั้น 3 ก่อน)' : 'เช็คไม่สำเร็จ: ' + esc(r.error.message)) + '</div>';
+            document.getElementById('btnBuyCopy').style.display = 'none';
+        } else { buy = r.data; renderBuy(); }
+        renderGoal();
+        if (plan) renderCapHint();
+    }
+
+    function buyRows(xs) {
+        return '<table class="mat"><thead><tr><th>รายการ</th><th class="n">มี</th><th class="n">รอเข้า</th><th class="n">ต้องใช้</th><th class="n">ต้องสั่ง</th></tr></thead><tbody>'
+            + xs.map(x => '<tr><td>' + esc(x.name) + '<div class="meta">' + (x.now_short > x.incoming ? '🔴 ขาดแล้วตอนนี้' : '🟠 จะไม่พอระหว่างรอของ')
+                + ' · ทำเติม ' + x.fill + ' (' + (x.kinds || []).map(k => KIND_SHORT[k] || k).join('+') + ')'
+                + (x.waiting ? ' · ออเดอร์รอผลิต ' + x.waiting : '') + (x.lead_use ? ' · เผื่อออเดอร์ใหม่ ' + x.lead_use : '') + '</div></td>'
+                + '<td class="n">' + x.have + '</td><td class="n">' + (x.incoming || '-') + '</td><td class="n">' + (x.fill + x.waiting + x.lead_use) + '</td><td class="n"><b>' + x.short + '</b></td></tr>').join('')
+            + '</tbody></table>';
+    }
+    function mayOpen(page) {
+        const a = window.auth || {};
+        return a.role === 'Ceo' || (a.pagePermissions || []).some(p => p.page_key === page && p.can_access === true);
+    }
+    function renderBuy() {
+        const by = k => buy.items.filter(x => x.status === k);
+        const steel = by('steel'), bar = by('bar'), cut = by('cut'), oth = by('buy'), coming = by('coming');
+        let html = '';
+        if (canNow) {
+            const s = k => { const xs = canNow.items.filter(x => x.kind === k); return [xs.reduce((a, x) => a + x.plan, 0), xs.reduce((a, x) => a + x.short, 0)]; };
+            const f = s('door_frame'), l = s('door_leaf');
+            if (f[1] + l[1]) html += '<div class="note-box">จากวัสดุที่มีตอนนี้ ทำเพิ่มได้เลย: กรอบกลาง <b>' + f[0] + '</b> จาก ' + f[1] + ' · ชุดบาน <b>' + l[0] + '</b> จาก ' + l[1] + '</div>';
+        }
+        if (steel.length) html += '<div class="buy-sec"><div class="buy-head"><span>🏗️ สั่งทำโครงเหล็ก ' + steel.reduce((s, x) => s + x.short, 0) + ' ตัว</span>'
+            + (mayOpen('steel_frame.html') ? '<a class="btn" href="steel_frame.html">ไปหน้าโครงเหล็ก</a>' : '') + '</div>' + buyRows(steel) + '</div>';
+        if (bar.length) {
+            const bs = buy.bars.filter(b => b.lack > 0);
+            html += '<div class="buy-sec"><div class="buy-head"><span>🧱 ซื้อเส้นเต็มเพิ่ม ' + bs.length + ' รุ่น (ที่โมดูลาร่าไม่พอตัด)</span>'
+                + (mayOpen('alu_order.html') ? '<a class="btn" href="alu_order.html">ไปหน้าสั่งตัด</a>' : '') + '</div>'
+                + '<table class="mat"><thead><tr><th>รุ่นเส้น</th><th class="n">ที่โรงงานเหลือ</th><th class="n">ต้องใช้</th><th class="n">ต้องซื้อ</th></tr></thead><tbody>'
+                + bs.map(b => '<tr><td>' + esc(b.name) + '<div class="meta">' + esc(b.code) + (b.bundle > 1 ? ' · มัดละ ' + b.bundle : '') + (b.held ? ' · ใบที่รอตัดจองไว้ ' + b.held : '') + '</div></td>'
+                    + '<td class="n">' + b.free + '</td><td class="n">' + b.need + '</td><td class="n"><b>' + b.buy + '</b></td></tr>').join('') + '</tbody></table>'
+                + '<details><summary class="meta" style="cursor:pointer; padding-top:6px;">ท่อนที่ต้องตัดจากเส้นพวกนี้ (' + bar.length + ' ขนาด)</summary>' + buyRows(bar) + '</details></div>';
+        }
+        if (cut.length) {
+            const bs = buy.bars.filter(b => !(b.lack > 0));
+            html += '<div class="buy-sec"><div class="buy-head"><span>✂️ สั่งตัดที่โมดูลาร่า ' + cut.length + ' ขนาด</span>'
+                + (mayOpen('alu_order.html') ? '<a class="btn btn-main" href="alu_order.html#prebuilt">🪚 ไปสั่งตัด (เลือกให้แล้ว)</a>' : '') + '</div>' + buyRows(cut)
+                + '<div class="meta" style="margin-top:6px;">' + (!buy.live ? 'ยังไม่ได้เริ่มใช้ยอดเส้นเต็ม — ไม่ได้เช็คว่าเส้นพอไหม'
+                    : '✅ เส้นเต็มที่โมดูลาร่าพอ: ' + bs.map(b => esc(b.name) + ' ใช้ ~' + b.need + ' จาก ' + b.free + ' เส้น').join(' · ')) + '</div></div>';
+        }
+        if (oth.length) html += '<div class="buy-sec"><div class="buy-head"><span>🔩 อุปกรณ์ต้องซื้อ ' + oth.length + ' อย่าง</span></div>' + buyRows(oth) + '</div>';
+        if (coming.length) html += '<details class="buy-sec"><summary style="cursor:pointer; font-weight:600;">🚚 สั่งไว้แล้ว รอของเข้า ' + coming.length + ' ขนาด</summary>'
+            + '<table class="mat"><thead><tr><th>รายการ</th><th class="n">มี</th><th class="n">รอเข้า</th><th class="n">ต้องใช้</th></tr></thead><tbody>'
+            + coming.map(x => '<tr><td>' + esc(x.name) + '</td><td class="n">' + x.have + '</td><td class="n">' + x.incoming + '</td><td class="n">' + (x.fill + x.waiting + x.lead_use) + '</td></tr>').join('') + '</tbody></table></details>';
+        const need = buyNeed().length;
+        if (!need) html += '<div class="note-box">✅ ไม่ต้องสั่งอะไรเพิ่ม' + (coming.length ? ' — รอของที่สั่งไว้เข้าก็พอ' : ' — ของที่มีพอทำให้ครบเป้า') + '</div>';
+        const okN = buy.checked - buy.items.length;
+        html += '<div class="meta" style="margin-top:10px;">เช็คทั้งหมด ' + buy.checked + ' อย่าง · พอแล้ว ' + okN + ' · ต้องใช้ = ทำเติมให้ครบเป้า + ออเดอร์รอผลิต + เผื่อออเดอร์ใหม่ ' + buy.lead_days
+            + ' วันระหว่างรอของ (เฉลี่ยจาก 90 วัน) · รอเข้า = ใบสั่งตัด/ใบสั่งทำโครงที่ยังรับไม่ครบ</div>';
+        document.getElementById('buy').innerHTML = html;
+        document.getElementById('btnBuyCopy').style.display = need ? '' : 'none';
+    }
+    function buyText() {
+        const by = k => buy.items.filter(x => x.status === k), L = ['🧰 ของที่ต้องสั่ง — ประตูประกอบรอ ' + buy.total + ' ชุด (' + new Date().toLocaleDateString('th-TH', { day:'numeric', month:'short', year:'2-digit' }) + ')'];
+        const add = (h, xs, u) => { if (xs.length) { L.push('', h); xs.forEach(x => L.push('• ' + x.name + ' — ' + x.n + ' ' + u)); } };
+        const m = xs => xs.map(x => ({ name: x.name, n: x.short }));
+        add('🏗️ สั่งทำโครงเหล็ก', m(by('steel')), 'ตัว');
+        add('🧱 ซื้อเส้นเต็ม', buy.bars.filter(b => b.lack > 0).map(b => ({ name: b.name, n: b.buy })), 'เส้น');
+        add('✂️ สั่งตัดที่โมดูลาร่า', m(by('cut').concat(by('bar'))), 'ท่อน');
+        add('🔩 อุปกรณ์', m(by('buy')), 'ชิ้น');
+        return L.join('\n');
+    }
+    async function copyBuy() {
+        if (!buy) return;
+        const t = buyText();
+        try { await navigator.clipboard.writeText(t); toast('📋 คัดลอกแล้ว — วางในไลน์ได้เลย'); }
+        catch (e) { prompt('คัดลอกข้อความนี้', t); }
+    }
+    async function editTotal() {
+        const cur = buy && buy.total != null ? buy.total : sumOf('door_leaf').target;
+        const v = prompt('อยากมีประตูประกอบรอเก็บไว้กี่ชุด?\n(กรอบกลาง + ชุดบาน อย่างละเท่านี้ · ระบบแบ่งเป็นรุ่น/สีตามยอดขาย 90 วันให้ใหม่)\n\nเป้ารายรุ่นที่เคยแก้เองจะถูกแบ่งใหม่ทั้งหมด', String(cur));
+        if (v === null) return;
+        const n = parseInt(v, 10);
+        if (!Number.isInteger(n) || String(n) !== v.trim() || n < 0 || n > 200) { toast('ใส่เลข 0 ถึง 200'); return; }
+        const { error } = await db.rpc('rpc_prebuilt_set_total', { p_total: n });
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        toast('✅ ตั้งเป้า ' + n + ' ชุดแล้ว — แบ่งตามยอดขาย 90 วันให้แล้ว');
+        loadAll(); loadPlan();
+    }
+    function renderCapHint() {
+        const el = document.getElementById('capHint');
+        if (!el || !capStats || !capStats.days) return;
+        el.innerHTML = capStats.busy_days
+            ? 'ของจริง 90 วัน: วันที่มีงาน ' + capStats.busy_from + ' ชุดขึ้นไป ทำได้เฉลี่ย <b>' + fmtN(capStats.busy_avg) + '</b> · มากสุด ' + capStats.max
+            : 'ของจริง 90 วัน: ทำมากสุด ' + capStats.max + ' ชุด/วัน';
     }
 
     // ---------- 📋 แผนประกอบรอวันนี้ (ขั้น 2 · เจ้าของเลือก 12/12/2569) ----------
@@ -331,12 +510,12 @@
             .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'door_net' ? -1 : 1) || b.short - a.short || a.key.localeCompare(b.key));
         const free = Number(s.free) || 0;
         let html = '<div class="cap-row">'
-            + '<div class="cap-box"><b>' + s.capacity + '</b><span>กำลังแผนกประตู (ชุด/วัน)<button type="button" class="btn" id="btnCap" title="แก้กำลังแผนกประตู">✏️ แก้</button></span></div>'
+            + '<div class="cap-box"><b>' + s.capacity + '</b><span>กำลังแผนกประตู (ชุด/วัน)<button type="button" class="btn" id="btnCap" title="แก้กำลังแผนกประตู">✏️ แก้</button></span><span id="capHint"></span></div>'
             + '<div class="cap-box"><b>' + s.door_work + '</b><span>งานประตูวันนี้: รอผลิต ' + s.door_pending + ' · กำลังผลิต ' + s.door_producing + ' · เสร็จแล้ววันนี้ ' + s.door_done_today + '</span></div>'
             + '<div class="cap-box"><b>' + fmtN(s.used_today) + '</b><span>สั่งประกอบรอไปแล้ววันนี้ (ชุด)</span></div>'
             + '<div class="cap-box free"><b>' + fmtN(free) + '</b><span>ว่าง → ประกอบรอได้ (ชุด)</span></div>'
             + '</div>'
-            + '<div class="meta">กรอบกลาง 1 = ครึ่งชุด · ชุดบาน 1 = ครึ่งชุด (ทำคู่กัน = 1 ชุดเต็ม) · ไล่รายการที่ขาดเป้ามากสุดก่อน · กันวัสดุให้ออเดอร์รอผลิตก่อน · โครงเหล็กกันไว้ให้ออเดอร์อีก 2 วัน เหลือเกินนั้นถึงเอามาทำกรอบกลาง · มุ้ง/เส้นลายไม่นับกำลังแผนกประตู</div>';
+            + '<div class="meta">กรอบกลาง 1 = ครึ่งชุด · ชุดบาน 1 = ครึ่งชุด (ทำคู่กัน = 1 ชุดเต็ม) · ไล่รายการที่ขาดเป้ามากสุดก่อน · วัสดุกันไว้ให้ออเดอร์อีก 2 วันก่อนเสมอ เหลือเกินนั้นถึงเอามาประกอบรอ · มุ้ง/เส้นลายไม่นับกำลังแผนกประตู</div>';
         if (!items.length) {
             html += '<div class="note-box">✅ ของประกอบรอครบเป้าทุกอย่างแล้ว (นับที่กำลังทำด้วย) — วันนี้ไม่ต้องประกอบเพิ่ม</div>';
         } else {
@@ -375,6 +554,8 @@
         }
         box.innerHTML = html;
         updatePlanSum();
+        renderCapHint();
+        renderGoal();
     }
 
     function planPicked() {
@@ -569,12 +750,12 @@
             .filter(x => x.short > 0)
             .sort((a, b) => b.short - a.short || String(a.name).localeCompare(String(b.name)));
         const table = short.length
-            ? '<div style="font-weight:700; margin-top:14px;">🛒 วัสดุที่ต้องสั่งเพิ่ม ถ้าจะทำให้ครบเป้า (' + short.length + ' รายการ)</div>'
+            ? '<div style="font-weight:700; margin-top:14px;">วัสดุที่ยังไม่พอตอนนี้ (' + short.length + ' รายการ) <span class="meta">— ยังไม่นับของที่สั่งไว้ · ดูจำนวนที่ต้องสั่งจริงที่กล่องข้างบน</span></div>'
               + '<table class="mat"><thead><tr><th>วัสดุ</th><th class="n">มี</th><th class="n">ออเดอร์จอง</th><th class="n">ต้องใช้</th><th class="n">ขาด</th></tr></thead><tbody>'
               + short.map(x => '<tr class="short"><td>' + esc(x.name) + '<div class="meta">' + esc(x.code) + '</div></td>'
                   + '<td class="n">' + x.have + '</td><td class="n">' + (x.reserved || '-') + '</td><td class="n">' + x.need + '</td><td class="n">' + x.short + '</td></tr>').join('')
               + '</tbody></table>'
-            : '<div class="note-box" style="margin-top:10px;">✅ วัสดุพอทำให้ครบเป้าทุกรายการ</div>';
+            : '';
         document.getElementById('mat').innerHTML =
             MAT_KINDS.map(sumLine).join('')
             + (patRest ? '<div style="margin:3px 0;">〰️ เส้นลาย: ยังขาด ' + patRest + ' ชุด <span class="meta">— เช็ควัสดุไม่ได้ (สูตรวัสดุไม่มีชิ้นเส้นลาย)</span></div>' : '')
@@ -902,6 +1083,12 @@
         loadLog();
         document.getElementById('showAll').addEventListener('change', renderModels);
         document.getElementById('btnMat').addEventListener('click', checkMaterials);
+        document.getElementById('btnBuy').addEventListener('click', () => { document.getElementById('buy').innerHTML = '<div class="meta">กำลังเช็คของ...</div>'; loadBuy(); });
+        document.getElementById('btnBuyCopy').addEventListener('click', copyBuy);
+        document.getElementById('btnTotal').addEventListener('click', editTotal);
+        document.getElementById('goal').addEventListener('click', e => {
+            if (e.target.closest('#btnGoBuy')) document.getElementById('matCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
         document.getElementById('btnPlanRefresh').addEventListener('click', () => { loadAll(); loadPlan(); });
         document.getElementById('btnNew').addEventListener('click', () => {
             const f = document.getElementById('form');
