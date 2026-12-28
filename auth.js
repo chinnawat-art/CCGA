@@ -469,8 +469,8 @@ async function showPrebuiltBuyAlert(role, pagePermissions, currentPage) {
         } catch (e) {}
         if (!res) {
             const { data, error } = await supabaseClient.rpc('rpc_prebuilt_restock_alert');
-            if (error) return;   // ยังไม่ได้ติดตั้งฝั่งฐานข้อมูล หรือเน็ตหลุด → เงียบไว้
-            res = data || {};
+            // ยังไม่ได้ติดตั้งฝั่งฐานข้อมูล / ฐานช้า → เงียบไว้ และจำไว้ 10 นาทีเหมือนกัน (ไม่ถามซ้ำทุกหน้าที่เปิด)
+            res = error ? {} : (data || {});
             try { sessionStorage.setItem(CACHE, JSON.stringify({ day: today, t: Date.now(), res: res })); } catch (e) {}
         }
         if (!res || res.show !== true) return;
