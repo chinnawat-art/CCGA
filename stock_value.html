@@ -775,6 +775,9 @@
         const M = '#,##0.00';
         const fill = (row, argb) => row.eachCell({ includeEmpty: true }, c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } }; });
         const note = (ws, n, t) => { const r = ws.addRow([t]); ws.mergeCells(r.number, 1, r.number, n); r.height = 17 * Math.max(1, Math.ceil(t.length / 105)); const c = r.getCell(1); c.font = { name: X.FONT, size: 9, color: { argb: 'FF475569' } }; c.alignment = { wrapText: true, vertical: 'middle' }; };
+        // ชื่อ/รหัสยาวเกินช่อง → ตั้งความสูงแถวเอง (Excel กะความสูงภาษาไทยพลาด ตอนพิมพ์บรรทัดบนโดนตัด)
+        const pen = document.createElement('canvas').getContext('2d'); pen.font = '13.33px Tahoma, sans-serif';
+        const tall = (row, cols) => { const n = Math.max(...cols.map((c, i) => { const v = c.wrap ? row.getCell(i + 1).value : ''; return v ? Math.ceil(pen.measureText(String(v)).width / (c.w * 7 * 0.93)) : 1; })); if (n > 1) row.height = 13 * n + 3; return row; };
         const tot = (ws, col, from, to) => ({ formula: 'SUM(' + X.colLetter(col) + from + ':' + X.colLetter(col) + to + ')' });
 
         // ── 1) สรุปแยกกอง ── ยอดต่อกอง = ผลรวมแผ่น "รายการ" (ปัดทีละรายการ) ให้สองแผ่นตรงกันทุกสตางค์
@@ -818,13 +821,13 @@
         X.signRow(w1, c1.length);
 
         // ── 2) รายการ ── กรองกองในหัวตารางแล้ว ยอดรวมท้ายตารางเปลี่ยนตาม (SUBTOTAL)
-        const c2 = [{ h: 'ลำดับ', w: 7, a: 'center' }, { h: 'กอง', w: 30, wrap: 1 }, { h: 'รหัส', w: 30, wrap: 1 }, { h: 'ชื่อ', w: 54, wrap: 1 }, { h: 'ชนิด/สถานะ', w: 24, wrap: 1 }, { h: 'จำนวน', w: 10, n: 1, a: 'right' }, { h: 'หน่วย', w: 8, a: 'center' },
-            { h: 'ทุนต่อหน่วย (บาท)', w: 14, f: M, a: 'right' }, { h: 'มูลค่า (บาท)', w: 16, f: M, a: 'right' }, { h: 'ที่มาราคา', w: 40, wrap: 1 }];
+        const c2 = [{ h: 'ลำดับ', w: 7, a: 'center' }, { h: 'กอง', w: 30, wrap: 1 }, { h: 'รหัส', w: 40, wrap: 1 }, { h: 'ชื่อ', w: 62, wrap: 1 }, { h: 'ชนิด/สถานะ', w: 20, wrap: 1 }, { h: 'จำนวน', w: 10, n: 1, a: 'right' }, { h: 'หน่วย', w: 8, a: 'center' },
+            { h: 'ทุนต่อหน่วย (บาท)', w: 14, f: M, a: 'right' }, { h: 'มูลค่า (บาท)', w: 16, f: M, a: 'right' }, { h: 'ที่มาราคา', w: 35, wrap: 1 }];
         const kind = x => x.t === 'piece' ? 'เศษเส้น' : PANEL_LABEL[x.t] || (x.a === 'tools' && TOOL_LABEL[x.t]) || x.t || '';
         const listSheet = (name, title, list) => {
             const ws = X.addSheet(wb, name, title, [at, num(list.length) + ' รายการ · กรองดูทีละกองได้ที่หัวตาราง ยอดรวมแถวล่างสุดเปลี่ยนตาม'], c2, true), h = X.headRow(ws, c2);
             [...list].sort((p, q) => gi(p.a) - gi(q.a) || order(p.a) - order(q.a) || val(q) - val(p)).forEach((x, i) => {
-                const r = X.bodyRow(ws, c2, [i + 1, areaInfo(x.a).name, x.c || '', x.n || '', kind(x), Number(x.q) || 0, unitOf(x) || '', x.u == null ? null : Number(x.u), x.u == null ? null : val(x), x.b || '']);
+                const r = tall(X.bodyRow(ws, c2, [i + 1, areaInfo(x.a).name, x.c || '', x.n || '', kind(x), Number(x.q) || 0, unitOf(x) || '', x.u == null ? null : Number(x.u), x.u == null ? null : val(x), x.b || '']), c2);
                 if (x.u == null) fill(r, 'FFFEF3C7');
             });
             const to = ws.rowCount; X.lockHead(ws, h, c2.length, true);
@@ -836,10 +839,10 @@
 
         // ── 3) ยังไม่มีราคา ──
         if (nop.length || miss.length) {
-            const c3 = [{ h: 'กอง', w: 40, wrap: 1 }, { h: 'รหัส', w: 32, wrap: 1 }, { h: 'ชื่อ', w: 50, wrap: 1 }, { h: 'จำนวน', w: 12, n: 1, a: 'right' }, { h: 'หน่วย', w: 10, a: 'center' }, { h: 'สาเหตุ', w: 40, wrap: 1 }];
+            const c3 = [{ h: 'กอง', w: 40, wrap: 1 }, { h: 'รหัส', w: 40, wrap: 1 }, { h: 'ชื่อ', w: 60, wrap: 1 }, { h: 'จำนวน', w: 12, n: 1, a: 'right' }, { h: 'หน่วย', w: 10, a: 'center' }, { h: 'สาเหตุ', w: 40, wrap: 1 }];
             const w3 = X.addSheet(wb, 'ยังไม่มีราคา', 'ของที่ยังไม่มีราคา (ไม่ถูกนับในมูลค่า)', [at], c3, true), h3 = X.headRow(w3, c3);
-            [...nop].sort((p, q) => gi(p.a) - gi(q.a) || order(p.a) - order(q.a) || q.q - p.q).forEach(x => X.bodyRow(w3, c3, [areaInfo(x.a).name, x.c || '', x.n || '', Number(x.q) || 0, unitOf(x) || '', x.b || '']));
-            miss.forEach(x => X.bodyRow(w3, c3, ['วัสดุในสูตรสินค้า/บาน', x.c || '', x.n || '', null, '', 'อยู่ในสูตรของที่มีในสต็อก ' + num(x.s) + ' รุ่น']));
+            [...nop].sort((p, q) => gi(p.a) - gi(q.a) || order(p.a) - order(q.a) || q.q - p.q).forEach(x => tall(X.bodyRow(w3, c3, [areaInfo(x.a).name, x.c || '', x.n || '', Number(x.q) || 0, unitOf(x) || '', x.b || '']), c3));
+            miss.forEach(x => tall(X.bodyRow(w3, c3, ['วัสดุในสูตรสินค้า/บาน', x.c || '', x.n || '', null, '', 'อยู่ในสูตรของที่มีในสต็อก ' + num(x.s) + ' รุ่น']), c3));
             X.lockHead(w3, h3, c3.length, true);
         }
 
