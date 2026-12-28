@@ -103,6 +103,15 @@
         .asm-box { margin:8px 0; padding:8px 10px; border:1.5px dashed #7c3aed; border-radius:10px; background: rgba(124,58,237,.05); }
         .asm-head { font-weight:700; color:#7c3aed; display:flex; align-items:center; gap:8px; justify-content:space-between; }
         .asm-part { font-size:.85rem; padding:3px 0; }
+        .asm-size { display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px 18px; margin:6px 0; padding:8px 10px; border-radius:9px; background: rgba(124,58,237,.1); font-size:.88rem; }
+        .asm-size > b { flex:1 1 100%; }
+        .asm-size label small { display:block; color: var(--muted-strong,#64748b); font-size:.78rem; margin-top:2px; }
+        .asm-size label small b, .rp-size b { color:#6d28d9; }
+        .rp-size { font-size:.82rem; margin:4px 0; padding:5px 8px; border-radius:8px; background: rgba(124,58,237,.08); }
+        .asm-size label input[type=number], .rp-row .rp-size input[type=number] { width:96px; min-height:0; display:inline-block; font-family:inherit; font-size:1rem; font-weight:700; padding:6px 7px;
+            border:1.5px solid #7c3aed; border-radius:8px; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        .sz-new { color:#6d28d9; font-weight:700; }
+        html.dark-theme :is(.sz-new, .rp-size b, .asm-size label small b) { color:#c4b5fd; }
         .warn-box { font-size:.82rem; margin:8px 0 2px; padding:7px 10px; border-radius:9px; background: rgba(217,119,6,.12); color:#b45309; }
         .pick-list { margin-top:6px; }
         .pick-item { display:flex; justify-content:space-between; gap:8px; align-items:center; padding:7px 8px;
@@ -270,6 +279,7 @@
     let panelQty = {};        // type → qty
     let asmQty = {};          // 🏭 type → จำนวนบานที่ให้ฝ่ายผลิตประกอบ
     let asmParts = {};        // 🏭 type → [{code,name,category,stock,loc,qc,qty}] ชิ้นส่วนตามสูตรบาน
+    let asmSize = {};         // 📐 type → {w,h} ขนาดใหม่ของบานที่ประกอบ (ไม่มี = เท่าเดิม)
     let photoBlobs = [];
     let clientKey = null;
     let claims = [], tab = 'open';
@@ -307,6 +317,110 @@
         return 'other';
     }
     const cuttable = r => r.category === 'aluminum' || r.category === 'glass';
+
+    // ── 📐 ขนาดใหม่ (28/12/2569): ลดขนาดบาน/ชิ้นที่เคลมได้ เช่น มุ้งที่กรอบของลูกค้าแอ่น ──
+    //   ชิ้นที่ลดขนาด = ออกการ์ดตัดเสมอ แม้ขนาดเดิมมีในสต็อก (ฐาน claim-new-size-20261228 · ยังไม่รัน = ไม่มีช่องนี้)
+    const BIG_CUT = 5;        // ลดเกินกี่ ซม. ต้องถามยืนยัน
+    const r3 = n => Math.round(Number(n) * 1000) / 1000;
+    const szTxt = d => (d || []).map(r3).join('×');
+    const szStr = d => d.map(v => String(r3(v))).join('x');
+    const dimsOf = s => { const m = String(s || '').match(/-([0-9]+(?:\.[0-9]+)?)(?:x([0-9]+(?:\.[0-9]+)?))?$/); return m ? [m[1], m[2]].filter(Boolean).map(Number) : null; };
+    // ขนาดเดิม: งานขนาดพิเศษ = ขนาดที่ตัดให้ลูกค้ารอบแรก · งานปกติ = ขนาดในรหัส
+    function baseOf(r) {
+        if (!opts || !opts.new_size || !cuttable(r) || r.cut === '?') return null;   // '?' = งานพิเศษที่คำนวณขนาดเดิมไม่ได้ → ให้พิมพ์ในหมายเหตุ
+        return (/^[0-9.]+(x[0-9.]+)?$/.test(String(r.cut || '')) && dimsOf('-' + r.cut)) || dimsOf(r.code);
+    }
+    // ชิ้นนี้วัดด้านไหนของบาน: 'w' กว้าง · 'h' สูง · 'wh' กรอบมุ้งยูเนี่ยนที่กว้าง = สูง · กระจก = [ด้านแรก, ด้านหลัง] · null = ไม่รู้
+    function axisOf(r, list) {
+        const b = baseOf(r), c = String(r.code || '');
+        if (!b) return null;
+        if (b.length === 2) {
+            const ref = re => { const x = list.find(y => re.test(y.code) && (baseOf(y) || []).length === 1); return x ? baseOf(x)[0] : null; };
+            const w = ref(/ขวางบน|SASH-TOP/), h = ref(/เสากุญแจ|เสาเกี่ยว|เสาตาย|SASH-SIDE/);
+            if (w == null || h == null) return null;
+            return Math.abs(b[0] - h) + Math.abs(b[1] - w) <= Math.abs(b[0] - w) + Math.abs(b[1] - h) ? ['h', 'w'] : ['w', 'h'];
+        }
+        if (/UNION-NET-/.test(c)) {
+            const L = [...new Set(list.filter(y => /UNION-NET-/.test(y.code) && baseOf(y)).map(y => baseOf(y)[0]))],
+                wh = opts.order.size_wh || (String(opts.order.product_code || '').match(/P(\d{2})(\d{2})/) || []).slice(1).map(Number);   // CMWDL1P0412… = 40x120
+            if (L.length < 2) return 'wh';
+            if (!(wh[0] > 0) || !(wh[1] > 0)) return null;
+            return (b[0] === Math.max(...L)) === (Number(wh[0]) > Number(wh[1])) ? 'w' : 'h';
+        }
+        if (/-(กรอบมุ้งกว้าง|ขวางบน|ขวางล่าง)-/.test(c)) return 'w';
+        if (/-(กรอบมุ้งสูง|เสากุญแจ|เสาเกี่ยว|เสาตาย|ชนกลาง|เรียบมีรู|เรียบไม่มีรู)-/.test(c)) return 'h';
+        return null;
+    }
+    // ชิ้นที่ใช้เป็นตัววัดของบาน: { w: {v: 72.9, name: 'กรอบมุ้งกว้าง'}, h: {...} }
+    function anchorsOf(type) {
+        const list = asmParts[type] || [], out = {};
+        list.forEach(a => {
+            const ax = axisOf(a, list);
+            if (typeof ax !== 'string') return;
+            ax.split('').forEach(k => { if (!out[k]) out[k] = { v: baseOf(a)[0], name: /UNION-NET-/.test(a.code) ? 'กรอบมุ้ง' : String(a.code).split('-')[1] }; });
+        });
+        return out;
+    }
+    // ชิ้นส่วนของบานที่ประกอบ + ขนาดหลังลด (ทุกชิ้นด้านเดียวกันลดเท่ากัน รวมกระจก)
+    function sizedParts(type) {
+        const list = asmParts[type] || [], s = asmSize[type] || {}, an = anchorsOf(type);
+        const d = k => (an[k] && s[k] != null ? an[k].v - s[k] : 0);
+        const mk = (a, qty, ax) => {
+            const base = baseOf(a), size = base ? base.map((v, i) => r3(v - (ax[i] ? d(ax[i]) : 0))) : null;
+            return { a, qty, base, size: size && size.some((v, i) => v !== r3(base[i])) ? size : null };
+        };
+        const out = [];
+        list.forEach(a => {
+            const ax = axisOf(a, list);
+            if (ax === 'wh' && d('w') !== d('h')) { const q = Math.floor(a.qty / 2); out.push(mk(a, q, ['w']), mk(a, a.qty - q, ['h'])); }
+            else out.push(mk(a, a.qty, ax === 'wh' ? ['w'] : [].concat(ax || [])));
+        });
+        return out.filter(p => p.qty > 0);
+    }
+    function setPanelSize(type, k, raw) {
+        const an = anchorsOf(type)[k], s = asmSize[type] || (asmSize[type] = {}), v = r3(raw);
+        if (!an) return;
+        s[k] = null;
+        if (String(raw).trim() === '' || !Number.isFinite(v) || v === r3(an.v)) return;
+        if (v > an.v) { toast('ลดขนาดได้อย่างเดียว — ' + an.name + ' เดิม ' + r3(an.v) + ' ซม.', 4500); return; }
+        if (v > 0) s[k] = v;
+        if (!(v > 0) || sizedParts(type).some(p => p.size && p.size.some(x => x < 1))) { s[k] = null; toast('ขนาดเล็กเกินไป — พิมพ์เป็น ซม. เช่น ' + r3(an.v - 0.5), 4500); }
+    }
+    function setRowSize(r, k, raw) {
+        const b = baseOf(r), v = r3(raw);
+        if (!b) return;
+        const cur = (r.size || b).slice();
+        cur[k] = b[k];
+        if (String(raw).trim() !== '' && Number.isFinite(v) && v !== r3(b[k])) {
+            if (v > b[k]) toast('ลดขนาดได้อย่างเดียว — เดิม ' + r3(b[k]) + ' ซม.', 4500);
+            else if (v < 1) toast('ขนาดเล็กเกินไป — พิมพ์เป็น ซม. เช่น ' + r3(b[k] - 0.5), 4500);
+            else cur[k] = v;
+        }
+        r.size = cur.some((x, i) => x !== b[i]) ? cur : null;
+    }
+    const AX = { w: 'กว้าง', h: 'สูง' };
+    const cutTxt = (size, base, r) => '<span class="st-cut">✂️ ตัดเหลือ <b>' + szTxt(size) + '</b> ซม. (เดิม ' + szTxt(base) + ') → ออกการ์ดตัด</span>'
+        + (r.stock > 0 ? ' · ในชั้นมีชิ้น ' + szTxt(dimsOf(r.code)) + ' ซม. อยู่ ' + num(r.stock) : '');
+    function panelSizeBox(t) {
+        const an = anchorsOf(t), s = asmSize[t] || {};
+        if (!an.w && !an.h) return opts.new_size && (asmParts[t] || []).some(a => a.cut === '?')
+            ? '<div class="hint">📐 งานขนาดพิเศษใบนี้ระบบคำนวณขนาดเดิมไม่ได้ — ถ้าต้องลดขนาด ให้พิมพ์ขนาดที่ต้องการในช่องหมายเหตุ</div>' : '';
+        const one = k => !an[k] ? '' : '<label>' + AX[k] + ' <input type="number" step="0.1" min="1" max="' + r3(an[k].v) + '" value="' + (s[k] != null ? s[k] : r3(an[k].v))
+            + '" data-asz="' + t + '" data-ax="' + k + '" inputmode="decimal" aria-label="ขนาดใหม่ ' + AX[k] + '"> ซม.<small>' + esc(an[k].name) + ' เดิม ' + r3(an[k].v)
+            + (s[k] != null ? ' · <b>ลดลง ' + r3(an[k].v - s[k]) + ' ซม.</b>' : '') + '</small></label>';
+        return '<div class="asm-size"><b>📐 ขนาดใหม่ <small style="font-weight:400">(พิมพ์ทับได้ · ไม่ต้องลด = ปล่อยไว้ตามเดิม)</small></b>' + one('w') + one('h') + '</div>';
+    }
+    function rowSizeLine(r, i) {
+        const b = r.on ? baseOf(r) : null;
+        if (!b) return '';
+        const ax = b.length === 2 ? axisOf(r, rows) || [] : [];
+        return '<div class="rp-size">📐 ขนาดใหม่ ' + (r.size || b).map((v, k) => (ax[k] ? AX[ax[k]] + ' ' : b.length === 1 ? 'ยาว ' : '')
+                + '<input type="number" step="0.1" min="1" max="' + r3(b[k]) + '" value="' + r3(v) + '" data-sz="' + i + '" data-k="' + k + '" inputmode="decimal" aria-label="ขนาดใหม่">').join(' × ') + ' ซม. '
+            + (r.size ? '<b>ลดลง ' + b.map((v, k) => r3(v - r.size[k])).filter(x => x > 0).join(' และ ') + ' ซม.</b>' : '(ไม่ต้องลด = ปล่อยไว้)') + '</div>';
+    }
+    // {w:[เดิม,ใหม่],h:[เดิม,ใหม่]} → "สูง 137.9 → 137.4 ซม."
+    const resizeTxt = z => { const p = ['w', 'h'].filter(k => z && Array.isArray(z[k])).map(k => AX[k] + ' ' + r3(z[k][0]) + ' → ' + r3(z[k][1])); return p.length ? '📐 ขนาดใหม่ ' + p.join(' · ') + ' ซม.' : ''; };
+    const itemSz = x => (x.size ? '📐 ' + String(x.base || '').replace('x', '×') + ' → ' + String(x.size).replace('x', '×') + ' ซม.' : '');
 
     // ── 1) ค้นหาออเดอร์ ─────────────────────────────────────────────
     async function searchOrders() {
@@ -386,7 +500,7 @@
             + '</div>';
         rows = (opts.bom || []).filter(b => b.exists).map(b => ({
             code: b.code, name: b.name, category: b.category, stock: Number(b.stock) || 0, loc: b.loc,
-            per_set: Number(b.per_set) || 1, qc: !!b.qc, in_bom: true, part: b.part, on: false, qty: Math.max(1, Math.round(Number(b.per_set) || 1))
+            per_set: Number(b.per_set) || 1, qc: !!b.qc, in_bom: true, part: b.part, cut: b.cut, on: false, qty: Math.max(1, Math.round(Number(b.per_set) || 1))
         }));
         renderBom();
         renderPanels();
@@ -402,11 +516,12 @@
     // จำนวนที่ต้องใช้ทั้งใบ ของรหัสนี้ (ชิ้นที่ติ๊ก + ชิ้นส่วนประกอบบาน)
     function needOf(code) {
         let n = 0;
-        rows.forEach(r => { if (r.on && r.code === code) n += r.qty || 0; });
-        Object.values(asmParts).forEach(list => list.forEach(a => { if (a.code === code) n += a.qty; }));
+        rows.forEach(r => { if (r.on && !r.size && r.code === code) n += r.qty || 0; });   // ชิ้นที่ลดขนาด = ออกการ์ดตัด ไม่ได้ตัดยอดตอนเปิดใบ
+        Object.keys(asmParts).forEach(t => sizedParts(t).forEach(p => { if (p.a.code === code && !p.size) n += p.qty; }));
         return n;
     }
     function statusOf(r, asmRow) {
+        if (!asmRow && r.on && r.size) return cutTxt(r.size, baseOf(r), r);
         const need = asmRow ? needOf(r.code) : needOf(r.code) + (r.on ? 0 : (r.qty || 0));
         if (r.stock >= need) return '<span class="st-ok">✅ มี ' + num(r.stock) + '</span>';
         if (cuttable(r)) return '<span class="st-cut">✂️ มี ' + num(r.stock) + ' ไม่พอ' + (need > r.qty ? ' (รวมใช้ ' + num(need) + ')' : '') + ' → ออกการ์ดตัดสด</span>';
@@ -430,6 +545,7 @@
                 + '<input type="checkbox" data-on="' + i + '"' + (r.on ? ' checked' : '') + ' aria-label="ส่ง ' + esc(r.name) + '">'
                 + '<div class="rp-name">' + esc(r.name) + (r.in_bom ? '' : ' <span class="pill warn">นอกสูตร</span>') + (r.qc ? ' <span class="pill blue">🔩 ตู้ QC</span>' : '')
                 + '<small>' + esc(r.code) + (r.in_bom ? ' · สูตร ' + num(r.per_set) + '/ชุด' : '') + (r.loc ? ' · <span class="rp-loc">📍 ' + esc(r.loc) + '</span>' : '') + '</small>'
+                + rowSizeLine(r, i)
                 + '<small>' + statusOf(r) + '</small></div>'
                 + '<input type="number" min="1" max="500" step="1" value="' + r.qty + '" data-qty="' + i + '" inputmode="numeric" aria-label="จำนวน">'
                 + (r.in_bom ? '' : '<button type="button" class="rp-x" data-rm="' + i + '" title="เอาออก">✕</button>')
@@ -500,13 +616,18 @@
             '<div class="warn-box">🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' ในสต๊อกบานมีไม่พอ ' + ((panelQty[p.type] || 0) - p.avail) + ' บาน → '
             + '<button type="button" class="btn btn-main btn-sm" data-asm="' + p.type + '">🏭 ให้ฝ่ายผลิตประกอบบาน</button> '
             + '<button type="button" class="btn btn-ghost btn-sm" data-asparts="' + p.type + '">🔩 ส่งเป็นชิ้นส่วน (ลูกค้าประกอบเอง)</button></div>').join('');
+        // 📐 บานในสต๊อกเป็นขนาดเดิม ถ้าต้องลดขนาด → ประกอบใหม่
+        if (opts.new_size) h += list.filter(p => (panelQty[p.type] || 0) > 0 && panelQty[p.type] <= p.avail && (opts.recipes || []).some(r => r.type === p.type)).map(p =>
+            '<div class="hint" style="margin-top:6px">' + (PANEL_LABEL[p.type] || p.type) + ' ในสต๊อกเป็นขนาดเดิม · ต้องลดขนาด? '
+            + '<button type="button" class="btn btn-ghost btn-sm" data-asmall="' + p.type + '">📐 ประกอบใหม่ตามขนาด</button></div>').join('');
         // 🏭 บานที่สั่งฝ่ายผลิตประกอบ + ชิ้นส่วนตามสูตรบาน
         h += Object.keys(asmQty).filter(t => asmQty[t] > 0).map(t =>
             '<div class="asm-box"><div class="asm-head"><span>🏭 ให้ฝ่ายผลิตประกอบ ' + (PANEL_LABEL[t] || t) + ' × ' + asmQty[t] + ' บาน</span>'
             + '<button type="button" class="rp-x" data-asmrm="' + t + '" title="ยกเลิกประกอบบานนี้">✕</button></div>'
-            + (asmParts[t] || []).map(a => '<div class="asm-part">• ' + esc(a.name) + ' × ' + num(a.qty)
+            + panelSizeBox(t)
+            + sizedParts(t).map(({ a, qty, base, size }) => '<div class="asm-part">• ' + esc(a.name) + ' × ' + num(qty)
                 + (a.qc ? ' <span class="pill blue">🔩 ตู้ QC</span>' : '') + (a.loc ? ' <span class="rp-loc">📍 ' + esc(a.loc) + '</span>' : '')
-                + ' · ' + statusOf(a, true) + '</div>').join('')
+                + ' · ' + (size ? cutTxt(size, base, a) : statusOf(a, true)) + '</div>').join('')
             + '<div class="hint" style="margin-top:4px">ชิ้นส่วนตามสูตรบาน · ขึ้นหน้าเตรียมวัสดุ/ตู้ QC/การ์ดตัดสด ติดป้าย 🏭 = ส่งฝ่ายผลิต · ฝ่ายผลิตประกอบเสร็จกด ✅ ที่หน้าฝ่ายผลิต</div></div>').join('');
         box.innerHTML = h;
         if (window.PanelPicker) PanelPicker.loadPhotos(db, box);
@@ -537,10 +658,10 @@
     }
 
     // 🏭 บานไม่มีในสต๊อก → ให้ฝ่ายผลิตประกอบบานใหม่ (ชิ้นส่วนตามสูตรบาน ส่งฝ่ายผลิต ไม่ใช่คนแพ็ก)
-    function panelAssemble(type) {
+    function panelAssemble(type, all) {   // all = 📐 ไม่ใช้บานในสต๊อก ประกอบใหม่ทั้งหมด (ต้องลดขนาด)
         const p = (opts.panels || []).find(x => x.type === type);
         if (!p) return;
-        const miss = (panelQty[type] || 0) - p.avail;
+        const miss = (panelQty[type] || 0) - (all ? 0 : p.avail);
         if (miss <= 0) return;
         const recs = (opts.recipes || []).filter(r => r.type === type);
         if (!recs.length) { toast('ยังไม่มีสูตรชิ้นส่วนของบานนี้ — ใช้ "ส่งเป็นชิ้นส่วน" แล้วติ๊กชิ้นส่วนเอง', 6000); return; }
@@ -554,13 +675,13 @@
             const add = type === 'net' ? Math.max(1, Math.round(per * miss / nets)) : rc.qty * miss;
             const ex = list.find(a => a.code === b.code);
             if (ex) ex.qty += add;
-            else list.push({ code: b.code, name: b.name, category: b.category, stock: Number(b.stock) || 0, loc: b.loc, qc: !!b.qc, qty: add });
+            else list.push({ code: b.code, name: b.name, category: b.category, stock: Number(b.stock) || 0, loc: b.loc, qc: !!b.qc, cut: b.cut, qty: add });
             n++;
         });
         if (!n) { toast('ไม่พบชิ้นส่วนของบานนี้ในสูตร — ใช้ "ส่งเป็นชิ้นส่วน" แล้วติ๊กชิ้นส่วนเอง', 6000); return; }
         asmParts[type] = list;
         asmQty[type] = (asmQty[type] || 0) + miss;
-        panelQty[type] = p.avail;
+        panelQty[type] = all ? 0 : p.avail;
         renderBom(); renderPanels();
         toast('🏭 ให้ฝ่ายผลิตประกอบ ' + (PANEL_LABEL[type] || type) + ' ' + miss + ' บาน\nชิ้นส่วน ' + list.length + ' รายการ (กรอบสีม่วงใต้ภาพบาน)', 6000);
     }
@@ -572,7 +693,7 @@
         document.getElementById('xq').value = '';
         document.getElementById('xList').innerHTML = '';
         document.getElementById('fullQty').value = 0;
-        rows = []; panelQty = {}; asmQty = {}; asmParts = {}; opts = null;
+        rows = []; panelQty = {}; asmQty = {}; asmParts = {}; asmSize = {}; opts = null;
         document.getElementById('bomList').innerHTML = '<div class="empty">กำลังโหลดสูตรวัสดุ...</div>';
         document.getElementById('panelList').innerHTML = '';
         photoBlobs.forEach(p => URL.revokeObjectURL(p.url));
@@ -633,11 +754,15 @@
         if (items.some(r => !r.in_bom) && note.length < 3) { toast('มีชิ้นนอกสูตร — พิมพ์หมายเหตุว่าทำไมต้องส่ง'); document.getElementById('causeNote').focus(); return; }
         // 🏭 ชิ้นส่วนประกอบบาน (รวมรหัสซ้ำ) + บานที่ให้ประกอบ
         const asmItems = [];
-        Object.values(asmParts).forEach(list => list.forEach(a => {
-            const ex = asmItems.find(x => x.code === a.code);
-            if (ex) ex.qty += a.qty; else asmItems.push(Object.assign({}, a));
+        Object.keys(asmParts).forEach(t => sizedParts(t).forEach(({ a, qty, base, size }) => {
+            const ex = asmItems.find(x => x.code === a.code && szTxt(x.size) === szTxt(size));
+            if (ex) ex.qty += qty; else asmItems.push(Object.assign({}, a, { qty, base, size }));
         }));
-        const assemble = Object.entries(asmQty).filter(([, q]) => q > 0).map(([type, qty]) => ({ type, qty }));
+        const assemble = Object.entries(asmQty).filter(([, q]) => q > 0).map(([type, qty]) => {
+            const an = anchorsOf(type), s = asmSize[type] || {}, z = {};
+            ['w', 'h'].forEach(k => { if (an[k] && s[k] != null) z[k] = [r3(an[k].v), s[k]]; });
+            return Object.keys(z).length ? { type, qty, resize: z } : { type, qty };
+        });
         const badA = asmItems.find(a => a.qty > 500);
         if (badA) { toast('ชิ้นส่วนประกอบ "' + badA.name + '" เกิน 500 ชิ้น'); return; }
         const shortNo = [...items, ...asmItems].find(r => r.stock < needOf(r.code) && !cuttable(r));
@@ -653,11 +778,16 @@
         if (full < 0 || full > Number(fq.max)) { toast('จำนวนชุดต้องอยู่ระหว่าง 0 ถึง ' + fq.max); return; }
         if (!items.length && !panels.length && !full && !assemble.length) { toast('ยังไม่ได้เลือกว่าจะส่งอะไร (ชิ้นส่วน / บาน / ทั้งชุด)'); return; }
 
+        // 📐 ลดเยอะผิดปกติ = ถามก่อน (กันพิมพ์ผิด เช่น 137.4 เป็น 37.4)
+        const big = items.filter(r => r.size).concat(asmItems.filter(a => a.size)).map(x => ({ x, b: x.in_bom === undefined || x.base ? x.base : baseOf(x) }))
+            .filter(o => o.b.some((v, i) => v - o.x.size[i] > BIG_CUT + 1e-9));
+        if (big.length && !confirm('⚠️ ลดขนาดเกิน ' + BIG_CUT + ' ซม. — พิมพ์ถูกไหม?\n\n' + big.map(o => '• ' + o.x.name + ': ' + szTxt(o.b) + ' → ' + szTxt(o.x.size) + ' ซม.').join('\n') + '\n\nกดตกลง = ถูกแล้ว')) return;
+
         const lines = [];
-        items.forEach(r => lines.push('• ' + r.name + ' × ' + r.qty + (r.stock >= needOf(r.code) ? (r.qc ? ' (ตู้ QC)' : ' (ตัดสต็อก)') : ' (✂️ การ์ดตัดสด)')));
+        items.forEach(r => lines.push('• ' + r.name + ' × ' + r.qty + (r.size ? ' (📐 ' + szTxt(baseOf(r)) + ' → ' + szTxt(r.size) + ' ซม. · ✂️ การ์ดตัด)' : r.stock >= needOf(r.code) ? (r.qc ? ' (ตู้ QC)' : ' (ตัดสต็อก)') : ' (✂️ การ์ดตัดสด)')));
         panels.forEach(p => lines.push('• 🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' × ' + p.qty + ' (สต๊อกบาน)'));
-        assemble.forEach(a => lines.push('• 🏭 ' + (PANEL_LABEL[a.type] || a.type) + ' × ' + a.qty + ' (ฝ่ายผลิตประกอบใหม่)'));
-        if (asmItems.length) lines.push('   ชิ้นส่วนประกอบ: ' + asmItems.map(a => a.name + ' ×' + a.qty + (a.stock >= needOf(a.code) ? '' : ' ✂️')).join(', '));
+        assemble.forEach(a => lines.push('• 🏭 ' + (PANEL_LABEL[a.type] || a.type) + ' × ' + a.qty + ' (ฝ่ายผลิตประกอบใหม่)' + (a.resize ? '\n   ' + resizeTxt(a.resize) : '')));
+        if (asmItems.length) lines.push('   ชิ้นส่วนประกอบ: ' + asmItems.map(a => a.name + ' ×' + a.qty + (a.size ? ' ✂️ ตัดเหลือ ' + szTxt(a.size) : a.stock >= needOf(a.code) ? '' : ' ✂️')).join(', '));
         if (full) lines.push('• 📦 ผลิตใหม่ทั้งชุด × ' + full + (isCeo ? ' (ออกใบผลิตทันที)' : ' (รอ CEO อนุมัติ)'));
         if (!confirm('ยืนยันเปิดใบเคลม\n\nเลขที่ผลิต: ' + (opts.order.production_number || '-') + '\nสาเหตุ: ' + CAUSE_LABEL[cause].replace(/^\S+ /, '') + (note ? ' — ' + note : '')
             + '\nรูป: ' + photoBlobs.length + ' รูป\n\nส่งให้ลูกค้า:\n' + lines.join('\n'))) return;
@@ -676,7 +806,8 @@
             btn.textContent = '⏳ กำลังบันทึก...';
             const { data, error } = await db.rpc('rpc_claim_create', {
                 p_order_id: current.id, p_cause: cause, p_cause_note: note || null, p_photo_paths: uploaded,
-                p_items: items.map(r => ({ code: r.code, qty: r.qty })).concat(asmItems.map(a => ({ code: a.code, qty: a.qty, asm: true }))),
+                p_items: items.map(r => Object.assign({ code: r.code, qty: r.qty }, r.size ? { size: szStr(r.size) } : {}))
+                    .concat(asmItems.map(a => Object.assign({ code: a.code, qty: a.qty, asm: true }, a.size ? { size: szStr(a.size) } : {}))),
                 p_panels: panels, p_full_qty: full, p_client_key: clientKey, p_assemble: assemble
             });
             if (error) throw error;
@@ -719,10 +850,11 @@
     function itemsText(c) {
         const out = [];
         (c.items || []).forEach(x => out.push((x.asm ? '🏭 ' : '') + (x.from === 'cut' ? '✂️ ' : '• ') + esc(x.name || x.code) + ' ×' + x.qty
+            + (x.size ? ' <span class="sz-new">' + esc(itemSz(x)) + '</span>' : '')
             + (x.loc ? ' <span class="rp-loc">📍 ' + esc(x.loc) + '</span>' : '')));
         (c.panels || []).forEach(p => out.push('🪟 ' + (PANEL_LABEL[p.type] || p.type) + ' ×' + p.qty
             + (p.sku && p.sku !== c.product_code ? ' <small>(จาก ' + esc(p.sku) + ')</small>' : '') + (p.loc ? ' <span class="rp-loc">📍 ' + esc(p.loc) + '</span>' : '')));
-        (c.assemble || []).forEach(a => out.push('🏭 ประกอบใหม่ ' + (PANEL_LABEL[a.type] || a.type) + ' ×' + a.qty + ' <small>(ฝ่ายผลิตประกอบจากชิ้นส่วน 🏭 ด้านบน)</small>'));
+        (c.assemble || []).forEach(a => out.push('🏭 ประกอบใหม่ ' + (PANEL_LABEL[a.type] || a.type) + ' ×' + a.qty + (a.resize ? ' <span class="sz-new">' + esc(resizeTxt(a.resize)) + '</span>' : '') + ' <small>(ฝ่ายผลิตประกอบจากชิ้นส่วน 🏭 ด้านบน)</small>'));
         if (c.full_qty) out.push('📦 ผลิตใหม่ทั้งชุด ×' + c.full_qty);
         return out.join('<br>');
     }
@@ -829,11 +961,11 @@
             + '<div>ลูกค้า ' + esc(c.buyer_name || '-') + ' · สินค้า ' + esc(c.product_name || c.product_code || '-') + '</div>'
             + '<div>สาเหตุ ' + esc(CAUSE_LABEL[c.cause] || c.cause) + (c.cause_note ? ' — ' + esc(c.cause_note) : '') + '</div>'
             + '<table><tr><th class="ck">✓</th><th>รายการ</th><th>จำนวน</th><th>มาจาก</th></tr>'
-            + (c.items || []).filter(x => !x.asm).map(x => '<tr><td></td><td>' + esc(x.name || x.code) + '<br><small>' + esc(x.code) + '</small></td><td>' + x.qty + '</td><td>'
+            + (c.items || []).filter(x => !x.asm).map(x => '<tr><td></td><td>' + esc(x.name || x.code) + '<br><small>' + esc(x.code) + '</small>' + (x.size ? '<br><b>' + esc(itemSz(x)) + ' — วัดก่อนแพ็ก</b>' : '') + '</td><td>' + x.qty + '</td><td>'
                 + (x.from === 'cut' ? '✂️ การ์ดตัดสด' : 'หน้าเตรียมวัสดุ/ตู้ QC') + (x.loc ? ' · 📍' + esc(x.loc) : '') + '</td></tr>').join('')
             + (c.panels || []).map(p => '<tr><td></td><td>🪟 ' + esc(PANEL_LABEL[p.type] || p.type) + (p.sku && p.sku !== c.product_code ? '<br><small>' + esc(p.sku) + '</small>' : '') + '</td><td>' + p.qty + '</td><td>สต๊อกบาน' + (p.loc ? ' · 📍' + esc(p.loc) : '') + '</td></tr>').join('')
-            + (c.assemble || []).map(a => '<tr><td></td><td>🏭 ' + esc(PANEL_LABEL[a.type] || a.type) + ' (ประกอบใหม่)<br><small>ชิ้นส่วน: '
-                + esc((c.items || []).filter(x => x.asm).map(x => (x.name || x.code) + ' ×' + x.qty).join(', ')) + '</small></td><td>' + a.qty + '</td><td>ฝ่ายผลิต'
+            + (c.assemble || []).map(a => '<tr><td></td><td>🏭 ' + esc(PANEL_LABEL[a.type] || a.type) + ' (ประกอบใหม่)' + (a.resize ? '<br><b>' + esc(resizeTxt(a.resize)) + ' — วัดก่อนแพ็ก</b>' : '') + '<br><small>ชิ้นส่วน: '
+                + esc((c.items || []).filter(x => x.asm).map(x => (x.name || x.code) + ' ×' + x.qty + (x.size ? ' (ตัดเหลือ ' + String(x.size).replace('x', '×') + ')' : '')).join(', ')) + '</small></td><td>' + a.qty + '</td><td>ฝ่ายผลิต'
                 + (c.assemble_state === 'done' ? ' (ประกอบเสร็จ)' : ' (ยังประกอบไม่เสร็จ)') + '</td></tr>').join('')
             + (c.full_qty ? '<tr><td></td><td>📦 ผลิตใหม่ทั้งชุด</td><td>' + c.full_qty + '</td><td>ใบผลิต ' + esc(c.full_pn || 'รออนุมัติ') + '</td></tr>' : '')
             + '</table><p style="margin-top:24px">ผู้แพ็ก ____________________ วันที่ ____________</p>'
@@ -908,14 +1040,19 @@
         const bom = document.getElementById('bomList');
         bom.addEventListener('change', e => {
             const cb = e.target.closest('input[data-on]');
-            if (cb) { rows[+cb.dataset.on].on = cb.checked; renderBom(); }
+            if (cb) { rows[+cb.dataset.on].on = cb.checked; renderBom(); return; }
+            const z = e.target.closest('input[data-sz]');
+            if (z) { setRowSize(rows[+z.dataset.sz], +z.dataset.k, z.value); renderBom(); if (Object.keys(asmQty).length) renderPanels(); }
         });
         bom.addEventListener('input', e => {
             const n = e.target.closest('input[data-qty]');
             if (!n) return;
             const r = rows[+n.dataset.qty];
             r.qty = parseInt(n.value, 10) || 0;
-            if (r.qty > 0 && !r.on) { r.on = true; n.closest('.rp-row').classList.remove('off'); n.closest('.rp-row').querySelector('input[data-on]').checked = true; }
+            if (r.qty > 0 && !r.on) {
+                r.on = true; n.closest('.rp-row').classList.remove('off'); n.closest('.rp-row').querySelector('input[data-on]').checked = true;
+                n.closest('.rp-row').querySelector('.rp-name small:last-child').insertAdjacentHTML('beforebegin', rowSizeLine(r, +n.dataset.qty));
+            }
             n.closest('.rp-row').querySelector('.rp-name small:last-child').innerHTML = statusOf(r);
             if (Object.keys(asmQty).length) renderPanels();
         });
@@ -939,15 +1076,19 @@
         const pl = document.getElementById('panelList');
         pl.addEventListener('change', e => {
             const n = e.target.closest('input[data-pq]');
-            if (n) { panelQty[n.dataset.pq] = Math.max(0, parseInt(n.value, 10) || 0); renderPanels(); }
+            if (n) { panelQty[n.dataset.pq] = Math.max(0, parseInt(n.value, 10) || 0); renderPanels(); return; }
+            const z = e.target.closest('input[data-asz]');
+            if (z) { setPanelSize(z.dataset.asz, z.dataset.ax, z.value); renderBom(); renderPanels(); }
         });
         pl.addEventListener('click', e => {
             const b = e.target.closest('[data-asparts]');
             if (b) { panelAsParts(b.dataset.asparts); return; }
             const a = e.target.closest('[data-asm]');
             if (a) { panelAssemble(a.dataset.asm); return; }
+            const all = e.target.closest('[data-asmall]');
+            if (all) { panelAssemble(all.dataset.asmall, true); return; }
             const x = e.target.closest('[data-asmrm]');
-            if (x) { delete asmQty[x.dataset.asmrm]; delete asmParts[x.dataset.asmrm]; renderBom(); renderPanels(); }
+            if (x) { delete asmQty[x.dataset.asmrm]; delete asmParts[x.dataset.asmrm]; delete asmSize[x.dataset.asmrm]; renderBom(); renderPanels(); }
         });
         document.getElementById('photos').addEventListener('change', e => addPhotos([...e.target.files]));
         document.getElementById('thumbs').addEventListener('click', e => {
