@@ -118,6 +118,14 @@
         .goal-bar i { display:block; height:100%; background:#0f766e; }
         .goal-bar i.mk { background:#7dd3c0; }
         .goal-row b { font-size:1.05rem; }
+        /* 📈 คาดว่าประตูเข้าวันละ + 📅 วันเริ่มเก็บ (ขั้น 4 · 28/12/2569) */
+        .fc { margin:10px 0 4px; padding:9px 11px; border-radius:11px; background: rgba(15,118,110,.08); }
+        .fc-row { display:flex; gap:8px 16px; flex-wrap:wrap; align-items:center; font-size:.92rem; }
+        .fc-row label { display:inline-flex; align-items:center; gap:7px; font-weight:600; }
+        .fc-row input { font:inherit; font-size:1rem; padding:7px 9px; border:1px solid var(--border-strong,#cbd5e1); border-radius:10px;
+                        background: var(--surface,#fff); color: var(--text-main,#0f172a); }
+        #fcExpect { width:74px; text-align:center; font-weight:700; }
+        .dark-theme #fcStart { color-scheme:dark; }
         .goal-warn { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:9px;
                      padding:9px 11px; border-radius:11px; background:#fee2e2; color:#991b1b; font-size:.9rem; line-height:1.5; }
         .goal-warn .btn { background:#fff; color:#991b1b; border-color:#fca5a5; }
@@ -160,6 +168,14 @@
             <div class="card-head">
                 <h2>🎯 เก็บรอให้ครบ <span id="goalN">-</span> ชุด</h2>
                 <button type="button" class="btn" id="btnTotal" title="แก้จำนวนชุดที่อยากมีเก็บไว้">✏️ แก้จำนวนชุด</button>
+            </div>
+            <div class="fc" id="fcBox" style="display:none;">
+                <div class="fc-row">
+                    <label>📈 คาดว่าประตูเข้าวันละ <input type="number" id="fcExpect" min="0" max="60" step="1" inputmode="numeric"> ชุด</label>
+                    <label>📅 เริ่มเก็บ <input type="date" id="fcStart"></label>
+                    <button type="button" class="btn btn-main" id="btnFc" style="display:none;">💾 บันทึก</button>
+                </div>
+                <div class="meta" id="fcNote" style="margin-top:5px;"></div>
             </div>
             <div id="goal"><div class="meta">กำลังโหลด...</div></div>
         </div>
@@ -328,6 +344,45 @@
                  mk: xs.reduce((s, r) => s + Math.min(makingQty(r.kind, r.item_key), Math.max(r.target - r.quantity, 0)), 0),
                  rest: xs.reduce((s, r) => s + restOf(r), 0) };
     }
+    // 📈 คาดว่าประตูเข้าวันละกี่ชุด + 📅 วันเริ่มเก็บ (ขั้น 4) — ฐานข้อมูลยังไม่ได้รันขั้น 4 = ไม่โชว์ช่อง ใช้ยอดจริงเหมือนเดิม
+    let fcDirty = false;
+    const thDay = d => new Date(d + 'T00:00:00').toLocaleDateString('th-TH', { weekday:'short', day:'numeric', month:'short', year:'2-digit' });
+    const hasFc = () => !!(plan && 'started' in plan);
+    const notStarted = () => hasFc() && !plan.started;
+    // ประตูต่อวันทำงานที่ใช้คิด: ที่คาดไว้ แต่ไม่ต่ำกว่ายอดที่ทำจริง
+    const doorPerDay = () => capStats ? Math.max(Number(capStats.avg_all || 0), hasFc() && plan.expect != null ? plan.expect : 0) : null;
+    // วันที่ทำงานวันที่ n นับจากวันเริ่ม (หยุดวันอาทิตย์)
+    function workdayAfter(from, n) {
+        const d = new Date(from + 'T00:00:00');
+        while (true) { if (d.getDay() !== 0 && --n <= 0) return d; d.setDate(d.getDate() + 1); }
+    }
+    function renderFc() {
+        const box = document.getElementById('fcBox');
+        box.style.display = hasFc() ? '' : 'none';
+        if (!hasFc()) return;
+        if (!fcDirty) {
+            document.getElementById('fcExpect').value = plan.expect == null ? '' : plan.expect;
+            document.getElementById('fcStart').value = plan.start_date || '';
+        }
+        document.getElementById('btnFc').style.display = fcDirty ? '' : 'none';
+        const avg = buy && buy.avg_day != null ? Number(buy.avg_day) : null;
+        document.getElementById('fcNote').innerHTML = (plan.start_date ? (plan.started ? 'เริ่มเก็บแล้วตั้งแต่ ' : 'เริ่มเก็บ ') + '<b>' + thDay(plan.start_date) + '</b> · ' : '')
+            + (avg != null ? 'ลูกค้าสั่งจริงเฉลี่ย 90 วัน: วันละ ' + fmtN(avg) + ' ชุด · ' : '')
+            + (plan.expect == null ? 'ยังไม่ได้ใส่ยอดที่คาด — ใช้ยอดจริง' : avg != null && avg > plan.expect ? 'ยอดจริงสูงกว่าที่คาด ระบบใช้ยอดจริง' : 'ใช้เผื่อของตอนสั่ง และกันของไว้ให้ออเดอร์');
+    }
+    async function saveFc() {
+        const raw = document.getElementById('fcExpect').value.trim(), n = raw === '' ? null : Number(raw), start = document.getElementById('fcStart').value || null;
+        if (n !== null && (!Number.isInteger(n) || n < 0 || n > 60)) { toast('จำนวนต่อวันใส่เลข 0 ถึง 60'); return; }
+        const btn = document.getElementById('btnFc');
+        btn.disabled = true;
+        const { error } = await db.rpc('rpc_prebuilt_set_forecast', { p_expect: n, p_start: start });
+        btn.disabled = false;
+        if (error) { toast('❌ ' + error.message, 6000); return; }
+        fcDirty = false;
+        toast('✅ บันทึกแล้ว — คาดเข้า ' + (n === null ? 'ตามยอดจริง' : 'วันละ ' + n + ' ชุด') + (start ? ' · เริ่มเก็บ ' + thDay(start) : ''));
+        await loadPlan(); loadBuy();
+    }
+
     function buyNeed() { return buy ? buy.items.filter(x => x.status !== 'coming') : []; }
 
     function renderGoal() {
@@ -339,15 +394,21 @@
             return '<div class="goal-row"><span>' + label + '</span><span class="goal-bar"><i style="width:' + p(x.ok) + '%"></i><i class="mk" style="width:' + p(x.mk) + '%"></i></span>'
                 + '<span><b>' + x.ok + '</b> / ' + x.target + (x.mk ? ' <span class="meta">กำลังทำ ' + x.mk + '</span>' : '') + '</span></div>';
         };
+        renderFc();
         let html = bar('🔲 กรอบกลาง', f) + bar('🚪 ชุดบาน', l);
         const rest = (f.rest + l.rest) / 2;
         if (!total) html += '<div class="note-box">ยังไม่ได้ตั้งจำนวนชุดที่อยากเก็บ — กด "✏️ แก้จำนวนชุด"</div>';
         else if (!rest) html += '<div class="note-box">✅ ครบเป้าแล้ว (นับที่กำลังทำด้วย) — พอออเดอร์หยิบไปใช้ แผนด้านล่างจะเสนอทำเติมเอง</div>';
         else {
-            const free = plan && capStats ? plan.capacity - Number(capStats.avg_all || 0) : null;
-            html += '<div class="meta">ยังขาด ' + fmtN(rest) + ' ชุด'
-                + (free > 0.5 ? ' · วันปกติว่างประกอบรอได้ราววันละ ' + fmtN(Math.round(free * 2) / 2) + ' ชุด → ครบในราว <b>' + Math.ceil(rest / free) + ' วันทำงาน</b> ถ้ากดแผนทุกวันและของมาครบ' : '')
-                + '</div>';
+            const per = doorPerDay(), free = plan && per != null ? plan.capacity - per : null;
+            let when = '';
+            if (free > 0.5) {
+                const days = Math.ceil(rest / free), from = notStarted() ? plan.start_date : plan.date;
+                when = ' · กำลังวันละ ' + plan.capacity + ' − งานเข้า ' + fmtN(per) + ' = ว่างทำเก็บได้วันละ <b>' + fmtN(Math.round(free * 2) / 2) + ' ชุด</b> → '
+                    + (notStarted() ? 'เริ่ม ' + thDay(plan.start_date) + ' ' : '') + 'ครบในราว <b>' + days + ' วันทำงาน</b> (ประมาณ '
+                    + workdayAfter(from, days).toLocaleDateString('th-TH', { day:'numeric', month:'short' }) + ') ถ้ากดแผนทุกวันและของมาครบ';
+            } else if (free != null) when = ' · <span class="bad">ถ้าประตูเข้าวันละ ' + fmtN(per) + ' ชุด จะไม่เหลือเวลาทำเก็บ (กำลังวันละ ' + plan.capacity + ')</span>';
+            html += '<div class="meta">ยังขาด ' + fmtN(rest) + ' ชุด' + when + '</div>';
         }
         const need = buyNeed();
         if (need.length) {
@@ -428,7 +489,7 @@
         if (!need) html += '<div class="note-box">✅ ไม่ต้องสั่งอะไรเพิ่ม' + (coming.length ? ' — รอของที่สั่งไว้เข้าก็พอ' : ' — ของที่มีพอทำให้ครบเป้า') + '</div>';
         const okN = buy.checked - buy.items.length;
         html += '<div class="meta" style="margin-top:10px;">เช็คทั้งหมด ' + buy.checked + ' อย่าง · พอแล้ว ' + okN + ' · ต้องใช้ = ทำเติมให้ครบเป้า + ออเดอร์รอผลิต + เผื่อออเดอร์ใหม่ ' + buy.lead_days
-            + ' วันระหว่างรอของ (เฉลี่ยจาก 90 วัน) · รอเข้า = ใบสั่งตัด/ใบสั่งทำโครงที่ยังรับไม่ครบ</div>';
+            + ' วันระหว่างรอของ (' + (buy.use_day != null ? 'ประตูวันละ ' + fmtN(Number(buy.use_day)) + ' ชุด' + (buy.expect != null && Number(buy.use_day) <= buy.expect ? ' ตามที่คาดไว้' : ' ตามยอดจริง') : 'เฉลี่ยจาก 90 วัน') + ') · รอเข้า = ใบสั่งตัด/ใบสั่งทำโครงที่ยังรับไม่ครบ</div>';
         document.getElementById('buy').innerHTML = html;
         document.getElementById('btnBuyCopy').style.display = need ? '' : 'none';
     }
@@ -519,6 +580,9 @@
         if (!items.length) {
             html += '<div class="note-box">✅ ของประกอบรอครบเป้าทุกอย่างแล้ว (นับที่กำลังทำด้วย) — วันนี้ไม่ต้องประกอบเพิ่ม</div>';
         } else {
+            const wait = notStarted();
+            if (wait) html += '<div class="note-box">📅 เริ่มทำเก็บ <b>' + thDay(s.start_date) + '</b> — ก่อนถึงวันนั้นยังไม่ต้องกดแผน ระหว่างนี้สั่งของด้านล่างให้มาทันก่อน</div>'
+                + '<details class="plan-more"><summary class="meta" style="cursor:pointer; padding:6px 4px;">ดูแผนล่วงหน้า / จะทำก่อนกำหนด (กดเปิดแล้วติ๊กเอง)</summary>';
             if (door.length) {
                 html += '<div class="plan-sec">🔲🚪 แผนกประตู</div>';
                 if (!door.some(it => it.plan > 0)) {
@@ -529,7 +593,7 @@
                 // ที่ระบบเสนอ + ที่ติดวัสดุ โชว์เลย · ที่เหลือ (ไว้วันถัดไป) พับไว้ ติ๊กเพิ่มเองได้
                 const shown = door.filter(it => it.plan > 0 || it.error || (it.blocked || []).length);
                 const later = door.filter(it => !shown.includes(it));
-                html += shown.map(it => planLine(it, it.i, it.plan > 0)).join('')
+                html += shown.map(it => planLine(it, it.i, it.plan > 0 && !wait)).join('')
                     + (later.length ? '<details class="plan-more"><summary class="meta" style="cursor:pointer; padding:6px 4px;">อื่น ๆ ที่ยังขาดเป้า '
                         + later.length + ' รายการ — ไว้วันถัดไป (กดเปิดถ้าจะทำเพิ่ม)</summary>'
                         + later.map(it => planLine(it, it.i, false)).join('') + '</details>' : '');
@@ -543,7 +607,8 @@
             }
             html += '<div class="plan-sum" id="planSum"></div>'
                 + '<div class="plan-foot"><input type="text" id="planNote" maxlength="200" placeholder="หมายเหตุ (ไม่บังคับ) เช่น ชื่อช่างที่ทำ">'
-                + '<button type="button" class="btn btn-main" id="btnPlanOk">✅ ยืนยันแผน</button></div>';
+                + '<button type="button" class="btn btn-main" id="btnPlanOk">✅ ยืนยันแผน</button></div>'
+                + (wait ? '</details>' : '');
         }
         const done = s.plans_today || [];
         if (done.length) {
@@ -1086,6 +1151,8 @@
         document.getElementById('btnBuy').addEventListener('click', () => { document.getElementById('buy').innerHTML = '<div class="meta">กำลังเช็คของ...</div>'; loadBuy(); });
         document.getElementById('btnBuyCopy').addEventListener('click', copyBuy);
         document.getElementById('btnTotal').addEventListener('click', editTotal);
+        ['fcExpect', 'fcStart'].forEach(id => document.getElementById(id).addEventListener('input', () => { fcDirty = true; document.getElementById('btnFc').style.display = ''; }));
+        document.getElementById('btnFc').addEventListener('click', saveFc);
         document.getElementById('goal').addEventListener('click', e => {
             if (e.target.closest('#btnGoBuy')) document.getElementById('matCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
