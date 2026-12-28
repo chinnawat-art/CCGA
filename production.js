@@ -874,7 +874,11 @@ function skipFromOptions(isGlass) {
         : [['raw', '📏 เส้นเต็ม'], ['bigger', '📐 เส้นท่อนที่ยาวกว่า (ในสต็อก)'], ['scrap', '♻️ เศษ (ไม่มีในระบบ)']], '— ตัดจากอะไร —');
 }
 // ตัดจาก → ใครตัด (เจ้าของเคาะ 05/12: แผ่นใหญ่/เส้นเต็ม/ชิ้นที่ใหญ่กว่า = แผนกจัดของตัดให้ · ช่างผลิตไม่ตัดเอง)
-function skipFromNote(from, isGlass) {
+// บานเปิด/บานกระทุ้ง/ช่องแสง: ยังไม่ออกการ์ดตัดสด (เจ้าของสั่ง 28/12 · แผนกจัดของจัดได้แค่บานเลื่อน) — ตรงกับ _fresh_cut_card_off ในฐานข้อมูล
+const noCutCard = sku => /^(ANWD|CMWD|FXWD)/.test(String(sku || '').trim());
+const NO_CARD_NOTE = '✋ บานเปิด/บานกระทุ้ง ไม่ส่งการ์ดให้แผนกจัดของ — ต้องตัดเอง';
+function skipFromNote(from, isGlass, sku) {
+    if (noCutCard(sku) && (from === 'raw' || from === 'bigger')) return NO_CARD_NOTE;
     if (from === 'raw') return isGlass ? '📨 ส่งเข้าคิวจัดผัง 📐 (ออฟฟิศ) → ผังขึ้นจอแผนกจัดของ — รอรับชิ้น ไม่ต้องตัดเอง'
                                        : '📨 ออกใบตัดเส้นเต็มไปแผนกจัดของ — รอรับชิ้น ไม่ต้องตัดเอง';
     if (from === 'bigger') return '📨 ออกใบให้แผนกจัดของตัดจากชิ้นที่ใหญ่กว่า — รอรับชิ้น ไม่ต้องตัดเอง';
@@ -933,7 +937,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             : '';
         const neverHtml = neverShort.length
             ? `<div class="components-never-note">
-                    <div>✂️ <b>${neverShort.length} รายการไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง) — ระบบเอาติ๊กออกให้แล้ว ไม่ต้องเลือกเหตุผล · ระบบส่งการ์ด 🟪 ไปแผนกจัดของ ให้ตัดแล้วบอกว่าตัดจากอะไร (หักชิ้นต้นทางให้)</div>
+                    <div>✂️ <b>${neverShort.length} รายการไม่เคยมีของในสต็อก</b> (ตัดสดตามที่ตกลง) — ระบบเอาติ๊กออกให้แล้ว ไม่ต้องเลือกเหตุผล · ${noCutCard(order.product_code) ? NO_CARD_NOTE : 'ระบบส่งการ์ด 🟪 ไปแผนกจัดของ ให้ตัดแล้วบอกว่าตัดจากอะไร (หักชิ้นต้นทางให้)'}</div>
                     <button type="button" class="btn btn-secondary" id="componentsUntickNever" hidden>เอาติ๊กออก ${neverShort.length} รายการนี้อีกครั้ง</button>
                 </div>`
             : '';
@@ -989,7 +993,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                         </div>
                     </label>
                     <div class="component-skip" data-skip-key="${esc(c.row_key)}" hidden>
-                        ${c.never_stocked ? '<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ระบบส่งการ์ด 🟪 ไปแผนกจัดของ ไม่ต้องเลือกเหตุผล</span>' : ''}
+                        ${c.never_stocked ? `<span class="skip-auto-text" hidden>✂️ ตัดสด — ไม่เคยมีของในสต็อก ${noCutCard(order.product_code) ? 'ต้องตัดเอง (ไม่ส่งการ์ด)' : 'ระบบส่งการ์ด 🟪 ไปแผนกจัดของ'} ไม่ต้องเลือกเหตุผล</span>` : ''}
                         <span class="skip-ask">ข้ามชิ้นนี้เพราะ</span>
                         <select data-skip-reason="${esc(c.row_key)}" aria-label="เหตุผลที่ข้าม ${esc(c.component_product_code)}">${skipReasonOptions(isSteelComponent(c) ? SKIP_REASONS.filter(([v]) => v !== 'cut_fresh') : SKIP_REASONS)}</select>
                         <select data-skip-from="${esc(c.row_key)}" aria-label="ตัดสด ตัดจากอะไร ${esc(c.component_product_code)}" hidden>${skipFromOptions(isGlassComponent(c))}</select>
@@ -1130,7 +1134,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                     if (!fresh) fromSel.value = '';
                     const note = box.querySelector('.skip-from-note');
                     if (note) {
-                        const t = fresh ? skipFromNote(fromSel.value, isGlassComponent(byKey.get(box.dataset.skipKey) || {})) : '';
+                        const t = fresh ? skipFromNote(fromSel.value, isGlassComponent(byKey.get(box.dataset.skipKey) || {}), order.product_code) : '';
                         note.textContent = t;
                         note.hidden = !t;
                     }
