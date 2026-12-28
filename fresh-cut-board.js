@@ -172,11 +172,16 @@
     const areaTxt = (j, g) => isCust(j) ? cmTxt(g.a) + '×' + cmTxt(g.b) + ' ซม.' : mmTxt(g.a) + '×' + mmTxt(g.b) + ' มม.';
     const nameOf = j => esc(j.item_name || j.item_code) + (custCut(j) ? ' <b class="fcb-cutto">→ ตัด ' + sizeCm(cutCode(j)) + ' ซม.</b>' : '');
     const orderedTxt = s => esc(String(s || '').replace('x', ' × ')) + ' ซม.';
+    // 🛠️📐 เคลมที่กรอกขนาดใหม่ (หน้าเคลม 28/12/2569): ขนาดเดิมอาจมีในชั้น แต่ต้องตัดลงก่อนส่ง · หมายเหตุการ์ด "📐 ขนาดใหม่ 137.4 (เดิม 137.9)"
+    const isClaimSz = j => !!custCut(j) && String(j.note || '').startsWith('🛠️ เคลม') && String(j.note).includes('📐 ขนาดใหม่');
+    const claimBase = j => (String(j.note || '').match(/\(เดิม ([0-9.]+(?:x[0-9.]+)?)\)/) || [])[1];
     // แถบม่วงบนการ์ด: บอกขนาดที่ลูกค้าสั่ง + ขนาดที่ต้องตัดชิ้นนี้ · หลายใบงานในการ์ดเดียว = บอกเลขใบงานด้วย
     function custBanner(list) {
         const js = (list || []).filter(j => j && j.cust_size);
         return js.map(j => {
             const c = custCut(j), who = list.length > 1 ? 'ใบ ' + esc(j.production_number || '-') + ' · ' : '';
+            if (isClaimSz(j)) return '<div class="fcb-cust">📐 ' + who + 'เคลม — ลดขนาดจากเดิม ' + orderedTxt(claimBase(j) || sizeCm(j.item_code))
+                + '<div>✂️ ตัดชิ้นนี้ <b>' + sizeCm(cutCode(j)) + ' ซม.</b> <small>(ไม่ใช่ ' + sizeCm(j.item_code) + ' ตามเลขในรหัส' + (j._grp ? ' · ในรูปเขียน ' + sizeMm(cutCode(j)) + ' มม.' : '') + ')</small></div></div>';
             return '<div class="fcb-cust' + (c || j.cust_cut ? '' : ' same') + '">📐 ' + who + 'งานขนาดพิเศษ ลูกค้าสั่ง <b>' + orderedTxt(j.cust_size) + '</b>'
                 + (c ? '<div>✂️ ตัดชิ้นนี้ <b>' + sizeCm(cutCode(j)) + ' ซม.</b> <small>(ไม่ใช่ ' + sizeCm(j.item_code) + ' — เลขในรหัสเป็นขนาดของรุ่น' + (j._grp ? ' · ในรูปเขียน ' + sizeMm(cutCode(j)) + ' มม.' : '') + ')</small></div>'
                     : j.cust_cut ? '<div>⚠️ ชิ้นนี้ระบบคำนวณขนาดไม่ได้ — <b>วัดเอง/ถามหัวหน้าก่อนตัด</b> อย่าตัดตามเลขในรหัส</div>'
@@ -597,12 +602,15 @@
         // 🛠️ การ์ดเคลมหลังส่งของ (claims.html · 15/12/2569) — ชิ้นที่ส่งเคลมให้ลูกค้า ไม่ใช่งานผลิต
         const claim = String(j.note || '').startsWith('🛠️ เคลม');
         const asm = claim && String(j.note || '').includes('🏭 ประกอบบาน');   // 🏭 ชิ้นส่วนให้ฝ่ายผลิตประกอบบานเคลม
-        const jk = kindOf(j.item_code, glass), top = topRow(claim ? (asm ? '🛠️ เคลม 🏭 ประกอบบาน (ไม่มีในสต็อก)' : '🛠️ เคลม (ไม่มีในสต็อก)') : '❓ ไม่เคยมีในสต็อก', j.created_at, jk);
+        const csz = isClaimSz(j), own = csz ? Number(j.stock_now) || 0 : 0;   // 📐 เคลมขนาดใหม่ · ขนาดเดิมในชั้นมีเท่าไร
+        const jk = kindOf(j.item_code, glass), top = topRow(claim ? (asm ? '🛠️ เคลม 🏭 ประกอบบาน' : '🛠️ เคลม') + (csz ? ' 📐 ขนาดใหม่' : ' (ไม่มีในสต็อก)') : '❓ ไม่เคยมีในสต็อก', j.created_at, jk);
         const left = leftOf(j), doneN = (Number(j.cut_fresh_qty) || 0) + (Number(j.cut_shelf_qty) || 0);
         const near = Array.isArray(j._near) ? j._near : null;
         const t = glass ? glassOf(cutCode(j)) : null, m = glass ? null : cutCode(j).match(ALU_RE);
         const size = t ? areaTxt(j, t) : (m ? 'ยาว ' + lenTxt(j, m[2]) : '');
-        const hint = near && near.length
+        const ownHint = own > 0 ? '<div class="fcb-take">⭐ หยิบชิ้น <b>' + sizeCm(j.item_code) + ' ซม.</b> จากชั้น มี ' + num(own)
+            + (j.location ? ' <span class="fcb-loc">📍 ' + esc(j.location) + '</span>' : '') + ' → ตัดเหลือ <b>' + sizeCm(cutCode(j)) + ' ซม.</b></div>' : '';
+        const hint = own >= left && own > 0 ? '' : near && near.length
             ? '<div class="fcb-take">⭐ ในสต็อกมี' + unit + 'ที่' + (glass ? 'ใหญ่' : 'ยาว') + 'กว่า: '
                 + near.slice(0, 2).map(s => '<b>' + esc(s.size) + '</b> มี ' + num(s.quantity)
                     + (s.storage_location ? ' <span class="fcb-loc">📍 ' + esc(s.storage_location) + '</span>' : '')).join(' · ')
@@ -613,11 +621,11 @@
             + '<div class="fcb-who">✋ ตัดจากที่มีได้เลย — ตัดเสร็จแล้วกด ✅ บอกระบบว่าตัดจากอะไร</div>'
             + '<div class="fcb-what">' + (custCut(j) ? nameOf(j) : esc(j.item_name || j.item_code)) + (size && !custCut(j) ? ' <small>(' + esc(size) + ')</small>' : '') + ' <b>× ' + num(left) + '</b>'
             + (doneN ? ' <small>(ทำแล้ว ' + num(doneN) + ' จาก ' + num(j.need) + ')</small>' : '') + '</div>'
-            + hint
-            + '<div class="fcb-meta">ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
+            + ownHint + hint
+            + '<div class="fcb-meta">' + (csz ? 'ชิ้น ' + sizeCm(j.item_code) + ' ซม. ' : '') + 'ในระบบมี ' + (j.stock_now == null ? '-' : num(j.stock_now)) + '</div>'
             + (j.note ? '<div class="fcb-state">📝 ' + esc(j.note) + '</div>' : '')
             + '<ol class="fcb-steps">'
-            + '<li>ตัดชิ้นนี้ ' + num(left) + ' ชิ้น จาก' + (glass ? 'แผ่นที่ใหญ่กว่า หรือเศษ' : 'ท่อนที่ยาวกว่า เส้นเต็ม หรือเศษ') + (claim ? (asm ? ' ส่งให้<b>ฝ่ายผลิตประกอบบานเคลม</b>' : ' ส่งให้<b>คนแพ็กเคลม</b> (ไม่ต้องผ่านฝ่ายผลิต)') : ' ส่งให้ฝ่ายผลิต') + '</li>'
+            + '<li>ตัดชิ้นนี้ ' + (csz ? '<b>' + sizeCm(cutCode(j)) + ' ซม.</b> ' : '') + num(left) + ' ชิ้น จาก' + (own > 0 ? 'ชิ้น ' + sizeCm(j.item_code) + ' ซม. ในชั้น หรือ' : '') + (glass ? 'แผ่นที่ใหญ่กว่า หรือเศษ' : 'ท่อนที่ยาวกว่า เส้นเต็ม หรือเศษ') + (claim ? (asm ? ' ส่งให้<b>ฝ่ายผลิตประกอบบานเคลม</b>' : ' ส่งให้<b>คนแพ็กเคลม</b> (ไม่ต้องผ่านฝ่ายผลิต)') : ' ส่งให้ฝ่ายผลิต') + '</li>'
             + (glass ? '<li>จะตัดจาก<b>แผ่นใหญ่</b>? กด <b>📐 ส่งให้ออฟฟิศจัดผัง</b> ก่อน (ยังไม่ต้องตัด) — รูปตัดจะขึ้นบนจอนี้</li>' : '')
             + '<li>ตัดเสร็จ กด <b>✅ ตัดเสร็จ</b> แล้วเลือกว่าตัดจากอะไร (ระบบหักชิ้นที่หยิบมาตัดให้)</li></ol>'
             + (!glass ? '<div class="fcb-warn">⚠️ ท่อนที่หยิบมาตัด ดูก่อนว่ายังไม่เจาะ/บาก</div>' : '');
@@ -1207,6 +1215,8 @@
         const opts = [['bigger', '🔽 ' + unit + 'ที่' + (glass ? 'ใหญ่' : 'ยาว') + 'กว่า ในชั้น', 'ระบบหัก' + unit + 'นั้นออกจากสต็อกให้ — เลือกขนาดที่หยิบมาด้านล่าง']];
         if (!glass) opts.push(['raw', '🧱 เส้นเต็ม', 'ยังไม่หักยอดเส้นเต็ม (เส้นเต็มยังนับที่โรงงาน)']);
         opts.push(['scrap', '♻️ เศษ (ไม่มีในระบบ)', 'ไม่ต้องหักอะไร']);
+        const own = !only && isClaimSz(j) ? Number(j.stock_now) || 0 : 0;   // 🛠️📐 เคลมขนาดใหม่: หยิบขนาดเดิมในชั้นมาตัดลง
+        if (own > 0) opts.unshift(['self', '✂️ ชิ้น ' + sizeCm(j.item_code) + ' ซม. ในชั้น (มี ' + num(own) + ')', 'ระบบหัก' + unit + 'นั้นออกจากสต็อกให้']);
         const wrap = document.createElement('div');
         wrap.id = 'fcbModal';
         wrap.className = 'fcb-modal';
@@ -1251,12 +1261,14 @@
             if (from === 'bigger') { const m = rowsCtl ? rowsCtl.check(true) : 'รอโหลดรายการสักครู่'; if (m) return err(m); }
             if (fresh < 1) return err('ใส่จำนวนที่ตัด — ไม่ได้ตัด ให้ใช้ปุ่ม 🧺 ใช้ชิ้นในชั้น / ไม่ต้องตัดแล้ว');
             if (fresh > left) return err('เกินที่ยังต้องทำ ' + num(left) + ' ชิ้น');
+            if (from === 'self' && fresh > own) return err('ในระบบมีชิ้น ' + sizeCm(j.item_code) + ' ซม. แค่ ' + num(own) + ' ' + unit + ' — ที่เหลือเลือกทางอื่น (กดบันทึกทีละทาง)');
             if (!name) return err('ใส่ชื่อคนตัด');
             const btn = v('[data-fcm="save"]');
             btn.disabled = true;
             try {
                 // 🔽 หลายขนาด = ส่งทีละขนาด (แต่ละขนาดหักแผ่น/ท่อนของตัวเอง) · ทางอื่น = ส่งครั้งเดียวแบบเดิม
                 const res = await saveRows(picked.length ? picked : [null], async r => {
+                    if (from === 'self') return doneFresh(j, { p_shelf: fresh, p_note: note || null }, name);
                     const { data, error } = await db().rpc(r && r.keep ? 'rpc_fresh_cut_done_keep' : 'rpc_fresh_cut_done_from', {
                         p_id: Number(j.id), p_from: from, p_fresh: r ? r.cut : fresh, p_shelf: 0,
                         p_source: r ? r.code : null, p_source_qty: r ? r.qty : 0,

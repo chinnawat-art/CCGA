@@ -18,6 +18,13 @@
     function whatOf(j) {
         return (j.assemble || []).map(function (a) { return (PANEL_LABEL[a.type] || a.type) + ' × ' + a.qty; }).join(' · ');
     }
+    // 📐 บานที่ให้ลดขนาด (28/12/2569): {w:[เดิม,ใหม่],h:[เดิม,ใหม่]} → "บานมุ้ง สูง 137.9 → 137.4 ซม."
+    function sizeOf(j) {
+        return (j.assemble || []).filter(function (a) { return a.resize; }).map(function (a) {
+            return (PANEL_LABEL[a.type] || a.type) + ' ' + [['w', 'กว้าง'], ['h', 'สูง']].filter(function (k) { return Array.isArray(a.resize[k[0]]); })
+                .map(function (k) { return k[1] + ' ' + a.resize[k[0]][0] + ' → ' + a.resize[k[0]][1]; }).join(' · ') + ' ซม.';
+        }).join(' / ');
+    }
 
     function injectCss() {
         if (document.getElementById('ca-css')) return;
@@ -33,6 +40,8 @@
             + '.ca-what{font-weight:800}'
             + '.ca-parts{margin:4px 0 0;padding-left:20px;font-size:.88rem;line-height:1.55}'
             + '.ca-ok{color:#16a34a;font-weight:700}.ca-wait{color:#d97706;font-weight:700}'
+            + '.ca-size{background:#6d28d9;color:#fff;border-radius:10px;padding:8px 11px;margin:8px 0 2px;font-weight:700;font-size:1rem;line-height:1.5}'
+            + '.ca-new{color:#6d28d9;font-weight:800}html.dark-theme .ca-new{color:#c4b5fd}'
             + '.ca-btn{font-family:inherit;font-weight:700;font-size:.95rem;border:0;border-radius:10px;padding:10px 16px;background:#16a34a;color:#fff;cursor:pointer;margin-top:10px}'
             + '.ca-btn:disabled{opacity:.6;cursor:wait}';
         document.head.appendChild(st);
@@ -54,10 +63,11 @@
             + '<div class="ca-meta">🧾 เลขที่ผลิตเดิม <b>' + esc(j.production_number || '-') + '</b> · ' + esc(j.product_name || j.product_code || '-')
             + ' · ' + esc(j.product_code || '') + '<br>ออเดอร์ ' + esc(j.order_number || '-') + ' · ' + esc(j.buyer_name || '-')
             + ' · ' + esc(j.cause_label || '') + (j.cause_note ? ' — ' + esc(j.cause_note) : '') + '</div>'
+            + (sizeOf(j) ? '<div class="ca-size">📐 ขนาดใหม่: ' + esc(sizeOf(j)) + '<br><small style="font-weight:400">ประกอบเสร็จแล้ววัดบานก่อนส่งคนแพ็ก</small></div>' : '')
             + pic
             + '<div class="ca-meta" style="margin-top:6px">ชิ้นส่วนจากแผนกจัดของ (พร้อมแล้ว ' + ready + '/' + parts.length + ')</div>'
             + '<ul class="ca-parts">' + parts.map(function (p) {
-                return '<li>' + esc(p.name || p.code) + ' × ' + p.qty + ' — '
+                return '<li>' + esc(p.name || p.code) + (p.size ? ' <span class="ca-new">📐 ตัดเหลือ ' + esc(String(p.size).replace('x', '×')) + ' ซม.</span>' : '') + ' × ' + p.qty + ' — '
                     + (p.ready ? '<span class="ca-ok">✅ ' + (p.from === 'cut' ? 'ตัดแล้ว' : 'จ่ายแล้ว') + '</span>'
                                : '<span class="ca-wait">⏳ ' + (p.from === 'cut' ? 'รอตัดสด' : 'รอแผนกจัดของจ่าย') + '</span>') + '</li>';
             }).join('') + '</ul>'
@@ -93,7 +103,7 @@
         var j = jobs.find(function (x) { return x.id === id; });
         if (!j) return;
         var notReady = (j.parts || []).filter(function (p) { return !p.ready; }).length;
-        if (!confirm('✅ ประกอบบานเคลม ' + j.claim_no + ' เสร็จแล้ว?\n' + whatOf(j)
+        if (!confirm('✅ ประกอบบานเคลม ' + j.claim_no + ' เสร็จแล้ว?\n' + whatOf(j) + (sizeOf(j) ? '\n📐 ขนาดใหม่: ' + sizeOf(j) + '\nวัดบานแล้วใช่ไหม?' : '')
             + (notReady ? '\n\n⚠️ ระบบยังเห็นชิ้นส่วนค้าง ' + notReady + ' รายการ (แผนกจัดของยังไม่กดจ่าย/ยังไม่ตัด)\nถ้าได้ของครบจริง กดตกลงได้' : '')
             + '\n\nกดตกลง = ส่งบานให้คนแพ็กเคลม')) return;
         btn.disabled = true;
