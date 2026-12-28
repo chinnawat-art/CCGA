@@ -368,7 +368,7 @@
         const avg = buy && buy.avg_day != null ? Number(buy.avg_day) : null;
         document.getElementById('fcNote').innerHTML = (plan.start_date ? (plan.started ? 'เริ่มเก็บแล้วตั้งแต่ ' : 'เริ่มเก็บ ') + '<b>' + thDay(plan.start_date) + '</b> · ' : '')
             + (avg != null ? 'ลูกค้าสั่งจริงเฉลี่ย 90 วัน: วันละ ' + fmtN(avg) + ' ชุด · ' : '')
-            + (plan.expect == null ? 'ยังไม่ได้ใส่ยอดที่คาด — ใช้ยอดจริง' : avg != null && avg > plan.expect ? 'ยอดจริงสูงกว่าที่คาด ระบบใช้ยอดจริง' : 'ใช้เผื่อของตอนสั่ง และกันของไว้ให้ออเดอร์');
+            + (plan.expect == null ? 'ยังไม่ได้ใส่ยอดที่คาด — ใช้ยอดจริง' : avg != null && avg > plan.expect ? 'ยอดจริงสูงกว่าที่คาด ระบบใช้ยอดจริง' : 'ใช้เผื่อของตอนสั่ง กันของไว้ให้ออเดอร์' + ('door_count' in plan ? ' และกันเวลาในแผนก่อนบ่ายสอง' : ''));
     }
     async function saveFc() {
         const raw = document.getElementById('fcExpect').value.trim(), n = raw === '' ? null : Number(raw), start = document.getElementById('fcStart').value || null;
@@ -570,9 +570,11 @@
         const side = items.filter(it => it.kind === 'door_net' || it.kind === 'door_pattern')
             .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'door_net' ? -1 : 1) || b.short - a.short || a.key.localeCompare(b.key));
         const free = Number(s.free) || 0;
+        const guess = s.door_count != null && s.door_count > s.door_work;     // ขั้น 5: ก่อนบ่ายสอง กันที่ไว้ให้ออเดอร์ที่คาดว่าจะเข้ามาอีก
         let html = '<div class="cap-row">'
             + '<div class="cap-box"><b>' + s.capacity + '</b><span>กำลังแผนกประตู (ชุด/วัน)<button type="button" class="btn" id="btnCap" title="แก้กำลังแผนกประตู">✏️ แก้</button></span><span id="capHint"></span></div>'
-            + '<div class="cap-box"><b>' + s.door_work + '</b><span>งานประตูวันนี้: รอผลิต ' + s.door_pending + ' · กำลังผลิต ' + s.door_producing + ' · เสร็จแล้ววันนี้ ' + s.door_done_today + '</span></div>'
+            + '<div class="cap-box"><b>' + s.door_work + '</b><span>งานประตูวันนี้: รอผลิต ' + s.door_pending + ' · กำลังผลิต ' + s.door_producing + ' · เสร็จแล้ววันนี้ ' + s.door_done_today + '</span>'
+                + (guess ? '<span>📈 คาดว่าทั้งวัน <b style="display:inline; font-size:1rem;">' + s.door_count + '</b> ชุด (หลังบ่ายสองนับงานจริง)</span>' : '') + '</div>'
             + '<div class="cap-box"><b>' + fmtN(s.used_today) + '</b><span>สั่งประกอบรอไปแล้ววันนี้ (ชุด)</span></div>'
             + '<div class="cap-box free"><b>' + fmtN(free) + '</b><span>ว่าง → ประกอบรอได้ (ชุด)</span></div>'
             + '</div>'
@@ -587,7 +589,9 @@
                 html += '<div class="plan-sec">🔲🚪 แผนกประตู</div>';
                 if (!door.some(it => it.plan > 0)) {
                     html += free < 0.5
-                        ? '<div class="warn-box">วันนี้งานประตูเต็มกำลังแล้ว (ว่าง 0) — ระบบไม่เสนอ ถ้ามีคนว่างจริง ติ๊กเลือกเองได้</div>'
+                        ? '<div class="warn-box">' + (guess
+                            ? (Number(s.used_today) > 0 ? 'รอบเช้ากดแผนไปแล้ว ' + fmtN(s.used_today) + ' ชุด' : 'คาดว่าวันนี้งานประตูเต็มกำลัง') + ' — หลังบ่ายสองเปิดดูอีกครั้ง ถ้างานเข้าน้อย ระบบจะเสนอเพิ่มให้'
+                            : 'วันนี้งานประตูเต็มกำลังแล้ว (ว่าง 0) — ระบบไม่เสนอ ถ้ามีคนว่างจริง ติ๊กเลือกเองได้') + '</div>'
                         : '<div class="warn-box">ทำเพิ่มไม่ได้ — วัสดุไม่พอ (ดูชื่อวัสดุที่ติดในแต่ละรายการ)</div>';
                 }
                 // ที่ระบบเสนอ + ที่ติดวัสดุ โชว์เลย · ที่เหลือ (ไว้วันถัดไป) พับไว้ ติ๊กเพิ่มเองได้
