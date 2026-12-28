@@ -305,4 +305,6 @@
         } finally { busy = false; b.disabled = false; b.textContent = old; }
     }
     window.openStockExport = open;
+    // ชิ้นส่วนทำไฟล์ให้หน้าอื่นใช้ร่วม (หน้า 💰 มูลค่าสต็อก) — ไม่พึ่ง stock_management.js
+    window.ccgaXlsx = { loadLib, newBook, addSheet, headRow, bodyRow, lockHead, signRow, save, colLetter, beDate, nowText, FONT };
 })();

@@ -40,6 +40,12 @@
                font:500 .88rem 'Kanit',sans-serif; background: var(--surface,#fff); color: var(--text-main,#0f172a); }
         .btn:hover { border-color: var(--sv-accent); }
         .btn.on { background: var(--sv-accent); border-color: var(--sv-accent); color:#fff; }
+        .btn:disabled { opacity:.65; cursor:default; }
+        .xls { display:flex; justify-content:flex-end; align-items:center; gap:6px 12px; flex-wrap:wrap; margin:10px 0; }
+        .xls .btn { background:#2563eb; border-color:#2563eb; color:#fff; }
+        .xls .msg { flex:1 1 220px; text-align:right; font-size:.84rem; line-height:1.5; color: var(--muted-strong,#64748b); }
+        .xls .msg.bad { color: var(--sv-down); }
+        @media (max-width: 640px) { .xls .btn { width:100%; padding:11px 14px; } .xls .msg { order:2; text-align:left; } }
         .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
         .rng { display:flex; gap:6px; }
         .rng .btn { padding:5px 12px; min-width:0; }
@@ -139,6 +145,7 @@
         .seam { font-size:.8rem; color: var(--muted-strong,#64748b); margin-top:6px; line-height:1.5; }
     </style>
     <link rel="stylesheet" href="mobile-fit.css?v=20261112-1">
+    <script src="stock-export.js?v=20261228-1" defer></script>
 </head>
 <body>
     <div class="shell">
@@ -290,7 +297,8 @@
         const mat = sumGroup(data.areas, 'mat'), fg = sumGroup(data.areas, 'fg'), tl = sumGroup(data.areas, 'tool');
         const at = new Date(data.at).toLocaleString('th-TH', { hour12: false, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-        let h = '<div class="card hero">'
+        let h = '<div class="xls"><span class="msg" id="xlsMsg" role="status" aria-live="polite"></span><button type="button" class="btn on" data-xls>⬇️ ดึงออกเป็นไฟล์ Excel</button></div>'
+            + '<div class="card hero">'
             + '<div class="main"><span>' + (chw == null ? 'มูลค่าสต็อกรวม (ยังรวมของร้านชินวัฒน์)' : 'มูลค่าสต็อกของ CGA') + ' (ตอนนี้ ' + esc(at) + ')</span><b>' + baht(total) + '</b>'
             + '<div class="delta">'
             + (prev ? deltaLine(cur, prev, 'เทียบสิ้นวัน ' + thDate(prev.d)) : '<div class="muted">เริ่มจดยอดวันนี้ — พรุ่งนี้เริ่มเทียบกับเมื่อวานได้</div>')
@@ -362,6 +370,7 @@
             renderDetail();
             document.getElementById('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }));
+        box.querySelector('.xls [data-xls]').addEventListener('click', exportXlsx);
         box.querySelectorAll('[data-savebpm]').forEach(b => b.addEventListener('click', () => savePrice(b)));
         box.querySelectorAll('[data-savecost]').forEach(b => b.addEventListener('click', () => saveCostBox(b)));
         box.querySelectorAll('[data-savegrp]').forEach(b => b.addEventListener('click', () => saveBarGroup(b)));
@@ -567,7 +576,7 @@
         const fg = m.group === 'fg';
         let h = '<div class="row" style="justify-content:space-between;margin-bottom:10px;"><h2 style="margin:0">' + m.icon + ' ' + esc(m.name)
             + '<span class="meta">' + baht(a.baht) + (isChw ? ' · ไม่นับในยอด CGA' : ' · ' + areaQty(a)) + ' · ' + a.n + ' รายการ</span></h2>'
-            + '<button type="button" class="btn" id="btnCsv">⬇️ ดาวน์โหลดทุกกอง (CSV)</button></div>'
+            + '<button type="button" class="btn" data-xls>⬇️ ไฟล์ Excel (ทุกกอง)</button></div>'
             + '<div class="row" style="margin-bottom:8px;"><input class="search" id="q" placeholder="🔎 ค้นรหัส / ชื่อ" value="' + esc(search) + '"></div>';
         if (!list.length) {
             h += '<div class="empty">' + (q ? 'ไม่พบรายการที่ค้น' : 'ไม่มีของในกองนี้') + '</div>';
@@ -593,7 +602,7 @@
         const qi = el.querySelector('#q');
         qi.addEventListener('input', () => { search = qi.value; showAll = false; const pos = qi.selectionStart; renderDetail(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); });
         const ba = el.querySelector('#btnAll'); if (ba) ba.addEventListener('click', () => { showAll = true; renderDetail(); });
-        el.querySelector('#btnCsv').addEventListener('click', downloadCsv);
+        el.querySelector('[data-xls]').addEventListener('click', () => { exportXlsx(); document.querySelector('.xls').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
         el.querySelectorAll('[data-editcost]').forEach(b => b.addEventListener('click', () => editCost(b)));
     }
 
@@ -730,21 +739,128 @@
         }
     }
 
-    function downloadCsv() {
-        const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-        const lines = [['เจ้าของ', 'กอง', 'รหัส', 'ชื่อ', 'ชนิด/สถานะ', 'จำนวน', 'หน่วย', 'ทุนต่อหน่วย', 'มูลค่า', 'ที่มาราคา'].join(',')];
-        [...(data.items || [])].sort((p, q) => (p.w ? 1 : 0) - (q.w ? 1 : 0)).forEach(x => {
-            const m = AREAS[x.a] || { name: x.a, unit: '' };
-            lines.push([x.w ? 'ร้านชินวัฒน์ (ไม่นับ)' : 'CGA', m.name, x.c, x.n || '', x.t === 'piece' ? 'เศษเส้น' : PANEL_LABEL[x.t] || (x.a === 'tools' && TOOL_LABEL[x.t]) || x.t || '', x.q, unitOf(x), x.u == null ? '' : Number(x.u).toFixed(2), Number(x.v).toFixed(2), x.b].map(cell).join(','));
-        });
-        lines.push(['รวมของ CGA', '', '', '', '', '', '', '', Number(data.total).toFixed(2), ''].map(cell).join(','));
-        if (data.chw) lines.push(['ของร้านชินวัฒน์ (ไม่นับ)', '', '', '', '', '', '', '', Number(data.chw.total).toFixed(2), ''].map(cell).join(','));
-        const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'มูลค่าสต็อก-' + todayBkk() + '.csv';
-        document.body.appendChild(a); a.click();
-        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    // ───── ⬇️ ดึงออกเป็นไฟล์ Excel (เจ้าของสั่ง 28/12/2569) — แทนปุ่ม CSV เดิม ─────
+    // ยอดล่าสุดจากฐานตอนกด · อ่านอย่างเดียว · ใช้ชิ้นส่วนทำไฟล์ร่วมกับ stock-export.js
+    const GROUPS = [['mat', 'วัสดุ'], ['fg', 'สินค้าสำเร็จ + บาน'], ['tool', 'เครื่องมือช่าง']];
+    const TH_DATE = '[$-107041E]d mmm yyyy;@';     // วันที่จริงของ Excel แสดงเป็น พ.ศ.
+    const areaInfo = k => AREAS[k] || { name: k, unit: '', group: 'mat' };   // กองใหม่ที่หน้าเว็บยังไม่รู้จัก = ไม่ให้หายจากไฟล์
+    let xlsBusy = false;
+    function xlsMsg(t, bad) { const m = document.getElementById('xlsMsg'); if (m) { m.textContent = t; m.classList.toggle('bad', !!bad); } }
+    async function exportXlsx() {
+        if (xlsBusy) return;
+        xlsBusy = true;
+        const btns = () => document.querySelectorAll('[data-xls]');
+        btns().forEach(b => { b.disabled = true; });
+        xlsMsg('⏳ กำลังทำไฟล์...');
+        try {
+            if (!window.ccgaXlsx) throw new Error('โหลดตัวทำไฟล์ไม่ครบ รีเฟรชหน้านี้แล้วกดใหม่');
+            const [, sv, fin] = await Promise.all([ccgaXlsx.loadLib(), db.rpc('rpc_stock_value'), db.rpc('rpc_fin_boot').then(r => r, () => ({ error: true }))]);
+            if (sv.error) throw sv.error;
+            const fx = fin.error ? null : (fin.data && fin.data.fixed) || { n: 0 };
+            const wb = buildXlsx(sv.data, fx);
+            const name = 'มูลค่าสต็อก-' + ccgaXlsx.beDate(todayBkk()) + '.xlsx';
+            await ccgaXlsx.save(wb, name);
+            xlsMsg('✅ ทำไฟล์แล้ว ดูในโฟลเดอร์ดาวน์โหลด · ในไฟล์มีราคาทุน ระวังตอนส่งต่อ');
+        } catch (e) {
+            console.error('มูลค่าสต็อก → Excel', e);
+            const m = String((e && e.message) || e);
+            xlsMsg('❌ ทำไฟล์ไม่สำเร็จ: ' + (/fetch|network/i.test(m) ? 'อินเทอร์เน็ตหลุด กดใหม่อีกครั้ง' : e && e.code === '57014' ? 'ฐานข้อมูลใช้เวลานานเกินไป กดใหม่อีกครั้ง' : m), true);
+        } finally { xlsBusy = false; btns().forEach(b => { b.disabled = false; }); }
+    }
+    function buildXlsx(d, fx) {
+        const X = ccgaXlsx, wb = X.newBook(), at = 'ข้อมูล ณ วันที่ ' + X.nowText();
+        const val = x => Number(x.v) || 0, sum = list => Math.round(list.reduce((s, x) => s + val(x), 0) * 100) / 100;
+        const items = d.items || [], mine = items.filter(x => !x.w), shop = items.filter(x => x.w);
+        const gi = k => GROUPS.findIndex(g => g[0] === areaInfo(k).group);
+        const M = '#,##0.00';
+        const fill = (row, argb) => row.eachCell({ includeEmpty: true }, c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } }; });
+        const note = (ws, n, t) => { const r = ws.addRow([t]); ws.mergeCells(r.number, 1, r.number, n); r.height = 17 * Math.max(1, Math.ceil(t.length / 105)); const c = r.getCell(1); c.font = { name: X.FONT, size: 9, color: { argb: 'FF475569' } }; c.alignment = { wrapText: true, vertical: 'middle' }; };
+        const tot = (ws, col, from, to) => ({ formula: 'SUM(' + X.colLetter(col) + from + ':' + X.colLetter(col) + to + ')' });
+
+        // ── 1) สรุปแยกกอง ── ยอดต่อกอง = ผลรวมแผ่น "รายการ" (ปัดทีละรายการ) ให้สองแผ่นตรงกันทุกสตางค์
+        const c1 = [{ h: 'กอง', w: 46, wrap: 1 }, { h: 'จำนวน', w: 24, a: 'right', wrap: 1 }, { h: 'รายการ', w: 10, n: 1, a: 'right' }, { h: 'มูลค่า (บาท)', w: 18, f: M, a: 'right' }, { h: 'สัดส่วน', w: 10, f: '0.0%', a: 'right' }, { h: 'หมายเหตุ', w: 30, wrap: 1 }];
+        const w1 = X.addSheet(wb, 'สรุป', 'รายงานมูลค่าสต็อก — CGA Alutech', [at, 'มูลค่าตามทุน ไม่รวม VAT ไม่รวมค่าแรง · นับเฉพาะของ CGA', 'เอกสารภายใน มีข้อมูลราคาทุน'], c1, false);
+        w1.addRow([]); X.headRow(w1, c1);
+        const total = sum(mine), share = v => total > 0 ? v / total : 0, subs = [];
+        const keep = data; data = d;     // areaQty อ่านจากตัวแปรของหน้า → ให้ใช้ชุดเดียวกับไฟล์ชั่วคราว
+        try {
+            GROUPS.forEach(([g, gname]) => {
+                const rows = (d.areas || []).filter(a => areaInfo(a.key).group === g && Number(a.n) > 0).map(a => ({ a, v: sum(mine.filter(x => x.a === a.key)) })).sort((p, q) => q.v - p.v);
+                if (!rows.length) return;
+                const from = w1.rowCount + 1;
+                rows.forEach(({ a, v }) => {
+                    const u = areaInfo(a.key).unit, n = [];
+                    if (Number(a.noprice_n) > 0) n.push('ยังไม่มีราคา ' + num(a.noprice_n) + ' รายการ');
+                    if (Number(a.partial_qty) > 0) n.push('ราคาในสูตรไม่ครบ ' + num(a.partial_qty) + ' ' + u);
+                    X.bodyRow(w1, c1, [areaInfo(a.key).name, AREAS[a.key] ? areaQty(a) : num(a.qty), Number(a.n), v, share(v), n.join(' · ')]);
+                });
+                const to = w1.rowCount, v = sum(mine.filter(x => areaInfo(x.a).group === g)), cnt = rows.reduce((s, r) => s + Number(r.a.n), 0);
+                fill(X.bodyRow(w1, c1, ['รวม' + gname, '', { ...tot(w1, 3, from, to), result: cnt }, { ...tot(w1, 4, from, to), result: v }, share(v), ''], true), 'FFF1F5F9');
+                subs.push(w1.rowCount);
+            });
+        } finally { data = keep; }
+        const grand = X.bodyRow(w1, c1, ['มูลค่าสต็อกของ CGA', '', { formula: subs.map(r => 'C' + r).join('+') || '0', result: mine.length }, { formula: subs.map(r => 'D' + r).join('+') || '0', result: total }, total > 0 ? 1 : 0, ''], true);
+        fill(grand, 'FFDBEAFE'); const gr = w1.rowCount;
+        if (fx && Number(fx.n)) {
+            w1.addRow([]);
+            const from = w1.rowCount + 1;
+            (fx.rows || []).forEach(r => X.bodyRow(w1, c1, ['ทรัพย์สินถาวร: ' + r.cat, '', null, Number(r.val) || 0, null, 'หักค่าเสื่อมแล้ว']));
+            const fv = Number(fx.val) || 0;
+            fill(X.bodyRow(w1, c1, ['รวมทรัพย์สินบริษัท (สต็อก + ทรัพย์สินถาวร)', '', null, { formula: 'D' + gr + '+SUM(D' + from + ':D' + w1.rowCount + ')', result: Math.round((total + fv) * 100) / 100 }, null, 'ไม่รวมเงินสด ลูกหนี้ ที่ดิน อาคาร · ยังไม่หักหนี้สิน'], true), 'FFDBEAFE');
+        }
+        if (d.chw) { w1.addRow([]); X.bodyRow(w1, c1, ['ของร้านชินวัฒน์ (ไม่นับในยอดข้างบน)', '', shop.length, sum(shop), null, shop.length ? 'ดูแผ่น "ของร้านชินวัฒน์"' : '']); }
+        w1.addRow([]);
+        if (!fx) note(w1, c1.length, 'ตอนทำไฟล์ดึงยอดทรัพย์สินถาวรไม่ได้ ในไฟล์นี้จึงมีเฉพาะสต็อก');
+        const nop = mine.filter(x => x.u == null), miss = d.missing || [];
+        if (nop.length || miss.length) note(w1, c1.length, 'ของที่ยังไม่มีราคาไม่ถูกนับ มูลค่าจริงจึงสูงกว่านี้ (ดูแผ่น "ยังไม่มีราคา")');
+        if (!d.chw) note(w1, c1.length, 'ยอดนี้ยังรวมของร้านชินวัฒน์');
+        note(w1, c1.length, 'เส้นที่กำลังตัดอยู่ที่โมดูลาร่ายังไม่ถูกนับ จนกว่าจะรับของเข้า');
+        X.signRow(w1, c1.length);
+
+        // ── 2) รายการ ── กรองกองในหัวตารางแล้ว ยอดรวมท้ายตารางเปลี่ยนตาม (SUBTOTAL)
+        const c2 = [{ h: 'ลำดับ', w: 7, a: 'center' }, { h: 'กอง', w: 30, wrap: 1 }, { h: 'รหัส', w: 30, wrap: 1 }, { h: 'ชื่อ', w: 54, wrap: 1 }, { h: 'ชนิด/สถานะ', w: 24, wrap: 1 }, { h: 'จำนวน', w: 10, n: 1, a: 'right' }, { h: 'หน่วย', w: 8, a: 'center' },
+            { h: 'ทุนต่อหน่วย (บาท)', w: 14, f: M, a: 'right' }, { h: 'มูลค่า (บาท)', w: 16, f: M, a: 'right' }, { h: 'ที่มาราคา', w: 40, wrap: 1 }];
+        const kind = x => x.t === 'piece' ? 'เศษเส้น' : PANEL_LABEL[x.t] || (x.a === 'tools' && TOOL_LABEL[x.t]) || x.t || '';
+        const listSheet = (name, title, list) => {
+            const ws = X.addSheet(wb, name, title, [at, num(list.length) + ' รายการ · กรองดูทีละกองได้ที่หัวตาราง ยอดรวมแถวล่างสุดเปลี่ยนตาม'], c2, true), h = X.headRow(ws, c2);
+            [...list].sort((p, q) => gi(p.a) - gi(q.a) || order(p.a) - order(q.a) || val(q) - val(p)).forEach((x, i) => {
+                const r = X.bodyRow(ws, c2, [i + 1, areaInfo(x.a).name, x.c || '', x.n || '', kind(x), Number(x.q) || 0, unitOf(x) || '', x.u == null ? null : Number(x.u), x.u == null ? null : val(x), x.b || '']);
+                if (x.u == null) fill(r, 'FFFEF3C7');
+            });
+            const to = ws.rowCount; X.lockHead(ws, h, c2.length, true);
+            fill(X.bodyRow(ws, c2, ['', '', '', '', '', '', '', 'รวม', { formula: 'SUBTOTAL(9,I' + (h + 1) + ':I' + to + ')', result: sum(list) }, ''], true), 'FFE2E8F0');
+        };
+        const byArea = {}; items.forEach(x => { byArea[x.a] = (byArea[x.a] || 0) + (x.w ? 0 : val(x)); });
+        const keys = Object.keys(byArea).sort((a, b) => byArea[b] - byArea[a]), order = k => keys.indexOf(k);
+        if (mine.length) listSheet('รายการ', 'รายการมูลค่าสต็อก — CGA Alutech', mine);
+
+        // ── 3) ยังไม่มีราคา ──
+        if (nop.length || miss.length) {
+            const c3 = [{ h: 'กอง', w: 40, wrap: 1 }, { h: 'รหัส', w: 32, wrap: 1 }, { h: 'ชื่อ', w: 50, wrap: 1 }, { h: 'จำนวน', w: 12, n: 1, a: 'right' }, { h: 'หน่วย', w: 10, a: 'center' }, { h: 'สาเหตุ', w: 40, wrap: 1 }];
+            const w3 = X.addSheet(wb, 'ยังไม่มีราคา', 'ของที่ยังไม่มีราคา (ไม่ถูกนับในมูลค่า)', [at], c3, true), h3 = X.headRow(w3, c3);
+            [...nop].sort((p, q) => gi(p.a) - gi(q.a) || order(p.a) - order(q.a) || q.q - p.q).forEach(x => X.bodyRow(w3, c3, [areaInfo(x.a).name, x.c || '', x.n || '', Number(x.q) || 0, unitOf(x) || '', x.b || '']));
+            miss.forEach(x => X.bodyRow(w3, c3, ['วัสดุในสูตรสินค้า/บาน', x.c || '', x.n || '', null, '', 'อยู่ในสูตรของที่มีในสต็อก ' + num(x.s) + ' รุ่น']));
+            X.lockHead(w3, h3, c3.length, true);
+        }
+
+        // ── 4) ย้อนหลัง ── ยอดที่ระบบจดทุกคืน ใหม่สุดอยู่บน
+        const hist = toHist(d.history).reverse();
+        if (hist.length) {
+            const B = '#,##0', S = '+#,##0;-#,##0;0', c4 = [{ h: 'วันที่', w: 15, f: TH_DATE, a: 'center' }, { h: 'มูลค่าสต็อก CGA', w: 17, f: B, a: 'right' }, { h: 'วัสดุ', w: 15, f: B, a: 'right' }, { h: 'สินค้าสำเร็จ + บาน', w: 15, f: B, a: 'right' }, { h: 'เครื่องมือช่าง', w: 14, f: B, a: 'right' },
+                { h: 'ของร้านชินวัฒน์ (ไม่นับ)', w: 15, f: B, a: 'right' }, { h: 'เปลี่ยนจากครั้งก่อน', w: 15, f: S, a: 'right' }, { h: 'หมายเหตุ', w: 34, wrap: 1 }];
+            const w4 = X.addSheet(wb, 'ย้อนหลัง', 'มูลค่าสต็อกย้อนหลังรายวัน — CGA Alutech', ['ระบบจดยอดเองทุกคืน 23:55 น. · แถวตัวหนา = ยอดวันสุดท้ายของเดือน', at], c4, true), h4 = X.headRow(w4, c4), today = todayBkk();
+            hist.forEach((x, i) => {
+                const p = hist[i + 1], c = p ? cmp(x, p) : null, end = i > 0 && hist[i - 1].d.slice(0, 7) !== x.d.slice(0, 7);
+                const t = [end ? 'สิ้นเดือน' : '', x.d === today ? 'ยอดที่จดไว้ของวันนี้ ยังไม่จบวัน' : '', x.w == null ? 'ยอดนี้ยังรวมของร้านชินวัฒน์' : '', c && c.mixed ? 'ช่องเปลี่ยนเทียบแบบรวมของร้านทั้งสองวัน' : ''].filter(Boolean).join(' · ');
+                const r = X.bodyRow(w4, c4, [new Date(x.d + 'T00:00:00Z'), x.t, sumGroup(x.a, 'mat'), sumGroup(x.a, 'fg'), x.a.some(a => a.key === 'tools') ? sumGroup(x.a, 'tool') : null, x.w, c ? c.now - c.then : null, t], end);
+                if (end) fill(r, 'FFF1F5F9');
+            });
+            X.lockHead(w4, h4, c4.length, true);
+        }
+
+        // ── 5) ของร้านชินวัฒน์ ── แยกแผ่น ไม่ปนยอด CGA
+        if (shop.length) listSheet('ของร้านชินวัฒน์', 'ของร้านชินวัฒน์ (ไม่นับในมูลค่าของ CGA)', shop);
+        return wb;
     }
 
     let resizeT = null;
