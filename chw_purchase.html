@@ -122,6 +122,8 @@
         .pkC .sz { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-weight:600; font-variant-numeric:tabular-nums; } .pkC .sz small { font-weight:400; color:var(--muted-strong,#64748b); white-space:nowrap; }
         .pkC .st { display:grid; grid-template-columns:38px minmax(0,1fr) 38px; gap:4px; margin-top:5px; } .pkC .st .btn { padding:0; min-height:36px; justify-content:center; text-align:center; font-size:1.1rem; } .pkC .st input.inp { width:100%; min-width:0; text-align:center; padding:4px; font-size:1.05rem; font-weight:600; }
         .pkSum { margin-top:10px; font-size:.88rem; font-weight:600; }
+        .ov .ln .gInfo { grid-column:1/-1; font-size:.8rem; color:var(--muted-strong,#64748b); margin:-1px 0 6px; } .ov .ln select.inp { min-width:0; } .gInfo b { color:var(--text-main,#0f172a); }
+        .gGot { border:1px solid var(--cw-warn); border-radius:10px; padding:8px 10px; margin:2px 0 6px; color:var(--text-main,#0f172a); }
         .offSum { text-align:right; margin-top:8px; line-height:1.7; font-variant-numeric:tabular-nums; } .offSum b { font-size:1.1rem; }
         /* พิมพ์ใบสั่งซื้อ / บิล (แบบหน้าขาย: พิมพ์เฉพาะกล่องนี้) */
         #printArea { display:none; }
@@ -188,6 +190,7 @@
     <div id="printArea"></div>
 
 <script src="chw_profit.js?v=20261226-1"></script>
+<script src="chw_goods.js?v=20261228-1"></script>
 <script>
     const TYPE = { ANWD: 'บานกระทุ้ง', CMWD: 'บานเปิด', FXWD: 'บานฟิก (ช่องแสงปิดตาย)' };
     const SRC = { order: '🧾 ใบลูกค้า', manual: '🛍️ ซื้อนอกแพลตฟอร์ม', reversal: '↩️ ลดยอด' };
@@ -340,7 +343,7 @@
         const nowM = ymd(data.now_month);
         const thisMonth = lines.filter(l => ymd(l.month) === nowM && counted(l));
         const unpriced = lines.filter(l => counted(l) && l.unit_price == null && !billed(l));
-        const openPos = (data.pos || []).filter(p => p.status === 'open');
+        const openPos = (data.pos || []).filter(p => p.status === 'open' && !goodsEmpty(p));
         const owe = (data.pos || []).filter(p => p.status === 'billed').reduce((s, p) => s + num(p.snap_total) - num(p.paid), 0);
         const pend = lines.filter(l => !l.po_id && counted(l));
         const pendAmt = sumAmt(pend);
@@ -388,12 +391,12 @@
 
         const q = search.trim().toUpperCase();
         const all = lines.filter(l => ymd(l.month) === month);
-        const rows = all.filter(l => (!typeFilter || (typeOf(l.product_code) || 'OTHER') === typeFilter) && (!offFilter || !!l.off === (offFilter === 'off'))
+        const rows = all.filter(l => (!typeFilter || (typeOf(l.product_code) || (isGoods(l) ? 'GOODS' : 'OTHER')) === typeFilter) && (!offFilter || (isGoods(l) ? 'goods' : l.off ? 'off' : 'in') === offFilter)
             && (!q || (String(l.product_code) + ' ' + (l.product_name || '') + ' ' + (l.ref || '') + ' ' + (l.note || '') + ' ' + (l.purpose || '')).toUpperCase().includes(q)));
         const c = all.filter(counted);
-        const byType = t => qtyTxt(panes(c.filter(l => typeOf(l.product_code) === t))), other = c.filter(l => !typeOf(l.product_code)).length;
+        const byType = t => qtyTxt(panes(c.filter(l => typeOf(l.product_code) === t))), goodsC = c.filter(isGoods), panelC = c.filter(l => !isGoods(l)), other = panelC.filter(l => !typeOf(l.product_code)).length;
         const sale = c.filter(l => l.source === 'order' && !l.reversed_at).reduce((s, l) => s + num(l.sale_price), 0);
-        const buy = sumAmt(c), offC = c.filter(l => l.off), inC = c.filter(l => !l.off);
+        const buy = sumAmt(panelC), offC = panelC.filter(l => l.off), inC = panelC.filter(l => !l.off);
         const side = (k, label, ls) => '<button class="btn' + (offFilter === k ? ' main' : '') + '" onclick="setSide(\'' + k + '\')" title="กดเพื่อดูเฉพาะกลุ่มนี้ · กดซ้ำ = ดูทั้งหมด">' + label + ' <b>' + baht(incVat(sumAmt(ls))) + '</b> · ' + ls.length + ' รายการ</button>';
         const np = c.filter(l => l.unit_price == null).length;
 
@@ -404,15 +407,16 @@
             + '<div><span>บานเปิด</span><b>' + byType('CMWD') + '</b></div>'
             + '<div><span>บานฟิก</span><b>' + byType('FXWD') + '</b></div>'
             + (other ? '<div><span>อื่น ๆ (ไม่มีรหัส)</span><b>' + other + ' รายการ</b></div>' : '')
-            + '<div><span>ยอดซื้อจากร้าน (' + vatTxt() + ')</span><b>' + baht(incVat(buy)) + (np ? ' <span class="pill warn">รอราคา ' + np + '</span>' : '') + '</b></div>'
+            + '<div><span>ยอดซื้อ' + (goodsC.length ? 'งานบาน' : 'จากร้าน') + ' (' + vatTxt() + ')</span><b>' + baht(incVat(buy)) + (np ? ' <span class="pill warn">รอราคา ' + np + '</span>' : '') + '</b></div>'
             + '<div><span>ยอดที่ลูกค้าจ่าย (หลังโค้ดส่วนลด)</span><b>' + baht(sale) + '</b></div>'
             + '</div>'
-            + '<div class="row" style="margin-top:6px">' + side('in', '🛒 ในแพลตฟอร์ม', inC) + side('off', '🛍️ นอกแพลตฟอร์ม', offC) + '</div>'
+            + '<div class="row" style="margin-top:6px">' + side('in', '🛒 ในแพลตฟอร์ม', inC) + side('off', '🛍️ นอกแพลตฟอร์ม', offC) + (goodsC.length ? side('goods', '📦 วัสดุเข้าสต็อก (บิลแยก)', goodsC) : '') + '</div>'
             + '<div class="row" style="margin-top:6px">'
             + '<select class="inp" onchange="typeFilter=this.value;render()"><option value="">ทุกแบบ</option>'
             + Object.keys(TYPE).map(k => '<option value="' + k + '"' + (typeFilter === k ? ' selected' : '') + '>' + TYPE[k] + '</option>').join('') + '<option value="OTHER"' + (typeFilter === 'OTHER' ? ' selected' : '') + '>อื่น ๆ (ไม่มีรหัส)</option></select>'
             + '<input class="inp" id="lineSearch" style="flex:1;min-width:180px" placeholder="🔍 ค้นรหัส / ใบงาน / ออเดอร์ / ลูกค้า" value="' + esc(search) + '" oninput="onSearch(this.value)">'
             + '<button class="btn main" onclick="openOff()">🛍️ ซื้อนอกแพลตฟอร์ม</button>'
+            + '<button class="btn main" onclick="openGoods()">📦 ซื้อวัสดุเข้าสต็อก</button>'
             + '</div>'
             + '</div>';
 
@@ -431,7 +435,8 @@
             else st = '<span class="pill warn">รอเข้าใบ</span>';
             if (l.reversed_at) st += '<div class="small muted">' + (l.source === 'manual' ? 'มีคืนของ → ลดยอดเดือนถัดไป' : 'ถูกย้อนหลังออกบิล → ลดยอดเดือนถัดไป') + '</div>';
 
-            let ref = esc(SRC[l.source] || l.source);
+            let ref = esc(isGoods(l) && l.source === 'manual' ? '📦 วัสดุเข้าสต็อก' : SRC[l.source] || l.source);
+            if (isGoods(l)) ref += '<div class="small muted">บิลแยกจากงานบาน' + (l.source !== 'manual' ? '' : l.stocked ? ' · เพิ่มสต็อกให้แล้ว' : ' · รับเข้าสต็อกไว้ก่อนแล้ว') + '</div>';
             if (l.source === 'order') ref += '<div class="small">' + esc(l.production_number ? 'ใบงาน ' + l.production_number : '') + (l.platform ? ' · ' + esc(l.platform) : '') + '</div>'
                 + '<div class="code">' + esc(l.order_number || '') + (l.status ? ' · ' + esc(l.status) : '') + '</div>';
             else if (l.source === 'reversal') ref += '<div class="small muted">' + esc(String(l.ref || '').replace(/^ลดยอด: /, '')) + '</div>';
@@ -475,6 +480,7 @@
             + '<li>นับเฉพาะใบจากหน้าบันทึกออเดอร์ที่ CGA กดเริ่มผลิต · บานในสต็อกสำรองไม่นับ · ใบที่หยิบบานจากสต็อกสำรองไม่นับ (ร้านไม่ได้ผลิตใหม่)</li>'
             + '<li>นอกแพลตฟอร์ม = ใบลูกค้าที่มาทาง Line / Facebook / อื่น ๆ (ระบบแยกให้เอง) + ของที่กดปุ่ม 🛍️ บันทึกไว้ · ใบลูกค้าที่คีย์เป็นออเดอร์แล้ว ไม่ต้องบันทึก 🛍️ ซ้ำ</li>'
             + '<li>ของที่ซื้อด้วยปุ่ม 🛍️ ไม่เข้าสต็อก CGA — ถ้าซื้อกระจก/เส้นมาเก็บ ให้รับเข้าสต็อกตามปกติด้วย</li>'
+            + '<li>ของที่ซื้อด้วยปุ่ม 📦 (เช่น พลาสติกกันจิ้งจก) เข้าสต็อกและอัปเดตทุนให้เลย · ออกบิลแยกจากงานบาน เดือนละใบ</li>'
             + '<li>ใบที่ถูกย้อนกลับก่อนออกบิล หายจากรายการเอง · ถ้าออกบิลไปแล้ว ระบบลดยอดในเดือนถัดไปให้</li>'
             + '</ul></div>';
         return h;
@@ -538,7 +544,7 @@
     }
     function offFactory() { of.purpose = 'ใช้ในโรงงาน'; $id('ofPurpose').value = of.purpose; }
     function offMonthNote() {
-        const p = (data.pos || []).find(x => ymd(x.month).slice(0, 7) === String(of.date).slice(0, 7));
+        const p = (data.pos || []).find(x => !isGoods(x) && ymd(x.month).slice(0, 7) === String(of.date).slice(0, 7));
         $id('ofMonth').textContent = p && p.status === 'billed' ? '⚠️ เดือนนั้นออกบิลแล้ว — รายการนี้จะไปอยู่ในบิลใบถัดไป' : p ? 'เข้าใบ ' + p.po_no + ' ที่รอออกบิล' : '';
     }
     function drawLns() {
@@ -715,10 +721,10 @@
     }
     function returnLine(id) {
         const l = lineOf(id), u = unitOf(l), max = num(l.qty);
-        const t = prompt('คืนของ: ' + l.product_name + '\nซื้อไว้ ' + max + ' ' + u + ' — คืนกี่' + u + '? (คืนได้ครั้งเดียวต่อรายการ)', String(max));
+        const t = prompt('คืนของ: ' + l.product_name + '\nซื้อไว้ ' + max + ' ' + u + ' — คืนกี่' + u + '? (คืนได้ครั้งเดียวต่อรายการ)' + (isGoods(l) ? '\nสต็อก CGA จะลดตามที่คืน' : ''), String(max));
         if (t == null) return;
         const q = cleanNum(t);
-        if (!/^\d{1,6}(\.\d{1,3})?$/.test(q) || !Number(q) || Number(q) > max) { alert('จำนวนที่คืนไม่ถูกต้อง'); return; }
+        if (!/^\d{1,6}(\.\d{1,3})?$/.test(q) || !Number(q) || Number(q) > max || (isGoods(l) && Number(q) % 1)) { alert('จำนวนที่คืนไม่ถูกต้อง'); return; }
         const r = prompt('เหตุผลที่คืน:');
         if (r == null) return;
         if (r.trim().length < 3) { alert('ใส่เหตุผลด้วย'); return; }
@@ -747,22 +753,25 @@
     function unexclude(id) { act(() => call('rpc_chw_line_exclude', { p_line: id, p_exclude: false, p_reason: null }), 'เอากลับมานับแล้ว'); }
     function delLine(id) {
         const l = lineOf(id);
-        if (!confirm((l.source === 'reversal' ? 'ลบการคืนของ: ' : 'ลบรายการซื้อ: ') + (l.product_name || l.product_code) + '?')) return;
+        if (!confirm((l.source === 'reversal' ? 'ลบการคืนของ: ' : 'ลบรายการซื้อ: ') + (l.product_name || l.product_code) + '?'
+            + (!isGoods(l) ? '' : l.source === 'reversal' ? '\n\nสต็อกจะเพิ่มกลับ ' + Math.abs(num(l.qty)) + ' ' + unitOf(l) : (l.stocked ? '\n\nสต็อกจะลดลง ' + num(l.qty) + ' ' + unitOf(l) : '') + '\nทุนกลับเป็นราคาก่อนหน้า (ถ้ายังไม่มีใครตั้งใหม่)'))) return;
         act(() => call('rpc_chw_line_delete', { p_line: id }), 'ลบแล้ว');
     }
 
     // ---------- แท็บ ใบสั่งซื้อ / บิล ----------
     function renderPos(pend, pendAmt) {
         let h = '';
-        if (pend.length) {
-            h += '<div class="card po"><h3>⏳ รอเข้าใบสั่งซื้อถัดไป</h3>'
-                + '<div class="figs"><div><span>รายการ</span><b>' + pend.length + '</b></div>'
-                + '<div><span>บาน</span><b>' + qtyTxt(panes(pend)) + '</b></div>'
-                + '<div><span>ยอด (ก่อน VAT)</span><b>' + baht(pendAmt) + '</b></div></div>'
+        const pendG = pend.filter(isGoods), split = pendG.length || (data.pos || []).some(p => isGoods(p) && !goodsEmpty(p));   // มีบิลวัสดุแล้ว = ติดป้ายบอกว่าใบไหนเป็นใบไหน
+        for (const [ls, goods] of [[pend.filter(l => !isGoods(l)), false], [pendG, true]]) {
+            if (!ls.length) continue;
+            h += '<div class="card po"><h3>⏳ รอเข้าใบสั่งซื้อถัดไป' + (split ? goods ? ' · 📦 วัสดุเข้าสต็อก' : ' · 🪟 งานบาน' : '') + '</h3>'
+                + '<div class="figs"><div><span>รายการ</span><b>' + ls.length + '</b></div>'
+                + (goods ? '' : '<div><span>บาน</span><b>' + qtyTxt(panes(ls)) + '</b></div>')
+                + '<div><span>ยอด (ก่อน VAT)</span><b>' + baht(split ? sumAmt(ls) : pendAmt, goods) + '</b></div></div>'
                 + '<div class="small muted">ระบบออกใบสั่งซื้อของเดือน ' + esc(thMonth(data.now_month)) + ' ให้เองวันที่ 1 '
                 + esc(thMonth(nextMonthFirst(data.now_month))) + ' (ใบของเดือนก่อนที่ออกบิลไปแล้ว ถ้ามีรายการมาเพิ่ม/ลดยอด จะมารวมในใบนี้)</div></div>';
         }
-        const pos = data.pos || [];
+        const pos = (data.pos || []).filter(p => !goodsEmpty(p)).sort((a, b) => ymd(b.month).localeCompare(ymd(a.month)) || isGoods(a) - isGoods(b));
         if (!pos.length) return h + '<div class="card empty">ยังไม่มีใบสั่งซื้อ — ใบแรกออกเองหลังจบเดือน</div>';
         pos.forEach(p => {
             const t = p.totals || {};
@@ -774,11 +783,11 @@
             const pill = p.status !== 'billed' ? '<span class="pill warn">ยังไม่ออกบิล</span>'
                 : left <= 0.009 ? '<span class="pill ok">✅ จ่ายครบแล้ว</span>' : '<span class="pill acc">🧾 ออกบิลแล้ว · ค้าง ' + baht(left, true) + '</span>';
             h += '<div class="card po ' + cls + '">'
-                + '<div class="row" style="justify-content:space-between"><h3 style="margin:0">📄 ' + esc(p.po_no) + ' · ' + esc(thMonth(p.month)) + '</h3>' + pill + '</div>'
+                + '<div class="row" style="justify-content:space-between"><h3 style="margin:0">📄 ' + esc(p.po_no) + ' · ' + esc(thMonth(p.month)) + (split ? ' <span class="pill acc">' + (isGoods(p) ? '📦 วัสดุเข้าสต็อก' : '🪟 งานบาน') + '</span>' : '') + '</h3>' + pill + '</div>'
                 + (p.status === 'billed' ? '<div class="small muted" style="margin-top:4px">บิล ' + esc(p.bill_no) + ' ลงวันที่ ' + esc(thDate(p.bill_date)) + '</div>' : '')
                 + '<div class="figs">'
                 + '<div><span>รายการ</span><b>' + num(t.lines) + '</b></div>'
-                + '<div><span>บาน</span><b>' + qtyTxt(t.qty) + '</b></div>'
+                + (isGoods(p) ? '' : '<div><span>บาน</span><b>' + qtyTxt(t.qty) + '</b></div>')
                 + (num(t.off_subtotal) ? '<div><span>🛒 ในแพลตฟอร์ม</span><b>' + baht(add2(t.subtotal, -t.off_subtotal), true) + '</b></div><div><span>🛍️ นอกแพลตฟอร์ม</span><b>' + baht(t.off_subtotal, true) + '</b></div>' : '')
                 + '<div><span>ก่อน VAT</span><b>' + baht(p.status === 'billed' ? num(p.snap_subtotal) : sub, true) + '</b></div>'
                 + ((p.status === 'billed' ? num(p.snap_vat) : vat) > 0 ? '<div><span>VAT</span><b>' + baht(p.status === 'billed' ? num(p.snap_vat) : vat, true) + '</b></div>' : '')
@@ -790,7 +799,7 @@
                 + '<button class="btn" onclick="printPo(' + p.id + ')">🖨️ พิมพ์ใบสั่งซื้อ</button>'
                 + '<button class="btn" onclick="showPoLines(' + p.id + ')">📋 ดูรายการ</button>';
             if (p.status !== 'billed') {
-                h += '<button class="btn" onclick="repricePo(' + p.id + ')" title="ล้างราคาที่แก้เองรายแถว กลับไปใช้ตารางราคาทั้งใบ">↺ ใช้ราคาตารางทั้งใบ</button>'
+                h += (isGoods(p) ? '' : '<button class="btn" onclick="repricePo(' + p.id + ')" title="ล้างราคาที่แก้เองรายแถว กลับไปใช้ตารางราคาทั้งใบ">↺ ใช้ราคาตารางทั้งใบ</button>')
                     + '<span class="pwrap" style="gap:6px"><input class="inp" type="date" id="billDate' + p.id + '" value="' + todayBkk() + '">'
                     + '<button class="btn main" onclick="issueBill(' + p.id + ')">🧾 ออกบิลร้านชินวัฒน์</button></span>';
             } else {
@@ -825,7 +834,7 @@
         const g = {};
         lines.forEach(l => {
             // ของที่ไม่มีรหัส แยกบรรทัดละรายการ (แบบเดียวกับที่ฐานข้อมูลทำบิล)
-            const k = [!!l.off, l.product_code, unitOf(l), l.unit_price == null ? '' : num(l.unit_price), l.product_code ? '' : l.reversal_of || l.id].join('|');
+            const k = [!!l.off, l.product_code, unitOf(l), l.unit_price == null ? '' : num(l.unit_price), l.product_code ? '' : l.item_id || l.reversal_of || l.id].join('|');
             if (!g[k]) g[k] = { off: !!l.off, code: l.product_code, name: l.product_name, unit: unitOf(l), qty: 0, unit_price: l.unit_price, amount: 0, first: l.id, who: new Set() };
             g[k].qty = Math.round((g[k].qty + num(l.qty)) * 1000) / 1000;
             g[k].amount = add2(g[k].amount, amountOf(l));
@@ -854,7 +863,7 @@
         if (!d) { alert('เลือกวันที่บิล'); return; }
         const t = p.totals || {};
         if (num(t.unpriced)) { alert('ยังไม่มีราคา ' + num(t.unpriced) + ' รายการ — ตั้งราคาให้ครบก่อน'); return; }
-        if (!confirm('ออกบิลร้านชินวัฒน์ สำหรับ ' + p.po_no + '\nยอดรวม ' + baht(num(t.subtotal) + num(t.vat), true) + '\nวันที่บิล ' + thDate(d)
+        if (!confirm('ออกบิลร้านชินวัฒน์ สำหรับ ' + p.po_no + (isGoods(p) ? ' (📦 วัสดุเข้าสต็อก)' : '') + '\nยอดรวม ' + baht(num(t.subtotal) + num(t.vat), true) + '\nวันที่บิล ' + thDate(d)
             + '\n\nออกแล้ว ราคาในใบนี้จะล็อก (แก้ต้องยกเลิกบิลก่อน)')) return;
         act(() => call('rpc_chw_bill_issue', { p_po: id, p_bill_date: d }), 'ออกบิลแล้ว');
     }
@@ -924,7 +933,7 @@
             + '<div class="top">' + partyHtml(s.seller, 'ถึง ผู้ขาย') + '<div class="meta">สำหรับรายการซื้อเดือน<br><b>' + esc(thMonth(p.month)) + '</b></div></div>'
             + itemsTable(rows, rate, sub, vat, add2(sub, vat))
             + (rows.some(r => r.unit_price == null) ? '<div class="note warn">⚠️ ยังมีรายการที่ไม่มีราคา</div>' : '')
-            + '<div class="note">รวมบาน ' + num(t.qty) + ' บาน (บานกระทุ้ง / บานเปิด / บานฟิก ที่ CGA กดเริ่มผลิตในเดือนนี้' + (rows.some(r => r.off) ? ' และที่ซื้อนอกแพลตฟอร์ม' : '') + ')</div>'
+            + (isGoods(p) ? '<div class="note">วัสดุที่ CGA ซื้อเข้าสต็อกในเดือนนี้ (แยกใบจากงานบานกระทุ้ง / บานเปิด / บานฟิก)</div>' : '<div class="note">รวมบาน ' + num(t.qty) + ' บาน (บานกระทุ้ง / บานเปิด / บานฟิก ที่ CGA กดเริ่มผลิตในเดือนนี้' + (rows.some(r => r.off) ? ' และที่ซื้อนอกแพลตฟอร์ม' : '') + ')</div>')
             + '<div class="sign"><div><div class="ln">ผู้สั่งซื้อ</div>วันที่ ........................</div><div><div class="ln">ผู้อนุมัติ</div>วันที่ ........................</div></div>');
     }
     async function printBill(id) {
