@@ -689,13 +689,14 @@ async function saveBom(event) {
         if (error) throw error;
 
         // Remove obsolete rows only after the new BOM has been stored successfully.
+        // ลบได้เฉพาะชิ้นส่วนที่ถูกเอาออกจากสูตรของรหัสเดิม · เปลี่ยนเป็นรหัสอื่นแล้วบันทึก = สร้างสูตรใหม่ ห้ามแตะสูตรของรหัสที่เปิดไว้ (เดิมลบทิ้งทั้งชุด)
         const previousParent = selectedBomParent || bomRows.find(row => row.id === selectedBomId)?.product_code;
-        if (previousParent) {
-            const isSameParent = normalizeCode(previousParent) === normalizedProductCode;
+        const isSameParent = !previousParent || normalizeCode(previousParent) === normalizedProductCode;
+        if (previousParent && isSameParent) {
             const activeComponentCodes = new Set(componentCodes);
             const staleIds = bomRows
                 .filter(row => normalizeCode(row.product_code) === normalizeCode(previousParent))
-                .filter(row => !isSameParent || !activeComponentCodes.has(normalizeCode(row.component_product_code)))
+                .filter(row => !activeComponentCodes.has(normalizeCode(row.component_product_code)))
                 .map(row => row.id)
                 .filter(id => id != null);
 
@@ -704,7 +705,9 @@ async function saveBom(event) {
                 if (delErr) throw delErr;
             }
         }
-        showStatus('\u0e40\u0e1e\u0e34\u0e48\u0e21/\u0e2d\u0e31\u0e1b\u0e40\u0e14\u0e15 BOM \u0e2a\u0e33\u0e40\u0e23\u0e47\u0e08\u0e41\u0e25\u0e49\u0e27', 'success');
+        showStatus(isSameParent
+            ? 'เพิ่ม/อัปเดต BOM สำเร็จแล้ว'
+            : `สร้าง BOM ของ ${productCode} แล้ว ${components.length} รายการ · สูตรเดิมของ ${previousParent} ยังอยู่ครบ ไม่ถูกแก้`, 'success');
 
         resetBomForm(true);
         await loadBomRows();
