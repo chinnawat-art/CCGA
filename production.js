@@ -928,7 +928,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
             ? canUseBackup
                 ? `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(2,132,199,0.1);color:#0369a1;border:1px solid rgba(2,132,199,0.25);font-size:0.9rem;">
                     📦 วัสดุไม่เพียงพอ แต่มีสินค้าสำเร็จรูปในสต็อกสำรอง ${backupOption.availableQty} ชิ้น สามารถเลือกใช้สต็อกสำรองได้</div>`
-                : !askShort ? (normalizedComps.filter(c => c.steel_locked && isShort(c)).map(c => `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">${esc(steelShortText(c))}</div>`).join('')) : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
+                : !askShort ? (normalizedComps.filter(c => c.steel_locked && isShort(c)).map(c => `<div data-steel-warn="${esc(c.row_key)}" style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">${esc(steelShortText(c))}${((prebuiltOption && prebuiltOption.items) || []).some(t => t.part === 'frame') ? '<br>🧰 มีกรอบกลางประกอบรอเก็บไว้ (ใส่โครงเหล็กแล้ว) — ใส่จำนวนที่หยิบด้านล่าง แล้วเริ่มผลิตได้เลย' : ''}</div>`).join('')) : `<div style="margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(239,68,68,0.12);color:#b91c1c;border:1px solid rgba(239,68,68,0.2);font-size:0.9rem;">
                     ❌ มีวัสดุไม่พอ — ลงรับของเข้าสต็อกก่อน หรือเอาติ๊กออกแล้ว<b>เลือกเหตุผล</b> (ระบบจดไว้ให้ฝ่ายสต๊อกตามลงยอด)</div>`
             : '';
         const neverHtml = neverShort.length
@@ -978,7 +978,7 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                             <div class="component-code">${esc(c.component_product_code)}</div>
                             ${nameHtml}
                             ${c.never_stocked && isInsufficient ? '<div class="component-never-tag">✂️ ไม่เคยมีในสต็อก · ตัดสด</div>' : ''}
-                            ${isSteelComponent(c) ? `<div class="component-never-tag">${isInsufficient ? '⛔ ต้องรอรับโครงเข้า' : '🏗️ ประตูทุกใบต้องใช้'}${c.steel_locked ? ' · ติ๊กออกไม่ได้' : ''}</div>` : ''}
+                            ${isSteelComponent(c) ? `<div class="component-never-tag"><span data-steel-tag="${esc(c.row_key)}">${isInsufficient ? '⛔ ต้องรอรับโครงเข้า' : '🏗️ ประตูทุกใบต้องใช้'}</span>${c.steel_locked ? ' · ติ๊กออกไม่ได้' : ''}</div>` : ''}
                         </div>
                         <div style="display:flex;align-items:center;gap:8px;font-size:0.82rem;white-space:nowrap;">
                             <span style="color:var(--muted);">ต้องการ <strong class="component-need" data-need-key="${esc(c.row_key)}">${c.need}</strong></span>
@@ -1228,6 +1228,14 @@ function openComponentsModal(order, comps, backupOption = null, panelOption = nu
                 const el = list.querySelector(`[data-need-key="${CSS.escape(c.row_key)}"]`);
                 if (el) el.innerHTML = c.need === c.base_need ? String(c.need)
                     : `<s style="opacity:.5">${c.base_need}</s> → ${c.need}`;
+                // 🏗️ หยิบกรอบที่ใส่โครงเหล็กไว้แล้ว → ไม่ต้องรอโครง เอาป้ายเตือนออก (28/12/2569)
+                if (isSteelComponent(c)) {
+                    const enough = c.need <= c.have;
+                    const warn = list.querySelector(`[data-steel-warn="${CSS.escape(c.row_key)}"]`);
+                    if (warn) warn.hidden = enough;
+                    const tag = list.querySelector(`[data-steel-tag="${CSS.escape(c.row_key)}"]`);
+                    if (tag) tag.textContent = !enough ? '⛔ ต้องรอรับโครงเข้า' : c.need < c.base_need ? '🧰 อยู่ในกรอบที่หยิบแล้ว' : '🏗️ ประตูทุกใบต้องใช้';
+                }
             });
             updateComponentSelectionState();
         };
