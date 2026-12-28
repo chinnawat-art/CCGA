@@ -383,7 +383,6 @@
             + '<br>ออเดอร์ ' + esc(o.order_number || '-') + ' · ' + esc(o.platform || '-') + ' · ' + esc(o.buyer_name || '-')
             + (o.aluminum_color || o.glass_color ? '<br>สีอลู ' + esc(o.aluminum_color || '-') + ' · กระจก ' + esc(o.glass_color || '-') : '') + '</div>'
             + (prev.length ? '<div class="warn-box">⚠️ ออเดอร์นี้เคยเปิดเคลมแล้ว: ' + prev.map(c => esc(c.claim_no) + ' (' + fmtDate(c.created_at) + ')').join(', ') + ' — เช็คก่อนว่าไม่ซ้ำ</div>' : '')
-            + (!o.stock_deducted ? '<div class="warn-box">ℹ️ ใบนี้ไม่ได้เริ่มผลิตผ่านระบบ — อลู/กระจกที่ไม่มีของ ออกการ์ดตัดสดไม่ได้ (ต้องรับ/นับเข้าสต็อกก่อน หรือเคลมทั้งชุด)</div>' : '')
             + '</div>';
         rows = (opts.bom || []).filter(b => b.exists).map(b => ({
             code: b.code, name: b.name, category: b.category, stock: Number(b.stock) || 0, loc: b.loc,
@@ -643,8 +642,6 @@
         if (badA) { toast('ชิ้นส่วนประกอบ "' + badA.name + '" เกิน 500 ชิ้น'); return; }
         const shortNo = [...items, ...asmItems].find(r => r.stock < needOf(r.code) && !cuttable(r));
         if (shortNo) { toast('❌ "' + shortNo.name + '" ในสต็อกมี ' + shortNo.stock + ' (ต้องการ ' + needOf(shortNo.code) + ')\nให้ฝ่ายสต๊อกนับ/รับเข้าก่อน', 6000); return; }
-        const cutNoProd = [...items, ...asmItems].find(r => r.stock < needOf(r.code) && cuttable(r)) && !opts.order.stock_deducted;
-        if (cutNoProd) { toast('❌ ใบนี้ไม่ได้เริ่มผลิตผ่านระบบ — อลู/กระจกที่ไม่มีของออกการ์ดตัดสดไม่ได้', 6000); return; }
         const panels = Object.entries(panelQty).filter(([, q]) => q > 0).map(([type, qty]) => ({ type, qty }));
         const pShort = panels.find(p => p.qty > ((opts.panels || []).find(x => x.type === p.type) || {}).avail);
         if (pShort) { toast('บาน "' + (PANEL_LABEL[pShort.type] || pShort.type) + '" ในสต๊อกบานไม่พอ — กด 🏭 ให้ฝ่ายผลิตประกอบบาน หรือ 🔩 ส่งเป็นชิ้นส่วน'); return; }
