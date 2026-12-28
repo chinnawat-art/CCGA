@@ -561,6 +561,7 @@
             return;
         }
         compute();
+        await pickPrebuilt();
         renderSettings();
         renderNeed();
         renderOrders();
@@ -568,6 +569,22 @@
         renderLines();
         barHist = {};
         renderBars();
+    }
+
+    // 🧰 มาจากหน้าประตูประกอบรอ (alu_order.html#prebuilt) → เลือกเฉพาะท่อนที่ขาดให้ครั้งเดียว (28/12/2569)
+    //   จำนวน = ที่ขาด หรือยอดที่หน้านี้แนะนำอยู่แล้ว (เผื่อ 45 วัน) อันไหนมากกว่า · คนกดยังแก้ได้ก่อนสร้างใบ
+    let prebuiltDone = false;
+    async function pickPrebuilt() {
+        if (prebuiltDone || location.hash !== '#prebuilt') return;
+        prebuiltDone = true;
+        const { data, error } = await db.rpc('rpc_prebuilt_restock');
+        if (error) { toast('❌ ดึงรายการประตูประกอบรอไม่ได้: ' + errText(error), 6000); return; }
+        const need = ((data && data.items) || []).filter(x => (x.status === 'cut' || x.status === 'bar') && byCode[x.code]);
+        if (!need.length) { toast('✅ ประตูประกอบรอไม่มีท่อนที่ต้องสั่งตัดเพิ่ม'); return; }
+        pick.forEach(v => { v.on = false; });
+        need.forEach(x => pick.set(x.code, { on: true, qty: Math.max(Number(x.short) || 0, byCode[x.code].sug || 0) }));
+        document.getElementById('fShow').value = 'picked';
+        toast('🧰 เลือกท่อนที่ขาดสำหรับประตูประกอบรอให้แล้ว ' + num(need.length) + ' ขนาด — ดูจำนวนแล้วกดสร้างใบ', 7000);
     }
 
     // ───────── คิดยอด ─────────
