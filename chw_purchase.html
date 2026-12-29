@@ -190,10 +190,10 @@
     <div id="printArea"></div>
 
 <script src="chw_profit.js?v=20261226-1"></script>
-<script src="chw_goods.js?v=20261228-1"></script>
+<script src="chw_goods.js?v=20261229-1"></script>
 <script>
     const TYPE = { ANWD: 'บานกระทุ้ง', CMWD: 'บานเปิด', FXWD: 'บานฟิก (ช่องแสงปิดตาย)' };
-    const SRC = { order: '🧾 ใบลูกค้า', manual: '🛍️ ซื้อนอกแพลตฟอร์ม', reversal: '↩️ ลดยอด' };
+    const SRC = { order: '🧾 ใบลูกค้า', manual: '🛍️ ซื้อนอกแพลตฟอร์ม', reversal: '↩️ ลดยอด', auto: '🦎 นับจากบานเลื่อนที่เริ่มผลิต' };
     const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
     const TH_MS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 
@@ -236,7 +236,7 @@
     function typeOf(code) { const m = /^(ANWD|CMWD|FXWD)/.exec(String(code || '')); return m ? m[1] : ''; }
     function poOf(id) { return (data.pos || []).find(p => p.id === id) || null; }
     function billed(l) { const p = l.po_id ? poOf(l.po_id) : null; return !!(p && p.status === 'billed'); }
-    function editable(l) { return l.source !== 'reversal' && !billed(l); }
+    function editable(l) { return l.source !== 'reversal' && l.source !== 'auto' && !billed(l); }
     function counted(l) { return !l.excluded_at; }
     // คิดเป็นสตางค์ด้วยเลขจำนวนเต็ม ปัดทีละรายการแบบเดียวกับฐานข้อมูล (จำนวนทศนิยมได้ เช่น ตร.ฟุต)
     function mul2(q, p) {
@@ -326,7 +326,7 @@
     async function load(quiet) {
         const box = document.getElementById('box');
         try {
-            data = await call('rpc_chw_overview');
+            [data] = await Promise.all([call('rpc_chw_overview'), gaLoad()]);
             if (!month) month = ymd(data.now_month);
             render();
             if (tab === 'profit') await pfLoad(); else pfLoad();   // 💹 แท็บกำไร (chw_profit.js)
@@ -418,7 +418,7 @@
             + '<button class="btn main" onclick="openOff()">🛍️ ซื้อนอกแพลตฟอร์ม</button>'
             + '<button class="btn main" onclick="openGoods()">📦 ซื้อวัสดุเข้าสต็อก</button>'
             + '</div>'
-            + '</div>';
+            + '</div>' + gaCard();
 
         if (!rows.length) return h + '<div class="card empty">ไม่มีรายการ' + (all.length ? 'ที่ตรงกับที่ค้น' : 'ในเดือนนี้') + '</div>';
 
@@ -436,6 +436,7 @@
             if (l.reversed_at) st += '<div class="small muted">' + (l.source === 'manual' ? 'มีคืนของ → ลดยอดเดือนถัดไป' : 'ถูกย้อนหลังออกบิล → ลดยอดเดือนถัดไป') + '</div>';
 
             let ref = esc(isGoods(l) && l.source === 'manual' ? '📦 วัสดุเข้าสต็อก' : SRC[l.source] || l.source);
+            if (isAuto(l)) ref += '<div class="small">' + esc(l.ref || '') + ' <a href="#" onclick="gaOpenDay(\'' + ymd(l.auto_day) + '\');return false">ดูใบ</a></div>';
             if (isGoods(l)) ref += '<div class="small muted">บิลแยกจากงานบาน' + (l.source !== 'manual' ? '' : l.stocked ? ' · เพิ่มสต็อกให้แล้ว' : ' · รับเข้าสต็อกไว้ก่อนแล้ว') + '</div>';
             if (l.source === 'order') ref += '<div class="small">' + esc(l.production_number ? 'ใบงาน ' + l.production_number : '') + (l.platform ? ' · ' + esc(l.platform) : '') + '</div>'
                 + '<div class="code">' + esc(l.order_number || '') + (l.status ? ' · ' + esc(l.status) : '') + '</div>';
@@ -463,7 +464,7 @@
             } else if (returnable(l)) acts = '<button class="btn sm" onclick="returnLine(' + l.id + ')" title="ออกบิลไปแล้ว — คืนของแล้วลดยอดในเดือนถัดไป">↩️ คืนของ</button>';
             else if (!billed(l) && isReturn(l)) acts = '<button class="btn sm danger" onclick="delLine(' + l.id + ')">🗑 ลบการคืน</button>';
             h += '<tr class="' + (off ? 'off' : '') + '">'
-                + '<td>' + esc(thDate(l.event_at, true)) + '</td>'
+                + '<td>' + esc(isAuto(l) ? gaDay(l.auto_day) : thDate(l.event_at, true)) + '</td>'
                 + '<td>' + ref + '</td>'
                 + '<td>' + esc(l.product_name || '') + '<div class="code">' + esc(l.product_code) + '</div></td>'
                 + '<td class="n" data-l="จำนวน">' + qtyTxt(l.qty) + ' ' + esc(unitOf(l)) + '</td>'
@@ -480,7 +481,7 @@
             + '<li>นับเฉพาะใบจากหน้าบันทึกออเดอร์ที่ CGA กดเริ่มผลิต · บานในสต็อกสำรองไม่นับ · ใบที่หยิบบานจากสต็อกสำรองไม่นับ (ร้านไม่ได้ผลิตใหม่)</li>'
             + '<li>นอกแพลตฟอร์ม = ใบลูกค้าที่มาทาง Line / Facebook / อื่น ๆ (ระบบแยกให้เอง) + ของที่กดปุ่ม 🛍️ บันทึกไว้ · ใบลูกค้าที่คีย์เป็นออเดอร์แล้ว ไม่ต้องบันทึก 🛍️ ซ้ำ</li>'
             + '<li>ของที่ซื้อด้วยปุ่ม 🛍️ ไม่เข้าสต็อก CGA — ถ้าซื้อกระจก/เส้นมาเก็บ ให้รับเข้าสต็อกตามปกติด้วย</li>'
-            + '<li>ของที่ซื้อด้วยปุ่ม 📦 (เช่น พลาสติกกันจิ้งจก) เข้าสต็อกและอัปเดตทุนให้เลย · ออกบิลแยกจากงานบาน เดือนละใบ</li>'
+            + '<li>ของที่ซื้อด้วยปุ่ม 📦' + (ga ? '' : ' (เช่น พลาสติกกันจิ้งจก)') + ' เข้าสต็อกและอัปเดตทุนให้เลย · ออกบิลแยกจากงานบาน เดือนละใบ</li>'
             + '<li>ใบที่ถูกย้อนกลับก่อนออกบิล หายจากรายการเอง · ถ้าออกบิลไปแล้ว ระบบลดยอดในเดือนถัดไปให้</li>'
             + '</ul></div>';
         return h;
@@ -933,7 +934,7 @@
             + '<div class="top">' + partyHtml(s.seller, 'ถึง ผู้ขาย') + '<div class="meta">สำหรับรายการซื้อเดือน<br><b>' + esc(thMonth(p.month)) + '</b></div></div>'
             + itemsTable(rows, rate, sub, vat, add2(sub, vat))
             + (rows.some(r => r.unit_price == null) ? '<div class="note warn">⚠️ ยังมีรายการที่ไม่มีราคา</div>' : '')
-            + (isGoods(p) ? '<div class="note">วัสดุที่ CGA ซื้อเข้าสต็อกในเดือนนี้ (แยกใบจากงานบานกระทุ้ง / บานเปิด / บานฟิก)</div>' : '<div class="note">รวมบาน ' + num(t.qty) + ' บาน (บานกระทุ้ง / บานเปิด / บานฟิก ที่ CGA กดเริ่มผลิตในเดือนนี้' + (rows.some(r => r.off) ? ' และที่ซื้อนอกแพลตฟอร์ม' : '') + ')</div>')
+            + (isGoods(p) ? '<div class="note">วัสดุที่ CGA ซื้อในเดือนนี้ (แยกใบจากงานบานกระทุ้ง / บานเปิด / บานฟิก)' + (poLines(id).some(isAuto) ? ' · กันจิ้งจกคิดตามจำนวนชุดที่ใช้กับบานเลื่อนที่เริ่มผลิต' : '') + '</div>' : '<div class="note">รวมบาน ' + num(t.qty) + ' บาน (บานกระทุ้ง / บานเปิด / บานฟิก ที่ CGA กดเริ่มผลิตในเดือนนี้' + (rows.some(r => r.off) ? ' และที่ซื้อนอกแพลตฟอร์ม' : '') + ')</div>')
             + '<div class="sign"><div><div class="ln">ผู้สั่งซื้อ</div>วันที่ ........................</div><div><div class="ln">ผู้อนุมัติ</div>วันที่ ........................</div></div>');
     }
     async function printBill(id) {
@@ -983,8 +984,9 @@
             });
             h += '</tbody></table></div></div>';
         });
+        h += gaPriceCard();
         // ราคาเฉพาะรหัส
-        const skuPrices = (data.prices || []).filter(p => !/^(ANWD|CMWD|FXWD)-[0-9]+P-[0-9]{4}(-N|-L|-NL)?$/.test(p.price_key));
+        const skuPrices = (data.prices || []).filter(p => typeOf(p.price_key) && !/^(ANWD|CMWD|FXWD)-[0-9]+P-[0-9]{4}(-N|-L|-NL)?$/.test(p.price_key));
         h += '<div class="card"><h3>ราคาเฉพาะรหัส (ใช้แทนราคาตามขนาด)</h3>'
             + (skuPrices.length ? '<div class="tblWrap"><table class="t"><thead><tr><th>รหัส</th><th class="n">ราคา/บาน (' + vatTxt() + ')</th><th></th></tr></thead><tbody>'
                 + skuPrices.map(p => '<tr><td class="code">' + esc(p.price_key) + '</td><td class="n">' + priceBox(p.price_key, '') + '</td>'
