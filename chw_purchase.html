@@ -345,6 +345,7 @@
         const unpriced = lines.filter(l => counted(l) && l.unit_price == null && !billed(l));
         const openPos = (data.pos || []).filter(p => p.status === 'open' && !goodsEmpty(p));
         const owe = (data.pos || []).filter(p => p.status === 'billed').reduce((s, p) => s + num(p.snap_total) - num(p.paid), 0);
+        const oweBy = g => (data.pos || []).filter(p => p.status === 'billed' && isGoods(p) === g).reduce((s, p) => s + num(p.snap_total) - num(p.paid), 0), oweG = oweBy(true);   // ผู้ลงทุนคนละส่วน จ่ายแยกกัน
         const pend = lines.filter(l => !l.po_id && counted(l));
         const pendAmt = sumAmt(pend);
         const toPrice = new Set(unpriced.map(l => modelKey(l.product_code)).filter(Boolean)).size;
@@ -355,7 +356,7 @@
             + '<div class="tile"><span>รอออกบิล</span><b>' + openPos.length + ' ใบ</b><small>'
             + (openPos.some(p => num(p.totals && p.totals.unpriced)) ? 'ยังมีรายการรอราคา'
                 : baht(openPos.reduce((s, p) => s + num(p.totals && p.totals.subtotal) + num(p.totals && p.totals.vat), 0))) + '</small></div>'
-            + '<div class="tile' + (owe > 0.009 ? ' warn' : '') + '"><span>CGA ค้างจ่ายร้าน</span><b>' + baht(owe) + '</b><small>บิลที่ออกแล้ว − ที่จ่ายแล้ว</small></div>'
+            + '<div class="tile' + (owe > 0.009 ? ' warn' : '') + '"><span>CGA ค้างจ่ายร้าน</span><b>' + baht(owe) + '</b><small>' + (oweG > 0.009 ? '🪟 งานบาน ' + baht(oweBy(false)) + ' · 🦎 วัสดุ/กันจิ้งจก ' + baht(oweG) : 'บิลที่ออกแล้ว − ที่จ่ายแล้ว') + '</small></div>'
             + '<div class="tile' + (unpriced.length ? ' warn' : '') + '"><span>ยังไม่มีราคา</span><b>' + unpriced.length + ' รายการ</b><small>'
             + (!unpriced.length ? 'ครบแล้ว' : toPrice ? 'ไปตั้งที่แท็บ 🏷️ ราคา' : 'ใส่ราคาที่แถวนั้นในแท็บ 📋') + '</small></div>'
             + '</div>';
