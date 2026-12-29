@@ -138,6 +138,49 @@ dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1
 .strow>div{display:flex;gap:8px;align-items:center}
 .strow label{margin:0!important;white-space:nowrap;font-size:.84rem!important}
 @media (prefers-reduced-motion:reduce){.live{animation:none}.bar i{transition:none}}
+/* แถบคนมา/ไม่มา (29/12) */
+#attCard{margin-bottom:12px;padding:8px 12px 10px}
+#attHead{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-bottom:6px}
+.abig{font-size:1.05rem;margin-right:6px}
+.abig b{font-size:1.5rem;font-weight:600;color:var(--ok);font-variant-numeric:tabular-nums}
+.abig small{font-size:.9rem;color:var(--mute)}
+.ac{font-size:.86rem;padding:2px 10px;border-radius:99px;background:var(--track)}
+.ac b{font-weight:600;font-variant-numeric:tabular-nums}
+.ac.none,.ac.wait,.ac.noout{background:var(--note-bg);color:var(--note-fg)}
+.ac.leave{background:#ede4fb;color:#5b21b6}
+.ac.out,.ac.lunch{background:#dbeafe;color:#1d4ed8}
+#attRow{display:grid;grid-template-columns:repeat(var(--half,10),minmax(0,1fr));gap:6px}
+@media (min-width:1500px){#attRow{grid-template-columns:repeat(var(--n,20),minmax(0,1fr));gap:4px}html:not(.tv) .as{font-size:min(.72rem,.64vw);padding:0 3px}}
+.at{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:10px;padding:4px 2px 5px;cursor:pointer;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.25}
+.at:hover{background:var(--hover)}
+.at:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.ap{height:3.4rem;display:grid;place-items:end center}
+.ap img{max-height:3.4rem;max-width:3.6rem;display:block;transition:filter .5s,opacity .5s}
+.ap i{width:24px;height:24px;border-radius:50%}
+.an{font-size:.9rem;font-weight:500;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.as{font-size:.72rem;white-space:nowrap;border-radius:99px;padding:0 6px;color:var(--mute)}
+.at.in .as{background:#dcfce7;color:#166534}
+.at.out .as,.at.lunch .as{background:#dbeafe;color:#1d4ed8}
+.at.leave .as{background:#ede4fb;color:#5b21b6}
+.at.wait .as,.at.noout .as{background:var(--note-bg);color:var(--note-fg)}
+.at.none .as{color:var(--ink)}
+.at.out img,.at.lunch img,.at.home img,.at.noout img,.at.off img,.at.late img{opacity:.5}
+.at.new img{opacity:.62}
+.at.none,.at.leave,.at.wait{background:var(--track)}
+.at.none,.at.wait{border:1px dashed var(--mute)}
+.at.none img,.at.leave img,.at.wait img{filter:grayscale(1);opacity:.34}
+.at.none .an,.at.leave .an{color:var(--mute)}
+.at.on{border:1px solid var(--acc);background:var(--sel)}
+html.tv #attCard{flex:none;margin-bottom:8px;padding:5px 12px 7px}
+html.tv #attRow{grid-template-columns:repeat(var(--n,20),minmax(0,1fr));gap:4px}
+html.tv .ap{height:3.6rem}
+html.tv .ap img{max-height:3.6rem}
+html.tv .as{padding:0 3px;font-size:min(.74rem,.62vw)}
+html.tv .an{font-size:min(.9rem,.95vw)}
+@media (max-width:1500px){html.tv .ap{height:2.7rem}html.tv .ap img{max-height:2.7rem}}
+@media (max-width:1000px){html:not(.tv) .as{font-size:.64rem;padding:0 3px}}
+@media (max-width:600px){html:not(.tv) #attRow{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}.ap{height:2.7rem}.ap img{max-height:2.7rem}html:not(.tv) .as{font-size:.6rem;padding:0 3px}.an{font-size:.8rem}}
+@media (prefers-reduced-motion:reduce){.ap img{transition:none}}
 </style>
 </head>
 <body>
@@ -151,6 +194,7 @@ dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1
   <div class="kpi"><span>รถขนส่ง 14:30–15:00</span><b id="kTruck">-</b></div>
   <div class="kpi"><span>เฉลี่ยต่อชุด</span><b><span id="kAvg">-</span> <small>นาที</small></b></div>
 </div>
+<div class="card" id="attCard" hidden><div id="attHead"></div><div id="attRow"></div></div>
 <div class="wrap">
   <div class="stage"><svg id="svg" viewBox="40 24 1056 650" role="img" aria-label="ผังโรงงานแบบมุมเฉียง: คลังด้านหลัง ทางเดินกลางตัว T ห้องผลิตและออฟฟิศสองฝั่ง มีพนักงานทำงานและเดินส่งของตามงานจริงใน ERP">
     <g id="gStatic"></g><g id="gScene"></g><g id="gSign"></g><g id="gFx"></g>
@@ -163,11 +207,11 @@ dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1
       <div id="otList"></div>
       <div class="otfoot" id="otTools" hidden><button type="button" id="otEdit">✏️ แก้รายชื่อพนักงาน</button><button type="button" id="otMonth">📄 สรุปโอทีเดือนนี้ (Excel)</button><button type="button" id="otPrev">📄 เดือนที่แล้ว</button></div>
     </details>
-    <div class="card" id="crewCard"><h3>ทีมงาน 21 คน (กดเพื่อดู)</h3><div id="crew"></div><div class="otfoot" id="crewTools" hidden><button type="button" id="staffEdit">✏️ แก้ชื่อพนักงาน</button></div></div>
+    <div class="card" id="crewCard"><h3>ทีมงาน <span id="crewN">21</span> คน (กดเพื่อดู)</h3><div id="crew"></div><div class="otfoot" id="crewTools" hidden><button type="button" id="staffEdit">✏️ แก้ชื่อพนักงาน</button></div></div>
     <div class="card feed"><h3>ล่าสุด (จาก ERP)</h3><div id="feed"></div></div>
   </div>
 </div>
-<div class="note">ตัวเลขทุกตัวมาจาก ERP จริง อัปเดตทุก 30 วินาที (🔨 เริ่มผลิต · ✅ ผลิตสำเร็จ · QC ผ่าน/ตีกลับ · 🚚 ส่งแล้ว) ตัวละครเดินตามเหตุการณ์จริง ส่วนท่าทางระหว่างรอเป็นภาพประกอบ · ของที่ QC ผ่านก่อน 14:00 นับว่าขึ้นรถรอบ 14:30 (วันอาทิตย์ไม่มีรถ) · นาที/ชุดนับเฉพาะเวลางาน 08:00–12:00 และ 13:00–17:00 (ช่วงโอทีนับตามจริง)</div>
+<div class="note">ตัวเลขทุกตัวมาจาก ERP จริง อัปเดตทุก 30 วินาที (🔨 เริ่มผลิต · ✅ ผลิตสำเร็จ · QC ผ่าน/ตีกลับ · 🚚 ส่งแล้ว) ตัวละครเดินตามเหตุการณ์จริง ส่วนท่าทางระหว่างรอเป็นภาพประกอบ · แถบคนมาจากการลงเวลาในไลน์ คนที่มาแล้วแต่ยังไม่กดลงเวลาจะขึ้นว่า “ยังไม่ลงเวลา” · ของที่ QC ผ่านก่อน 14:00 นับว่าขึ้นรถรอบ 14:30 (วันอาทิตย์ไม่มีรถ) · นาที/ชุดนับเฉพาะเวลางาน 08:00–12:00 และ 13:00–17:00 (ช่วงโอทีนับตามจริง)</div>
 
 <dialog class="dlg" id="otDlg" aria-labelledby="otDlgName">
   <h3 id="otDlgName"></h3>
@@ -184,6 +228,6 @@ dialog.dlg input[type=time],dialog.dlg input[type=text]{font:inherit;font-size:1
 </dialog>
 
 <script src="factory-sprites.js?v=20261202-5"></script>
-<script src="factory-screen.js?v=20261202-8"></script>
+<script src="factory-screen.js?v=20261229-att1"></script>
 </body>
 </html>

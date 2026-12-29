@@ -367,10 +367,11 @@ function lunchStep(t) {
   });
 }
 function otStep() {
-  const t = S.gm, closed = t < OPEN || t >= CLOSE;
+  const t = S.gm, closed = (t < OPEN && !(t >= 300 && attBusy())) || t >= CLOSE;
   if (!closed && S.closed) newDay();
   S.closed = closed;
   if (!R.ok) { if (closed) A.forEach(a => { if (!a.gone) goneNow(a); }); return; }
+  if (R.att) return attStep(t, closed);
   if (!closed && t < END) { lunchStep(t); OT.started = false; S.first = false; return; }
   if (!OT.started && !closed) {
     OT.started = true;
@@ -388,10 +389,73 @@ function otStep() {
   S.first = false;
 }
 function leave(a) {
-  const t = a.lunch ? 'ไปพักเที่ยง 🍚' : 'กลับบ้าน 👋';
+  const t = R.att ? (WHY[a.why] || WHY.home)[0] : a.lunch ? 'ไปพักเที่ยง 🍚' : 'กลับบ้าน 👋';
   plan(a, [{ go: SPOT.ready, text: t }, { go: [25, 6], text: t },
     // ระหว่างเดินออก ถ้ามีคนติ๊กให้อยู่โอทีต่อ → ไม่หายไป เดินกลับมาทำงาน
     { fn: () => { if (a.leaving) { if (a.lunch) lunchGone(a); else goneNow(a); } } }]);
+}
+
+// ───────── คนมา/ไม่มา ตามระบบลงเวลา (29/12 เจ้าของสั่ง) ─────────
+// ฐานข้อมูลส่งมาแค่คำสถานะของแต่ละคน (rpc_factory_screen → att) ไม่มีเวลา เหตุผลลา หรือรูปหน้า
+// in มาแล้ว · out ออกข้างนอก · lunch ยังไม่กลับจากพัก · home กลับแล้ว · noout เลิกงานแล้วไม่ได้ลงเวลาออก · leave ลา · wait รอ HR ตรวจ
+// none ยังไม่ลงเวลา · new ยังไม่ผูกไลน์ (ยังไม่รู้ว่ามาไหม → เดินในภาพเหมือนเดิม) · free ไม่ต้องลงเวลา (อยู่ในภาพตลอดเวลางาน) · off วันหยุด · hide ไม่ขึ้นจอ
+const ATT_TXT = { in: 'มาแล้ว', out: 'ออกข้างนอก', lunch: 'พักเที่ยง', home: 'กลับแล้ว', noout: 'ยังไม่ลงออก', leave: 'ลา', wait: 'รอตรวจ', none: 'ยังไม่ลงเวลา', new: 'ยังไม่ผูกไลน์', free: 'ไม่ต้องลงเวลา', off: 'วันหยุด' };
+// [ตอนกำลังเดินออก, หลังออกไปแล้ว] · ที่ไม่มีในนี้ = ไม่ต้องเดินออกให้ดู
+const WHY = { lunch: ['ไปพักเที่ยง 🍚', 'ไปพักเที่ยง 🍚'], out: ['ออกไปข้างนอก 🛵', 'ออกข้างนอก 🛵'], home: ['กลับบ้าน 👋', 'กลับบ้านแล้ว 🏠'], noout: ['กลับบ้าน 👋', 'ยังไม่ลงเวลาออก'] };
+const attP = p => (R.att && R.att[p.id]) || 'hide';
+const attIn = (st, t) => st === 'in' || ((st === 'new' || st === 'free') && t >= OPEN && t < END);
+const attBusy = () => !!R.att && R.staff.some(p => attP(p) === 'in');   // มีคนลงเวลาเข้าแล้ว = เปิดจอก่อน 07:30 ได้
+function attStep(t, closed) {
+  const lunch = t >= LUNCH && t < LUNCH_END;
+  A.forEach(a => {
+    const st = a.staff.map(attP), here = !closed && st.some(x => attIn(x, t));
+    // ตำแหน่งที่มีหลายคนใช้ตัวเดียวกัน → ป้ายชื่อขึ้นเฉพาะคนที่อยู่
+    const tag = a.staff.filter((p, i) => attIn(st[i], t) && !SEED_NAMES.has(p.name)).map(p => p.name).join(' · ');
+    if (here && tag !== a.tag) { a.tag = tag; setName(a); }
+    if (here && !lunch) {
+      if (!a.gone) { if (a.leaving) a.leaving = false; a.wait = null; return; }
+      const from = a.why;
+      // กลับจากพักไม่พร้อมกัน · หลายคนลงเวลาพร้อมกัน = ทยอยเดินเข้าทีละคน ป้ายจะได้ไม่ทับกัน
+      if (a.wait == null) a.wait = now + (from === 'lunch' ? Math.random() * 12 : Math.min(15, 1.6 * A.filter(o => o !== a && (o.coming || (o.gone && o.wait != null))).length));
+      if (now < a.wait) return;
+      a.wait = null; a.why = ''; comeBack(a); a.coming = true;
+      if (from !== 'lunch') say(a, from === 'out' ? 'กลับมาแล้ว' : 'มาแล้ว 👋', 4);
+      plan(a, [home(a, from === 'lunch' ? 'กลับจากพักเที่ยง' : from === 'out' ? 'กลับเข้าโรงงาน' : 'เดินเข้างาน'), { fn: () => { a.coming = false; } }]);
+      return;
+    }
+    const why = here ? 'lunch' : closed ? 'home' : ['out', 'lunch', 'noout', 'home'].find(k => st.includes(k)) || (t >= END && st.some(x => x === 'new' || x === 'free') ? 'home' : st[0] || 'hide');
+    const txt = WHY[why] ? WHY[why][1] : ATT_TXT[why] || '';
+    if (a.gone) { a.why = why; a.text = txt; return; }
+    if (S.first || closed || !WHY[why]) { goneNow(a); a.why = why; a.text = txt; a.coming = false; return; }
+    if (a.leaving) { a.why = why; return; }
+    if (why === 'lunch') { if (a.wait == null) a.wait = now + Math.random() * 12; if (now < a.wait) return; }
+    a.wait = null; a.why = why; a.coming = false; a.leaving = true;
+    // คนห่อ/ใส่กล่อง/QC ทำชิ้นในมือให้เสร็จก่อน (ยอดบนจอจะได้ไม่ค้าง) · คนอื่นลุกไปได้เลย
+    if (!['pack', 'box', 'qc'].includes(a.r)) { a.queue = []; if (a.state === 'work') a.until = Math.min(a.until, now + .3); }
+  });
+  OT.started = t >= END; S.first = false;
+}
+// แถบคน: 1 ช่อง = 1 คน เรียงที่เดิมทุกวัน · มา = รูปสี · ยังไม่ลงเวลา/ลา = รูปเทา
+let ATTSIG = '';
+function attPanel() {
+  const box = $('attCard'), late = S.gm >= END;
+  box.hidden = !R.att; if (!R.att) { ATTSIG = ''; return; }
+  const list = R.staff.map(p => ({ p, st: attP(p), a: actorOf(p) })).filter(o => ATT_TXT[o.st] && o.a);
+  const sig = JSON.stringify([list.map(o => [o.p.id, o.p.name, o.st]), R.attOff, late, sel, !!SPR]);
+  if (sig === ATTSIG) return; ATTSIG = sig;
+  const n = (...k) => list.filter(o => k.includes(o.st)).length;
+  const came = n('in', 'out', 'lunch', 'home', 'noout'), all = came + n('none', 'leave', 'wait');
+  const chip = (k, t) => { const v = n(k); return v ? '<span class="ac ' + k + '">' + (t || ATT_TXT[k]) + ' <b>' + v + '</b></span>' : ''; };
+  $('attHead').innerHTML = (R.attOff ? '<span class="abig">🌴 วันนี้วันหยุด' + (came ? ' · มาทำงาน <b>' + came + '</b> <small>คน</small>' : '') + '</span>'
+    : all ? '<span class="abig">มาแล้ว <b>' + came + '</b> <small>จาก ' + all + ' คน</small></span>' : '<span class="abig">👥 ใครมาบ้าง</span>')
+    + ['none', 'leave', 'wait', 'out', 'lunch', 'noout', 'home', 'new', 'free'].map(k => chip(k, k === 'wait' ? 'รอ HR ตรวจ' : '')).join('');
+  $('attRow').style.setProperty('--n', Math.max(list.length, 12)); $('attRow').style.setProperty('--half', Math.max(Math.ceil(list.length / 2), 6));
+  $('attRow').innerHTML = list.map(o => {
+    const sp = SPR && SPR[o.a.s], txt = o.st === 'in' && late ? 'ยังอยู่' : ATT_TXT[o.st];   // หลังเลิกงาน = เห็นว่าใครทำต่อ
+    return '<button type="button" class="at ' + o.st + (late && (o.st === 'free' || o.st === 'new') ? ' late' : '') + (sel === o.a.id ? ' on' : '') + '" data-id="' + o.a.id + '" aria-label="' + esc(o.p.name + ' ' + txt) + '">'
+      + '<span class="ap">' + (sp ? '<img src="' + sp.url + '" alt="">' : '<i style="background:' + o.a.c + '"></i>') + '</span>'
+      + '<span class="an">' + esc(o.p.name) + '</span><span class="as">' + txt + '</span></button>';
+  }).join('');
 }
 
 // ───────── ระบบงานของตัวละคร ─────────
@@ -656,6 +720,7 @@ function dynProps() {
   for (let i = 0; i < Math.min(S.boxQ, 4); i++) out.push([11.3 + i * .12 + .035 + 3.1, box(11.3 + i * .12, 2.6, .07, 1, 26, '#e2e8f0', 0, .95)]);
   if (S.boxQ) out.push([50, tag(11.5, 3.1, 40, 'รอใส่กล่อง ' + S.boxQ)]);
   if (S.closed) out.push([60, tag(12, 6, 120, '🌙 ปิดโรงงาน · เปิด 07:30')]);
+  else if (R.att && R.attOff) out.push([60, tag(12, 6, 120, '🌴 วันหยุดโรงงาน')]);
   else if (S.gm >= LUNCH && S.gm < LUNCH_END) out.push([60, tag(12, 6, 120, '🍚 พักเที่ยง · กลับมาทำงาน 13:00')]);
   else if (S.gm >= END) out.push([60, tag(12, 6, 120, OT_ON ? '🌙 ช่วงโอที · อยู่ ' + R.otNow + ' คน · ผลิตเพิ่ม +' + otDone() + ' ชุด' : '🌙 หลังเลิกงาน' + (otDone() ? ' · ผลิตเพิ่ม +' + otDone() + ' ชุด' : ''))]);
   const bd = Math.min(S.boxed, 8);
@@ -694,7 +759,7 @@ function step(ms) {
   A.forEach(a => {
     if (a.gone) { if (a.lab.style.display !== 'none') a.lab.style.display = 'none'; return; }
     if (a.state === 'walk') {
-      let mv = SPEED * dt * (a.leaving ? 3 : 1);   // ลงเวลาออกแล้ว รีบเดินกลับบ้าน
+      let mv = SPEED * dt * (a.leaving ? 3 : a.coming ? 2.4 : 1);   // ลงเวลาออกแล้ว รีบเดินกลับบ้าน · เพิ่งมาถึง เดินเข้าที่ไวหน่อย
       while (mv > 0 && a.path.length) {
         const [tx, ty] = a.path[0], dx = tx - a.x, dy = ty - a.y, d = Math.hypot(dx, dy);
         const sdx = dx - dy; if (sdx < -.01) a.flip = -1; else if (sdx > .01) a.flip = 1;
@@ -716,7 +781,7 @@ function newDay() {
   OT.started = false; feed.length = 0;
   Object.assign(S, { pipe: 0, out: 0, packQ: 0, wrapped: 0, boxQ: 0, boxed: 0, staged: 2, netIn: { door: 0, win: 0 }, warn: {} });
   ['door', 'win'].forEach(k => { EV.done[k].length = 0; EV.start[k].length = 0; EV.fix[k].length = 0; }); EV.qc.length = 0;
-  A.forEach(a => { Object.assign(a, { gone: false, leaving: false, lunch: false, lunchWait: null, backWait: null, x: a.home[0], y: a.home[1], state: 'idle', queue: [], path: [], hold: 0, text: 'เข้างาน' }); a.node.style.display = ''; });
+  A.forEach(a => { Object.assign(a, { gone: false, leaving: false, lunch: false, lunchWait: null, backWait: null, why: '', wait: null, coming: false, x: a.home[0], y: a.home[1], state: 'idle', queue: [], path: [], hold: 0, text: 'เข้างาน' }); a.node.style.display = ''; });
   Object.assign(TRUCK, { state: 'away', off: 12, load: 0 });
   log('เปิดโรงงาน 07:30');
 }
@@ -757,11 +822,13 @@ function panel() {
     row('มุ้ง (ติดไปกับบาน ไม่นับแยก)', R.net, 0, 'บานที่ผลิตเสร็จวันนี้มีมุ้ง ' + R.net + ' ชุด') +
     row('QC', R.qcPass, 0, 'ผ่านวันนี้ ' + R.qcPass + ' · ตีกลับ ' + R.rej + ' · รอ QC ' + waitQc() + ' ชุด') +
     row('ส่งออกวันนี้', R.shipped, 0, 'รอส่งหน้าโรงงาน ' + R.ready + ' ชุด · ' + truckText(false));
-  $('crew').innerHTML = A.map(a => {
+  if (R.staff.length) $('crewN').textContent = R.staff.length;
+  $('crew').innerHTML = A.filter(a => !R.att || a.staff.length).map(a => {
     const sp = SPR && SPR[a.s];
     const pic = sp ? '<img src="' + sp.url + '" alt="">' : '<span class="dot" style="background:' + a.c + '"></span>';
-    return '<button type="button" class="who' + (sel === a.id ? ' on' : '') + '" data-id="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><span class="pic">' + pic + '</span><div style="min-width:0"><div>' + esc(a.name) + (a.name !== a.base ? ' <small style="color:var(--mute)">· ' + esc(a.base) + '</small>' : '') + '</div><div class="st">' + esc(a.gone ? (a.lunch ? 'ไปพักเที่ยง 🍚' : 'กลับบ้านแล้ว 🏠') : a.state === 'walk' ? '🚶 ' + a.text : a.text) + '</div></div></button>';
+    return '<button type="button" class="who' + (sel === a.id ? ' on' : '') + '" data-id="' + a.id + '" aria-pressed="' + (sel === a.id) + '"><span class="pic">' + pic + '</span><div style="min-width:0"><div>' + esc(a.name) + (a.name !== a.base ? ' <small style="color:var(--mute)">· ' + esc(a.base) + '</small>' : '') + '</div><div class="st">' + esc(a.gone && R.att ? a.text : a.gone ? (a.lunch ? 'ไปพักเที่ยง 🍚' : 'กลับบ้านแล้ว 🏠') : a.state === 'walk' ? '🚶 ' + a.text : a.text) + '</div></div></button>';
   }).join('');
+  attPanel();
   otPanel();
   const fl = R.feed.concat(feed).sort((x, y) => y[0] - x[0]).slice(0, 10);
   $('feed').innerHTML = fl.map(f => '<div' + (f[2] ? ' class="bad"' : '') + '><span class="t">' + hmw(f[0]) + '</span>' + esc(f[1]) + '</div>').join('') || '<div style="color:var(--mute)">วันนี้ยังไม่มีรายการ</div>';
@@ -889,6 +956,7 @@ $('otMonth').addEventListener('click', () => otCsv(false));
 $('otPrev').addEventListener('click', () => otCsv(true));
 function choose(id) { sel = sel === id ? null : id; panel(); }
 $('svg').addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g) choose(g.dataset.id); });
+$('attRow').addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g) choose(g.dataset.id); });
 $('crew').addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g) choose(g.dataset.id); });
 
 // ───────── ดึงข้อมูลจริง: rpc_factory_screen ทุก 30 วินาที (เฉพาะตอนจอเปิดอยู่) ─────────
@@ -943,6 +1011,7 @@ function applyData(d) {
   R.today = d.today; R.dow = new Date(d.today + 'T00:00:00Z').getUTCDay(); R.noTruck = NO_TRUCK_DAYS.includes(R.dow);
   R.canOt = !!d.can_ot; R.back = d.backlog || {};
   setStaff(d.staff || []);
+  R.att = (d.att && d.att.st) || null; R.attOff = !!(d.att && d.att.off);   // ฐานยังไม่ส่งมา = จอทำงานแบบเดิม
   R.otBy = {}; (d.ot || []).forEach(x => { R.otBy[x[0]] = { stay: !!x[1], in: x[2], out: x[3] }; });
   A.forEach(a => Object.assign(a.ot, OT_ON ? actorOt(a) : { sel: false, in: null, out: null, open: false, pending: false }));
   R.otNow = R.staff.filter(p => { const o = personOt(p); return o.in != null && o.out == null; }).length;
