@@ -3,7 +3,7 @@
 let gf = null, gItems = null, gErr = '';
 const G_FIRST = 'พลาสติกกันจิ้งจก';   // ตัวที่ซื้อประจำ ขึ้นให้ก่อน · ราคาที่ตกลงกัน 15 บาท/ชุด
 
-// 🦎 กันจิ้งจก: ระบบนับเข้าบิลวัสดุให้เองตามบานเลื่อนที่เริ่มผลิต (เจ้าของสั่ง 28/12/2569) · ga = null คือฐานข้อมูลยังไม่ได้ติดตั้ง → หน้าเว็บทำงานแบบเดิม
+// 🦎 กันจิ้งจก: ระบบคิดบิลวัสดุให้เองตามจำนวนที่ฝ่ายสต๊อกรับเข้าและนับได้จริง (เจ้าของสั่ง 29/12/2569 · เดิมคิดตามที่ใช้ผลิต) · ga = null คือฐานข้อมูลยังไม่ได้ติดตั้ง → หน้าเว็บทำงานแบบเดิม
 let ga = null;
 function gaLoad() { return call('rpc_chw_auto_info').then(d => { ga = d || null; }).catch(() => { ga = null; }); }
 function isAuto(l) { return !!l && l.source === 'auto'; }
@@ -13,17 +13,17 @@ function gaDay(d) { return thDate(ymd(d)); }
 function gaCard() {
     if (!ga) return '';
     const ls = gaLines(month), sets = ls.reduce((s, l) => s + num(l.qty), 0), u = esc(ga.unit), left = num(ga.left);
-    const from = bkk(Date.now() - 7 * 864e5).slice(0, 10), week = gaLines().filter(l => isAuto(l) && ymd(l.auto_day) > from).reduce((s, l) => s + num(l.qty), 0);
+    const week = num(ga.week);
     const low = !ga.on ? '' : left <= 0 ? '<span class="pill bad">หมดแล้ว — เริ่มผลิตบานเลื่อนไม่ได้</span>' : week && left < week ? '<span class="pill warn">ใกล้หมด · 7 วันนี้ใช้ไป ' + week.toLocaleString('th-TH') + '</span>' : '';
-    return '<div class="card" id="gaCard"><h3 style="margin:0">🦎 ' + esc(ga.name) + ' ' + (ga.on ? '<span class="pill ok">ระบบนับให้เอง</span>' : '<span class="pill warn">ยังไม่เริ่มนับ</span>') + '</h3>'
-        + '<div class="figs"><div><span>ใช้ใน' + esc(thMonth(month)) + '</span><b>' + qtyTxt(sets) + ' ' + u + '</b></div>'
+    return '<div class="card" id="gaCard"><h3 style="margin:0">🦎 ' + esc(ga.name) + ' ' + '<span class="pill ok">คิดเงินตามที่รับเข้า</span>' + '</h3>'
+        + '<div class="figs"><div><span>รับเข้าใน' + esc(thMonth(month)) + '</span><b>' + qtyTxt(sets) + ' ' + u + '</b></div>'
         + '<div><span>เข้าบิลวัสดุ (' + vatTxt() + ')</span><b>' + baht(incVat(sumAmt(ls)), true) + '</b></div>'
         + '<div><span>ราคาต่อ' + u + '</span><b>' + (ga.price == null ? 'ยังไม่ตั้ง' : baht(incVat(ga.price))) + '</b> <a href="#" onclick="setTab(\'prices\');return false" class="small">แก้</a></div>'
         + '<div><span>คงเหลือในคลัง</span><b>' + left.toLocaleString('th-TH') + ' ' + u + '</b> ' + low + '</div></div>'
-        + '<div class="small muted">' + (ga.on ? 'นับจากใบบานเลื่อนที่กดเริ่มผลิต (2 บาน 1 ชุด · 3–4 บาน 2 ชุด) รวมวันละ 1 แถว ไม่ต้องลงซื้อเอง' : 'เริ่มนับเองเมื่อใส่กันจิ้งจกในสูตรบานเลื่อน (กำหนด 4 ม.ค. 70)')
-        + ' · ของมาถึงให้ฝ่ายสต๊อกกด 📥 รับของเข้า ที่หน้าจัดการสต็อก</div></div>';
+        + '<div class="small muted">' + 'ของมาถึง ฝ่ายสต๊อกนับแล้วกด 📥 รับของเข้า ที่หน้าจัดการสต็อก = เข้าบิลเอง ไม่ต้องลงซื้อ · นับไม่ตรงแล้วปรับยอดภายใน 3 วันหลังรับเข้า บิลคิดตามยอดที่ปรับ'
+        + ' · เลย 3 วันแล้วพบว่ารับเข้าผิด ให้กด ✏️ แก้ลงผิด ที่หน้าตรวจยอดผิดปกติ' + (ga.on ? '' : ' · ยังไม่ได้ใส่ในสูตรบานเลื่อน (กำหนด 4 ม.ค. 70)') + '</div></div>';
 }
-// ใบไหนใช้กี่ชุดในวันนั้น
+// วันนั้นรับเข้า/แก้ยอดอะไรบ้าง
 async function gaOpenDay(day) {
     const head = '<div class="box"><button class="btn x" onclick="closeOff()">✕ ปิด</button><h2>🦎 กันจิ้งจก · ' + esc(gaDay(day)) + '</h2>';
     $id('ov').innerHTML = head + '<div class="card empty">กำลังโหลด...</div></div>';
@@ -32,9 +32,9 @@ async function gaOpenDay(day) {
     let h;
     try {
         const rows = await call('rpc_chw_auto_info', { p_day: ymd(day) }) || [];
-        h = rows.length ? '<div class="small muted" style="margin-bottom:8px">' + rows.length + ' ใบ · รวม <b>' + rows.reduce((s, r) => s + num(r.qty), 0).toLocaleString('th-TH') + ' ' + esc(ga ? ga.unit : 'ชุด') + '</b></div>'
-            + '<div class="tblWrap"><table class="t"><thead><tr><th>ใบ</th><th class="n">ชุด</th></tr></thead><tbody>' + rows.map(r => '<tr><td>' + esc(r.ref || '-') + '</td><td class="n">' + num(r.qty) + '</td></tr>').join('') + '</tbody></table></div>'
-            : '<div class="card empty">ใบของวันนี้ถูกย้อน/ยกเลิกหมดแล้ว</div>';
+        h = rows.length ? '<div class="small muted" style="margin-bottom:8px">คิดเงิน <b>' + rows.reduce((s, r) => s + num(r.qty), 0).toLocaleString('th-TH') + ' ' + esc(ga ? ga.unit : 'ชุด') + '</b></div>'
+            + '<div class="tblWrap"><table class="t"><thead><tr><th>รายการ</th><th class="n">ชุด</th></tr></thead><tbody>' + rows.map(r => '<tr><td>' + esc(r.ref || '-') + '</td><td class="n">' + (num(r.qty) > 0 ? '+' : '') + num(r.qty) + '</td></tr>').join('') + '</tbody></table></div>'
+            : '<div class="card empty">รายการรับเข้าของวันนี้ถูกยกเลิกแล้ว</div>';
     } catch (e) { h = '<div class="card empty">❌ ' + esc(errText(e)) + '</div>'; }
     if ($id('ov').classList.contains('on')) $id('ov').innerHTML = head + h + '</div>';
 }
@@ -44,7 +44,7 @@ function gaPriceCard() {
     const v = incVat(ga.price);
     return '<div class="card"><h3>🦎 ' + esc(ga.name) + '</h3><div class="row"><span>ราคาต่อ' + esc(ga.unit) + ' (' + vatTxt() + ')</span><span class="pwrap"><input class="inp price" id="gaPrice" inputmode="decimal" aria-label="ราคากันจิ้งจกต่อชุด" value="' + (v == null ? '' : v) + '"'
         + ' oninput="this.parentNode.classList.add(\'dirty\')" onkeydown="if(event.key===\'Enter\')gaSavePrice()"><button class="btn sm ok" onclick="gaSavePrice()">✓</button></span></div>'
-        + '<div class="small muted" style="margin-top:6px">ระบบนับจำนวนให้เองตามบานเลื่อนที่เริ่มผลิต · แก้ราคาแล้วรายการที่ยังไม่ออกบิลและทุนเปลี่ยนตาม · บิลที่ออกแล้วไม่เปลี่ยน</div></div>';
+        + '<div class="small muted" style="margin-top:6px">ระบบคิดจำนวนให้เองตามที่รับเข้าคลัง · แก้ราคาแล้วรายการที่ยังไม่ออกบิลและทุนเปลี่ยนตาม · บิลที่ออกแล้วไม่เปลี่ยน</div></div>';
 }
 function gaSavePrice() {
     let v;
@@ -82,7 +82,7 @@ function drawGoods() {
     const vat = vatK() > 1;
     let h = '<div class="box"><button class="btn x" onclick="closeOff()">✕ ปิด</button><h2>📦 ซื้อวัสดุเข้าสต็อก</h2>'
         + '<div class="small muted" style="margin-bottom:10px">ของที่ CGA ซื้อจากร้านชินวัฒน์มาเก็บใช้ผลิต' + (ga ? '' : ' เช่น พลาสติกกันจิ้งจก') + ' · <b>ออกบิลแยกจากงานบาน เดือนละใบ</b></div>'
-        + (ga ? '<div class="small" style="margin-bottom:10px">🦎 กันจิ้งจกไม่ต้องลงที่นี่ — ระบบนับเข้าบิลให้เองตามบานเลื่อนที่เริ่มผลิต</div>' : '');
+        + (ga ? '<div class="small" style="margin-bottom:10px">🦎 กันจิ้งจกไม่ต้องลงที่นี่ — ระบบคิดบิลให้เองตามจำนวนที่ฝ่ายสต๊อกรับเข้า</div>' : '');
     if (gErr) h += '<div class="card empty">❌ ' + esc(gErr) + ' <button class="btn sm" onclick="gErr=\'\';drawGoods();loadGoods()">ลองใหม่</button></div>';
     else if (!gItems) h += '<div class="card empty">กำลังโหลดรายการวัสดุ...</div>';
     else {

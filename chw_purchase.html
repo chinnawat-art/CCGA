@@ -190,10 +190,10 @@
     <div id="printArea"></div>
 
 <script src="chw_profit.js?v=20261226-1"></script>
-<script src="chw_goods.js?v=20261229-1"></script>
+<script src="chw_goods.js?v=20261229-2"></script>
 <script>
     const TYPE = { ANWD: 'บานกระทุ้ง', CMWD: 'บานเปิด', FXWD: 'บานฟิก (ช่องแสงปิดตาย)' };
-    const SRC = { order: '🧾 ใบลูกค้า', manual: '🛍️ ซื้อนอกแพลตฟอร์ม', reversal: '↩️ ลดยอด', auto: '🦎 นับจากบานเลื่อนที่เริ่มผลิต' };
+    const SRC = { order: '🧾 ใบลูกค้า', manual: '🛍️ ซื้อนอกแพลตฟอร์ม', reversal: '↩️ ลดยอด', auto: '🦎 ตามจำนวนที่รับเข้า' };
     const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
     const TH_MS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 
@@ -437,7 +437,7 @@
             if (l.reversed_at) st += '<div class="small muted">' + (l.source === 'manual' ? 'มีคืนของ → ลดยอดเดือนถัดไป' : 'ถูกย้อนหลังออกบิล → ลดยอดเดือนถัดไป') + '</div>';
 
             let ref = esc(isGoods(l) && l.source === 'manual' ? '📦 วัสดุเข้าสต็อก' : SRC[l.source] || l.source);
-            if (isAuto(l)) ref += '<div class="small">' + esc(l.ref || '') + ' <a href="#" onclick="gaOpenDay(\'' + ymd(l.auto_day) + '\');return false">ดูใบ</a></div>';
+            if (isAuto(l)) ref += '<div class="small">' + esc(l.ref || '') + ' <a href="#" onclick="gaOpenDay(\'' + ymd(l.auto_day) + '\');return false">ดูรายการ</a></div>';
             if (isGoods(l)) ref += '<div class="small muted">บิลแยกจากงานบาน' + (l.source !== 'manual' ? '' : l.stocked ? ' · เพิ่มสต็อกให้แล้ว' : ' · รับเข้าสต็อกไว้ก่อนแล้ว') + '</div>';
             if (l.source === 'order') ref += '<div class="small">' + esc(l.production_number ? 'ใบงาน ' + l.production_number : '') + (l.platform ? ' · ' + esc(l.platform) : '') + '</div>'
                 + '<div class="code">' + esc(l.order_number || '') + (l.status ? ' · ' + esc(l.status) : '') + '</div>';
@@ -935,7 +935,7 @@
             + '<div class="top">' + partyHtml(s.seller, 'ถึง ผู้ขาย') + '<div class="meta">สำหรับรายการซื้อเดือน<br><b>' + esc(thMonth(p.month)) + '</b></div></div>'
             + itemsTable(rows, rate, sub, vat, add2(sub, vat))
             + (rows.some(r => r.unit_price == null) ? '<div class="note warn">⚠️ ยังมีรายการที่ไม่มีราคา</div>' : '')
-            + (isGoods(p) ? '<div class="note">วัสดุที่ CGA ซื้อในเดือนนี้ (แยกใบจากงานบานกระทุ้ง / บานเปิด / บานฟิก)' + (poLines(id).some(isAuto) ? ' · กันจิ้งจกคิดตามจำนวนชุดที่ใช้กับบานเลื่อนที่เริ่มผลิต' : '') + '</div>' : '<div class="note">รวมบาน ' + num(t.qty) + ' บาน (บานกระทุ้ง / บานเปิด / บานฟิก ที่ CGA กดเริ่มผลิตในเดือนนี้' + (rows.some(r => r.off) ? ' และที่ซื้อนอกแพลตฟอร์ม' : '') + ')</div>')
+            + (isGoods(p) ? '<div class="note">วัสดุที่ CGA ซื้อในเดือนนี้ (แยกใบจากงานบานกระทุ้ง / บานเปิด / บานฟิก)' + (poLines(id).some(isAuto) ? ' · กันจิ้งจกคิดตามจำนวนที่รับเข้าและนับได้จริง' : '') + '</div>' : '<div class="note">รวมบาน ' + num(t.qty) + ' บาน (บานกระทุ้ง / บานเปิด / บานฟิก ที่ CGA กดเริ่มผลิตในเดือนนี้' + (rows.some(r => r.off) ? ' และที่ซื้อนอกแพลตฟอร์ม' : '') + ')</div>')
             + '<div class="sign"><div><div class="ln">ผู้สั่งซื้อ</div>วันที่ ........................</div><div><div class="ln">ผู้อนุมัติ</div>วันที่ ........................</div></div>');
     }
     async function printBill(id) {
